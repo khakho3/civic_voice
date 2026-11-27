@@ -408,10 +408,6 @@ class _ReportStatisticsCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
     final colorScheme = Theme.of(context).colorScheme;
-    final calculatedMax = reportStatistics.monthlyValues.reduce(
-      (a, b) => a > b ? a : b,
-    );
-    final maxValue = calculatedMax <= 0 ? 1 : calculatedMax;
     return GlassCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -435,53 +431,101 @@ class _ReportStatisticsCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: AppSpacing.md),
-          SizedBox(
-            height: 120,
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                for (final value in reportStatistics.monthlyValues) ...[
-                  Expanded(
-                    child: FractionallySizedBox(
-                      heightFactor: value / maxValue,
-                      child: Container(
-                        decoration: BoxDecoration(
-                          color: AppSemanticColors.of(context).actionFill,
-                          borderRadius: const BorderRadius.vertical(
-                            top: Radius.circular(4),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                  if (value != reportStatistics.monthlyValues.last)
-                    const SizedBox(width: AppSpacing.xs),
-                ],
-              ],
-            ),
-          ),
+          _MonthlyReportChart(statistics: reportStatistics),
           const SizedBox(height: AppSpacing.sm),
           Row(
             children: [
               Expanded(
-                child: Text(
-                  reportStatistics.rangeLabel,
-                  style: textTheme.bodySmall,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
+                child: Text('Last 6 months', style: textTheme.bodySmall),
               ),
               const SizedBox(width: AppSpacing.sm),
-              Text(
-                reportStatistics.totalLabel,
-                style: textTheme.bodySmall,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+              Expanded(
+                child: Text(
+                  '${MaterialLocalizations.of(context).formatDecimal(reportStatistics.total)} total',
+                  style: textTheme.bodySmall,
+                  textAlign: TextAlign.end,
+                ),
               ),
             ],
           ),
         ],
       ),
+    );
+  }
+}
+
+class _MonthlyReportChart extends StatelessWidget {
+  const _MonthlyReportChart({required this.statistics});
+
+  final ReportStatistics statistics;
+
+  @override
+  Widget build(BuildContext context) {
+    final months = statistics.months;
+    final peak = months.fold(
+      1,
+      (peak, month) => month.count > peak ? month.count : peak,
+    );
+    final labelStyle = Theme.of(context).textTheme.labelSmall;
+    final barColor = AppSemanticColors.of(context).actionFill;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final painter = TextPainter(
+          textDirection: Directionality.of(context),
+          textScaler: MediaQuery.textScalerOf(context),
+          maxLines: 1,
+        );
+        var widestLabel = 0.0;
+        for (final month in months) {
+          painter.text = TextSpan(text: month.label, style: labelStyle);
+          painter.layout();
+          if (painter.width > widestLabel) widestLabel = painter.width;
+        }
+        painter.dispose();
+        final minimumWidth =
+            widestLabel.ceil() * months.length +
+            AppSpacing.xs * (months.length - 1);
+        final chart = Row(
+          spacing: AppSpacing.xs,
+          children: [
+            for (final month in months)
+              Expanded(
+                child: Semantics(
+                  label:
+                      '${month.label} ${month.year}: ${month.count} ${month.count == 1 ? 'report' : 'reports'}',
+                  excludeSemantics: true,
+                  child: Column(
+                    children: [
+                      SizedBox(
+                        height: 120,
+                        width: double.infinity,
+                        child: FractionallySizedBox(
+                          alignment: Alignment.bottomCenter,
+                          heightFactor: month.count / peak,
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: barColor,
+                              borderRadius: const BorderRadius.vertical(
+                                top: Radius.circular(AppRadius.xs / 2),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.xs),
+                      Text(month.label, style: labelStyle, maxLines: 1),
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        );
+        if (minimumWidth <= constraints.maxWidth) return chart;
+        return SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: SizedBox(width: minimumWidth, child: chart),
+        );
+      },
     );
   }
 }
@@ -493,70 +537,46 @@ class _QuickInsightsGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Row/Expanded rather than GridView.count(childAspectRatio: ...) — see
-    // _StatsGrid for why: an aspect ratio shrinks height together with
-    // width on narrower phones, overflowing this card's fixed content.
-    // Grounded in one light card, same reasoning as _StatsGrid above.
+    const pairs = [
+      (ReportStatus.submitted, ReportStatus.underReview),
+      (ReportStatus.assigned, ReportStatus.inProgress),
+    ];
+    Widget tile(ReportStatus status) => _QuickInsightCard(
+      dotColor: status.color,
+      label: status.label,
+      sublabel: '${insights.percent(status)}% of national reports',
+    );
     return GlassCard(
-      child: Column(
-        children: [
-          IntrinsicHeight(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Expanded(
-                  child: _QuickInsightCard(
-                    dotColor: AppColors.statusSubmitted,
-                    label: 'Submitted',
-                    sublabel:
-                        '${insights.percent(ReportStatus.submitted)}% of national reports',
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          const normalWidth = AppBreakpoints.smallMobile - AppSpacing.md * 4;
+          final scale =
+              MediaQuery.textScalerOf(context).scale(AppFontSize.bodySmall) /
+              AppFontSize.bodySmall;
+          final singleColumn = constraints.maxWidth < normalWidth * scale;
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: AppSpacing.sm,
+            children: [
+              for (final (leading, trailing) in pairs)
+                if (singleColumn) ...[
+                  tile(leading),
+                  tile(trailing),
+                ] else
+                  IntrinsicHeight(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Expanded(child: tile(leading)),
+                        const StatTileDivider(),
+                        Expanded(child: tile(trailing)),
+                      ],
+                    ),
                   ),
-                ),
-                const StatTileDivider(),
-                Expanded(
-                  child: _QuickInsightCard(
-                    dotColor: AppColors.statusUnderReview,
-                    label: 'Under Review',
-                    sublabel:
-                        '${insights.percent(ReportStatus.underReview)}% of national reports',
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          IntrinsicHeight(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Expanded(
-                  child: _QuickInsightCard(
-                    dotColor: AppColors.statusAssigned,
-                    label: 'Assigned',
-                    sublabel:
-                        '${insights.percent(ReportStatus.assigned)}% of national reports',
-                  ),
-                ),
-                const StatTileDivider(),
-                Expanded(
-                  child: _QuickInsightCard(
-                    dotColor: AppColors.statusInProgress,
-                    label: 'In Progress',
-                    sublabel:
-                        '${insights.percent(ReportStatus.inProgress)}% of national reports',
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          _QuickInsightCard(
-            dotColor: AppColors.statusPendingApproval,
-            label: 'Awaiting Confirmation',
-            sublabel:
-                '${insights.percent(ReportStatus.pendingApproval)}% of national reports',
-          ),
-        ],
+              tile(ReportStatus.pendingApproval),
+            ],
+          );
+        },
       ),
     );
   }
@@ -583,23 +603,13 @@ class _QuickInsightCard extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Container(
-          width: 8,
-          height: 8,
+          width: AppSpacing.sm,
+          height: AppSpacing.sm,
           decoration: BoxDecoration(color: dotColor, shape: BoxShape.circle),
         ),
         const SizedBox(height: AppSpacing.sm),
-        Text(
-          label,
-          style: textTheme.titleSmall,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-        ),
-        Text(
-          sublabel,
-          style: textTheme.bodySmall,
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-        ),
+        Text(label, style: textTheme.titleSmall),
+        Text(sublabel, style: textTheme.bodySmall),
       ],
     );
   }

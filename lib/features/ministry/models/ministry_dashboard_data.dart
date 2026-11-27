@@ -34,11 +34,7 @@ class MinistryDashboardData {
       },
       activeMunicipalities: 0,
     ),
-    reportStatistics: ReportStatistics(
-      monthlyValues: [0],
-      rangeLabel: '',
-      totalLabel: '',
-    ),
+    reportStatistics: ReportStatistics(months: []),
     insights: QuickInsights(
       statusCounts: {
         ReportStatus.submitted: 0,
@@ -84,16 +80,12 @@ class MinistryDashboardStats {
 
 /// The "Report Statistics" bar chart section.
 class ReportStatistics {
-  const ReportStatistics({
-    required this.monthlyValues,
-    required this.rangeLabel,
-    required this.totalLabel,
-  });
+  const ReportStatistics({required this.months});
 
-  /// Relative bar heights — proportions only, not absolute counts.
-  final List<int> monthlyValues;
-  final String rangeLabel;
-  final String totalLabel;
+  /// Calendar months in order, including months with no submissions.
+  final List<({String label, int year, int count})> months;
+
+  int get total => months.fold(0, (total, month) => total + month.count);
 }
 
 /// Status-share data for the dashboard's active-work highlights.

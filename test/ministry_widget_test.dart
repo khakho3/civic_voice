@@ -66,9 +66,14 @@ MinistryDashboardData ministryDashboardFixture() {
       activeMunicipalities: 216,
     ),
     reportStatistics: ReportStatistics(
-      monthlyValues: [62, 78, 54, 92, 68, 100],
-      rangeLabel: 'Jan–Jun reports',
-      totalLabel: '24.8K total',
+      months: [
+        (label: 'Jan', year: 2026, count: 0),
+        (label: 'Feb', year: 2026, count: 2),
+        (label: 'Mar', year: 2026, count: 0),
+        (label: 'Apr', year: 2026, count: 2),
+        (label: 'May', year: 2026, count: 1),
+        (label: 'Jun', year: 2026, count: 2),
+      ],
     ),
     insights: QuickInsights(statusCounts: statusCounts),
     topMunicipalities: [
@@ -433,7 +438,17 @@ void main() {
     expect(find.text('216'), findsOneWidget);
 
     expect(find.text('Report Statistics'), findsOneWidget);
-    expect(find.text('Jan–Jun reports'), findsOneWidget);
+    expect(find.text('Last 6 months'), findsOneWidget);
+    expect(find.text('7 total'), findsOneWidget);
+    final labels = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun'];
+    final positions = labels
+        .map((label) => tester.getCenter(find.text(label)))
+        .toList();
+    final gap = positions[1].dx - positions[0].dx;
+    for (var index = 1; index < positions.length; index++) {
+      expect(positions[index].dy, closeTo(positions[0].dy, 0.01));
+      expect(positions[index].dx - positions[index - 1].dx, closeTo(gap, 0.01));
+    }
 
     expect(find.text('Quick Insights'), findsOneWidget);
     expect(find.text('Submitted'), findsOneWidget);
@@ -441,6 +456,10 @@ void main() {
     expect(find.text('Assigned'), findsOneWidget);
     expect(find.text('In Progress'), findsOneWidget);
     expect(find.text('Awaiting Confirmation'), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text('Awaiting Confirmation')).dx,
+      closeTo(tester.getTopLeft(find.text('Submitted')).dx, 0.01),
+    );
 
     expect(find.text('Municipality Performance'), findsOneWidget);
     expect(find.text('Accra Metropolitan'), findsOneWidget);

@@ -128,6 +128,39 @@ void main() {
     expect(filtered.resolutionPercent, 100);
   });
 
+  test('dashboard chart totals only the six labeled UTC months', () {
+    final now = DateTime.now().toUtc();
+    final first = DateTime.utc(now.year, now.month - 5);
+    final last = DateTime.utc(now.year, now.month);
+    final dates = [
+      first.subtract(const Duration(seconds: 1)),
+      first,
+      last,
+      now.add(const Duration(hours: 1)),
+    ];
+    MunicipalReportDirectory.instance.reports.value = [
+      for (final (index, date) in dates.indexed)
+        IncomingReportItem(
+          referenceId: 'CV-MONTH-$index',
+          title: 'Calendar boundary fixture',
+          description: '',
+          locationLabel: 'Accra',
+          category: ReportCategory.sanitation,
+          status: ReportStatus.submitted,
+          timeAgo: '',
+          createdAt: date,
+        ),
+    ];
+
+    final dashboard = MinistryDataDirectory.instance.dashboard;
+    final chart = dashboard.reportStatistics;
+    expect(dashboard.stats.totalReports, 4);
+    expect(chart.months.map((month) => month.count), [1, 0, 0, 0, 0, 1]);
+    expect(chart.months.first.year, first.year);
+    expect(chart.months.last.year, last.year);
+    expect(chart.total, 2);
+  });
+
   test('analytics empty periods retain their real zero activity', () {
     final reports = MunicipalReportDirectory.instance.reports.value;
     MunicipalReportDirectory.instance.reports.value = [reports.last];

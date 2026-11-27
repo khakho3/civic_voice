@@ -192,17 +192,12 @@ class MinistryDataDirectory {
     final statusCounts = <ReportStatus, int>{
       for (final status in ReportStatus.values) status: _countStatus(status),
     };
-    final total = statusCounts.values.fold(0, (sum, value) => sum + value);
     return MinistryDashboardData(
       stats: MinistryDashboardStats(
         statusCounts: statusCounts,
         activeMunicipalities: _assemblyGroups().length,
       ),
-      reportStatistics: ReportStatistics(
-        monthlyValues: _monthlyVolumes(6),
-        rangeLabel: 'Last 6 months',
-        totalLabel: '$total total',
-      ),
+      reportStatistics: _dashboardReportStatistics(),
       insights: QuickInsights(statusCounts: statusCounts),
       topMunicipalities: performance.regionalLeaders.take(3).toList(),
     );
@@ -526,16 +521,31 @@ class MinistryDataDirectory {
   bool _after(DateTime? value, DateTime boundary) =>
       value != null && value.isAfter(boundary);
 
-  List<int> _monthlyVolumes(int months) {
-    final now = DateTime.now();
-    final counts = List<int>.filled(months, 0);
+  ReportStatistics _dashboardReportStatistics() {
+    const monthCount = 6;
+    final now = DateTime.now().toUtc();
+    final counts = List<int>.filled(monthCount, 0);
     for (final report in reports) {
-      final date = report.createdAt;
-      if (date == null) continue;
+      final date = report.createdAt?.toUtc();
+      if (date == null || date.isAfter(now)) continue;
       final distance = (now.year - date.year) * 12 + now.month - date.month;
-      if (distance >= 0 && distance < months) counts[months - 1 - distance]++;
+      if (distance >= 0 && distance < monthCount) {
+        counts[monthCount - 1 - distance]++;
+      }
     }
-    return _normalize(counts);
+    return ReportStatistics(
+      months: List.generate(monthCount, (index) {
+        final start = DateTime.utc(
+          now.year,
+          now.month - monthCount + 1 + index,
+        );
+        return (
+          label: _monthLabel(start.month),
+          year: start.year,
+          count: counts[index],
+        );
+      }),
+    );
   }
 
   List<int> _dailyVolumes(int days, {required bool resolvedOnly}) {
