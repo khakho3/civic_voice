@@ -24,6 +24,7 @@ import 'package:civic_voice/features/ministry/widgets/region_picker_chip.dart';
 import 'package:civic_voice/models/region.dart';
 import 'package:civic_voice/widgets/glass_dialog_backdrop.dart';
 import 'package:civic_voice/widgets/profile_edit_button.dart';
+import 'package:civic_voice/widgets/simple_bar_chart.dart';
 
 /// Stands in for the real platform channel implementation, which never
 /// resolves in a widget test — there's no host app registered to answer
@@ -827,6 +828,49 @@ void main() {
       expect(find.text('Resolved'), findsWidgets);
 
       expect(find.text('Trend Insights'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Analytics chart keeps dates centered below zero and repeated bars at 2× text',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 640);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      const labels = [
+        'Jan 2026',
+        'Feb 2026',
+        'Mar 2026',
+        'Apr 2026',
+        'May 2026',
+        'Jun 2026',
+      ];
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.dark,
+          home: const MediaQuery(
+            data: MediaQueryData(textScaler: TextScaler.linear(2)),
+            child: Scaffold(
+              body: SimpleBarChart(values: [4, 0, 4, 2, 0, 4], labels: labels),
+            ),
+          ),
+        ),
+      );
+      final chart = find.byType(SimpleBarChart);
+      final bars = find.descendant(
+        of: chart,
+        matching: find.byType(FractionallySizedBox),
+      );
+      expect(bars, findsNWidgets(labels.length));
+      for (final (index, label) in labels.indexed) {
+        expect(
+          tester.getCenter(find.text(label)).dx,
+          closeTo(tester.getCenter(bars.at(index)).dx, 0.01),
+        );
+        expect(tester.getBottomLeft(bars.at(index)).dy, 120);
+      }
+      expect(tester.takeException(), isNull);
     },
   );
 

@@ -50,6 +50,7 @@ class MinistryAnalyticsData {
     required this.trendStartLabel,
     required this.trendMidLabel,
     required this.trendEndLabel,
+    this.trendBucketLabels = const [],
     required this.breakdownsByDimension,
     required this.statusCounts,
     required this.statusDistribution,
@@ -65,6 +66,7 @@ class MinistryAnalyticsData {
   final String trendStartLabel;
   final String trendMidLabel;
   final String trendEndLabel;
+  final List<String> trendBucketLabels;
 
   /// Category and municipality values are segment resolution rates; status
   /// values are shares of the same selected report interval.

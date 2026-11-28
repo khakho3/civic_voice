@@ -81,7 +81,13 @@ void main() {
   test('analytics date range and insights filters change their data', () {
     final directory = MinistryDataDirectory.instance;
 
-    expect(directory.analyticsFor(AnalyticsDateRange.allTime).totalReports, 3);
+    final allTime = directory.analyticsFor(AnalyticsDateRange.allTime);
+    expect(allTime.totalReports, 3);
+    expect(allTime.trendBucketLabels, hasLength(allTime.trendValues.length));
+    expect(
+      allTime.trendBucketLabels.every((label) => label.contains('\n')),
+      isTrue,
+    );
 
     final last7 = directory.analyticsFor(AnalyticsDateRange.last7Days);
     expect(last7.totalReports, 2);
@@ -117,9 +123,16 @@ void main() {
       'Nov',
       'Dec',
     ];
-    expect(thisYear.trendValues, hasLength(DateTime.now().month));
+    expect(thisYear.trendValues, hasLength(DateTime.now().toUtc().month));
+    expect(
+      thisYear.trendBucketLabels,
+      monthLabels.take(DateTime.now().toUtc().month),
+    );
     expect(thisYear.trendStartLabel, 'Jan');
-    expect(thisYear.trendEndLabel, monthLabels[DateTime.now().month - 1]);
+    expect(
+      thisYear.trendEndLabel,
+      monthLabels[DateTime.now().toUtc().month - 1],
+    );
 
     final filtered = directory.insightsFor(
       dateRange: InsightsDateRange.last7Days,

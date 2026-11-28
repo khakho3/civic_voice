@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../core/theme/app_theme.dart';
 
-/// A minimal column bar chart — relative bar heights only, no axis/legend.
+/// A column chart with optional labels aligned to each bar.
 ///
 /// Global (`lib/widgets/`) rather than module-scoped: originally duplicated
 /// verbatim across MIN-002 Analytics Dashboard and MIN-003 Municipal
@@ -10,46 +10,84 @@ import '../core/theme/app_theme.dart';
 /// same chart a third time — any screen plotting a simple trend row should
 /// reuse this rather than reimplementing it per screen.
 class SimpleBarChart extends StatelessWidget {
-  const SimpleBarChart({super.key, required this.values});
+  const SimpleBarChart({super.key, required this.values, this.labels});
 
   final List<int> values;
+  final List<String>? labels;
 
   @override
   Widget build(BuildContext context) {
     final calculatedMax = values.fold<int>(0, (a, b) => a > b ? a : b);
     final maxValue = calculatedMax <= 0 ? 1 : calculatedMax;
     final fill = AppSemanticColors.of(context).actionFill;
-    return SizedBox(
+    final labels = this.labels;
+    assert(labels == null || labels.length == values.length);
+    Widget bar(int value) => SizedBox(
       height: 120,
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: [
-          for (final value in values) ...[
-            Expanded(
-              child: FractionallySizedBox(
-                heightFactor: value / maxValue,
-                child: Container(
-                  decoration: BoxDecoration(
-                    // A soft, single-hue gradient rather than a flat
-                    // fill — lighter at the top, full-strength primary
-                    // at the base, so each bar reads as "filling up"
-                    // rather than a block of flat color.
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [fill.withValues(alpha: 0.55), fill],
-                    ),
-                    borderRadius: const BorderRadius.vertical(
-                      top: Radius.circular(4),
-                    ),
-                  ),
+      width: double.infinity,
+      child: FractionallySizedBox(
+        alignment: Alignment.bottomCenter,
+        heightFactor: value / maxValue,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [fill.withValues(alpha: 0.55), fill],
+            ),
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(4)),
+          ),
+        ),
+      ),
+    );
+    if (labels == null || labels.isEmpty) {
+      return SizedBox(
+        height: 120,
+        child: Row(
+          spacing: AppSpacing.xs,
+          children: [for (final value in values) Expanded(child: bar(value))],
+        ),
+      );
+    }
+    final style = Theme.of(context).textTheme.labelSmall;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final painter = TextPainter(
+          textDirection: Directionality.of(context),
+          textScaler: MediaQuery.textScalerOf(context),
+        );
+        var widest = 0.0;
+        for (final label in labels) {
+          painter.text = TextSpan(text: label, style: style);
+          painter.layout();
+          if (painter.width > widest) widest = painter.width;
+        }
+        painter.dispose();
+        final minimumWidth =
+            widest.ceilToDouble() * labels.length +
+            AppSpacing.xs * (labels.length - 1);
+        final chart = Row(
+          spacing: AppSpacing.xs,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            for (final (index, label) in labels.indexed)
+              Expanded(
+                child: Column(
+                  children: [
+                    bar(values[index]),
+                    const SizedBox(height: AppSpacing.xs),
+                    Text(label, textAlign: TextAlign.center, style: style),
+                  ],
                 ),
               ),
-            ),
-            if (value != values.last) const SizedBox(width: AppSpacing.xs),
           ],
-        ],
-      ),
+        );
+        if (minimumWidth <= constraints.maxWidth) return chart;
+        return SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: SizedBox(width: minimumWidth, child: chart),
+        );
+      },
     );
   }
 }

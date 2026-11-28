@@ -301,20 +301,39 @@ class MinistryDataDirectory {
       analyticsFor(AnalyticsDateRange.allTime);
 
   MinistryAnalyticsData analyticsFor(AnalyticsDateRange range) {
-    final days = switch (range) {
+    final now = DateTime.now().toUtc();
+    final start = switch (range) {
       AnalyticsDateRange.allTime => null,
-      AnalyticsDateRange.last7Days => 7,
-      AnalyticsDateRange.last30Days => 30,
-      AnalyticsDateRange.last90Days => 90,
-      AnalyticsDateRange.thisYear =>
-        DateTime.now().difference(DateTime(DateTime.now().year)).inDays + 1,
+      AnalyticsDateRange.last7Days => DateTime.utc(
+        now.year,
+        now.month,
+        now.day - 6,
+      ),
+      AnalyticsDateRange.last30Days => DateTime.utc(
+        now.year,
+        now.month,
+        now.day - 29,
+      ),
+      AnalyticsDateRange.last90Days => DateTime.utc(
+        now.year,
+        now.month,
+        now.day - 89,
+      ),
+      AnalyticsDateRange.thisYear => DateTime.utc(now.year),
     };
-    return _buildAnalytics(days == null ? reports : _reportsSince(days), range);
+    final source = start == null
+        ? reports
+        : reports.where((report) {
+            final date = report.createdAt;
+            return date != null && !date.isBefore(start) && !date.isAfter(now);
+          }).toList();
+    return _buildAnalytics(source, range, now);
   }
 
   MinistryAnalyticsData _buildAnalytics(
     List<IncomingReportItem> source,
     AnalyticsDateRange range,
+    DateTime now,
   ) {
     final total = source.length;
     int count(ReportStatus status) =>
@@ -370,7 +389,7 @@ class MinistryDataDirectory {
         color: status.color,
       );
     }).toList();
-    final trend = _analyticsTrend(source, range);
+    final trend = _analyticsTrend(source, range, now);
     return MinistryAnalyticsData(
       dateRangeLabel: range.label,
       totalReports: total,
@@ -379,6 +398,7 @@ class MinistryDataDirectory {
       trendStartLabel: trend.startLabel,
       trendMidLabel: trend.midLabel,
       trendEndLabel: trend.endLabel,
+      trendBucketLabels: trend.bucketLabels,
       breakdownsByDimension: {
         AnalyticsDimension.category: categoryBreakdown,
         AnalyticsDimension.status: statusItems,
@@ -576,40 +596,47 @@ class MinistryDataDirectory {
   _AnalyticsTrend _analyticsTrend(
     Iterable<IncomingReportItem> source,
     AnalyticsDateRange range,
+    DateTime now,
   ) {
     return switch (range) {
       AnalyticsDateRange.last7Days => _periodTrend(
         source,
+        now,
         days: 7,
         bucketDays: 1,
       ),
       AnalyticsDateRange.last30Days => _periodTrend(
         source,
+        now,
         days: 30,
         bucketDays: 5,
       ),
       AnalyticsDateRange.last90Days => _periodTrend(
         source,
+        now,
         days: 90,
         bucketDays: 15,
       ),
-      AnalyticsDateRange.thisYear => _yearTrend(source),
-      AnalyticsDateRange.allTime => _allHistoryTrend(source),
+      AnalyticsDateRange.thisYear => _monthlyTrend(source, now, allTime: false),
+      AnalyticsDateRange.allTime => _monthlyTrend(source, now, allTime: true),
     };
   }
 
   _AnalyticsTrend _periodTrend(
-    Iterable<IncomingReportItem> source, {
+    Iterable<IncomingReportItem> source,
+    DateTime now, {
     required int days,
     required int bucketDays,
   }) {
-    final today = DateTime.now();
+    final today = DateTime.utc(now.year, now.month, now.day);
     final bucketCount = (days / bucketDays).ceil();
     final counts = List<int>.filled(bucketCount, 0);
     for (final report in source) {
-      final date = report.createdAt;
+      final date = report.createdAt?.toUtc();
       if (date == null) continue;
-      final distance = _dayDistance(today, date);
+      final distance = today
+          .difference(DateTime.utc(date.year, date.month, date.day))
+          .inDays;
       if (distance < 0 || distance >= days) continue;
       counts[bucketCount - 1 - (distance ~/ bucketDays)]++;
     }
@@ -621,64 +648,60 @@ class MinistryDataDirectory {
     );
   }
 
-  _AnalyticsTrend _yearTrend(Iterable<IncomingReportItem> source) {
-    final now = DateTime.now();
-    final counts = List<int>.filled(now.month, 0);
+  _AnalyticsTrend _monthlyTrend(
+    Iterable<IncomingReportItem> source,
+    DateTime now, {
+    required bool allTime,
+  }) {
+    final thisMonth = now.year * 12 + now.month - 1;
+    final months = <int>[];
     for (final report in source) {
-      final date = report.createdAt;
-      if (date == null || date.year != now.year || date.month > now.month) {
+      final date = report.createdAt?.toUtc();
+      if (date == null ||
+          date.isAfter(now) ||
+          (!allTime && date.year != now.year)) {
         continue;
       }
-      counts[date.month - 1]++;
+      months.add(date.year * 12 + date.month - 1);
     }
-    return _AnalyticsTrend(
-      values: _normalize(counts),
-      startLabel: _monthLabel(1),
-      midLabel: _monthLabel(((now.month - 1) ~/ 2) + 1),
-      endLabel: _monthLabel(now.month),
-    );
-  }
-
-  _AnalyticsTrend _allHistoryTrend(Iterable<IncomingReportItem> source) {
-    final now = DateTime.now();
-    final dates = source
-        .map((report) => report.createdAt)
-        .whereType<DateTime>()
-        .where((date) => _dayDistance(now, date) >= 0)
-        .toList();
-    if (dates.isEmpty) {
-      return const _AnalyticsTrend(
-        values: [0],
-        startLabel: 'No activity',
-        midLabel: 'No activity',
-        endLabel: 'Today',
-      );
-    }
-    dates.sort();
-    final days = _dayDistance(now, dates.first) + 1;
-    final bucketDays = math.max(1, (days / 6).ceil());
-    final bucketCount = (days / bucketDays).ceil();
+    final firstMonth = allTime
+        ? months.fold(thisMonth, math.min)
+        : now.year * 12;
+    final span = thisMonth - firstMonth + 1;
+    final monthsPerBar = (span / 12).ceil();
+    final bucketCount = (span / monthsPerBar).ceil();
     final counts = List<int>.filled(bucketCount, 0);
-    for (final date in dates) {
-      final distance = _dayDistance(now, date);
-      counts[bucketCount - 1 - (distance ~/ bucketDays)]++;
+    for (final month in months) {
+      counts[(month - firstMonth) ~/ monthsPerBar]++;
     }
+    final labels = [
+      for (var index = 0; index < bucketCount; index++)
+        _analyticsMonthLabel(
+          firstMonth + index * monthsPerBar,
+          math.min(thisMonth, firstMonth + (index + 1) * monthsPerBar - 1),
+          allTime: allTime,
+        ),
+    ];
     return _AnalyticsTrend(
       values: _normalize(counts),
-      startLabel: _shortDate(dates.first),
-      midLabel: _shortDate(
-        DateTime(now.year, now.month, now.day).subtract(
-          Duration(days: (days - 1) ~/ 2),
-        ),
-      ),
-      endLabel: 'Today',
+      startLabel: labels.first,
+      midLabel: labels[(labels.length - 1) ~/ 2],
+      endLabel: labels.last,
+      bucketLabels: labels,
     );
   }
 
-  int _dayDistance(DateTime from, DateTime to) =>
-      DateTime(from.year, from.month, from.day)
-          .difference(DateTime(to.year, to.month, to.day))
-          .inDays;
+  String _analyticsMonthLabel(int start, int end, {required bool allTime}) {
+    final first = _monthLabel(start % 12 + 1);
+    if (!allTime) return first;
+    final startYear = start ~/ 12;
+    if (start == end) return '$first\n$startYear';
+    final last = _monthLabel(end % 12 + 1);
+    final endYear = end ~/ 12;
+    return startYear == endYear
+        ? '$first–$last\n$startYear'
+        : '$first $startYear–\n$last $endYear';
+  }
 
   String _daysAgoLabel(int days) => days == 0 ? 'Today' : '$days days ago';
 
@@ -696,8 +719,6 @@ class MinistryDataDirectory {
     'Nov',
     'Dec',
   ][month - 1];
-
-  String _shortDate(DateTime date) => '${_monthLabel(date.month)} ${date.day}';
 
   List<int> _normalize(List<int> values) {
     final maximum = values.fold<int>(0, math.max);
@@ -755,10 +776,12 @@ class _AnalyticsTrend {
     required this.startLabel,
     required this.midLabel,
     required this.endLabel,
+    this.bucketLabels = const [],
   });
 
   final List<int> values;
   final String startLabel;
   final String midLabel;
   final String endLabel;
+  final List<String> bucketLabels;
 }

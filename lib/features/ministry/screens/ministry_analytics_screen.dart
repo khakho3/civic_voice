@@ -473,17 +473,24 @@ class _AnalyticsContent extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: AppSpacing.md),
-              SimpleBarChart(values: data.trendValues),
-              const SizedBox(height: AppSpacing.sm),
-              Wrap(
-                alignment: WrapAlignment.spaceBetween,
-                runSpacing: AppSpacing.xs,
-                children: [
-                  Text(data.trendStartLabel, style: textTheme.bodySmall),
-                  Text(data.trendMidLabel, style: textTheme.bodySmall),
-                  Text(data.trendEndLabel, style: textTheme.bodySmall),
-                ],
+              SimpleBarChart(
+                values: data.trendValues,
+                labels: data.trendBucketLabels.isEmpty
+                    ? null
+                    : data.trendBucketLabels,
               ),
+              if (data.trendBucketLabels.isEmpty) ...[
+                const SizedBox(height: AppSpacing.sm),
+                Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  runSpacing: AppSpacing.xs,
+                  children: [
+                    Text(data.trendStartLabel, style: textTheme.bodySmall),
+                    Text(data.trendMidLabel, style: textTheme.bodySmall),
+                    Text(data.trendEndLabel, style: textTheme.bodySmall),
+                  ],
+                ),
+              ],
             ],
           ),
         ),
