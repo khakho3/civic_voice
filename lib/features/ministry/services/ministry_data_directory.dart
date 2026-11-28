@@ -298,24 +298,24 @@ class MinistryDataDirectory {
   }
 
   MinistryAnalyticsData get analytics =>
-      _buildAnalytics(reports, 'All live reports');
+      analyticsFor(AnalyticsDateRange.allTime);
 
   MinistryAnalyticsData analyticsFor(AnalyticsDateRange range) {
     final days = switch (range) {
+      AnalyticsDateRange.allTime => null,
       AnalyticsDateRange.last7Days => 7,
       AnalyticsDateRange.last30Days => 30,
       AnalyticsDateRange.last90Days => 90,
       AnalyticsDateRange.thisYear =>
         DateTime.now().difference(DateTime(DateTime.now().year)).inDays + 1,
     };
-    return _buildAnalytics(_reportsSince(days), range.label, range: range);
+    return _buildAnalytics(days == null ? reports : _reportsSince(days), range);
   }
 
   MinistryAnalyticsData _buildAnalytics(
     List<IncomingReportItem> source,
-    String rangeLabel, {
-    AnalyticsDateRange? range,
-  }) {
+    AnalyticsDateRange range,
+  ) {
     final total = source.length;
     int count(ReportStatus status) =>
         source.where((r) => r.status == status).length;
@@ -372,7 +372,7 @@ class MinistryDataDirectory {
     }).toList();
     final trend = _analyticsTrend(source, range);
     return MinistryAnalyticsData(
-      dateRangeLabel: rangeLabel,
+      dateRangeLabel: range.label,
       totalReports: total,
       resolutionRate: _percent(resolved, total).toDouble(),
       trendValues: trend.values,
@@ -575,7 +575,7 @@ class MinistryDataDirectory {
 
   _AnalyticsTrend _analyticsTrend(
     Iterable<IncomingReportItem> source,
-    AnalyticsDateRange? range,
+    AnalyticsDateRange range,
   ) {
     return switch (range) {
       AnalyticsDateRange.last7Days => _periodTrend(
@@ -594,7 +594,7 @@ class MinistryDataDirectory {
         bucketDays: 15,
       ),
       AnalyticsDateRange.thisYear => _yearTrend(source),
-      null => _allHistoryTrend(source),
+      AnalyticsDateRange.allTime => _allHistoryTrend(source),
     };
   }
 

@@ -797,7 +797,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Last 30 Days'), findsOneWidget);
+      expect(find.text('All Time'), findsOneWidget);
       expect(find.text('Category'), findsOneWidget);
       expect(find.text('Status'), findsOneWidget);
       expect(find.text('Municipality'), findsOneWidget);
@@ -915,7 +915,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Last 30 Days'));
+      await tester.tap(find.text('All Time'));
       await tester.pumpAndSettle();
 
       expect(find.text('Last 7 Days'), findsOneWidget);
@@ -925,7 +925,13 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Last 7 Days'), findsOneWidget);
-      expect(find.text('Last 30 Days'), findsNothing);
+      expect(find.text('All Time'), findsNothing);
+
+      await tester.tap(find.text('Last 7 Days'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('All Time'));
+      await tester.pumpAndSettle();
+      expect(find.text('All Time'), findsOneWidget);
     },
   );
 
@@ -992,7 +998,7 @@ void main() {
       expect(find.text('Refresh'), findsOneWidget);
       // Unlike MIN-001 Dashboard, the date range/dimension chrome stays
       // visible for this state — confirmed against the approved frame.
-      expect(find.text('Last 30 Days'), findsOneWidget);
+      expect(find.text('All Time'), findsOneWidget);
       expect(find.text('Category'), findsOneWidget);
     },
   );

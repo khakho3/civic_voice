@@ -81,6 +81,8 @@ void main() {
   test('analytics date range and insights filters change their data', () {
     final directory = MinistryDataDirectory.instance;
 
+    expect(directory.analyticsFor(AnalyticsDateRange.allTime).totalReports, 3);
+
     final last7 = directory.analyticsFor(AnalyticsDateRange.last7Days);
     expect(last7.totalReports, 2);
     expect(last7.trendValues, [0, 100, 0, 0, 100, 0, 0]);

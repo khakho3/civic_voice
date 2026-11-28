@@ -81,7 +81,7 @@ class _MinistryAnalyticsScreenState extends State<MinistryAnalyticsScreen> {
   MinistryAnalyticsData? get _data =>
       widget.dataForRange?.call(_dateRange) ?? widget.data;
   AnalyticsDimension _dimension = AnalyticsDimension.category;
-  AnalyticsDateRange _dateRange = AnalyticsDateRange.last30Days;
+  AnalyticsDateRange _dateRange = AnalyticsDateRange.allTime;
 
   @override
   void didUpdateWidget(covariant MinistryAnalyticsScreen oldWidget) {
@@ -104,7 +104,7 @@ class _MinistryAnalyticsScreenState extends State<MinistryAnalyticsScreen> {
   void _clearFilters() {
     setState(() {
       _dimension = AnalyticsDimension.category;
-      _dateRange = AnalyticsDateRange.last30Days;
+      _dateRange = AnalyticsDateRange.allTime;
       _state = MinistryAnalyticsViewState.loaded;
     });
   }
