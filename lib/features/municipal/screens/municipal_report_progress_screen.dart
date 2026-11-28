@@ -489,14 +489,14 @@ class _ProgressBody extends StatelessWidget {
       children: [
         _SummaryCard(data: data),
         if (data.failureNote != null) ...[
-          const SizedBox(height: AppSpacing.md),
+          const SizedBox(height: AppSpacing.lg),
           _FailureNoticeCard(reason: data.failureNote!),
         ],
-        const SizedBox(height: AppSpacing.md),
+        const SizedBox(height: AppSpacing.lg),
         const Text(
           'Completion evidence is supplied by the maintenance team. Officers review it here; they do not upload or mark work complete.',
         ),
-        const SizedBox(height: AppSpacing.md),
+        const SizedBox(height: AppSpacing.sm),
         Text(data.latestUpdateNote),
         for (final photo in data.evidencePhotoUrls)
           Padding(
@@ -517,16 +517,16 @@ class _ProgressBody extends StatelessWidget {
             ),
           ),
         if (cached) ...[
-          const SizedBox(height: AppSpacing.md),
+          const SizedBox(height: AppSpacing.lg),
           _SyncPendingCard(
             pendingCount: data.cachedActivity.length,
             onRetry: onRetrySync,
           ),
         ],
-        const SizedBox(height: AppSpacing.md),
+        const SizedBox(height: AppSpacing.lg),
         _StatusTimelineCard(key: timelineKey, data: data),
         if (cached) ...[
-          const SizedBox(height: AppSpacing.md),
+          const SizedBox(height: AppSpacing.lg),
           _RecentActivityCard(entries: data.cachedActivity),
         ],
       ],
@@ -894,9 +894,13 @@ class _SuccessBody extends StatelessWidget {
     final textTheme = Theme.of(context).textTheme;
 
     return ListView(
-      padding: const EdgeInsets.all(AppSpacing.md),
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.md,
+        AppSpacing.md,
+        AppSpacing.md,
+        AppSpacing.xl,
+      ),
       children: [
-        const SizedBox(height: AppSpacing.md),
         Container(
           width: 64,
           height: 64,
@@ -940,7 +944,7 @@ class _SuccessBody extends StatelessWidget {
             child: const Text('Share Summary'),
           ),
         ),
-        const SizedBox(height: AppSpacing.xl),
+        const SizedBox(height: AppSpacing.lg),
         _CaseSummaryCard(
           summary: data.caseSummary,
           photos: data.evidencePhotoUrls,

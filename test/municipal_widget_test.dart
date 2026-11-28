@@ -30,7 +30,11 @@ import 'package:civic_voice/models/team_availability.dart';
 import 'package:civic_voice/utils/time_greeting.dart';
 import 'package:civic_voice/services/notification_directory.dart';
 import 'package:civic_voice/widgets/collapsible_list_header.dart';
+import 'package:civic_voice/widgets/glass_card.dart';
 import 'package:civic_voice/widgets/profile_edit_button.dart';
+
+Finder _sectionCard(String label) =>
+    find.ancestor(of: find.text(label), matching: find.byType(GlassCard));
 
 /// Replaces the live `MaintenanceTeamDirectory` with 4 predictable teams for
 /// the Assign Team tests below, restoring the original directory state
@@ -462,6 +466,11 @@ void main() {
       expect(find.text('Evidence (2)'), findsOneWidget);
       expect(find.text('Reject'), findsOneWidget);
       expect(find.text('Verify Report'), findsOneWidget);
+      expect(
+        tester.getTopLeft(_sectionCard('Contact Citizen')).dy -
+            tester.getBottomLeft(_sectionCard('Citizen Information')).dy,
+        closeTo(AppSpacing.lg, 0.1),
+      );
     },
   );
 
@@ -1277,7 +1286,17 @@ void main() {
       expect(find.text('Unit Alpha'), findsOneWidget);
 
       expect(find.text('Mark Resolved'), findsNothing);
-      expect(find.textContaining('Officers review it here'), findsOneWidget);
+      final guidance = find.textContaining('Officers review it here');
+      final update = find.textContaining('Applying cold-mix asphalt').first;
+      expect(
+        tester.getTopLeft(guidance).dy -
+            tester.getBottomLeft(_sectionCard('Main St. Pothole Repair')).dy,
+        closeTo(AppSpacing.lg, 0.1),
+      );
+      expect(
+        tester.getTopLeft(update).dy - tester.getBottomLeft(guidance).dy,
+        closeTo(AppSpacing.sm, 0.1),
+      );
     },
   );
 
@@ -1564,6 +1583,11 @@ void main() {
       expect(find.text('Resolution Timeline'), findsOneWidget);
       expect(find.text('Share Summary'), findsOneWidget);
       expect(find.text('Archive Report'), findsOneWidget);
+      expect(
+        tester.getTopLeft(_sectionCard('Resolution Timeline')).dy -
+            tester.getBottomLeft(_sectionCard('Verified Evidence')).dy,
+        closeTo(AppSpacing.lg, 0.1),
+      );
     },
   );
 

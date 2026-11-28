@@ -111,15 +111,15 @@ class _DetailsBody extends StatelessWidget {
       ),
       children: [
         _SummaryCard(data: data),
-        const SizedBox(height: AppSpacing.md),
+        const SizedBox(height: AppSpacing.lg),
         _StatsRow(data: data),
-        const SizedBox(height: AppSpacing.md),
+        const SizedBox(height: AppSpacing.lg),
         _EvidenceCard(
           photoCount: data.evidencePhotoCount,
           photoUrls: data.evidencePhotoUrls,
           isRejected: data.isRejected,
         ),
-        const SizedBox(height: AppSpacing.md),
+        const SizedBox(height: AppSpacing.lg),
         _TimelineCard(data: data),
       ],
     );

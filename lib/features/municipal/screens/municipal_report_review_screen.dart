@@ -324,7 +324,7 @@ class _ReviewBody extends StatelessWidget {
           title: 'Citizen Information',
           child: _CitizenInfo(data: data),
         ),
-        const SizedBox(height: AppSpacing.md),
+        const SizedBox(height: AppSpacing.lg),
         _SectionCard(
           icon: AppIcons.phone,
           title: 'Contact Citizen',
@@ -341,7 +341,7 @@ class _ReviewBody extends StatelessWidget {
           ),
         ),
         if (data.officerName != 'Not claimed yet') ...[
-          const SizedBox(height: AppSpacing.md),
+          const SizedBox(height: AppSpacing.lg),
           _SectionCard(
             icon: AppIcons.municipalOfficer,
             title: 'Review Ownership',
@@ -352,27 +352,27 @@ class _ReviewBody extends StatelessWidget {
             ),
           ),
         ],
-        const SizedBox(height: AppSpacing.md),
+        const SizedBox(height: AppSpacing.lg),
         _SectionCard(
           icon: AppIcons.report,
           title: 'Report Details',
           child: _ReportDetails(data: data),
         ),
         if (data.confidence != null) ...[
-          const SizedBox(height: AppSpacing.md),
+          const SizedBox(height: AppSpacing.lg),
           _SectionCard(
             icon: AppIcons.verify,
             title: 'Confidence Signals',
             child: _ConfidenceSignals(data: data),
           ),
         ],
-        const SizedBox(height: AppSpacing.md),
+        const SizedBox(height: AppSpacing.lg),
         _SectionCard(
           icon: AppIcons.camera,
           title: 'Evidence (${data.evidencePhotoUrls.length})',
           child: _EvidenceGallery(photoUrls: data.evidencePhotoUrls),
         ),
-        const SizedBox(height: AppSpacing.md),
+        const SizedBox(height: AppSpacing.lg),
         _SectionCard(
           icon: AppIcons.location,
           title: 'Location',
@@ -382,7 +382,7 @@ class _ReviewBody extends StatelessWidget {
             locationLabel: data.locationLabel,
           ),
         ),
-        const SizedBox(height: AppSpacing.md),
+        const SizedBox(height: AppSpacing.lg),
         _SectionCard(
           icon: AppIcons.task,
           title: 'Timeline',
@@ -430,7 +430,7 @@ class _SectionCard extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: AppSpacing.md),
+          const SizedBox(height: AppSpacing.sm),
           child,
         ],
       ),
