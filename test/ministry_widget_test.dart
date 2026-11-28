@@ -25,6 +25,7 @@ import 'package:civic_voice/models/region.dart';
 import 'package:civic_voice/widgets/glass_dialog_backdrop.dart';
 import 'package:civic_voice/widgets/profile_edit_button.dart';
 import 'package:civic_voice/widgets/simple_bar_chart.dart';
+import 'package:civic_voice/widgets/glass_card.dart';
 
 /// Stands in for the real platform channel implementation, which never
 /// resolves in a widget test — there's no host app registered to answer
@@ -1251,14 +1252,15 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Municipal Performance'), findsOneWidget);
-      expect(
-        find.text(
-          'Aggregated response and resolution metrics across '
-          'municipalities.',
-        ),
-        findsOneWidget,
+      final subtitle = find.text(
+        'Aggregated response and resolution metrics across municipalities.',
       );
+      expect(subtitle, findsOneWidget);
       expect(find.text('All Regions'), findsOneWidget);
+      expect(
+        tester.getTopLeft(subtitle).dy,
+        greaterThanOrEqualTo(tester.getBottomLeft(find.text('All Regions')).dy),
+      );
       expect(find.text('All'), findsOneWidget);
       expect(find.text('Top 10'), findsOneWidget);
       // "Needs Attention" — the widest chip — sits beyond the
@@ -1289,7 +1291,16 @@ void main() {
       expect(find.text('Kumasi Metropolitan'), findsOneWidget);
       expect(find.text('Tamale Metropolitan'), findsOneWidget);
 
-      expect(find.text('Efficiency Trend'), findsOneWidget);
+      final trendHeading = find.text('Efficiency Trend');
+      final chartCard = find.ancestor(
+        of: find.byType(SimpleBarChart),
+        matching: find.byType(GlassCard),
+      );
+      expect(trendHeading, findsOneWidget);
+      expect(
+        tester.getTopLeft(chartCard).dy - tester.getBottomLeft(trendHeading).dy,
+        closeTo(AppSpacing.sm, 1),
+      );
       expect(
         find.text('Last 7 days · genuine report activity'),
         findsOneWidget,
@@ -1316,12 +1327,17 @@ void main() {
       );
       await tester.pumpAndSettle();
 
+      final chart = find.byType(SimpleBarChart);
+      final data = ministryMunicipalPerformanceFixture();
+      expect(tester.widget<SimpleBarChart>(chart).values, data.responseTrend);
+
       // "Resolution" also appears as a stat card label — target the toggle
       // specifically via .last (it's built after the stat cards in tree
       // order).
       await tester.tap(find.text('Resolution').last);
       await tester.pumpAndSettle();
 
+      expect(tester.widget<SimpleBarChart>(chart).values, data.resolutionTrend);
       expect(tester.takeException(), isNull);
     },
   );

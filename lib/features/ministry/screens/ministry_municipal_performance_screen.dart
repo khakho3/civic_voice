@@ -547,43 +547,51 @@ class _PerformanceContent extends StatelessWidget {
         if (leaders.isEmpty)
           _InlineEmptyHint(onClear: onClearFilters)
         else
-          for (final leader in leaders)
-            Padding(
-              padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-              child: _RegionalLeaderRow(
-                item: leader,
-                onTap: onOpenMunicipality == null
-                    ? null
-                    : () => onOpenMunicipality!(leader),
-              ),
+          for (final (index, leader) in leaders.indexed) ...[
+            if (index > 0) const SizedBox(height: AppSpacing.sm),
+            _RegionalLeaderRow(
+              item: leader,
+              onTap: onOpenMunicipality == null
+                  ? null
+                  : () => onOpenMunicipality!(leader),
             ),
-        const SizedBox(height: AppSpacing.md),
+          ],
+        const SizedBox(height: AppSpacing.lg),
+        Semantics(
+          header: true,
+          child: Text('Efficiency Trend', style: textTheme.titleMedium),
+        ),
+        const SizedBox(height: AppSpacing.sm),
         GlassCard(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('Efficiency Trend', style: textTheme.titleMedium),
-              const SizedBox(height: AppSpacing.xs),
-              Wrap(
-                spacing: AppSpacing.sm,
-                runSpacing: AppSpacing.xs,
-                children: [
-                  for (final option in EfficiencyMetric.values)
-                    _MetricToggle(
-                      label: option.label,
-                      selected: option == metric,
-                      onTap: () => onMetricChanged(option),
-                    ),
-                ],
+              IntrinsicHeight(
+                child: Row(
+                  spacing: AppSpacing.sm,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (final option in EfficiencyMetric.values)
+                      Expanded(
+                        child: _MetricToggle(
+                          label: option.label,
+                          selected: option == metric,
+                          onTap: () => onMetricChanged(option),
+                        ),
+                      ),
+                  ],
+                ),
               ),
               const SizedBox(height: AppSpacing.md),
-              SimpleBarChart(values: trendValues),
-              const SizedBox(height: AppSpacing.sm),
-              Text(
-                data.trendCaption,
-                style: textTheme.bodySmall,
-                textAlign: TextAlign.center,
-              ),
+              if (trendValues.any((value) => value > 0)) ...[
+                SimpleBarChart(values: trendValues),
+                const SizedBox(height: AppSpacing.sm),
+                Text(data.trendCaption, style: textTheme.bodySmall),
+              ] else
+                Text(
+                  'No activity recorded in the last 7 days.',
+                  style: textTheme.bodySmall,
+                ),
             ],
           ),
         ),
@@ -703,34 +711,41 @@ class _MetricToggle extends StatelessWidget {
   const _MetricToggle({
     required this.label,
     required this.selected,
-    this.onTap,
+    required this.onTap,
   });
 
   final String label;
   final bool selected;
-  final VoidCallback? onTap;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
+    final semantic = AppSemanticColors.of(context);
+    return Semantics(
+      selected: selected,
+      child: Material(
+        color: selected
+            ? semantic.actionFill.withValues(alpha: 0.16)
+            : colorScheme.surfaceContainerHighest,
         borderRadius: AppRadius.allSm,
-        onTap: onTap,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 44),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
-            child: Center(
-              child: Text(
-                label,
-                style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                  color: selected
-                      ? AppSemanticColors.of(context).actionText
-                      : colorScheme.onSurfaceVariant,
-                  fontWeight: selected ? AppFontWeight.semiBold : null,
-                ),
+        child: InkWell(
+          borderRadius: AppRadius.allSm,
+          onTap: onTap,
+          child: Container(
+            alignment: Alignment.center,
+            constraints: const BoxConstraints(
+              minHeight: AppDimensions.controlHeightStandard,
+            ),
+            padding: const EdgeInsets.all(AppSpacing.sm),
+            child: Text(
+              label,
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                color: selected
+                    ? semantic.actionText
+                    : colorScheme.onSurfaceVariant,
+                fontWeight: selected ? AppFontWeight.semiBold : null,
               ),
             ),
           ),
