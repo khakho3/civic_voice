@@ -361,18 +361,15 @@ class _ResolvedReportsBody extends StatelessWidget {
         // drags, and the hidden search chrome could never be pulled back
         // out.
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: EdgeInsets.fromLTRB(
-          AppSpacing.md,
-          AppSpacing.sm,
-          AppSpacing.md,
-          AppSpacing.xl + MunicipalScaffold.contentPadding(context).bottom,
-        ),
+        padding: MunicipalScaffold.reportListPadding(context),
         children: [
           _StatsRow(stats: stats),
-          const SizedBox(height: AppSpacing.md),
           if (reports.isEmpty)
             Padding(
-              padding: const EdgeInsets.symmetric(vertical: AppSpacing.xl),
+              padding: const EdgeInsets.only(
+                top: AppSpacing.xl + AppSpacing.sm,
+                bottom: AppSpacing.xl,
+              ),
               child: Text(
                 'No closed reports match your search.',
                 style: textTheme.bodyMedium,
@@ -380,17 +377,14 @@ class _ResolvedReportsBody extends StatelessWidget {
               ),
             )
           else
-            for (final report in reports)
-              Padding(
-                padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-                child: _ResolvedReportCard(
-                  report: report,
-                  cached: cached,
-                  onTap: onReportTap == null
-                      ? null
-                      : () => onReportTap!(report),
-                ),
+            for (final report in reports) ...[
+              const SizedBox(height: AppSpacing.sm),
+              _ResolvedReportCard(
+                report: report,
+                cached: cached,
+                onTap: onReportTap == null ? null : () => onReportTap!(report),
               ),
+            ],
         ],
       ),
     );

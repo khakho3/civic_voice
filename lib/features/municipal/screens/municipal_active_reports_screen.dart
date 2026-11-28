@@ -423,12 +423,7 @@ class _ActiveReportsBody extends StatelessWidget {
       ),
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: EdgeInsets.fromLTRB(
-          AppSpacing.md,
-          0,
-          AppSpacing.md,
-          AppSpacing.xl + MunicipalScaffold.contentPadding(context).bottom,
-        ),
+        padding: MunicipalScaffold.reportListPadding(context),
         children: [
           Row(
             children: [
@@ -450,15 +445,15 @@ class _ActiveReportsBody extends StatelessWidget {
                 style: textTheme.bodyMedium,
                 textAlign: TextAlign.center,
               ),
-            ),
-          for (final report in reports)
-            Padding(
-              padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-              child: _ActiveReportCard(
+            )
+          else
+            for (final report in reports) ...[
+              const SizedBox(height: AppSpacing.sm),
+              _ActiveReportCard(
                 report: report,
                 onTap: onReportTap == null ? null : () => onReportTap!(report),
               ),
-            ),
+            ],
         ],
       ),
     );

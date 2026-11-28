@@ -109,6 +109,15 @@ class MunicipalScaffold extends StatelessWidget {
     );
   }
 
+  /// Insets for report lists that start below the search and filter rail.
+  static EdgeInsets reportListPadding(BuildContext context) =>
+      EdgeInsets.fromLTRB(
+        AppSpacing.md,
+        AppSpacing.sm,
+        AppSpacing.md,
+        contentPadding(context).bottom + AppSpacing.xl,
+      );
+
   static double bottomNavHeight(BuildContext context) =>
       AppDimensions.bottomNavHeight *
       (MediaQuery.textScalerOf(context).scale(AppFontSize.caption) /

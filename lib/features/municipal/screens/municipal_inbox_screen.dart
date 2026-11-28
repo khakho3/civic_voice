@@ -466,12 +466,7 @@ class _ReportList extends StatelessWidget {
       // filtered-down) list fit the viewport — see Resolved Reports for
       // the failure mode this prevents.
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: EdgeInsets.fromLTRB(
-        AppSpacing.md,
-        AppSpacing.md,
-        AppSpacing.md,
-        AppSpacing.md + MunicipalScaffold.contentPadding(context).bottom,
-      ),
+      padding: MunicipalScaffold.reportListPadding(context),
       itemCount: reports.length,
       separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.sm),
       itemBuilder: (context, index) => _ReportCard(
@@ -599,12 +594,7 @@ class _ReportListSkeleton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ListView.separated(
-      padding: EdgeInsets.fromLTRB(
-        AppSpacing.md,
-        AppSpacing.md,
-        AppSpacing.md,
-        AppSpacing.md + MunicipalScaffold.contentPadding(context).bottom,
-      ),
+      padding: MunicipalScaffold.reportListPadding(context),
       itemCount: 3,
       separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.sm),
       itemBuilder: (context, _) => _ReportCardSkeleton(),

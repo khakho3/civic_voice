@@ -8,6 +8,7 @@ import 'package:civic_voice/features/municipal/screens/municipal_report_progress
 import 'package:civic_voice/features/municipal/screens/municipal_resolved_reports_screen.dart';
 import 'package:civic_voice/features/municipal/services/municipal_report_directory.dart';
 import 'package:civic_voice/features/municipal/widgets/municipal_detail_header.dart';
+import 'package:civic_voice/features/municipal/widgets/municipal_scaffold.dart';
 import 'package:civic_voice/models/report_status.dart';
 import 'package:civic_voice/widgets/glass_card.dart';
 import 'package:civic_voice/widgets/status_badge.dart';
@@ -151,6 +152,7 @@ void main() {
                 ),
               };
               await show(tester, screen, width, scale, dark, direction);
+              final title = find.text(report.title);
               if (name == 'home') {
                 final locality = find.text('Fixture Municipal Assembly');
                 final firstStatCard = find.ancestor(
@@ -162,8 +164,36 @@ void main() {
                       tester.getRect(locality).bottom,
                   closeTo(AppSpacing.sm, 1),
                 );
+              } else {
+                final list = find.ancestor(
+                  of: title,
+                  matching: find.byType(ListView),
+                );
+                final body = tester.widget<ListView>(list);
+                final context = tester.element(list);
+                final padding = body.padding! as EdgeInsets;
+                expect(padding.top, AppSpacing.sm);
+                expect(
+                  padding.bottom,
+                  MunicipalScaffold.contentPadding(context).bottom +
+                      AppSpacing.xl,
+                );
+                final aboveCard = name == 'inbox'
+                    ? find.byKey(const ValueKey('expanded_header'))
+                    : find.byWidget(
+                        (body.childrenDelegate as SliverChildListDelegate)
+                            .children
+                            .first,
+                      );
+                final firstCard = find
+                    .ancestor(of: title, matching: find.byType(GlassCard))
+                    .first;
+                expect(
+                  tester.getTopLeft(firstCard).dy -
+                      tester.getBottomLeft(aboveCard).dy,
+                  closeTo(AppSpacing.sm, 1),
+                );
               }
-              final title = find.text(report.title);
               await tester.scrollUntilVisible(
                 title,
                 350,
