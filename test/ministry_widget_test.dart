@@ -1,6 +1,7 @@
 import 'package:civic_voice/services/app_cache_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:url_launcher_platform_interface/link.dart';
 import 'package:url_launcher_platform_interface/url_launcher_platform_interface.dart';
@@ -26,6 +27,7 @@ import 'package:civic_voice/widgets/glass_dialog_backdrop.dart';
 import 'package:civic_voice/widgets/profile_edit_button.dart';
 import 'package:civic_voice/widgets/simple_bar_chart.dart';
 import 'package:civic_voice/widgets/glass_card.dart';
+import 'package:civic_voice/widgets/status_badge.dart';
 
 /// Stands in for the real platform channel implementation, which never
 /// resolves in a widget test — there's no host app registered to answer
@@ -1863,66 +1865,80 @@ void main() {
     expect(find.text('24,812'), findsNothing);
   });
 
-  testWidgets(
-    'Ministry Reports Overview keeps a long Awaiting Confirmation row readable '
-    'on a narrow phone',
-    (WidgetTester tester) async {
-      tester.view.physicalSize = const Size(375, 2600);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
+  for (final (width, scale) in [(390.0, 1.0), (320.0, 1.0), (320.0, 2.0)]) {
+    testWidgets(
+      'Ministry report badge stays top-right at width $width and scale $scale',
+      (WidgetTester tester) async {
+        tester.view.physicalSize = Size(width, 1600);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
 
-      const title =
-          'Long drainage obstruction report requiring confirmation from the assembly';
-      const location = 'Accra Metropolitan · Sanitation';
-      const date = 'Yesterday';
+        const title =
+            'Long drainage obstruction report requiring confirmation from the assembly';
+        const location = 'Accra Metropolitan · Sanitation';
+        const date = 'Yesterday';
 
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.light,
-          home: const MinistryReportsScreen(
-            data: MinistryReportsData(
-              stats: MinistryReportsStats(
-                aggregatedReports: 1,
-                underReview: 0,
-                resolved: 0,
-              ),
-              reports: [
-                ReportSummaryItem(
-                  title: title,
-                  municipality: 'Accra Metropolitan',
-                  region: Region.greaterAccra,
-                  category: 'Sanitation',
-                  status: ReportStatus.pendingApproval,
-                  dateLabel: date,
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.light,
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(
+                context,
+              ).copyWith(textScaler: TextScaler.linear(scale)),
+              child: child!,
+            ),
+            home: const MinistryReportsScreen(
+              data: MinistryReportsData(
+                stats: MinistryReportsStats(
+                  aggregatedReports: 1,
+                  underReview: 0,
+                  resolved: 0,
                 ),
-              ],
+                reports: [
+                  ReportSummaryItem(
+                    title: title,
+                    municipality: 'Accra Metropolitan',
+                    region: Region.greaterAccra,
+                    category: 'Sanitation',
+                    status: ReportStatus.pendingApproval,
+                    dateLabel: date,
+                  ),
+                ],
+              ),
             ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
+        );
+        await tester.pumpAndSettle();
 
-      final titleFinder = find.text(title);
-      final locationFinder = find.text(location);
-      final statusFinder = find.text('Awaiting Confirmation');
-      final dateFinder = find.text(date);
+        final titleFinder = find.text(title);
+        final locationFinder = find.text(location);
+        final statusFinder = find.text('Awaiting Confirmation');
+        final dateFinder = find.text(date);
+        final badgeFinder = find.byType(ReportStatusBadge);
+        final cardFinder = find.ancestor(
+          of: titleFinder,
+          matching: find.byType(GlassCard),
+        );
 
-      expect(titleFinder, findsOneWidget);
-      expect(locationFinder, findsOneWidget);
-      expect(statusFinder, findsOneWidget);
-      expect(dateFinder, findsOneWidget);
-      expect(
-        tester.getTopLeft(statusFinder).dy,
-        greaterThan(tester.getTopLeft(locationFinder).dy),
-      );
-      expect(
-        tester.getTopLeft(dateFinder).dy,
-        greaterThan(tester.getTopLeft(locationFinder).dy),
-      );
-      expect(tester.takeException(), isNull);
-    },
-  );
+        final card = tester.getRect(cardFinder);
+        final badge = tester.getRect(badgeFinder);
+        final heading = tester.getRect(titleFinder);
+        final metadata = tester.getRect(locationFinder);
+        final timestamp = tester.getRect(dateFinder);
+        expect(badge.top, closeTo(card.top + AppSpacing.md, 1));
+        expect(badge.right, closeTo(card.right - AppSpacing.md, 1));
+        expect(heading.overlaps(badge), isFalse);
+        expect(metadata.top, greaterThan(heading.bottom));
+        expect(timestamp.top, greaterThan(metadata.bottom));
+        expect(
+          tester.renderObject<RenderParagraph>(statusFinder).didExceedMaxLines,
+          isFalse,
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
 
   testWidgets(
     'Ministry Reports Overview shows the full report list in its loaded '

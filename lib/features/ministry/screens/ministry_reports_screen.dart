@@ -9,6 +9,7 @@ import '../../../core/widgets/ghana_refresh_indicator.dart';
 import '../../../models/region.dart';
 import '../../../widgets/app_state_message.dart';
 import '../../../widgets/glass_card.dart';
+import '../../../widgets/status_badge.dart';
 import '../models/ministry_reports_data.dart';
 import '../widgets/ministry_scaffold.dart';
 import '../widgets/region_picker_chip.dart';
@@ -594,95 +595,79 @@ class _StatCard extends StatelessWidget {
 class _ReportCard extends StatelessWidget {
   const _ReportCard({required this.item});
 
+  static const _minInlineHeadingWidth = 240.0;
+
   final ReportSummaryItem item;
 
   @override
   Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
+    final theme = Theme.of(context);
+    final textTheme = theme.textTheme;
+    final title = Text(item.title, style: textTheme.titleSmall);
+    final badge = ReportStatusBadge(status: item.status, maxLines: 3);
+    final textScale =
+        MediaQuery.textScalerOf(context).scale(AppFontSize.bodySmall) /
+        AppFontSize.bodySmall;
     return GlassCard(
-      child: Column(
+      child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                width: AppDimensions.controlHeightStandard,
-                height: AppDimensions.controlHeightStandard,
-                // Neutral leading glyph (F01): status color lives in the badge
-                // only, so it is not duplicated across the card.
-                decoration: BoxDecoration(
-                  color: Theme.of(context).colorScheme.surfaceContainer,
-                  borderRadius: AppRadius.allSm,
-                ),
-                child: Icon(
-                  item.status.icon,
-                  size: AppIconSize.md,
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                ),
-              ),
-              const SizedBox(width: AppSpacing.md),
-              Expanded(
-                child: Column(
+          Container(
+            width: AppDimensions.controlHeightStandard,
+            height: AppDimensions.controlHeightStandard,
+            decoration: BoxDecoration(
+              color: theme.colorScheme.surfaceContainer,
+              borderRadius: AppRadius.allSm,
+            ),
+            child: Icon(
+              item.status.icon,
+              size: AppIconSize.md,
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(width: AppSpacing.md),
+          Expanded(
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final stacked =
+                    constraints.maxWidth / textScale < _minInlineHeadingWidth;
+                return Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      item.title,
-                      style: textTheme.titleSmall,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    const SizedBox(height: 2),
+                    if (stacked) ...[
+                      Align(
+                        alignment: AlignmentDirectional.centerEnd,
+                        child: badge,
+                      ),
+                      const SizedBox(height: AppSpacing.sm),
+                      title,
+                    ] else
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(child: title),
+                          const SizedBox(width: AppSpacing.sm),
+                          ConstrainedBox(
+                            constraints: BoxConstraints(
+                              maxWidth: constraints.maxWidth / 2,
+                            ),
+                            child: badge,
+                          ),
+                        ],
+                      ),
+                    const SizedBox(height: AppSpacing.xs),
                     Text(
                       '${item.municipality} · ${item.category}',
                       style: textTheme.bodySmall,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
                     ),
+                    const SizedBox(height: AppSpacing.xs),
+                    Text(item.dateLabel, style: textTheme.bodySmall),
                   ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          Wrap(
-            spacing: AppSpacing.sm,
-            runSpacing: AppSpacing.xs,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              _StatusBadge(status: item.status),
-              Text(item.dateLabel, style: textTheme.bodySmall),
-            ],
+                );
+              },
+            ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _StatusBadge extends StatelessWidget {
-  const _StatusBadge({required this.status});
-
-  final ReportStatus status;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.sm,
-        vertical: 2,
-      ),
-      decoration: BoxDecoration(
-        color: status.color.withValues(alpha: 0.12),
-        borderRadius: AppRadius.allXl,
-      ),
-      child: Text(
-        status.label,
-        style: Theme.of(context).textTheme.labelSmall?.copyWith(
-          color: AppSemanticColors.of(context).foregroundFor(status.color),
-        ),
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
       ),
     );
   }
