@@ -151,6 +151,18 @@ void main() {
                 ),
               };
               await show(tester, screen, width, scale, dark, direction);
+              if (name == 'home') {
+                final locality = find.text('Fixture Municipal Assembly');
+                final firstStatCard = find.ancestor(
+                  of: find.text('New Reports'),
+                  matching: find.byType(GlassCard),
+                );
+                expect(
+                  tester.getRect(firstStatCard).top -
+                      tester.getRect(locality).bottom,
+                  closeTo(AppSpacing.sm, 1),
+                );
+              }
               final title = find.text(report.title);
               await tester.scrollUntilVisible(
                 title,

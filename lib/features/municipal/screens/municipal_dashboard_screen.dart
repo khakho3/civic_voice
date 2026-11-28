@@ -245,9 +245,9 @@ class _DashboardContent extends StatelessWidget {
           officerName: data.officerName,
           municipalityName: data.municipalityName,
         ),
-        const SizedBox(height: AppSpacing.md),
+        const SizedBox(height: AppSpacing.sm),
         _StatsGrid(stats: stats),
-        const SizedBox(height: AppSpacing.xl),
+        const SizedBox(height: AppSpacing.lg),
         if (MunicipalReportDirectory.instance.reports.value.any(
           (r) => r.status.name == 'pendingApproval',
         )) ...[
@@ -275,7 +275,7 @@ class _DashboardContent extends StatelessWidget {
               ],
             ),
           ),
-          const SizedBox(height: AppSpacing.md),
+          const SizedBox(height: AppSpacing.lg),
         ],
         _RecentReportsSection(
           reports: data.recentReports,
@@ -284,7 +284,7 @@ class _DashboardContent extends StatelessWidget {
           onReportTap: onReportTap,
         ),
         if (!empty) ...[
-          const SizedBox(height: AppSpacing.xl),
+          const SizedBox(height: AppSpacing.lg),
           _AssignmentSummaryCard(items: data.assignmentSummary),
         ],
       ],
