@@ -39,10 +39,10 @@ MunicipalDashboardData dashboard(IncomingReportItem report) =>
       officerName: 'Fixture Officer',
       municipalityName: 'Fixture Municipal Assembly',
       stats: const MunicipalDashboardStats(
-        newReports: 11,
-        underReview: 22,
-        assigned: 33,
-        resolved: 44,
+        newReports: 0,
+        underReview: 42,
+        assigned: 731,
+        resolved: 9876,
       ),
       recentReports: [report],
       assignmentSummary: const [],
@@ -95,9 +95,14 @@ void main() {
   }
 
   for (final dark in [false, true]) {
-    for (final (width, scale) in [(320.0, 2.0), (390.0, 1.0), (428.0, 2.0)]) {
+    for (final (width, scale, columns) in [
+      (320.0, 1.0, 2),
+      (320.0, 2.0, 1),
+      (390.0, 1.0, 2),
+      (1024.0, 1.0, 4),
+    ]) {
       testWidgets(
-        'Municipal metrics use the shared value-before-label hierarchy $width/$scale dark=$dark',
+        'Municipal metrics keep all four counts readable in $columns columns at $width/$scale dark=$dark',
         (tester) async {
           final report = fixture(ReportStatus.inProgress);
           MunicipalReportDirectory.instance.reports.value = [report];
@@ -109,17 +114,54 @@ void main() {
             dark,
             TextDirection.ltr,
           );
-          final value = find.text('11');
-          final label = find.text('New Reports');
-          await tester.ensureVisible(value);
+          final panel = find.ancestor(
+            of: find.text('New Reports'),
+            matching: find.byType(GlassCard),
+          );
+          final bounds = tester.getRect(panel);
+          final valuePositions = <Offset>[];
+          for (final (count, label) in [
+            ('0', 'New Reports'),
+            ('42', 'Under Review'),
+            ('731', 'Assigned'),
+            ('9876', 'Resolved'),
+          ]) {
+            final value = find.descendant(
+              of: panel,
+              matching: find.text(count),
+            );
+            final caption = find.descendant(
+              of: panel,
+              matching: find.text(label),
+            );
+            expect(
+              tester.getRect(value).bottom,
+              lessThan(tester.getTopLeft(caption).dy),
+            );
+            expect(tester.getTopLeft(value).dx, tester.getTopLeft(caption).dx);
+            expect(
+              bounds.inflate(0.5).contains(tester.getBottomRight(caption)),
+              isTrue,
+            );
+            expect(
+              tester.renderObject<RenderParagraph>(value).didExceedMaxLines,
+              isFalse,
+            );
+            valuePositions.add(tester.getTopLeft(value));
+          }
           expect(
-            tester.getTopLeft(value).dy,
-            lessThan(tester.getTopLeft(label).dy),
+            valuePositions.map((point) => point.dx).toSet(),
+            hasLength(columns),
+          );
+          expect(
+            valuePositions.map((point) => point.dy).toSet(),
+            hasLength(4 ~/ columns),
           );
           expect(tester.takeException(), isNull);
         },
       );
-
+    }
+    for (final (width, scale) in [(320.0, 2.0), (390.0, 1.0), (428.0, 2.0)]) {
       for (final direction in TextDirection.values) {
         for (final (name, status) in [
           ('home', ReportStatus.inProgress),

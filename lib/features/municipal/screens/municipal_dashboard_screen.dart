@@ -9,7 +9,6 @@ import '../../../widgets/glass_card.dart';
 import '../../../core/widgets/ghana_refresh_indicator.dart';
 import '../widgets/municipal_scaffold.dart';
 import '../../../widgets/app_state_message.dart';
-import '../../../widgets/dashboard_stat_card.dart';
 import '../widgets/municipal_report_heading.dart';
 
 /// MUN-001 — Municipal Dashboard.
@@ -246,7 +245,7 @@ class _DashboardContent extends StatelessWidget {
           municipalityName: data.municipalityName,
         ),
         const SizedBox(height: AppSpacing.sm),
-        _StatsGrid(stats: stats),
+        _MetricsPanel(stats: stats),
         const SizedBox(height: AppSpacing.lg),
         if (MunicipalReportDirectory.instance.reports.value.any(
           (r) => r.status.name == 'pendingApproval',
@@ -345,62 +344,134 @@ class _DashboardGreeting extends StatelessWidget {
   }
 }
 
-class _StatsGrid extends StatelessWidget {
-  const _StatsGrid({required this.stats});
+class _MetricsPanel extends StatelessWidget {
+  const _MetricsPanel({required this.stats});
 
   final MunicipalDashboardStats stats;
 
   @override
   Widget build(BuildContext context) {
+    final semantic = AppSemanticColors.of(context);
+    final metrics = [
+      _Metric(
+        label: 'New Reports',
+        value: stats.newReports,
+        accent: Theme.of(context).colorScheme.primary,
+        icon: AppIcons.report,
+      ),
+      _Metric(
+        label: 'Under Review',
+        value: stats.underReview,
+        accent: semantic.statusUnderReview,
+        icon: AppIcons.statusUnderReview,
+      ),
+      _Metric(
+        label: 'Assigned',
+        value: stats.assigned,
+        accent: semantic.statusAssigned,
+        icon: AppIcons.statusAssigned,
+      ),
+      _Metric(
+        label: 'Resolved',
+        value: stats.resolved,
+        accent: semantic.success,
+        icon: AppIcons.statusResolved,
+      ),
+    ];
     return LayoutBuilder(
       builder: (context, constraints) {
         final textScale =
             (MediaQuery.textScalerOf(context).scale(AppFontSize.bodySmall) /
                     AppFontSize.bodySmall)
                 .clamp(1.0, double.infinity);
-        final isTablet = constraints.maxWidth / textScale >= 720;
-        final isNarrow = constraints.maxWidth < 360;
-        return GridView.count(
-          crossAxisCount: isTablet
-              ? 4
-              : textScale > 1 &&
-                    constraints.maxWidth / textScale <
-                        AppBreakpoints.smallMobile
-              ? 1
-              : 2,
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          mainAxisSpacing: AppSpacing.sm,
-          crossAxisSpacing: AppSpacing.sm,
-          mainAxisExtent: (isNarrow ? 144 : 132) * textScale,
-          children: [
-            DashboardStatCard(
-              label: 'New Reports',
-              value: '${stats.newReports}',
-              accentColor: Theme.of(context).colorScheme.primary,
-              icon: AppIcons.report,
+        final availableWidth = constraints.maxWidth / textScale;
+        final columns = switch (availableWidth) {
+          >= 720 => 4,
+          >= 272 => 2,
+          _ => 1,
+        };
+        final divider = BorderSide(
+          color: semantic.glassBorder.withValues(
+            alpha: semantic.glassBorder.a * 0.6,
+          ),
+          width: AppDimensions.borderWidthThin,
+        );
+        return GlassCard(
+          padding: EdgeInsets.zero,
+          child: Table(
+            border: TableBorder(
+              horizontalInside: divider,
+              verticalInside: divider,
             ),
-            DashboardStatCard(
-              label: 'Under Review',
-              value: '${stats.underReview}',
-              accentColor: AppSemanticColors.of(context).statusUnderReview,
-              icon: AppIcons.statusUnderReview,
-            ),
-            DashboardStatCard(
-              label: 'Assigned',
-              value: '${stats.assigned}',
-              accentColor: AppSemanticColors.of(context).statusAssigned,
-              icon: AppIcons.statusAssigned,
-            ),
-            DashboardStatCard(
-              label: 'Resolved',
-              value: '${stats.resolved}',
-              accentColor: AppSemanticColors.of(context).success,
-              icon: AppIcons.statusResolved,
-            ),
-          ],
+            children: [
+              for (var index = 0; index < metrics.length; index += columns)
+                TableRow(children: metrics.sublist(index, index + columns)),
+            ],
+          ),
         );
       },
+    );
+  }
+}
+
+class _Metric extends StatelessWidget {
+  const _Metric({
+    required this.label,
+    required this.value,
+    required this.accent,
+    required this.icon,
+  });
+
+  final String label;
+  final int value;
+  final Color accent;
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final tint = AppSemanticColors.of(context).foregroundFor(accent);
+    return Semantics(
+      container: true,
+      excludeSemantics: true,
+      label: '$label, $value',
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.md),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    '$value',
+                    style: theme.textTheme.headlineMedium?.copyWith(
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.sm),
+                Container(
+                  width: AppIconSize.lg,
+                  height: AppIconSize.lg,
+                  decoration: BoxDecoration(
+                    color: accent.withValues(alpha: 0.12),
+                    borderRadius: AppRadius.allSm,
+                  ),
+                  child: Icon(icon, size: AppIconSize.md, color: tint),
+                ),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            Text(
+              label,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
