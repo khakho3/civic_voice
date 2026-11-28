@@ -10,6 +10,63 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  for (final pending in [false, true]) {
+    testWidgets(
+      'Report Progress opens original evidence separately from completion photos pending=$pending',
+      (tester) async {
+        tester.view.physicalSize = const Size(390, 1400);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        final directory = MunicipalReportDirectory.instance;
+        final previous = directory.reports.value;
+        addTearDown(() => directory.reports.value = previous);
+        const originals = [
+          'https://example.invalid/report-a.jpg',
+          'https://example.invalid/report-b.jpg',
+        ];
+        const completion = 'https://example.invalid/completion.jpg';
+        directory.reports.value = [
+          IncomingReportItem.fromApi({
+            'id': 'report-progress-fixture',
+            'publicReference': 'CV-PROGRESS',
+            'title': 'Drain repair',
+            'status': pending ? 'PENDING_APPROVAL' : 'IN_PROGRESS',
+            'photoUrls': originals,
+            if (pending) 'resolutionPhotoUrls': [completion],
+            if (pending) 'resolutionNotes': 'Work completed.',
+          }),
+        ];
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: const MunicipalReportProgressScreen(
+              referenceId: 'CV-PROGRESS',
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        Finder imageFor(String url) => find.byWidgetPredicate(
+          (widget) =>
+              widget is Image &&
+              widget.image is NetworkImage &&
+              (widget.image as NetworkImage).url == url,
+        );
+        expect(find.text('Report Evidence'), findsOneWidget);
+        expect(imageFor(originals.first), findsOneWidget);
+        expect(imageFor(completion), pending ? findsOneWidget : findsNothing);
+        await tester.ensureVisible(imageFor(originals.last));
+        await tester.tap(imageFor(originals.last));
+        await tester.pumpAndSettle();
+        final viewer = tester.widget<EvidenceImageViewer>(
+          find.byType(EvidenceImageViewer),
+        );
+        expect(viewer.initialIndex, 1);
+        expect(viewer.imagePaths, originals);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
   for (final rejected in [false, true]) {
     for (final dark in [false, true]) {
       testWidgets(

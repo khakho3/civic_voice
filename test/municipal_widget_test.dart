@@ -1286,11 +1286,17 @@ void main() {
       expect(find.text('Unit Alpha'), findsOneWidget);
 
       expect(find.text('Mark Resolved'), findsNothing);
+      expect(find.text('No photos attached'), findsOneWidget);
+      final evidence = _sectionCard('Report Evidence');
       final guidance = find.textContaining('Officers review it here');
       final update = find.textContaining('Applying cold-mix asphalt').first;
       expect(
-        tester.getTopLeft(guidance).dy -
+        tester.getTopLeft(evidence).dy -
             tester.getBottomLeft(_sectionCard('Main St. Pothole Repair')).dy,
+        closeTo(AppSpacing.lg, 0.1),
+      );
+      expect(
+        tester.getTopLeft(guidance).dy - tester.getBottomLeft(evidence).dy,
         closeTo(AppSpacing.lg, 0.1),
       );
       expect(

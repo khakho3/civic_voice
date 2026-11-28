@@ -74,7 +74,8 @@ class ReportProgressData {
     this.maintenanceContactName,
     this.maintenanceContactPhone,
     this.failureNote,
-    this.evidencePhotoUrls = const [],
+    this.reportPhotoUrls = const [],
+    this.completionPhotoUrls = const [],
   });
 
   final double? latitude;
@@ -110,7 +111,8 @@ class ReportProgressData {
   /// this is the one place that reason is visible outside the transient
   /// notification it was also sent as.
   final String? failureNote;
-  final List<String> evidencePhotoUrls;
+  final List<String> reportPhotoUrls;
+  final List<String> completionPhotoUrls;
 
   /// Placeholder content matching the approved MUN-007 design, used until
   /// the Cloud Firestore-backed service (Issue 03 dependency) is wired up.
@@ -210,7 +212,8 @@ class ReportProgressData {
       officerName: report.reviewerName ?? 'Reviewing officer unavailable',
       officerPhone: report.reviewerPhone ?? 'Contact unavailable',
       status: report.status,
-      evidencePhotoUrls: report.resolutionPhotoUrls,
+      reportPhotoUrls: report.photoUrls,
+      completionPhotoUrls: report.resolutionPhotoUrls,
       completionPercent: progress,
       timeline: [
         ProgressTimelineStep(

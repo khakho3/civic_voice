@@ -3,8 +3,6 @@ import 'package:civic_voice/core/theme/app_map_style.dart';
 import '../../../core/widgets/ghana_refresh_indicator.dart';
 import 'package:flutter/material.dart';
 
-import '../../../widgets/evidence_image_viewer.dart';
-
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 
 import '../../../core/theme/app_theme.dart';
@@ -14,6 +12,7 @@ import '../services/municipal_report_directory.dart';
 import '../widgets/dashed_border_box.dart';
 import '../../../widgets/glass_card.dart';
 import '../widgets/municipal_detail_header.dart';
+import '../widgets/municipal_evidence_gallery.dart';
 import '../widgets/officer_contact_row.dart';
 import '../../../widgets/app_state_message.dart';
 import '../../../widgets/status_badge.dart';
@@ -701,63 +700,7 @@ class _EvidenceGallery extends StatelessWidget {
       );
     }
 
-    return GridView.builder(
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 2,
-        crossAxisSpacing: AppSpacing.sm,
-        mainAxisSpacing: AppSpacing.sm,
-      ),
-      itemCount: photoUrls.length,
-      itemBuilder: (context, index) => _EvidenceThumbnail(
-        url: photoUrls[index],
-        photos: photoUrls,
-        index: index,
-      ),
-    );
-  }
-}
-
-class _EvidenceThumbnail extends StatelessWidget {
-  const _EvidenceThumbnail({
-    required this.url,
-    required this.photos,
-    required this.index,
-  });
-  final List<String> photos;
-  final int index;
-
-  final String url;
-
-  @override
-  Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    return AspectRatio(
-      aspectRatio: 1,
-      child: InkWell(
-        onTap: () => EvidenceImageViewer.openGallery(
-          context,
-          photos,
-          initialIndex: index,
-        ),
-        child: ClipRRect(
-          borderRadius: AppComponentRadius.inputField,
-          child: Image.network(
-            url,
-            fit: BoxFit.cover,
-            errorBuilder: (_, _, _) => ColoredBox(
-              color: colorScheme.surfaceContainer,
-              child: Icon(
-                AppIcons.imageUnavailable,
-                size: AppIconSize.lg,
-                color: colorScheme.onSurfaceVariant,
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
+    return MunicipalEvidenceGallery(photoUrls: photoUrls);
   }
 }
 

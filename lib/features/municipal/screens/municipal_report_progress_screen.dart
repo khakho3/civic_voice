@@ -17,6 +17,7 @@ import '../services/municipal_report_directory.dart';
 import '../../../widgets/glass_card.dart';
 import '../../../widgets/kebab_menu_button.dart';
 import '../widgets/municipal_detail_header.dart';
+import '../widgets/municipal_evidence_gallery.dart';
 import '../widgets/officer_contact_row.dart';
 import '../../../widgets/status_badge.dart';
 
@@ -69,7 +70,6 @@ class _MunicipalReportProgressScreenState
   String _sendBackReason = '';
   IncomingReportItem? get _report =>
       MunicipalReportDirectory.instance.byReferenceId(widget.referenceId);
-  late int _evidenceCount;
 
   @override
   void initState() {
@@ -83,10 +83,6 @@ class _MunicipalReportProgressScreenState
                 report.status == ReportStatus.pendingApproval)
         ? ReportProgressData.fromReport(report)
         : ReportProgressData.mock();
-    _evidenceCount =
-        widget.initialState == MunicipalReportProgressViewState.missingEvidence
-        ? 0
-        : _data.caseSummary.evidencePhotoCount;
   }
 
   final _timelineKey = GlobalKey();
@@ -324,7 +320,6 @@ class _MunicipalReportProgressScreenState
                             MunicipalReportProgressViewState.offline =>
                               _ProgressBody(
                                 data: _data,
-                                evidenceCount: _evidenceCount,
                                 cached:
                                     _state ==
                                     MunicipalReportProgressViewState.offline,
@@ -465,20 +460,19 @@ class _OfflineBanner extends StatelessWidget {
 class _ProgressBody extends StatelessWidget {
   const _ProgressBody({
     required this.data,
-    required this.evidenceCount,
     required this.cached,
     required this.timelineKey,
     required this.onRetrySync,
   });
 
   final ReportProgressData data;
-  final int evidenceCount;
   final bool cached;
   final GlobalKey timelineKey;
   final VoidCallback onRetrySync;
 
   @override
   Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
     return ListView(
       padding: const EdgeInsets.fromLTRB(
         AppSpacing.md,
@@ -488,6 +482,20 @@ class _ProgressBody extends StatelessWidget {
       ),
       children: [
         _SummaryCard(data: data),
+        const SizedBox(height: AppSpacing.lg),
+        GlassCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Report Evidence', style: textTheme.titleSmall),
+              const SizedBox(height: AppSpacing.sm),
+              if (data.reportPhotoUrls.isEmpty)
+                Text('No photos attached', style: textTheme.bodySmall)
+              else
+                MunicipalEvidenceGallery(photoUrls: data.reportPhotoUrls),
+            ],
+          ),
+        ),
         if (data.failureNote != null) ...[
           const SizedBox(height: AppSpacing.lg),
           _FailureNoticeCard(reason: data.failureNote!),
@@ -498,14 +506,14 @@ class _ProgressBody extends StatelessWidget {
         ),
         const SizedBox(height: AppSpacing.sm),
         Text(data.latestUpdateNote),
-        for (final photo in data.evidencePhotoUrls)
+        for (final (index, photo) in data.completionPhotoUrls.indexed)
           Padding(
             padding: const EdgeInsets.only(top: AppSpacing.sm),
             child: InkWell(
               onTap: () => EvidenceImageViewer.openGallery(
                 context,
-                data.evidencePhotoUrls,
-                initialIndex: data.evidencePhotoUrls.indexOf(photo),
+                data.completionPhotoUrls,
+                initialIndex: index,
               ),
               child: Image.network(
                 photo,
@@ -947,7 +955,7 @@ class _SuccessBody extends StatelessWidget {
         const SizedBox(height: AppSpacing.lg),
         _CaseSummaryCard(
           summary: data.caseSummary,
-          photos: data.evidencePhotoUrls,
+          photos: data.completionPhotoUrls,
         ),
       ],
     );
