@@ -416,19 +416,14 @@ class _FilterChrome extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    Widget chip(
-      _InsightsFilter filter,
-      String label,
-      VoidCallback? onTap, {
-      bool selected = false,
-    }) {
+    Widget chip(_InsightsFilter filter, String label, VoidCallback? onTap) {
       final expanded = openFilter == filter;
       return Semantics(
         expanded: expanded,
         child: CivicFilterChip(
           picker: true,
           label: label,
-          selected: selected,
+          selected: false,
           showCheckmark: false,
           onTap: onTap,
           trailing: AnimatedRotation(
@@ -453,12 +448,7 @@ class _FilterChrome extends StatelessWidget {
         child: ListView(
           scrollDirection: Axis.horizontal,
           children: [
-            chip(
-              _InsightsFilter.dateRange,
-              dateRangeLabel,
-              onDateRangeTap,
-              selected: true,
-            ),
+            chip(_InsightsFilter.dateRange, dateRangeLabel, onDateRangeTap),
             const SizedBox(width: AppSpacing.xs),
             chip(_InsightsFilter.category, categoryLabel, onCategoryTap),
             const SizedBox(width: AppSpacing.xs),

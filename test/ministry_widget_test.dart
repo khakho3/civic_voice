@@ -2366,7 +2366,9 @@ void main() {
       const labels = ['All Time', 'Category', 'Status'];
       double turns(String label) {
         final chip = find.widgetWithText(RawChip, label);
-        expect(tester.widget<RawChip>(chip).showCheckmark, isFalse);
+        final trigger = tester.widget<RawChip>(chip);
+        expect(trigger.selected, isFalse);
+        expect(trigger.showCheckmark, isFalse);
         return tester
             .widget<AnimatedRotation>(
               find.descendant(
@@ -2422,6 +2424,12 @@ void main() {
       final chevron = find.descendant(
         of: find.widgetWithText(RawChip, '90 days'),
         matching: find.byType(AnimatedRotation),
+      );
+      expect(
+        tester
+            .widget<RawChip>(find.widgetWithText(RawChip, '90 days'))
+            .selected,
+        isFalse,
       );
       expect(tester.widget<AnimatedRotation>(chevron).turns, 0);
     },
