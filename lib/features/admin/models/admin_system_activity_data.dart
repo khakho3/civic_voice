@@ -31,12 +31,12 @@ enum ActivityFilter {
 /// "Security"/"Infrastructure").
 enum ActivityCategory { systemUpdate, userModification }
 
-/// The time window the "Last 24 Hours" dropdown filters by.
+/// The time window selected in the activity feed.
 enum ActivityTimeRange {
+  allTime('All Time', null),
   last24Hours('Last 24 Hours', Duration(hours: 24)),
   last7Days('Last 7 Days', Duration(days: 7)),
-  last30Days('Last 30 Days', Duration(days: 30)),
-  allTime('All Time', null);
+  last30Days('Last 30 Days', Duration(days: 30));
 
   const ActivityTimeRange(this.label, this.window);
 

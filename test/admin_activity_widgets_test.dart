@@ -50,7 +50,7 @@ void main() {
   });
 
   testWidgets(
-    'recent Activity loads on first Last24 entry, refresh and preset changes with a microsecond clock',
+    'Activity opens with all history and preserves valid rolling cutoffs',
     (tester) async {
       var now = DateTime.parse('2026-11-01T02:34:56.123456Z');
       final queries = <Map<String, String>>[];
@@ -94,7 +94,13 @@ void main() {
 
       await enter('first');
       expect(find.text('Account access updated'), findsOneWidget);
-      expect(find.text('Last 24 Hours'), findsOneWidget);
+      expect(find.text('All Time'), findsOneWidget);
+      expect(queries.last, isEmpty);
+      final time = find.byKey(const ValueKey('activity-time-range'));
+      await tester.tap(time);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Last 24 Hours').last);
+      await tester.pumpAndSettle();
       expect(queries.last, {'from': '2026-10-31T02:34:56.123Z'});
       now = now.add(const Duration(seconds: 12));
       await tester
@@ -103,7 +109,6 @@ void main() {
       await tester.pumpAndSettle();
       expect(queries.last, {'from': '2026-10-31T02:35:08.123Z'});
       expect(find.text('Account access updated'), findsOneWidget);
-      final time = find.byKey(const ValueKey('activity-time-range'));
       final presetStarts = {
         'Last 7 Days': '2026-10-25T02:35:08.123Z',
         'Last 30 Days': '2026-10-02T02:35:08.123Z',
@@ -122,9 +127,9 @@ void main() {
       await tester.pumpWidget(const SizedBox());
       now = now.add(const Duration(hours: 1));
       await enter('reentry');
-      expect(find.text('Last 24 Hours'), findsOneWidget);
+      expect(find.text('All Time'), findsOneWidget);
       expect(find.text('Account access updated'), findsOneWidget);
-      expect(queries.last, {'from': '2026-10-31T03:35:08.123Z'});
+      expect(queries.last, isEmpty);
     },
   );
 
@@ -165,7 +170,7 @@ void main() {
       await tester.tap(find.byTooltip('Close'));
       await tester.pumpAndSettle();
       expect(queries.single, initial);
-      expect(find.text('Last 24 Hours'), findsOneWidget);
+      expect(find.text('All Time'), findsOneWidget);
       expect(find.text('Custom dates (UTC)'), findsNothing);
     },
   );
@@ -323,7 +328,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(queries.single['from'], endsWith('Z'));
+      expect(queries.single, isEmpty);
       expect(find.text('501 events · 17 alert events'), findsOneWidget);
       expect(
         find.textContaining('Existing history remains available'),
@@ -418,7 +423,7 @@ void main() {
       await showItem(tester, find.text('Reset filters'));
       await tester.tap(find.text('Reset filters'));
       await tester.pumpAndSettle();
-      expect(queries.last.keys, ['from']);
+      expect(queries.last, isEmpty);
       expect(find.textContaining('last valid search'), findsNothing);
     },
   );

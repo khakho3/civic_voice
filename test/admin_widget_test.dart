@@ -3044,7 +3044,7 @@ void main() {
       // "User Modifications" — the third, widest chip — sits beyond the
       // horizontally-scrollable chip row's initial build extent at this
       // width, matching the approved frame's own cut-off rendering of it.
-      expect(find.text('Last 24 Hours'), findsOneWidget);
+      expect(find.text('All Time'), findsOneWidget);
       expect(find.text('Recent Activity'), findsOneWidget);
 
       expect(find.text('Unauthorized Login Attempt'), findsOneWidget);
@@ -3060,10 +3060,7 @@ void main() {
       // Automated Backup Complete plus both citizen registrations all
       // share Info severity.
       expect(find.text('Info'), findsNWidgets(3));
-      // "Administrative Credential Issued" happened over a day ago, so
-      // the default "Last 24 Hours" range already excludes it — covered
-      // separately by the time-range dropdown test below.
-      expect(find.text('Administrative Credential Issued'), findsNothing);
+      expect(find.text('Administrative Credential Issued'), findsOneWidget);
 
       // System Activity is now its own bottom-nav tab (see [AdminTab]'s
       // own doc comment), so its "Activity" nav item renders selected —
@@ -3175,9 +3172,7 @@ void main() {
       );
       await tester.pump();
 
-      // "Administrative Credential Issued" happened over a day ago, so
-      // the default "Last 24 Hours" range already excludes it.
-      expect(find.text('Administrative Credential Issued'), findsNothing);
+      expect(find.text('Administrative Credential Issued'), findsOneWidget);
       expect(find.text('Automated Backup Complete'), findsOneWidget);
 
       // No indefinitely-repeating animation exists in this screen's loaded
@@ -3186,10 +3181,14 @@ void main() {
       // animation.
       await tester.tap(find.byType(AppDropdownField<ActivityTimeRange>));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Last 7 Days').last);
+      await tester.tap(find.text('Last 24 Hours').last);
       await tester.pumpAndSettle();
+      expect(find.text('Administrative Credential Issued'), findsNothing);
 
-      // Broadening the range reveals it.
+      await tester.tap(find.byType(AppDropdownField<ActivityTimeRange>));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('All Time').last);
+      await tester.pumpAndSettle();
       expect(find.text('Administrative Credential Issued'), findsOneWidget);
     },
   );

@@ -175,7 +175,7 @@ class _AdminSystemActivityScreenState extends State<AdminSystemActivityScreen> {
           AdminSystemActivityDirectoryState.failed &&
       _hasActivitySnapshot;
   ActivityFilter _filter = ActivityFilter.all;
-  ActivityTimeRange _timeRange = ActivityTimeRange.last24Hours;
+  ActivityTimeRange _timeRange = ActivityTimeRange.allTime;
   final _searchController = TextEditingController();
   String _searchQuery = '';
 
@@ -231,7 +231,7 @@ class _AdminSystemActivityScreenState extends State<AdminSystemActivityScreen> {
   void _clearFilters() {
     setState(() {
       _filter = ActivityFilter.all;
-      _timeRange = ActivityTimeRange.last24Hours;
+      _timeRange = ActivityTimeRange.allTime;
       _searchController.clear();
       _searchQuery = '';
       _state = AdminSystemActivityViewState.loaded;
@@ -490,7 +490,7 @@ class _LiveActivityBodyState extends State<_LiveActivityBody> {
   };
   final _query = <String, String>{};
   List<String?> _cursors = [null];
-  ActivityTimeRange _range = ActivityTimeRange.last24Hours;
+  ActivityTimeRange _range = ActivityTimeRange.allTime;
   String _search = '', _category = '', _severity = '', _outcome = '';
   String? _inputError;
   AuditPage? _verified;
@@ -808,8 +808,7 @@ class _LiveActivityBodyState extends State<_LiveActivityBody> {
                                       in _refinements.values) {
                                     controller.clear();
                                   }
-                                  _range = ActivityTimeRange.last24Hours;
-                                  _setWindow();
+                                  _range = ActivityTimeRange.allTime;
                                 }),
                                 child: const Text('Reset filters'),
                               ),
