@@ -12,6 +12,7 @@ class CivicFilterChip extends StatelessWidget {
     this.leading,
     this.trailing,
     this.picker = false,
+    this.showCheckmark = true,
   });
 
   final String label;
@@ -20,6 +21,7 @@ class CivicFilterChip extends StatelessWidget {
   final Widget? leading;
   final Widget? trailing;
   final bool picker;
+  final bool showCheckmark;
 
   @override
   Widget build(BuildContext context) {
@@ -50,7 +52,7 @@ class CivicFilterChip extends StatelessWidget {
               key: ValueKey(reduced),
               label: text,
               selected: selected,
-              showCheckmark: true,
+              showCheckmark: showCheckmark,
               isEnabled: onTap != null,
               onPressed: onTap,
               materialTapTargetSize: MaterialTapTargetSize.padded,
@@ -60,7 +62,7 @@ class CivicFilterChip extends StatelessWidget {
               key: ValueKey(reduced),
               label: text,
               selected: selected,
-              showCheckmark: true,
+              showCheckmark: showCheckmark,
               onSelected: onTap == null ? null : (_) => onTap!(),
               materialTapTargetSize: MaterialTapTargetSize.padded,
               chipAnimationStyle: animation,

@@ -53,6 +53,8 @@ enum MinistryReportInsightsViewState {
   unauthorized,
 }
 
+enum _InsightsFilter { dateRange, category, status }
+
 class MinistryReportInsightsScreen extends StatefulWidget {
   const MinistryReportInsightsScreen({
     super.key,
@@ -96,6 +98,7 @@ class _MinistryReportInsightsScreenState
   InsightsDateRange _dateRange = InsightsDateRange.allTime;
   InsightsCategoryFilter _category = InsightsCategoryFilter.all;
   InsightsStatusFilter _status = InsightsStatusFilter.all;
+  _InsightsFilter? _openFilter;
 
   @override
   void didUpdateWidget(covariant MinistryReportInsightsScreen oldWidget) {
@@ -126,9 +129,27 @@ class _MinistryReportInsightsScreenState
     });
   }
 
+  Future<T?> _showFilterSheet<T>(
+    _InsightsFilter filter, {
+    required WidgetBuilder builder,
+    bool isScrollControlled = false,
+  }) async {
+    if (_openFilter != null) return null;
+    setState(() => _openFilter = filter);
+    try {
+      return await showCivicBottomSheet<T>(
+        context: context,
+        builder: builder,
+        isScrollControlled: isScrollControlled,
+      );
+    } finally {
+      if (mounted) setState(() => _openFilter = null);
+    }
+  }
+
   Future<void> _pickDateRange() async {
-    final selected = await showCivicBottomSheet<InsightsDateRange>(
-      context: context,
+    final selected = await _showFilterSheet<InsightsDateRange>(
+      _InsightsFilter.dateRange,
       builder: (context) => SafeArea(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -148,12 +169,12 @@ class _MinistryReportInsightsScreenState
         ),
       ),
     );
-    if (selected != null) setState(() => _dateRange = selected);
+    if (mounted && selected != null) setState(() => _dateRange = selected);
   }
 
   Future<void> _pickCategory() async {
-    final selected = await showCivicBottomSheet<InsightsCategoryFilter>(
-      context: context,
+    final selected = await _showFilterSheet<InsightsCategoryFilter>(
+      _InsightsFilter.category,
       builder: (context) => SafeArea(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -173,12 +194,12 @@ class _MinistryReportInsightsScreenState
         ),
       ),
     );
-    if (selected != null) setState(() => _category = selected);
+    if (mounted && selected != null) setState(() => _category = selected);
   }
 
   Future<void> _pickStatus() async {
-    final selected = await showCivicBottomSheet<InsightsStatusFilter>(
-      context: context,
+    final selected = await _showFilterSheet<InsightsStatusFilter>(
+      _InsightsFilter.status,
       isScrollControlled: true,
       builder: (context) => SafeArea(
         child: ConstrainedBox(
@@ -204,7 +225,7 @@ class _MinistryReportInsightsScreenState
         ),
       ),
     );
-    if (selected != null) setState(() => _status = selected);
+    if (mounted && selected != null) setState(() => _status = selected);
   }
 
   @override
@@ -228,8 +249,18 @@ class _MinistryReportInsightsScreenState
               : MinistryReportInsightsViewState.empty
         : _state;
     final chromeEnabled =
+        viewState == MinistryReportInsightsViewState.loaded ||
         viewState == MinistryReportInsightsViewState.empty ||
         viewState == MinistryReportInsightsViewState.noResults;
+    final filters = _FilterChrome(
+      dateRangeLabel: _dateRange.label,
+      categoryLabel: _category.label,
+      statusLabel: _status.label,
+      openFilter: _openFilter,
+      onDateRangeTap: chromeEnabled ? _pickDateRange : null,
+      onCategoryTap: chromeEnabled ? _pickCategory : null,
+      onStatusTap: chromeEnabled ? _pickStatus : null,
+    );
 
     return Scaffold(
       body: Stack(
@@ -241,30 +272,14 @@ class _MinistryReportInsightsScreenState
               MinistryReportInsightsViewState.loaded => Padding(
                 padding: EdgeInsets.only(top: DetailHeader.topInset(context)),
                 child: CollapsibleListHeader(
-                  header: _FilterChrome(
-                    dateRangeLabel: _dateRange.label,
-                    categoryLabel: _category.label,
-                    statusLabel: _status.label,
-                    enabled: true,
-                    onDateRangeTap: _pickDateRange,
-                    onCategoryTap: _pickCategory,
-                    onStatusTap: _pickStatus,
-                  ),
+                  header: filters,
                   child: _InsightsContent(data: data!),
                 ),
               ),
               _ => Column(
                 children: [
                   SizedBox(height: DetailHeader.topInset(context)),
-                  _FilterChrome(
-                    dateRangeLabel: _dateRange.label,
-                    categoryLabel: _category.label,
-                    statusLabel: _status.label,
-                    enabled: chromeEnabled,
-                    onDateRangeTap: chromeEnabled ? _pickDateRange : null,
-                    onCategoryTap: chromeEnabled ? _pickCategory : null,
-                    onStatusTap: chromeEnabled ? _pickStatus : null,
-                  ),
+                  filters,
                   Expanded(
                     child: Padding(
                       padding: EdgeInsets.only(
@@ -385,7 +400,7 @@ class _FilterChrome extends StatelessWidget {
     required this.dateRangeLabel,
     required this.categoryLabel,
     required this.statusLabel,
-    required this.enabled,
+    required this.openFilter,
     this.onDateRangeTap,
     this.onCategoryTap,
     this.onStatusTap,
@@ -394,13 +409,38 @@ class _FilterChrome extends StatelessWidget {
   final String dateRangeLabel;
   final String categoryLabel;
   final String statusLabel;
-  final bool enabled;
+  final _InsightsFilter? openFilter;
   final VoidCallback? onDateRangeTap;
   final VoidCallback? onCategoryTap;
   final VoidCallback? onStatusTap;
 
   @override
   Widget build(BuildContext context) {
+    Widget chip(
+      _InsightsFilter filter,
+      String label,
+      VoidCallback? onTap, {
+      bool selected = false,
+    }) {
+      final expanded = openFilter == filter;
+      return Semantics(
+        expanded: expanded,
+        child: CivicFilterChip(
+          picker: true,
+          label: label,
+          selected: selected,
+          showCheckmark: false,
+          onTap: onTap,
+          trailing: AnimatedRotation(
+            turns: expanded ? 0.5 : 0,
+            duration: AppMotion.duration(context, AppMotionDuration.fast),
+            curve: AppMotionCurve.standard,
+            child: const Icon(AppIcons.chevronDown, size: AppIconSize.sm),
+          ),
+        ),
+      );
+    }
+
     return Padding(
       padding: const EdgeInsets.fromLTRB(
         AppSpacing.md,
@@ -413,26 +453,16 @@ class _FilterChrome extends StatelessWidget {
         child: ListView(
           scrollDirection: Axis.horizontal,
           children: [
-            CivicFilterChip(
-              picker: true,
-              label: dateRangeLabel,
+            chip(
+              _InsightsFilter.dateRange,
+              dateRangeLabel,
+              onDateRangeTap,
               selected: true,
-              onTap: onDateRangeTap,
             ),
             const SizedBox(width: AppSpacing.xs),
-            CivicFilterChip(
-              picker: true,
-              label: categoryLabel,
-              selected: false,
-              onTap: onCategoryTap,
-            ),
+            chip(_InsightsFilter.category, categoryLabel, onCategoryTap),
             const SizedBox(width: AppSpacing.xs),
-            CivicFilterChip(
-              picker: true,
-              label: statusLabel,
-              selected: false,
-              onTap: onStatusTap,
-            ),
+            chip(_InsightsFilter.status, statusLabel, onStatusTap),
           ],
         ),
       ),

@@ -2351,6 +2351,48 @@ void main() {
   );
 
   testWidgets(
+    'Ministry Report Insights rotates only the chevron of the open sheet',
+    (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.dark,
+          home: MinistryReportInsightsScreen(
+            data: ministryReportInsightsFixture(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      const labels = ['All Time', 'Category', 'Status'];
+      double turns(String label) {
+        final chip = find.widgetWithText(RawChip, label);
+        expect(tester.widget<RawChip>(chip).showCheckmark, isFalse);
+        return tester
+            .widget<AnimatedRotation>(
+              find.descendant(
+                of: chip,
+                matching: find.byType(AnimatedRotation),
+              ),
+            )
+            .turns;
+      }
+
+      for (final label in labels) {
+        expect(turns(label), 0);
+        await tester.tap(find.widgetWithText(RawChip, label));
+        await tester.pumpAndSettle();
+        expect(find.byType(BottomSheet), findsOneWidget);
+        for (final other in labels) {
+          expect(turns(other), other == label ? 0.5 : 0);
+        }
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(turns(label), 0);
+      }
+    },
+  );
+
+  testWidgets(
     'Ministry Report Insights date range picker opens a bottom sheet and '
     'updates the selected chip',
     (WidgetTester tester) async {
@@ -2377,6 +2419,11 @@ void main() {
 
       expect(find.text('90 days'), findsOneWidget);
       expect(find.text('All Time'), findsNothing);
+      final chevron = find.descendant(
+        of: find.widgetWithText(RawChip, '90 days'),
+        matching: find.byType(AnimatedRotation),
+      );
+      expect(tester.widget<AnimatedRotation>(chevron).turns, 0);
     },
   );
 
