@@ -93,7 +93,7 @@ class _MinistryReportInsightsScreenState
   MinistryReportInsightsData? get _data =>
       widget.dataForFilters?.call(_dateRange, _category, _status) ??
       widget.data;
-  InsightsDateRange _dateRange = InsightsDateRange.last30Days;
+  InsightsDateRange _dateRange = InsightsDateRange.allTime;
   InsightsCategoryFilter _category = InsightsCategoryFilter.all;
   InsightsStatusFilter _status = InsightsStatusFilter.all;
 
@@ -119,7 +119,7 @@ class _MinistryReportInsightsScreenState
 
   void _clearFilters() {
     setState(() {
-      _dateRange = InsightsDateRange.last30Days;
+      _dateRange = InsightsDateRange.allTime;
       _category = InsightsCategoryFilter.all;
       _status = InsightsStatusFilter.all;
       _state = MinistryReportInsightsViewState.loaded;
@@ -217,7 +217,7 @@ class _MinistryReportInsightsScreenState
     // as before.
     final data = _data;
     final hasActiveFilters =
-        _dateRange != InsightsDateRange.last30Days ||
+        _dateRange != InsightsDateRange.allTime ||
         _category != InsightsCategoryFilter.all ||
         _status != InsightsStatusFilter.all;
     final viewState =

@@ -2311,7 +2311,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Report Insights'), findsOneWidget);
-      expect(find.text('30 days'), findsOneWidget);
+      expect(find.text('All Time'), findsOneWidget);
       expect(find.text('Category'), findsOneWidget);
       expect(find.text('Status'), findsOneWidget);
 
@@ -2369,14 +2369,14 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('30 days'));
+      await tester.tap(find.text('All Time'));
       await tester.pumpAndSettle();
 
       await tester.tap(find.text('90 days'));
       await tester.pumpAndSettle();
 
       expect(find.text('90 days'), findsOneWidget);
-      expect(find.text('30 days'), findsNothing);
+      expect(find.text('All Time'), findsNothing);
     },
   );
 
@@ -2472,7 +2472,7 @@ void main() {
       );
       expect(find.text('No Insights'), findsOneWidget);
       expect(find.text('Refresh'), findsOneWidget);
-      expect(find.text('30 days'), findsOneWidget);
+      expect(find.text('All Time'), findsOneWidget);
     },
   );
 

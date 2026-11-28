@@ -427,11 +427,13 @@ class MinistryDataDirectory {
     required InsightsStatusFilter status,
   }) {
     final days = switch (dateRange) {
+      InsightsDateRange.allTime => null,
       InsightsDateRange.last7Days => 7,
       InsightsDateRange.last30Days => 30,
       InsightsDateRange.last90Days => 90,
     };
-    final source = _reportsSince(days).where((report) {
+    final period = days == null ? reports : _reportsSince(days);
+    final source = period.where((report) {
       final categoryMatches =
           category == InsightsCategoryFilter.all ||
           report.category.name == category.name;

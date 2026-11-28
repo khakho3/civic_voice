@@ -134,6 +134,12 @@ void main() {
       monthLabels[DateTime.now().toUtc().month - 1],
     );
 
+    final allInsights = directory.insightsFor(
+      dateRange: InsightsDateRange.allTime,
+      category: InsightsCategoryFilter.all,
+      status: InsightsStatusFilter.all,
+    );
+    expect(allInsights.totalReports, 3);
     final filtered = directory.insightsFor(
       dateRange: InsightsDateRange.last7Days,
       category: InsightsCategoryFilter.sanitation,

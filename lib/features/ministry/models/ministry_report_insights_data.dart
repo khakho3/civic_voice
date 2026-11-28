@@ -4,8 +4,9 @@ import '../../../models/report_status.dart';
 
 /// "Reporting Trends" date-range chip — same three-option shape as MIN-002
 /// Analytics' own date range, default matching the approved MIN-005 frame's
-/// selected "30 days" chip.
+/// selected date range.
 enum InsightsDateRange {
+  allTime('All Time'),
   last7Days('7 days'),
   last30Days('30 days'),
   last90Days('90 days');
