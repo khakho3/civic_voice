@@ -2,12 +2,40 @@ import 'package:civic_voice/features/ministry/models/ministry_dashboard_data.dar
 import 'package:civic_voice/features/ministry/screens/ministry_dashboard_screen.dart';
 import 'package:civic_voice/features/ministry/services/ministry_data_directory.dart';
 import 'package:civic_voice/main.dart' as app;
+import 'package:civic_voice/models/app_role.dart';
+import 'package:civic_voice/services/session_data_service.dart';
 import 'package:flutter/material.dart';
 import 'package:civic_voice/core/theme/app_theme.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  testWidgets(
+    'starts Ministry data before the async idle-policy lookup settles',
+    (tester) async {
+      final directory = MinistryDataDirectory.instance;
+      directory.clearSession();
+      addTearDown(directory.clearSession);
+      final states = <MinistryDataDirectoryState>[];
+      void observe() => states.add(directory.state.value);
+      directory.state.addListener(observe);
+      addTearDown(() => directory.state.removeListener(observe));
+
+      final refresh = SessionDataService.refreshForRole(
+        AppRole.ministrySupervisor,
+      );
+      // A route built now can observe the load already started. Firebase is
+      // absent in this fixture, so the attempted load legitimately fails.
+      expect(states, [
+        MinistryDataDirectoryState.loading,
+        MinistryDataDirectoryState.unavailable,
+      ]);
+      await refresh;
+      expect(directory.error.value, isNotNull);
+      expect(directory.hasLiveSnapshot, isFalse);
+    },
+  );
+
   testWidgets(
     'missing dashboard data is unavailable, while confirmed empty data shows zero',
     (tester) async {

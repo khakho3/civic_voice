@@ -39,7 +39,6 @@ import 'features/admin/services/admin_maintenance_team_directory.dart';
 import 'features/admin/services/admin_session.dart';
 import 'features/admin/services/admin_user_directory.dart';
 import 'features/admin/services/admin_system_activity_directory.dart';
-import 'features/admin/services/admin_system_settings_directory.dart';
 import 'features/authentication/screens/about_screen.dart';
 import 'features/authentication/screens/change_password_screen.dart';
 import 'features/authentication/screens/bio_lock_screen.dart';
@@ -60,7 +59,6 @@ import 'features/citizen/screens/photo_upload_screen.dart';
 import 'features/citizen/screens/report_submitted_screen.dart';
 import 'features/citizen/screens/report_tracking_screen.dart';
 import 'features/citizen/screens/review_report_screen.dart';
-import 'features/citizen/services/report_crud_service.dart';
 import 'features/citizen/services/profile_crud_service.dart';
 import 'features/citizen/services/notification_permission_service.dart';
 import 'features/ministry/models/municipal_performance_data.dart';
@@ -121,6 +119,7 @@ import 'services/app_cache_service.dart';
 import 'services/idle_session_timer.dart';
 import 'services/mock_auth_service.dart';
 import 'services/session_actions.dart';
+import 'services/session_data_service.dart';
 import 'services/notification_directory.dart';
 import 'widgets/glass_dialog_backdrop.dart';
 import 'widgets/in_app_notification_banner.dart';
@@ -432,7 +431,7 @@ Future<void> _restorePersistedSession(bool Function() isCurrent) async {
         transition: lease,
       );
       check();
-      unawaited(_refreshRoleData(role));
+      unawaited(SessionDataService.refreshForRole(role));
     });
     if (missingIdentity &&
         transition?.isLatest == true &&
@@ -475,31 +474,6 @@ void _primeRoleIdentity(AppRole role, SyncedUser syncedUser) {
       adminSession.clearDashboardIdentity();
     }
   }
-}
-
-Future<void> _refreshRoleData(AppRole role) async {
-  try {
-    await AdminSystemSettingsDirectory.instance.refreshSessionTimeout();
-  } catch (_) {
-    // The default timeout remains safe; role data should still refresh.
-  }
-  try {
-    if (role == AppRole.citizen) {
-      await ReportCrudService.instance.refresh();
-    } else if (role == AppRole.municipalOfficer) {
-      await MunicipalReportDirectory.instance.refresh();
-      await MaintenanceTeamDirectory.instance.refreshForMunicipal();
-    } else if (role == AppRole.maintenanceTeam) {
-      await MaintenanceTaskDirectory.instance.refresh();
-    } else if (role == AppRole.ministrySupervisor) {
-      await MinistryDataDirectory.instance.refresh();
-    } else if (role == AppRole.systemAdministrator) {
-      await AdminUserDirectory.instance.refresh();
-      await MaintenanceTeamDirectory.instance.refreshForAdmin();
-      await AdminSystemActivityDirectory.instance.refresh();
-      await AdminSystemSettingsDirectory.instance.refresh();
-    }
-  } catch (_) {}
 }
 
 Future<void> _finishPostLoginNotifications() async {
@@ -1417,8 +1391,8 @@ class _LoginRouteState extends State<_LoginRoute> {
           transition.cancel();
           throw const AuthTransitionInterrupted();
         }
+        unawaited(SessionDataService.refreshForRole(appRole));
         _completeSignIn(context);
-        unawaited(_refreshRoleData(appRole));
         unawaited(_finishPostLoginNotifications());
       }, onFailure: clearFailedAuthTransition);
     } catch (error) {
@@ -1627,8 +1601,8 @@ class _RegistrationOtpRouteState extends State<_RegistrationOtpRoute> {
           transition.cancel();
           throw const AuthTransitionInterrupted();
         }
+        unawaited(SessionDataService.refreshForRole(role));
         _completeSignIn(context);
-        unawaited(_refreshRoleData(role));
         unawaited(_finishPostLoginNotifications());
         return true;
       }, onFailure: clearFailedAuthTransition);
@@ -1888,12 +1862,16 @@ Widget _forcedPasswordReset(
           passwordSaved = true;
           lease.requireCleanupFor(user.uid, endSdkSession: true);
           check();
-          await _activatePasswordSession(renewed, transition: lease);
+          final role = await _activatePasswordSession(
+            renewed,
+            transition: lease,
+          );
           check();
           if (!context.mounted) {
             lease.cancel();
             throw const AuthTransitionInterrupted();
           }
+          unawaited(SessionDataService.refreshForRole(role));
           _completeSignIn(context);
           return true;
         }, onFailure: clearFailedAuthTransition);
