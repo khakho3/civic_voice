@@ -488,13 +488,13 @@ class _AssignBody extends StatelessWidget {
       child: ListView(
         padding: const EdgeInsets.fromLTRB(
           AppSpacing.md,
-          AppSpacing.md,
+          AppSpacing.sm,
           AppSpacing.md,
           AppSpacing.xl,
         ),
         children: [
           _ReportSummaryCard(data: data),
-          const SizedBox(height: AppSpacing.md),
+          const SizedBox(height: AppSpacing.lg),
           if (disabledCaption != null) ...[
             Container(
               width: double.infinity,
@@ -505,17 +505,13 @@ class _AssignBody extends StatelessWidget {
               ),
               child: Text(disabledCaption!, style: textTheme.bodySmall),
             ),
-            const SizedBox(height: AppSpacing.md),
+            const SizedBox(height: AppSpacing.lg),
           ],
-          const SizedBox.shrink(),
           if (teams.isEmpty)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: AppSpacing.xl),
-              child: Text(
-                'No teams match your search.',
-                style: textTheme.bodyMedium,
-                textAlign: TextAlign.center,
-              ),
+            Text(
+              'No teams match your search.',
+              style: textTheme.bodyMedium,
+              textAlign: TextAlign.center,
             )
           else
             for (final team in teams) ...[
@@ -529,7 +525,7 @@ class _AssignBody extends StatelessWidget {
               if (team != teams.last) const SizedBox(height: AppSpacing.sm),
             ],
           if (selected != null) ...[
-            const SizedBox(height: AppSpacing.md),
+            const SizedBox(height: AppSpacing.lg),
             _AssignmentSummaryCard(team: selected!),
           ],
         ],

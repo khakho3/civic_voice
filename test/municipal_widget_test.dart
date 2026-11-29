@@ -674,6 +674,20 @@ void main() {
       find.text('75/95 confidence signal · 2 community confirmations'),
       findsOneWidget,
     );
+    final checklistHeading = find.text('Verification Checklist');
+    final checklist = find
+        .ancestor(of: checklistHeading, matching: find.byType(Container))
+        .last;
+    final summary = _sectionCard('Severe Pothole on Main St.');
+    expect(
+      tester.getTopLeft(checklist).dy - tester.getBottomLeft(summary).dy,
+      closeTo(AppSpacing.lg, 0.1),
+    );
+    expect(
+      tester.getTopLeft(find.text('Rejection category')).dy -
+          tester.getBottomLeft(checklist).dy,
+      closeTo(AppSpacing.lg, 0.1),
+    );
 
     Widget verifyButton() => tester.widget<FilledButton>(
       find.ancestor(
@@ -834,6 +848,24 @@ void main() {
       expect(find.text('Unit Bravo'), findsOneWidget);
       expect(find.text('Unit Charlie'), findsOneWidget);
       expect(find.text('Unit Delta'), findsOneWidget);
+      final summary = _sectionCard('Severe Pothole on Main St.');
+      expect(
+        tester.getTopLeft(summary).dy -
+            tester
+                .getBottomLeft(find.byKey(const ValueKey('expanded_header')))
+                .dy,
+        closeTo(AppSpacing.sm, 1),
+      );
+      expect(
+        tester.getTopLeft(_sectionCard('Unit Alpha')).dy -
+            tester.getBottomLeft(summary).dy,
+        closeTo(AppSpacing.lg, 0.1),
+      );
+      expect(
+        tester.getTopLeft(_sectionCard('Unit Bravo')).dy -
+            tester.getBottomLeft(_sectionCard('Unit Alpha')).dy,
+        closeTo(AppSpacing.sm, 0.1),
+      );
       // Unit Alpha is pre-selected, matching every approved reference frame.
       expect(
         find.text(
