@@ -482,7 +482,6 @@ class _PhotoUploadBanner extends StatelessWidget {
 
 class _UploadActions extends StatelessWidget {
   const _UploadActions({
-    super.key,
     required this.disabled,
     required this.uploading,
     required this.maxReached,
