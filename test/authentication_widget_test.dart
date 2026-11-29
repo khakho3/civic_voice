@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -16,7 +17,11 @@ import 'package:civic_voice/features/authentication/screens/set_new_password_scr
 import 'package:civic_voice/features/authentication/screens/test_role_selector_screen.dart';
 import 'package:civic_voice/features/authentication/screens/welcome_screen.dart';
 import 'package:civic_voice/features/authentication/widgets/auth_presentation.dart';
+import 'package:civic_voice/features/citizen/models/report_draft.dart';
 import 'package:civic_voice/features/citizen/screens/citizen_dashboard_screen.dart';
+import 'package:civic_voice/features/citizen/screens/create_report_screen.dart';
+import 'package:civic_voice/features/citizen/screens/photo_upload_screen.dart';
+import 'package:civic_voice/features/citizen/screens/review_report_screen.dart';
 import 'package:civic_voice/main.dart';
 import 'package:civic_voice/models/app_role.dart';
 import 'package:civic_voice/models/ghana_assemblies_data.dart';
@@ -153,6 +158,72 @@ void main() {
     expect(find.byType(BioLockScreen), findsOneWidget);
     expect(find.byType(CitizenDashboardScreen), findsNothing);
   });
+
+  for (final photoCount in [1, 2]) {
+    testWidgets(
+      'cold launch restores active review with $photoCount saved photos',
+      (tester) async {
+        final directory = Directory.systemTemp.createTempSync(
+          'citizen-resume-',
+        );
+        addTearDown(() => directory.deleteSync(recursive: true));
+        final paths = <String>[];
+        for (var index = 0; index < photoCount; index++) {
+          final photo = File('${directory.path}/photo-$index.jpg');
+          photo.writeAsBytesSync([0, 1]);
+          paths.add(photo.path);
+        }
+        final cache = AppCacheService.instance;
+        await cache.saveReportDraft(
+          ReportDraft(
+            title: 'Saved road issue',
+            description: 'Evidence remains attached after a restart.',
+            category: 'Roads & Transport',
+            location: 'Synthetic location',
+            community: 'Synthetic community',
+            latitude: 5.61,
+            longitude: -0.25,
+            photoPaths: paths,
+          ),
+        );
+        await cache.setActiveReportStep(ReportDraftStep.review);
+        final restore = Completer<void>();
+        await tester.pumpWidget(
+          CivicVoiceApp.startup(
+            restoreSession: (_) => restore.future,
+            releaseLaunchFrame: () {},
+            configureNotifications: () async {},
+          ),
+        );
+        expect(find.byType(CreateReportScreen), findsNothing);
+
+        await MockAuthService().selectRole(AppRole.citizen);
+        restore.complete();
+        await tester.pumpAndSettle();
+        if (photoCount == 2) {
+          final review = tester.widget<ReviewReportScreen>(
+            find.byType(ReviewReportScreen),
+          );
+          expect(review.reportTitle, 'Saved road issue');
+          expect(review.photos, hasLength(2));
+          expect(cache.activeReportStep, ReportDraftStep.review);
+          await tester.binding.handlePopRoute();
+          await tester.pumpAndSettle();
+        }
+        expect(find.byType(PhotoUploadScreen), findsOneWidget);
+        expect(cache.activeReportStep, ReportDraftStep.photos);
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(find.byType(CreateReportScreen), findsOneWidget);
+        expect(cache.activeReportStep, ReportDraftStep.details);
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(find.byType(CitizenDashboardScreen), findsOneWidget);
+        expect(cache.activeReportStep, isNull);
+        expect(cache.reportDraft?.title, 'Saved road issue');
+      },
+    );
+  }
 
   testWidgets('Mock auth selector chooses Admin dashboard', (
     WidgetTester tester,

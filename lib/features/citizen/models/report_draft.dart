@@ -1,5 +1,7 @@
 import '../../../models/region.dart';
 
+enum ReportDraftStep { details, photos, review }
+
 class ReportDraft {
   const ReportDraft({
     required this.title,

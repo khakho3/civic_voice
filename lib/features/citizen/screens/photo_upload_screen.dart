@@ -32,6 +32,7 @@ class PhotoUploadScreen extends StatefulWidget {
     this.reportRegion,
     this.reportAssembly,
     this.returnToReports = false,
+    this.resumeReview = false,
   });
 
   static const String routeName = '/citizen/photo-upload';
@@ -49,6 +50,7 @@ class PhotoUploadScreen extends StatefulWidget {
   final Region? reportRegion;
   final String? reportAssembly;
   final bool returnToReports;
+  final bool resumeReview;
 
   @override
   State<PhotoUploadScreen> createState() => _PhotoUploadScreenState();
@@ -83,7 +85,14 @@ class _PhotoUploadScreenState extends State<PhotoUploadScreen> {
         index < sourceValues.length ? sourceValues[index] : false,
     ];
     _state = _photos.isEmpty ? PhotoUploadViewState.empty : widget.initialState;
-    WidgetsBinding.instance.addPostFrameCallback((_) => _recoverLostData());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (widget.resumeReview && _hasMinimumPhotos) {
+        _openReview();
+      } else {
+        unawaited(_recoverLostData());
+      }
+    });
   }
 
   Future<void> _recoverLostData() async {

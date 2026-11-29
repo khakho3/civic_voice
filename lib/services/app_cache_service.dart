@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -16,6 +17,7 @@ class AppCacheService {
   static const _onboardingCompleteKey = 'onboarding_complete_v1';
   static const _keepSignedInKey = 'keep_signed_in_v1';
   static const _reportDraftKey = 'citizen_report_draft_v1';
+  static const _activeReportStepKey = 'citizen_active_report_step_v1';
   static const _secondingSeenReportIdsKey = 'seconding_seen_report_ids_v1';
   static const _nearbySecondingEnabledKey = 'nearby_seconding_enabled_v1';
   static const _biometricLockEnabledKey = 'biometric_lock_enabled_v1';
@@ -47,6 +49,11 @@ class AppCacheService {
               const <String>[])
           .toSet();
   ReportDraft? get reportDraft => _reportDraft;
+  ReportDraftStep? get activeReportStep {
+    if (_accountId == null) return null;
+    final name = _preferences?.getString(_scopedKey(_activeReportStepKey));
+    return ReportDraftStep.values.asNameMap()[name];
+  }
 
   /// Changes whenever a completed report explicitly clears its draft. A
   /// report form can capture this value when it opens and avoid saving stale
@@ -146,9 +153,27 @@ class AppCacheService {
   }
 
   void clearSession() {
+    unawaited(setActiveReportStep(null));
     _sessionGeneration++;
     _accountId = null;
     _reportDraft = null;
+  }
+
+  Future<void> setActiveReportStep(ReportDraftStep? step) async {
+    final preferences = _preferences;
+    if (_accountId == null || preferences == null || step == activeReportStep) {
+      return;
+    }
+    final key = _scopedKey(_activeReportStepKey);
+    try {
+      if (step == null) {
+        await preferences.remove(key);
+      } else {
+        await preferences.setString(key, step.name);
+      }
+    } catch (_) {
+      // Draft data and live navigation still work if this bookmark fails.
+    }
   }
 
   Future<void> markOnboardingComplete() async {
@@ -276,6 +301,7 @@ class AppCacheService {
     final cachedPaths = _reportDraft?.photoPaths ?? const <String>[];
     _reportDraft = null;
     _reportDraftClearGeneration++;
+    unawaited(setActiveReportStep(null));
     final preferences = _preferences ?? await SharedPreferences.getInstance();
     _preferences = preferences;
     await preferences.remove(key);

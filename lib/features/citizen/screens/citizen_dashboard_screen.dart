@@ -73,7 +73,23 @@ class _CitizenDashboardScreenState extends State<CitizenDashboardScreen>
     super.initState();
     _dashboardStateService.setState(widget.initialState);
     WidgetsBinding.instance.addObserver(this);
+  }
+
+  bool _startedLocationSetup = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_startedLocationSetup || ModalRoute.isCurrentOf(context) == false) {
+      return;
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted ||
+          _startedLocationSetup ||
+          ModalRoute.of(context)?.isCurrent == false) {
+        return;
+      }
+      _startedLocationSetup = true;
       unawaited(_profileCrudService.refreshStanding());
       await _checkLocationAccess(requestPermission: true);
       if (mounted && !_locationDialogVisible) {
@@ -90,7 +106,9 @@ class _CitizenDashboardScreenState extends State<CitizenDashboardScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) {
+    if (state == AppLifecycleState.resumed &&
+        _startedLocationSetup &&
+        ModalRoute.of(context)?.isCurrent != false) {
       _resumeLocationSetup();
     }
   }

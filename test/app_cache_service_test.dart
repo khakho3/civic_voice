@@ -26,6 +26,27 @@ void main() {
   });
 
   test(
+    'only the active account resumes its bookmarked drafting step',
+    () async {
+      final cache = AppCacheService.instance;
+      await cache.activateAccount('first-citizen');
+      await cache.setActiveReportStep(ReportDraftStep.review);
+      await cache.initialize(accountId: 'first-citizen');
+      expect(cache.activeReportStep, ReportDraftStep.review);
+      await cache.activateAccount('second-citizen');
+      expect(cache.activeReportStep, isNull);
+      await cache.activateAccount('first-citizen');
+      expect(cache.activeReportStep, ReportDraftStep.review);
+      cache.clearSession();
+      await cache.activateAccount('first-citizen');
+      expect(cache.activeReportStep, isNull);
+      await cache.setActiveReportStep(ReportDraftStep.photos);
+      await cache.clearReportDraft(expectedAccount: 'first-citizen');
+      expect(cache.activeReportStep, isNull);
+    },
+  );
+
+  test(
     'Guest UID continuity preserves its draft and photos without exposing them to another account',
     () async {
       final directory = await Directory.systemTemp.createTemp(

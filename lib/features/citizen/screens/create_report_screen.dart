@@ -38,6 +38,7 @@ class CreateReportScreen extends StatefulWidget {
     super.key,
     this.initialState = CreateReportViewState.ready,
     this.returnToReports = false,
+    this.resumeAt,
     this.duplicates,
     this.confirmDuplicate,
   });
@@ -50,6 +51,7 @@ class CreateReportScreen extends StatefulWidget {
   /// It lets Submitted return to that existing stateful route instead of
   /// recreating it after a completed report.
   final bool returnToReports;
+  final ReportDraftStep? resumeAt;
   final ReportDuplicatesService? duplicates;
   final Future<void> Function(NearbySecondingReport)? confirmDuplicate;
 
@@ -155,6 +157,21 @@ class _CreateReportScreenState extends State<CreateReportScreen>
         return;
       }
       setState(() => _checkingSubmission = false);
+      final draft = AppCacheService.instance.reportDraft;
+      if (widget.resumeAt != null &&
+          widget.resumeAt != ReportDraftStep.details &&
+          ModalRoute.of(context)?.isCurrent == true &&
+          draft != null &&
+          draft.title.trim().isNotEmpty &&
+          draft.latitude != null &&
+          draft.longitude != null) {
+        unawaited(
+          _openPhotos(
+            draft,
+            resumeReview: widget.resumeAt == ReportDraftStep.review,
+          ),
+        );
+      }
     } catch (_) {
       if (mounted && _sameSession) {
         setState(() {
@@ -492,7 +509,19 @@ class _CreateReportScreenState extends State<CreateReportScreen>
           return;
         }
       }
-      await Navigator.of(context).push(
+      await _openPhotos(draft);
+    } finally {
+      if (mounted) {
+        setState(() {
+          _continuing = false;
+          _checkingDuplicates = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _openPhotos(ReportDraft draft, {bool resumeReview = false}) =>
+      Navigator.of(context).push(
         MaterialPageRoute<void>(
           settings: const RouteSettings(name: PhotoUploadScreen.routeName),
           builder: (_) => PhotoUploadScreen(
@@ -506,18 +535,10 @@ class _CreateReportScreenState extends State<CreateReportScreen>
             reportRegion: draft.region,
             reportAssembly: draft.assembly,
             returnToReports: widget.returnToReports,
+            resumeReview: resumeReview,
           ),
         ),
       );
-    } finally {
-      if (mounted) {
-        setState(() {
-          _continuing = false;
-          _checkingDuplicates = false;
-        });
-      }
-    }
-  }
 
   Future<void> _discardDraft() async {
     setState(() => _discarding = true);

@@ -116,6 +116,7 @@ import 'services/password_change_session.dart';
 import 'services/auth_transitions.dart';
 import 'services/session_scope.dart';
 import 'services/app_cache_service.dart';
+import 'features/citizen/models/report_draft.dart';
 import 'services/idle_session_timer.dart';
 import 'services/mock_auth_service.dart';
 import 'services/session_actions.dart';
@@ -175,6 +176,43 @@ class _PushRouteObserver extends NavigatorObserver {
       });
     }
   }
+}
+
+class _CitizenDraftRouteObserver extends NavigatorObserver {
+  @override
+  void didChangeTop(Route<dynamic> topRoute, Route<dynamic>? previousTopRoute) {
+    final name = topRoute.settings.name;
+    if (topRoute is! PageRoute ||
+        name == null ||
+        name == AppRoutes.biometricLock ||
+        MockAuthService().getCurrentRole() != AppRole.citizen) {
+      return;
+    }
+    final step = switch (name) {
+      AppRoutes.citizenCreateReport => ReportDraftStep.details,
+      AppRoutes.citizenPhotoUpload => ReportDraftStep.photos,
+      AppRoutes.citizenReviewReport => ReportDraftStep.review,
+      _ => null,
+    };
+    // The initial dashboard is built before the saved step is opened. Later
+    // navigation to the dashboard or another screen ends the active flow.
+    if (step == null && previousTopRoute == null) return;
+    unawaited(AppCacheService.instance.setActiveReportStep(step));
+  }
+}
+
+void _resumeCitizenDraft(NavigatorState navigator, ReportDraftStep? step) {
+  if (step == null ||
+      MockAuthService().getCurrentRole() != AppRole.citizen ||
+      _pendingOpenedPush != null) {
+    return;
+  }
+  navigator.push(
+    MaterialPageRoute<void>(
+      settings: const RouteSettings(name: AppRoutes.citizenCreateReport),
+      builder: (_) => CreateReportScreen(resumeAt: step),
+    ),
+  );
 }
 
 Future<void> _configurePushNotifications() async {
@@ -598,6 +636,7 @@ class CivicVoiceApp extends StatefulWidget {
 
 class _CivicVoiceAppState extends State<CivicVoiceApp>
     with WidgetsBindingObserver {
+  final _draftRoutes = _CitizenDraftRouteObserver();
   DateTime? _backgroundedAt;
   bool _biometricLockShowing = false;
   late bool _sessionRestoreComplete;
@@ -648,6 +687,10 @@ class _CivicVoiceAppState extends State<CivicVoiceApp>
     }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
+      final navigator = _navigatorKey.currentState;
+      if (navigator != null && !_pushRoutes.locked) {
+        _resumeCitizenDraft(navigator, AppCacheService.instance.activeReportStep);
+      }
       _deliverPendingPushTap();
       unawaited(_finishRestoredNotifications());
     });
@@ -790,7 +833,7 @@ class _CivicVoiceAppState extends State<CivicVoiceApp>
           onPointerDown: (_) => IdleSessionTimer.instance.registerActivity(),
           child: MaterialApp(
             navigatorKey: _navigatorKey,
-            navigatorObservers: [_pushRoutes],
+            navigatorObservers: [_pushRoutes, _draftRoutes],
             title: 'CivicVoice',
             debugShowCheckedModeBanner: false,
             theme: AppTheme.light,
@@ -1901,10 +1944,15 @@ Widget _forcedPasswordReset(
 
 Widget _biometricLock(BuildContext context) {
   return BioLockScreen(
-    onAuthenticated: () => Navigator.of(context).pushNamedAndRemoveUntil(
-      _routeForRole(MockAuthService().getCurrentRole()) ?? AppRoutes.login,
-      (_) => false,
-    ),
+    onAuthenticated: () {
+      final navigator = Navigator.of(context);
+      final step = AppCacheService.instance.activeReportStep;
+      navigator.pushNamedAndRemoveUntil(
+        _routeForRole(MockAuthService().getCurrentRole()) ?? AppRoutes.login,
+        (_) => false,
+      );
+      _resumeCitizenDraft(navigator, step);
+    },
     onLogOut: () => signOut(context),
   );
 }
