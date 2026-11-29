@@ -32,8 +32,10 @@ class InboxNotification {
     required this.createdAt,
     required this.read,
     required this.destination,
+    this.coverageGapReportId,
   });
   final String id, title, body, destination;
+  final String? coverageGapReportId;
   final DateTime createdAt;
   final bool read;
   String? get reportId {
@@ -59,6 +61,15 @@ class InboxNotification {
         !inboxDestination(value['destination'], role)) {
       throw const FormatException('Unverified notification');
     }
+    final data = value['data'];
+    final coverageGapId =
+        role == AppRole.systemAdministrator &&
+            value['destination'] == '/app/admin/activity' &&
+            data is Map<String, dynamic> &&
+            data['type'] == 'admin-coverage-gap' &&
+            inboxId(data['reportId'])
+        ? data['reportId'] as String
+        : null;
     return InboxNotification(
       id: value['id'],
       title: value['title'],
@@ -66,6 +77,7 @@ class InboxNotification {
       createdAt: DateTime.parse(value['createdAt']),
       read: value['readAt'] != null,
       destination: value['destination'],
+      coverageGapReportId: coverageGapId,
     );
   }
 }

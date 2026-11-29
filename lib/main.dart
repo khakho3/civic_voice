@@ -1046,6 +1046,15 @@ class _CivicVoiceAppState extends State<CivicVoiceApp>
             },
             onGenerateRoute: (settings) {
               final uri = Uri.tryParse(settings.name ?? '');
+              if (uri?.path == AppRoutes.adminReportRouting) {
+                final reportId = uri?.queryParameters['reportId'];
+                if (inboxId(reportId)) {
+                  return MaterialPageRoute<void>(
+                    settings: settings,
+                    builder: (_) => AdminReportRoutingDetailScreen(id: reportId!),
+                  );
+                }
+              }
               if (uri?.path == AppRoutes.adminActivityDetail) {
                 return MaterialPageRoute<void>(
                   settings: settings,

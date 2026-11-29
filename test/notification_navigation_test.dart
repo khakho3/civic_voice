@@ -1,4 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:civic_voice/features/admin/screens/admin_report_routing_screen.dart';
+import 'package:civic_voice/main.dart';
 import 'package:civic_voice/models/app_role.dart';
 import 'package:civic_voice/models/notification_inbox.dart';
 import 'package:civic_voice/features/citizen/models/civic_report.dart';
@@ -57,6 +59,56 @@ void main() {
       expect(loads, 0);
     },
   );
+  test(
+    'verified coverage gap opens only its exact Super Admin report',
+    () async {
+      final row = {
+        'id': 'coverage-event',
+        'title': 'Assembly coverage gap',
+        'body': 'Fixture without a matching officer',
+        'createdAt': '2026-11-29T01:00:00Z',
+        'destination': '/app/admin/activity',
+        'data': {'type': 'admin-coverage-gap', 'reportId': 'fixture-report'},
+      };
+      const role = AppRole.systemAdministrator;
+      final item = InboxNotification.parse(row, role);
+      expect(
+        (await resolveInboxNotification(
+          item,
+          role,
+          canOpenReportRouting: true,
+        )).route,
+        '/admin/report-routing?reportId=fixture-report',
+      );
+      expect(
+        (await resolveInboxNotification(
+          item,
+          role,
+          canOpenReportRouting: false,
+        )).route,
+        '/admin/system-activity',
+      );
+      final malformed = InboxNotification.parse({
+        ...row,
+        'data': {'type': 'admin-coverage-gap', 'reportId': '../another'},
+      }, role);
+      expect(malformed.coverageGapReportId, isNull);
+    },
+  );
+  testWidgets('the coverage-gap route opens the requested routing detail', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      const CivicVoiceApp(
+        initialRoute: '/admin/report-routing?reportId=fixture-report',
+      ),
+    );
+    await tester.pumpAndSettle();
+    final detail = tester.widget<AdminReportRoutingDetailScreen>(
+      find.byType(AdminReportRoutingDetailScreen),
+    );
+    expect(detail.id, 'fixture-report');
+  });
   test('citizen can open only a freshly permitted report ID', () async {
     final item = notification('/app/reports?report=internal-report');
     await expectLater(

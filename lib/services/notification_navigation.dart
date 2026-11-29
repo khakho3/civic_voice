@@ -1,3 +1,4 @@
+import '../features/admin/services/admin_resource.dart';
 import '../features/citizen/models/civic_report.dart';
 import '../features/maintenance/models/maintenance_task.dart';
 import '../features/municipal/models/incoming_report.dart';
@@ -21,6 +22,7 @@ Future<InboxNavigation> resolveInboxNotification(
   Future<List<CivicReport>> Function()? citizenReports,
   Future<List<MaintenanceTask>> Function()? maintenanceTasks,
   Future<List<IncomingReportItem>> Function()? municipalReports,
+  bool? canOpenReportRouting,
 }) async {
   if (!inboxDestination(item.destination, role)) {
     throw StateError('Notification access changed');
@@ -28,6 +30,16 @@ Future<InboxNavigation> resolveInboxNotification(
   final id = item.reportId;
   switch (role) {
     case AppRole.systemAdministrator:
+      final coverageGapId = item.coverageGapReportId;
+      if (inboxId(coverageGapId) &&
+          (canOpenReportRouting ?? verifiedSuperAdmin)) {
+        return InboxNavigation(
+          Uri(
+            path: '/admin/report-routing',
+            queryParameters: {'reportId': coverageGapId},
+          ).toString(),
+        );
+      }
       return const InboxNavigation('/admin/system-activity');
     case AppRole.ministrySupervisor:
       return const InboxNavigation('/ministry/reports');
