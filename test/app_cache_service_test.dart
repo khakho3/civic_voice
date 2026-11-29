@@ -236,6 +236,59 @@ void main() {
   });
 
   testWidgets(
+    'cancel keeps the draft and confirm discards it and closes the form',
+    (tester) async {
+      const draft = ReportDraft(
+        title: 'Discard fixture',
+        description: 'Only cleared after confirmation.',
+        category: 'Other',
+        location: 'Synthetic junction',
+        community: 'Synthetic community',
+        latitude: 5.56,
+        longitude: -0.2,
+      );
+      final cache = AppCacheService.instance;
+      await cache.saveReportDraft(draft);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: TextButton(
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) =>
+                        const CreateReportScreen(returnToReports: true),
+                  ),
+                ),
+                child: const Text('Open draft fixture'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open draft fixture'));
+      await tester.pumpAndSettle();
+      final discard = find.text('Discard draft');
+      await tester.ensureVisible(discard);
+      await tester.pumpAndSettle();
+      await tester.tap(discard);
+      await tester.pumpAndSettle();
+      expect(find.text('Discard this report draft?'), findsOneWidget);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(cache.reportDraft?.title, draft.title);
+      await tester.tap(discard);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Discard'));
+      await tester.pumpAndSettle();
+      expect(find.text('Open draft fixture'), findsOneWidget);
+      await cache.initialize();
+      expect(cache.reportDraft, isNull);
+    },
+  );
+
+  testWidgets(
     'completed report disposal does not resurrect the cleared draft',
     (tester) async {
       await tester.pumpWidget(

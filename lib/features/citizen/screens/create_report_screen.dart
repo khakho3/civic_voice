@@ -30,6 +30,7 @@ import '../widgets/report_duplicates_sheet.dart';
 import '../widgets/nearby_seconding_card.dart';
 import '../../../widgets/civic_bottom_sheet.dart';
 import '../../../widgets/busy_indicator.dart';
+import '../../../widgets/confirm_dialog.dart';
 import 'report_tracking_screen.dart';
 
 class CreateReportScreen extends StatefulWidget {
@@ -84,6 +85,7 @@ class _CreateReportScreenState extends State<CreateReportScreen>
   bool _checkingSubmission = true;
   String? _recoveryError;
   bool _continuing = false;
+  bool _discarding = false;
   bool _checkingDuplicates = false;
   int _draftRevision = 0;
 
@@ -517,6 +519,36 @@ class _CreateReportScreenState extends State<CreateReportScreen>
     }
   }
 
+  Future<void> _discardDraft() async {
+    setState(() => _discarding = true);
+    try {
+      final confirmed = await showConfirmDialog(
+        context,
+        title: 'Discard this report draft?',
+        message: 'Your unsaved details and selected photos will be removed.',
+        confirmLabel: 'Discard',
+        destructive: true,
+      );
+      if (!confirmed || !mounted || !_sameSession) return;
+
+      _draftSaveTimer?.cancel();
+      await AppCacheService.instance.clearReportDraft(expectedAccount: _owner);
+      if (!mounted || !_sameSession) return;
+
+      final navigator = Navigator.of(context);
+      if (widget.returnToReports && navigator.canPop()) {
+        navigator.pop();
+      } else {
+        navigator.pushAndRemoveUntil(
+          citizenReportsTabRoute(context),
+          (route) => route.isFirst,
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _discarding = false);
+    }
+  }
+
   void _handleFormChanged() {
     setState(() {
       if (_state == CreateReportViewState.validationError &&
@@ -695,7 +727,8 @@ class _CreateReportScreenState extends State<CreateReportScreen>
                           child: SizedBox(
                             width: double.infinity,
                             child: FilledButton.icon(
-                              onPressed: _isDisabled || _continuing
+                              onPressed:
+                                  _isDisabled || _continuing || _discarding
                                   ? null
                                   : _continueToPhotos,
                               icon: const Icon(AppIcons.chevronRight),
@@ -707,6 +740,13 @@ class _CreateReportScreenState extends State<CreateReportScreen>
                             ),
                           ),
                         ),
+                        if (!_isDisabled && _recoveryError == null)
+                          TextButton(
+                            onPressed: _continuing || _discarding
+                                ? null
+                                : _discardDraft,
+                            child: const Text('Discard draft'),
+                          ),
                       ],
                     ),
                   ],
