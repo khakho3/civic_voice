@@ -1,4 +1,3 @@
-import '../../../widgets/validation_attention.dart';
 import '../../../widgets/evidence_image_viewer.dart';
 import 'dart:io';
 
@@ -60,8 +59,6 @@ class _PhotoUploadScreenState extends State<PhotoUploadScreen> {
   static const int _minPhotos = 2;
 
   final ImagePicker _picker = ImagePicker();
-  final _photoAttention = GlobalKey();
-  bool _attemptedContinue = false;
   late PhotoUploadViewState _state;
   late final List<XFile> _photos;
   late final List<bool> _photoIsFromCamera;
@@ -227,12 +224,7 @@ class _PhotoUploadScreenState extends State<PhotoUploadScreen> {
   }
 
   void _openReview() {
-    if (_isBlocked) return;
-    if (!_hasMinimumPhotos) {
-      setState(() => _attemptedContinue = true);
-      ValidationAttention.reveal(context, _photoAttention);
-      return;
-    }
+    if (_isBlocked || !_hasMinimumPhotos) return;
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         settings: const RouteSettings(name: ReviewReportScreen.routeName),
@@ -303,15 +295,7 @@ class _PhotoUploadScreenState extends State<PhotoUploadScreen> {
                           onRetryCamera: _takePhoto,
                           onRetryGallery: _pickFromGallery,
                         ),
-                        if (_attemptedContinue && !_hasMinimumPhotos)
-                          Semantics(
-                            liveRegion: true,
-                            child: Text(
-                              'Attach at least 2 photos to continue.',
-                            ),
-                          ),
                         _UploadActions(
-                          key: _photoAttention,
                           disabled: _isBlocked,
                           uploading: _state == PhotoUploadViewState.uploading,
                           maxReached: _photos.length >= _maxPhotos,
@@ -329,7 +313,10 @@ class _PhotoUploadScreenState extends State<PhotoUploadScreen> {
                         const _PhotoTipsCard(),
                         const SizedBox(height: AppSpacing.lg),
                         _PhotoActionsCard(
-                          enabled: !_isBlocked,
+                          enabled:
+                              !_isBlocked &&
+                              _state != PhotoUploadViewState.uploading &&
+                              _hasMinimumPhotos,
                           photoCount: _photos.length,
                           minPhotos: _minPhotos,
                           onContinue: _openReview,

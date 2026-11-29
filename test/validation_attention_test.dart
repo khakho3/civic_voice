@@ -130,7 +130,7 @@ void main() {
     expect(find.byType(PhotoUploadScreen), findsNothing);
     expect(tester.takeException(), isNull);
   });
-  testWidgets('missing photos reveals upload controls and does not navigate', (
+  testWidgets('missing photos disable Continue and show the requirement', (
     tester,
   ) async {
     SharedPreferences.setMockInitialValues({});
@@ -143,12 +143,11 @@ void main() {
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Continue'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Continue'));
-    await tester.pumpAndSettle();
-    expect(find.text('Attach at least 2 photos to continue.'), findsOneWidget);
-    expect(find.byType(PhotoUploadScreen), findsOneWidget);
-    expect(tester.getTopLeft(find.text('Gallery')).dy, greaterThan(60));
-    expect(tester.getBottomLeft(find.text('Gallery')).dy, lessThan(600));
+    final button = tester.widget<FilledButton>(
+      find.widgetWithText(FilledButton, 'Continue'),
+    );
+    expect(button.onPressed, isNull);
+    expect(find.textContaining('2 more needed'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }
