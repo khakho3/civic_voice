@@ -127,11 +127,11 @@ abstract final class AppDarkTheme {
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       border: OutlineInputBorder(
         borderRadius: AppComponentRadius.inputField,
-        borderSide: const BorderSide(color: AppColorsDark.border),
+        borderSide: const BorderSide(color: AppColorsDark.controlBorder),
       ),
       enabledBorder: OutlineInputBorder(
         borderRadius: AppComponentRadius.inputField,
-        borderSide: const BorderSide(color: AppColorsDark.border),
+        borderSide: const BorderSide(color: AppColorsDark.controlBorder),
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: AppComponentRadius.inputField,
