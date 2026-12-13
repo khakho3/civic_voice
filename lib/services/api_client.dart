@@ -670,6 +670,18 @@ class ApiClient {
     required Map<String, String> fields,
     List<String> resolutionPhotoPaths = const [],
   }) async {
+    // The API rate-limits multipart requests (12 per user per 10 minutes,
+    // shared with report creation). Workflow decisions that carry no photos
+    // must go as JSON, or a busy officer or crew is throttled on ordinary
+    // claims, assignments, approvals and progress notes.
+    if (resolutionPhotoPaths.isEmpty) {
+      final result = await _patch(
+        '/api/reports/$id',
+        fields,
+        idToken: idToken,
+      );
+      return result['report'] as Map<String, dynamic>;
+    }
     final result = await _multipart(
       'PATCH',
       '/api/reports/$id',
