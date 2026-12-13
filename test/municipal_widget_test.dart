@@ -654,8 +654,8 @@ void main() {
     });
   }
 
-  testWidgets('Municipal Verification only enables Verify Report once every '
-      'checklist item is confirmed', (WidgetTester tester) async {
+  testWidgets('Municipal Verification enables Verify Report once the four '
+      'required checks are confirmed', (WidgetTester tester) async {
     tester.view.physicalSize = const Size(428, 2600);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
@@ -702,13 +702,15 @@ void main() {
       'Issue confirmed',
       'Photos reviewed',
       'Location validated',
-      'Not duplicate',
-      'Citizen contacted',
     ]) {
       await tester.tap(find.text(label));
       await tester.pump();
     }
+    expect((verifyButton() as FilledButton).onPressed, isNull);
 
+    // "Citizen contacted" is optional, matching the API's checklist rule.
+    await tester.tap(find.text('Not duplicate'));
+    await tester.pump();
     expect((verifyButton() as FilledButton).onPressed, isNotNull);
   });
 
@@ -729,11 +731,24 @@ void main() {
       );
       await tester.pumpAndSettle();
 
+      Color? chipColor() => tester
+          .widget<Material>(
+            find
+                .ancestor(
+                  of: find.text('Duplicate Report'),
+                  matching: find.byType(Material),
+                )
+                .first,
+          )
+          .color;
+      expect(chipColor(), Colors.transparent);
+
       await tester.tap(find.text('Duplicate Report'));
       await tester.pumpAndSettle();
 
       final field = tester.widget<TextField>(find.byType(TextField));
       expect(field.controller!.text, isEmpty);
+      expect(chipColor(), isNot(Colors.transparent));
       expect(find.text('Rejection category'), findsOneWidget);
     },
   );
@@ -934,6 +949,58 @@ void main() {
     expect(find.text('Unit Bravo'), findsOneWidget);
     expect(find.text('Unit Charlie'), findsNothing);
     expect(find.text('Unit Delta'), findsNothing);
+  });
+
+  testWidgets('Municipal Assign Team Try again reopens the assignment', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(428, 2600);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    _seedAssignTeamTestTeams();
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        home: const MunicipalAssignTeamScreen(
+          initialState: MunicipalAssignTeamViewState.error,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Assignment Failed'), findsOneWidget);
+
+    await tester.tap(find.text('Try again'));
+    await tester.pumpAndSettle();
+
+    // Before the fix the guard rejected the retry and nothing happened.
+    expect(find.text('Assign this report?'), findsOneWidget);
+  });
+
+  testWidgets('Municipal Verification Try again returns to the checklist', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(428, 2600);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        home: const MunicipalVerificationScreen(
+          initialState: MunicipalVerificationViewState.failed,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Verification Failed'), findsOneWidget);
+
+    await tester.tap(find.text('Try again'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Verification Checklist'), findsOneWidget);
   });
 
   testWidgets(

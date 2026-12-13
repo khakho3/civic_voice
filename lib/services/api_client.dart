@@ -141,6 +141,24 @@ class ApiClient {
     return _decode(response);
   }
 
+  Future<Map<String, dynamic>> _put(
+    String path,
+    Map<String, dynamic> body, {
+    required String idToken,
+  }) async {
+    final response = await _bounded(
+      http.put(
+        Uri.parse('$baseUrl$path'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer $idToken',
+        },
+        body: jsonEncode(body),
+      ),
+    );
+    return _decode(response);
+  }
+
   Future<Map<String, dynamic>> notificationInbox({
     required String idToken,
     String? cursor,
@@ -599,6 +617,29 @@ class ApiClient {
       idToken: idToken,
     );
     return result['report'] as Map<String, dynamic>;
+  }
+
+  /// Saves the reviewing officer's checklist. [expectedRevision] is the
+  /// revision the officer last saw; a stale value returns 409 so a second
+  /// device can't silently overwrite the first. Returns the server's
+  /// `verification` object: revision, checklist, savedAt, savedBy, verifiedAt.
+  Future<Map<String, dynamic>> saveReportVerification(
+    String id, {
+    required String idToken,
+    required int expectedRevision,
+    required Map<String, bool> checklist,
+  }) async {
+    final result = await _put('/api/reports/$id/verification', {
+      'expectedRevision': expectedRevision,
+      'checklist': checklist,
+    }, idToken: idToken);
+    if (result['reportId'] != id || result['verification'] is! Map) {
+      throw const ApiException(
+        statusCode: 502,
+        message: 'The checklist save was not confirmed. Reload the report.',
+      );
+    }
+    return (result['verification'] as Map).cast<String, dynamic>();
   }
 
   Future<Map<String, dynamic>> createReport({

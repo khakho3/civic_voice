@@ -7,6 +7,7 @@ import '../../../widgets/focused_search.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../models/report_status.dart';
 import '../../../models/team_availability.dart';
+import '../../../services/api_client.dart';
 import '../models/team_data.dart';
 import '../../../widgets/glass_card.dart';
 import '../../../widgets/text_filter_chips.dart';
@@ -88,6 +89,11 @@ class _MunicipalAssignTeamScreenState extends State<MunicipalAssignTeamScreen> {
   String? _selectedTeamId;
   bool _assigning = false;
   bool _confirming = false;
+
+  /// Server explanation for a refused assignment (wrong assembly, not the
+  /// reviewing officer, report already moved). Null for transport failures.
+  String? _errorMessage;
+  bool _errorNeedsReload = false;
 
   @override
   void initState() {
@@ -175,14 +181,49 @@ class _MunicipalAssignTeamScreenState extends State<MunicipalAssignTeamScreen> {
           _state = MunicipalAssignTeamViewState.assigned;
         });
       }
-    } catch (_) {
+    } catch (error) {
       if (mounted) {
+        final status = error is ApiException ? error.statusCode : null;
         setState(() {
           _assigning = false;
+          _errorNeedsReload = status == 409;
+          _errorMessage = switch (status) {
+            409 =>
+              'This report changed since you opened it. Reload to see its '
+                  'current status before assigning.',
+            400 || 403 || 404 => (error as ApiException).message,
+            _ => null,
+          };
           _state = MunicipalAssignTeamViewState.error;
         });
       }
     }
+  }
+
+  /// "Try again" used to call [_submitAssign] while the screen was still in
+  /// the error state, which its guard rejects, so the button did nothing.
+  Future<void> _retryAssign() async {
+    if (_errorNeedsReload) {
+      try {
+        await MunicipalReportDirectory.instance.refresh();
+      } catch (_) {
+        // The reload view below stays in place; the team list reload reports
+        // its own failure.
+      }
+      await _retryLoad();
+      if (mounted) {
+        setState(() {
+          _errorMessage = null;
+          _errorNeedsReload = false;
+        });
+      }
+      return;
+    }
+    setState(() {
+      _errorMessage = null;
+      _state = MunicipalAssignTeamViewState.loaded;
+    });
+    await _submitAssign();
   }
 
   Future<void> _retryLoad() async {
@@ -333,10 +374,13 @@ class _MunicipalAssignTeamScreenState extends State<MunicipalAssignTeamScreen> {
                         primaryActionColor: AppColors.error,
                         title: 'Assignment Failed',
                         message:
-                            'We couldn\'t assign this team. Check your connection '
-                            'and try again.',
-                        primaryActionLabel: 'Try again',
-                        onPrimaryAction: _submitAssign,
+                            _errorMessage ??
+                            'We couldn\'t assign this team. Check your '
+                                'connection and try again.',
+                        primaryActionLabel: _errorNeedsReload
+                            ? 'Reload report'
+                            : 'Try again',
+                        onPrimaryAction: _retryAssign,
                         secondaryActionLabel: 'Back to Report',
                         onSecondaryAction: () => setState(
                           () => _state = MunicipalAssignTeamViewState.loaded,
