@@ -3,6 +3,7 @@ import 'package:civic_voice/core/theme/app_map_style.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:geocoding/geocoding.dart' as geocoding;
 import 'package:geolocator/geolocator.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
@@ -32,6 +33,11 @@ import '../../../widgets/civic_bottom_sheet.dart';
 import '../../../widgets/busy_indicator.dart';
 import '../../../widgets/confirm_dialog.dart';
 import 'report_tracking_screen.dart';
+
+// Limits the API enforces on report text (POST and PATCH /api/reports).
+const _minTitleLength = 3;
+const _maxTitleLength = 120;
+const _maxDescriptionLength = 2000;
 
 class CreateReportScreen extends StatefulWidget {
   const CreateReportScreen({
@@ -96,7 +102,9 @@ class _CreateReportScreenState extends State<CreateReportScreen>
     description: _descriptionController.text,
   );
 
-  bool get _hasRequiredFields => _titleController.text.trim().isNotEmpty;
+  // Matches the server: a title is 3 to 120 characters after trimming.
+  bool get _hasRequiredFields =>
+      _titleController.text.trim().length >= _minTitleLength;
   bool get _isReady =>
       _state == CreateReportViewState.ready &&
       _hasRequiredFields &&
@@ -697,6 +705,8 @@ class _CreateReportScreenState extends State<CreateReportScreen>
                           requiredField: true,
                           controller: _titleController,
                           hint: 'e.g. Broken streetlight on Main Road',
+                          maxLength: _maxTitleLength,
+                          minLength: _minTitleLength,
                           hasError:
                               _state == CreateReportViewState.validationError,
                           onChanged: (_) => _handleFormChanged(),
@@ -705,6 +715,7 @@ class _CreateReportScreenState extends State<CreateReportScreen>
                         _ReportTextField(
                           label: 'Description',
                           controller: _descriptionController,
+                          maxLength: _maxDescriptionLength,
                           hint:
                               'Describe the issue in as much detail as possible...',
                           minHeight: 128,
@@ -865,6 +876,8 @@ class _ReportTextField extends StatelessWidget {
     this.hasError = false,
     this.minHeight = AppDimensions.controlHeightStandard,
     this.minLines = 1,
+    this.maxLength,
+    this.minLength = 0,
     this.onChanged,
   });
 
@@ -875,7 +888,17 @@ class _ReportTextField extends StatelessWidget {
   final bool hasError;
   final double minHeight;
   final int minLines;
+  final int? maxLength;
+  final int minLength;
   final ValueChanged<String>? onChanged;
+
+  String? get _errorText {
+    if (!hasError) return null;
+    final length = controller.text.trim().length;
+    if (length == 0) return 'Required';
+    if (length < minLength) return 'Use at least $minLength characters';
+    return null;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -909,6 +932,9 @@ class _ReportTextField extends StatelessWidget {
           minLines: minLines,
           maxLines: minLines == 1 ? 1 : 5,
           onChanged: onChanged,
+          inputFormatters: [
+            if (maxLength != null) LengthLimitingTextInputFormatter(maxLength),
+          ],
           textInputAction: minLines == 1
               ? TextInputAction.next
               : TextInputAction.newline,
@@ -941,9 +967,7 @@ class _ReportTextField extends StatelessWidget {
               borderRadius: AppRadius.allLg,
               borderSide: BorderSide(color: AppColors.error, width: 1.6),
             ),
-            errorText: hasError && controller.text.trim().isEmpty
-                ? 'Required'
-                : null,
+            errorText: _errorText,
           ),
         ),
       ],

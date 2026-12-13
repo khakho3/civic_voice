@@ -631,6 +631,51 @@ void main() {
     );
   });
 
+  testWidgets('My Reports filters put every open status in a group', (
+    tester,
+  ) async {
+    final reports = ReportCrudService.instance;
+    final previousReports = reports.reports.value;
+    addTearDown(() => reports.reports.value = previousReports);
+    reports.reports.value = const [
+      CivicReport(
+        id: 'filter-submitted',
+        referenceNumber: 'CV-2026-F01',
+        title: 'Waiting pothole',
+        location: 'High Street',
+        timeLabel: 'Today',
+        status: ReportStatus.submitted,
+      ),
+      CivicReport(
+        id: 'filter-pending',
+        referenceNumber: 'CV-2026-F02',
+        title: 'Finished drain',
+        location: 'High Street',
+        timeLabel: 'Today',
+        status: ReportStatus.pendingApproval,
+      ),
+    ];
+    tester.view.physicalSize = const Size(428, 1800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      MaterialApp(theme: AppTheme.light, home: const CitizenReportsScreen()),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Under Review'));
+    await tester.pumpAndSettle();
+    expect(find.text('Waiting pothole'), findsOneWidget);
+    expect(find.text('Finished drain'), findsNothing);
+
+    await tester.tap(find.widgetWithText(ChoiceChip, 'In Progress'));
+    await tester.pumpAndSettle();
+    expect(find.text('Finished drain'), findsOneWidget);
+    expect(find.text('Waiting pothole'), findsNothing);
+  });
+
   testWidgets('Nearby Issues opens as an accessible native bottom sheet', (
     tester,
   ) async {

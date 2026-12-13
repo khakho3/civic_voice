@@ -456,7 +456,7 @@ class _TimelineStep extends StatelessWidget {
     if (!complete) return 'Not started';
     final date = switch (status) {
       ReportStatus.submitted => report.submittedAt,
-      ReportStatus.underReview => null,
+      ReportStatus.underReview => report.reviewedAt,
       ReportStatus.assigned => report.assignedAt,
       ReportStatus.inProgress => report.startedAt,
       ReportStatus.pendingApproval => report.completionSubmittedAt,

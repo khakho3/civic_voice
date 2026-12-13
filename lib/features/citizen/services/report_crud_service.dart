@@ -346,6 +346,7 @@ class ReportCrudService implements ReportsRepository {
       rejectedAt: DateTime.tryParse(json['rejectedAt'] as String? ?? ''),
       timeLabel: formatCivicTimestamp(created),
       status: _statusFromApi(json['status'] as String?),
+      reviewedAt: DateTime.tryParse(json['reviewedAt'] as String? ?? ''),
       assignedAt: DateTime.tryParse(json['assignedAt'] as String? ?? ''),
       startedAt: DateTime.tryParse(json['startedAt'] as String? ?? ''),
       progressNotes: (json['maintenanceProgressNotes'] as String?)?.trim(),
