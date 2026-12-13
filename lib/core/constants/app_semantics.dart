@@ -47,8 +47,9 @@ abstract final class AppNavigationSemantics {
 /// §19.18 "State System". This is a UI-rendering vocabulary, not a domain
 /// model: feature code maps its own business states onto these.
 enum AppScreenState {
-  /// Skeleton loaders, shimmer, or progress indicators. Blank screens while
-  /// loading are prohibited.
+  /// A short loading label (`GhanaLoadingIndicator`) or a progress
+  /// indicator. Skeleton and shimmer placeholders are retired. Blank screens
+  /// while loading are prohibited.
   loading,
 
   /// No data to display (e.g. no reports, no notifications, no results).

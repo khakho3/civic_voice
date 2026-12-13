@@ -5,6 +5,7 @@ import '../../../widgets/busy_indicator.dart';
 import 'package:firebase_core/firebase_core.dart';
 
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/ghana_refresh_indicator.dart';
 import '../../../widgets/app_dropdown_field.dart';
 import '../../../widgets/app_state_message.dart';
 import '../../../widgets/coming_soon_badge.dart';
@@ -262,11 +263,11 @@ class _AdminSystemSettingsScreenState extends State<AdminSystemSettingsScreen> {
       onOpenMaintenanceTeams: widget.onNavigateToMaintenanceTeams,
       onOpenProfile: widget.onOpenProfile,
       body: directoryLoading
-          ? const _LoadingSkeleton()
+          ? const _PageLoading()
           : showUnavailable
           ? _UnavailableSystemSettings(onRetry: _canRetry ? _load : null)
           : switch (_state) {
-              AdminSystemSettingsViewState.loading => const _LoadingSkeleton(),
+              AdminSystemSettingsViewState.loading => const _PageLoading(),
               AdminSystemSettingsViewState.loaded => _SettingsForm(
                 original: _original,
                 draft: _draft,
@@ -719,107 +720,14 @@ class _InlineDropdown extends StatelessWidget {
   }
 }
 
-// ---------------------------------------------------------------------------
-// Loading skeleton
-// ---------------------------------------------------------------------------
-
-class _LoadingSkeleton extends StatefulWidget {
-  const _LoadingSkeleton();
-
-  @override
-  State<_LoadingSkeleton> createState() => _LoadingSkeletonState();
-}
-
-class _LoadingSkeletonState extends State<_LoadingSkeleton>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 1000),
-  )..repeat(reverse: true);
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
+class _PageLoading extends StatelessWidget {
+  const _PageLoading();
 
   @override
   Widget build(BuildContext context) {
-    final base = Theme.of(context).colorScheme.surfaceContainer;
-    final highlight = Theme.of(context).colorScheme.surfaceContainerLow;
-    final reduceMotion =
-        MediaQuery.maybeOf(context)?.disableAnimations ?? false;
-    final chromeInset = AdminScaffold.contentPadding(context);
-
-    Widget block({double? width, double height = 16, double? radius}) {
-      return AnimatedBuilder(
-        animation: _controller,
-        builder: (context, _) {
-          return Container(
-            width: width,
-            height: height,
-            decoration: BoxDecoration(
-              color: Color.lerp(
-                base,
-                highlight,
-                reduceMotion ? 0.5 : _controller.value,
-              ),
-              borderRadius: BorderRadius.circular(radius ?? 4),
-            ),
-          );
-        },
-      );
-    }
-
-    Widget rowBlock() => Padding(
-      padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                block(height: 14, width: 140),
-                const SizedBox(height: AppSpacing.xs),
-                block(height: 12, width: 200),
-              ],
-            ),
-          ),
-          const SizedBox(width: AppSpacing.sm),
-          block(width: 70, height: 28, radius: 14),
-        ],
-      ),
-    );
-
-    Widget sectionBlock() => Container(
-      padding: const EdgeInsets.all(AppSpacing.md),
-      decoration: BoxDecoration(
-        border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
-        borderRadius: AppComponentRadius.card,
-      ),
-      child: Column(children: [rowBlock(), rowBlock()]),
-    );
-
-    return ListView(
-      padding: EdgeInsets.fromLTRB(
-        AppSpacing.md,
-        chromeInset.top + AppSpacing.md,
-        AppSpacing.md,
-        chromeInset.bottom + AppSpacing.xl,
-      ),
-      children: [
-        block(height: 16, width: 180),
-        const SizedBox(height: AppSpacing.sm),
-        sectionBlock(),
-        const SizedBox(height: AppSpacing.lg),
-        block(height: 16, width: 180),
-        const SizedBox(height: AppSpacing.sm),
-        sectionBlock(),
-        const SizedBox(height: AppSpacing.lg),
-        block(height: 16, width: 180),
-        const SizedBox(height: AppSpacing.sm),
-        sectionBlock(),
-      ],
+    return Padding(
+      padding: AdminScaffold.contentPadding(context),
+      child: const GhanaLoadingIndicator(label: 'Loading settings…'),
     );
   }
 }

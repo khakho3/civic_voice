@@ -730,10 +730,6 @@ class _AssignmentSummaryCard extends StatelessWidget {
   }
 }
 
-// ---------------------------------------------------------------------------
-// Loading skeleton
-// ---------------------------------------------------------------------------
-
 class _ActionBar extends StatelessWidget {
   const _ActionBar({
     required this.enabled,

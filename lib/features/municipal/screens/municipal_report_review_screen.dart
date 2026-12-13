@@ -862,12 +862,6 @@ class _TimelineRow extends StatelessWidget {
   }
 }
 
-// ---------------------------------------------------------------------------
-// Loading skeleton — 4 generic cards (Citizen/Report/Evidence/Location
-// shape); Timeline is skipped and Reject/Verify Report stay visible
-// (disabled), matching the approved frame.
-// ---------------------------------------------------------------------------
-
 class _ActionBar extends StatelessWidget {
   const _ActionBar({
     required this.enabled,

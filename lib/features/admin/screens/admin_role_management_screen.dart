@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/ghana_refresh_indicator.dart';
 import '../../../widgets/app_state_message.dart';
 import '../../../widgets/glass_card.dart';
 import '../models/admin_role_management_data.dart';
@@ -121,7 +122,7 @@ class _AdminRoleManagementScreenState extends State<AdminRoleManagementScreen> {
       onOpenMaintenanceTeams: widget.onNavigateToMaintenanceTeams,
       onOpenProfile: widget.onOpenProfile,
       body: switch (_state) {
-        AdminRoleManagementViewState.loading => const _LoadingSkeleton(),
+        AdminRoleManagementViewState.loading => const _PageLoading(),
         _ => _RoleManagementBody(state: _state),
       },
     );
@@ -501,119 +502,14 @@ class _TagChip extends StatelessWidget {
   }
 }
 
-// ---------------------------------------------------------------------------
-// Loading skeleton
-// ---------------------------------------------------------------------------
-
-class _LoadingSkeleton extends StatefulWidget {
-  const _LoadingSkeleton();
-
-  @override
-  State<_LoadingSkeleton> createState() => _LoadingSkeletonState();
-}
-
-class _LoadingSkeletonState extends State<_LoadingSkeleton>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 1000),
-  )..repeat(reverse: true);
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
+class _PageLoading extends StatelessWidget {
+  const _PageLoading();
 
   @override
   Widget build(BuildContext context) {
-    final base = Theme.of(context).colorScheme.surfaceContainer;
-    final highlight = Theme.of(context).colorScheme.surfaceContainerLow;
-    final reduceMotion =
-        MediaQuery.maybeOf(context)?.disableAnimations ?? false;
-    final chromeInset = AdminScaffold.contentPadding(context);
-
-    Widget block({double? width, double height = 16, double? radius}) {
-      return AnimatedBuilder(
-        animation: _controller,
-        builder: (context, _) {
-          return Container(
-            width: width,
-            height: height,
-            decoration: BoxDecoration(
-              color: Color.lerp(
-                base,
-                highlight,
-                reduceMotion ? 0.5 : _controller.value,
-              ),
-              borderRadius: BorderRadius.circular(radius ?? 4),
-            ),
-          );
-        },
-      );
-    }
-
-    Widget cardBlock() => Container(
-      padding: const EdgeInsets.all(AppSpacing.md),
-      decoration: BoxDecoration(
-        border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
-        borderRadius: AppComponentRadius.card,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              block(width: 32, height: 32, radius: 16),
-              const SizedBox(width: AppSpacing.md),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    block(height: 14, width: 120),
-                    const SizedBox(height: AppSpacing.xs),
-                    block(height: 12, width: 80),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.md),
-          block(height: 12),
-          const SizedBox(height: AppSpacing.xs),
-          block(height: 12, width: 180),
-          const SizedBox(height: AppSpacing.sm),
-          Row(
-            children: [
-              block(height: 28, width: 90, radius: 14),
-              const SizedBox(width: AppSpacing.xs),
-              block(height: 28, width: 90, radius: 14),
-            ],
-          ),
-        ],
-      ),
-    );
-
-    return ListView(
-      padding: EdgeInsets.fromLTRB(
-        AppSpacing.md,
-        chromeInset.top + AppSpacing.md,
-        AppSpacing.md,
-        chromeInset.bottom + AppSpacing.xl,
-      ),
-      children: [
-        block(height: 24, width: 220),
-        const SizedBox(height: AppSpacing.sm),
-        block(height: 14),
-        const SizedBox(height: AppSpacing.xs),
-        block(height: 14, width: 260),
-        const SizedBox(height: AppSpacing.lg),
-        cardBlock(),
-        const SizedBox(height: AppSpacing.sm),
-        cardBlock(),
-        const SizedBox(height: AppSpacing.lg),
-        block(height: 140, radius: 12),
-      ],
+    return Padding(
+      padding: AdminScaffold.contentPadding(context),
+      child: const GhanaLoadingIndicator(label: 'Loading roles…'),
     );
   }
 }

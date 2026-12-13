@@ -336,7 +336,12 @@ class _InboxContent extends StatelessWidget {
                     ),
             ),
             child: loading
-                ? const _ReportListSkeleton()
+                ? Padding(
+                    padding: MunicipalScaffold.reportListPadding(context),
+                    child: const GhanaLoadingIndicator(
+                      label: 'Loading reports…',
+                    ),
+                  )
                 : isEmpty
                 ? const _InboxEmpty()
                 : isNoResults
@@ -585,55 +590,6 @@ class _CategoryTag extends StatelessWidget {
 }
 
 // ---------------------------------------------------------------------------
-// Loading skeleton
-// ---------------------------------------------------------------------------
-
-class _ReportListSkeleton extends StatelessWidget {
-  const _ReportListSkeleton();
-
-  @override
-  Widget build(BuildContext context) {
-    return ListView.separated(
-      padding: MunicipalScaffold.reportListPadding(context),
-      itemCount: 3,
-      separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.sm),
-      itemBuilder: (context, _) => _ReportCardSkeleton(),
-    );
-  }
-}
-
-class _ReportCardSkeleton extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: colorScheme.surface,
-        border: Border.all(color: colorScheme.outline),
-        borderRadius: AppComponentRadius.card,
-      ),
-      child: const Padding(
-        padding: EdgeInsets.all(AppSpacing.md),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            _ShimmerBlock(height: 14, widthFactor: 0.3),
-            SizedBox(height: AppSpacing.md),
-            _ShimmerBlock(height: 16, widthFactor: 0.6),
-            SizedBox(height: AppSpacing.sm),
-            _ShimmerBlock(height: 14, widthFactor: 0.95),
-            SizedBox(height: AppSpacing.xs),
-            _ShimmerBlock(height: 14, widthFactor: 0.7),
-            SizedBox(height: AppSpacing.md),
-            _ShimmerBlock(height: 14, widthFactor: 0.4),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-// ---------------------------------------------------------------------------
 // Empty / No-Results — keep the page shell, only the list area swaps
 // ---------------------------------------------------------------------------
 
@@ -772,64 +728,6 @@ class _CenteredScrollable extends StatelessWidget {
           ),
         );
       },
-    );
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Shimmer skeleton primitive — matches MUN-001's, kept local since it isn't
-// promoted to a shared widget location yet.
-// ---------------------------------------------------------------------------
-
-class _ShimmerBlock extends StatefulWidget {
-  const _ShimmerBlock({required this.height, this.widthFactor = 1.0});
-
-  final double height;
-  final double widthFactor;
-
-  @override
-  State<_ShimmerBlock> createState() => _ShimmerBlockState();
-}
-
-class _ShimmerBlockState extends State<_ShimmerBlock>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 1000),
-  )..repeat(reverse: true);
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final base = Theme.of(context).colorScheme.surfaceContainer;
-    final highlight = Theme.of(context).colorScheme.surfaceContainerLow;
-    final reduceMotion =
-        MediaQuery.maybeOf(context)?.disableAnimations ?? false;
-
-    return FractionallySizedBox(
-      widthFactor: widget.widthFactor,
-      alignment: Alignment.centerLeft,
-      child: AnimatedBuilder(
-        animation: _controller,
-        builder: (context, _) {
-          return Container(
-            height: widget.height,
-            decoration: BoxDecoration(
-              color: Color.lerp(
-                base,
-                highlight,
-                reduceMotion ? 0.5 : _controller.value,
-              ),
-              borderRadius: AppRadius.allXs,
-            ),
-          );
-        },
-      ),
     );
   }
 }

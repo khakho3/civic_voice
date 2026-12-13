@@ -306,7 +306,7 @@ class _AdminSystemActivityScreenState extends State<AdminSystemActivityScreen> {
               healthPresentation: _healthPresentation,
             )
           : directoryLoading && !_hasActivitySnapshot
-          ? const _LoadingSkeleton()
+          ? const _PageLoading()
           : directoryUnavailable &&
                 !_canRetry &&
                 !_hasActivitySnapshot &&
@@ -318,7 +318,7 @@ class _AdminSystemActivityScreenState extends State<AdminSystemActivityScreen> {
           ? _UnavailableActivity(onRetry: _canRetry ? _retry : null)
           : switch (_state) {
                   AdminSystemActivityViewState.loading =>
-                    const _LoadingSkeleton(),
+                    const _PageLoading(),
         AdminSystemActivityViewState.loaded => _wrapWithRefresh(
           Column(
             children: [
@@ -1181,7 +1181,6 @@ class _HealthStatCard extends StatelessWidget {
   }
 }
 
-
 class _TimeRangeDropdown extends StatelessWidget {
   const _TimeRangeDropdown({
     required this.value,
@@ -1523,122 +1522,14 @@ class _Pill extends StatelessWidget {
   }
 }
 
-// ---------------------------------------------------------------------------
-// Loading skeleton
-// ---------------------------------------------------------------------------
-
-class _LoadingSkeleton extends StatefulWidget {
-  const _LoadingSkeleton();
-
-  @override
-  State<_LoadingSkeleton> createState() => _LoadingSkeletonState();
-}
-
-class _LoadingSkeletonState extends State<_LoadingSkeleton>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 1000),
-  )..repeat(reverse: true);
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
+class _PageLoading extends StatelessWidget {
+  const _PageLoading();
 
   @override
   Widget build(BuildContext context) {
-    final base = Theme.of(context).colorScheme.surfaceContainer;
-    final highlight = Theme.of(context).colorScheme.surfaceContainerLow;
-    final reduceMotion =
-        MediaQuery.maybeOf(context)?.disableAnimations ?? false;
-    final chromeInset = AdminScaffold.contentPadding(context);
-
-    Widget block({double? width, double height = 16, double? radius}) {
-      return AnimatedBuilder(
-        animation: _controller,
-        builder: (context, _) {
-          return Container(
-            width: width,
-            height: height,
-            decoration: BoxDecoration(
-              color: Color.lerp(
-                base,
-                highlight,
-                reduceMotion ? 0.5 : _controller.value,
-              ),
-              borderRadius: BorderRadius.circular(radius ?? 4),
-            ),
-          );
-        },
-      );
-    }
-
-    Widget cardBlock() => Container(
-      padding: const EdgeInsets.all(AppSpacing.md),
-      decoration: BoxDecoration(
-        border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
-        borderRadius: AppComponentRadius.card,
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          block(width: 32, height: 32, radius: 16),
-          const SizedBox(width: AppSpacing.md),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                block(height: 14, width: 160),
-                const SizedBox(height: AppSpacing.sm),
-                block(height: 12),
-                const SizedBox(height: AppSpacing.xs),
-                block(height: 12, width: 180),
-                const SizedBox(height: AppSpacing.sm),
-                block(height: 20, width: 90, radius: 10),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-
-    return ListView(
-      padding: EdgeInsets.fromLTRB(
-        AppSpacing.md,
-        chromeInset.top + AppSpacing.md,
-        AppSpacing.md,
-        chromeInset.bottom + AppSpacing.xl,
-      ),
-      children: [
-        block(height: 40, radius: 20),
-        const SizedBox(height: AppSpacing.sm),
-        block(height: 48, radius: 12),
-        const SizedBox(height: AppSpacing.md),
-        block(height: 16, width: 120),
-        const SizedBox(height: AppSpacing.sm),
-        if (AdminSession.instance.isSuperAdmin) ...[
-          IntrinsicHeight(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Expanded(child: block(height: 76, radius: 12)),
-                const SizedBox(width: AppSpacing.sm),
-                Expanded(child: block(height: 76, radius: 12)),
-                const SizedBox(width: AppSpacing.sm),
-                Expanded(child: block(height: 76, radius: 12)),
-              ],
-            ),
-          ),
-          const SizedBox(height: AppSpacing.md),
-        ],
-        cardBlock(),
-        const SizedBox(height: AppSpacing.sm),
-        cardBlock(),
-        const SizedBox(height: AppSpacing.sm),
-        cardBlock(),
-      ],
+    return Padding(
+      padding: AdminScaffold.contentPadding(context),
+      child: const GhanaLoadingIndicator(label: 'Loading activity…'),
     );
   }
 }

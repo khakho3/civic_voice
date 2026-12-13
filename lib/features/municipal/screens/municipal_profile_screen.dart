@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/ghana_refresh_indicator.dart';
 import '../../../widgets/biometric_lock_preference_row.dart';
 import '../../../widgets/confirm_dialog.dart';
 import '../../../widgets/haptics_preference_row.dart';
@@ -138,7 +139,7 @@ class _MunicipalProfileScreenState extends State<MunicipalProfileScreen> {
                     padding: EdgeInsets.only(
                       top: MunicipalDetailHeader.topInset(context),
                     ),
-                    child: const _LoadingSkeleton(),
+                    child: const GhanaLoadingIndicator(label: 'Loading profile…'),
                   )
                 : _ProfileView(
                     profile: _profile,
@@ -252,74 +253,6 @@ class _ProfileView extends StatelessWidget {
           ],
         ),
         ProfileSessionSection(onLogOut: onLogOut),
-      ],
-    );
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Loading skeleton
-// ---------------------------------------------------------------------------
-
-class _LoadingSkeleton extends StatefulWidget {
-  const _LoadingSkeleton();
-
-  @override
-  State<_LoadingSkeleton> createState() => _LoadingSkeletonState();
-}
-
-class _LoadingSkeletonState extends State<_LoadingSkeleton>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 1000),
-  )..repeat(reverse: true);
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final base = Theme.of(context).colorScheme.surfaceContainer;
-    final highlight = Theme.of(context).colorScheme.surfaceContainerLow;
-    final reduceMotion =
-        MediaQuery.maybeOf(context)?.disableAnimations ?? false;
-
-    Widget block({double? width, double height = 16, double? radius}) {
-      return AnimatedBuilder(
-        animation: _controller,
-        builder: (context, _) {
-          return Container(
-            width: width,
-            height: height,
-            decoration: BoxDecoration(
-              color: Color.lerp(
-                base,
-                highlight,
-                reduceMotion ? 0.5 : _controller.value,
-              ),
-              borderRadius: BorderRadius.circular(radius ?? 4),
-            ),
-          );
-        },
-      );
-    }
-
-    return ListView(
-      padding: const EdgeInsets.all(AppSpacing.md),
-      children: [
-        Center(child: block(width: 80, height: 80, radius: 40)),
-        const SizedBox(height: AppSpacing.md),
-        Center(child: block(width: 160, height: 20)),
-        const SizedBox(height: AppSpacing.sm),
-        Center(child: block(width: 200, height: 14)),
-        const SizedBox(height: AppSpacing.xl),
-        block(height: 160, radius: 12),
-        const SizedBox(height: AppSpacing.md),
-        block(height: 120, radius: 12),
       ],
     );
   }
