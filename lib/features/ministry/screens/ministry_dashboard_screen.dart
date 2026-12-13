@@ -136,7 +136,10 @@ class _MinistryDashboardScreenState extends State<MinistryDashboardScreen> {
       body: switch (_state == MinistryDashboardViewState.loaded && widget.data == null
           ? MinistryDashboardViewState.error
           : _state) {
-        MinistryDashboardViewState.loading => const _LoadingSkeleton(),
+        MinistryDashboardViewState.loading => Padding(
+          padding: MinistryScaffold.contentPadding(context),
+          child: const GhanaLoadingIndicator(label: 'Loading dashboard…'),
+        ),
         MinistryDashboardViewState.loaded => _wrapWithRefresh(
           widget.data!.stats.totalReports == 0
               ? _ZeroDashboardContent(onRefresh: widget.onRefresh == null ? null : _requestRefresh)
@@ -675,88 +678,6 @@ class _MunicipalityRow extends StatelessWidget {
           ),
         ],
       ),
-    );
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Loading skeleton
-// ---------------------------------------------------------------------------
-
-class _LoadingSkeleton extends StatefulWidget {
-  const _LoadingSkeleton();
-
-  @override
-  State<_LoadingSkeleton> createState() => _LoadingSkeletonState();
-}
-
-class _LoadingSkeletonState extends State<_LoadingSkeleton>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 1000),
-  )..repeat(reverse: true);
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final base = Theme.of(context).colorScheme.surfaceContainer;
-    final highlight = Theme.of(context).colorScheme.surfaceContainerLow;
-    final reduceMotion =
-        MediaQuery.maybeOf(context)?.disableAnimations ?? false;
-    final chromeInset = MinistryScaffold.contentPadding(context);
-
-    Widget block({double? width, double height = 16, double? radius}) {
-      return AnimatedBuilder(
-        animation: _controller,
-        builder: (context, _) {
-          return Container(
-            width: width,
-            height: height,
-            decoration: BoxDecoration(
-              color: Color.lerp(
-                base,
-                highlight,
-                reduceMotion ? 0.5 : _controller.value,
-              ),
-              borderRadius: BorderRadius.circular(radius ?? 4),
-            ),
-          );
-        },
-      );
-    }
-
-    return ListView(
-      padding: EdgeInsets.fromLTRB(
-        AppSpacing.md,
-        chromeInset.top + AppSpacing.md,
-        AppSpacing.md,
-        chromeInset.bottom + AppSpacing.xl,
-      ),
-      children: [
-        block(width: 140, height: 14),
-        const SizedBox(height: AppSpacing.sm),
-        block(width: 220, height: 22),
-        const SizedBox(height: AppSpacing.lg),
-        GridView.count(
-          crossAxisCount: 2,
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          mainAxisSpacing: AppSpacing.sm,
-          crossAxisSpacing: AppSpacing.sm,
-          childAspectRatio: 165 / 112,
-          children: List.generate(4, (_) => block(radius: 12, height: 112)),
-        ),
-        const SizedBox(height: AppSpacing.xl),
-        block(height: 260, radius: 12),
-        const SizedBox(height: AppSpacing.xl),
-        block(height: 260, radius: 12),
-      ],
     );
   }
 }

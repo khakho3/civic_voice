@@ -201,7 +201,10 @@ class _MinistryReportsScreenState extends State<MinistryReportsScreen> {
         }
       },
       body: switch (viewState) {
-        MinistryReportsViewState.loading => const _LoadingSkeleton(),
+        MinistryReportsViewState.loading => Padding(
+          padding: MinistryScaffold.contentPadding(context),
+          child: const GhanaLoadingIndicator(label: 'Loading reports…'),
+        ),
         MinistryReportsViewState.loaded => _wrapWithRefresh(
           Padding(
             padding: EdgeInsets.only(
@@ -754,102 +757,6 @@ class _ReportInsightsCallout extends StatelessWidget {
           ),
         ],
       ),
-    );
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Loading skeleton
-// ---------------------------------------------------------------------------
-
-class _LoadingSkeleton extends StatefulWidget {
-  const _LoadingSkeleton();
-
-  @override
-  State<_LoadingSkeleton> createState() => _LoadingSkeletonState();
-}
-
-class _LoadingSkeletonState extends State<_LoadingSkeleton>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 1000),
-  )..repeat(reverse: true);
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final base = Theme.of(context).colorScheme.surfaceContainer;
-    final highlight = Theme.of(context).colorScheme.surfaceContainerLow;
-    final reduceMotion =
-        MediaQuery.maybeOf(context)?.disableAnimations ?? false;
-    final chromeInset = MinistryScaffold.contentPadding(context);
-
-    Widget block({double? width, double height = 16, double? radius}) {
-      return AnimatedBuilder(
-        animation: _controller,
-        builder: (context, _) {
-          return Container(
-            width: width,
-            height: height,
-            decoration: BoxDecoration(
-              color: Color.lerp(
-                base,
-                highlight,
-                reduceMotion ? 0.5 : _controller.value,
-              ),
-              borderRadius: BorderRadius.circular(radius ?? 4),
-            ),
-          );
-        },
-      );
-    }
-
-    return ListView(
-      padding: EdgeInsets.fromLTRB(
-        AppSpacing.md,
-        chromeInset.top + AppSpacing.md,
-        AppSpacing.md,
-        chromeInset.bottom + AppSpacing.xl,
-      ),
-      children: [
-        block(height: 48, radius: 12),
-        const SizedBox(height: AppSpacing.sm),
-        Wrap(
-          spacing: AppSpacing.xs,
-          runSpacing: AppSpacing.xs,
-          children: [
-            block(width: 56, height: 32, radius: 20),
-            block(width: 88, height: 32, radius: 20),
-            block(width: 72, height: 32, radius: 20),
-            block(width: 88, height: 32, radius: 20),
-          ],
-        ),
-        const SizedBox(height: AppSpacing.lg),
-        block(height: 88, radius: 12),
-        const SizedBox(height: AppSpacing.sm),
-        IntrinsicHeight(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Expanded(child: block(height: 72, radius: 12)),
-              const SizedBox(width: AppSpacing.sm),
-              Expanded(child: block(height: 72, radius: 12)),
-            ],
-          ),
-        ),
-        const SizedBox(height: AppSpacing.lg),
-        for (var i = 0; i < 4; i++) ...[
-          block(height: 72, radius: 12),
-          const SizedBox(height: AppSpacing.sm),
-        ],
-        block(height: 88, radius: 12),
-      ],
     );
   }
 }

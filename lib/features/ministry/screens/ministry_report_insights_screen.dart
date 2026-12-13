@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../widgets/civic_filter_chip.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/ghana_refresh_indicator.dart';
 import '../../../widgets/civic_bottom_sheet.dart';
 import '../../../widgets/app_state_message.dart';
 import '../../../widgets/collapsible_list_header.dart';
@@ -267,8 +268,10 @@ class _MinistryReportInsightsScreenState
         children: [
           Positioned.fill(
             child: switch (viewState) {
-              MinistryReportInsightsViewState.loading =>
-                const _LoadingSkeleton(),
+              MinistryReportInsightsViewState.loading => Padding(
+                padding: EdgeInsets.only(top: DetailHeader.topInset(context)),
+                child: const GhanaLoadingIndicator(label: 'Loading insights…'),
+              ),
               MinistryReportInsightsViewState.loaded => Padding(
                 padding: EdgeInsets.only(top: DetailHeader.topInset(context)),
                 child: CollapsibleListHeader(
@@ -705,98 +708,6 @@ class _StrategicFocusCard extends StatelessWidget {
           ),
         ],
       ),
-    );
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Loading skeleton
-// ---------------------------------------------------------------------------
-
-class _LoadingSkeleton extends StatefulWidget {
-  const _LoadingSkeleton();
-
-  @override
-  State<_LoadingSkeleton> createState() => _LoadingSkeletonState();
-}
-
-class _LoadingSkeletonState extends State<_LoadingSkeleton>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 1000),
-  )..repeat(reverse: true);
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final base = Theme.of(context).colorScheme.surfaceContainer;
-    final highlight = Theme.of(context).colorScheme.surfaceContainerLow;
-    final reduceMotion =
-        MediaQuery.maybeOf(context)?.disableAnimations ?? false;
-    final topInset = DetailHeader.topInset(context);
-    final bottomInset = MediaQuery.paddingOf(context).bottom;
-
-    Widget block({double? width, double height = 16, double? radius}) {
-      return AnimatedBuilder(
-        animation: _controller,
-        builder: (context, _) {
-          return Container(
-            width: width,
-            height: height,
-            decoration: BoxDecoration(
-              color: Color.lerp(
-                base,
-                highlight,
-                reduceMotion ? 0.5 : _controller.value,
-              ),
-              borderRadius: BorderRadius.circular(radius ?? 4),
-            ),
-          );
-        },
-      );
-    }
-
-    return ListView(
-      padding: EdgeInsets.fromLTRB(
-        AppSpacing.md,
-        topInset + AppSpacing.md,
-        AppSpacing.md,
-        bottomInset + AppSpacing.xl,
-      ),
-      children: [
-        Row(
-          children: [
-            block(width: 72, height: 32, radius: 20),
-            const SizedBox(width: AppSpacing.xs),
-            block(width: 88, height: 32, radius: 20),
-            const SizedBox(width: AppSpacing.xs),
-            block(width: 72, height: 32, radius: 20),
-          ],
-        ),
-        const SizedBox(height: AppSpacing.lg),
-        IntrinsicHeight(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Expanded(child: block(height: 96, radius: 12)),
-              const SizedBox(width: AppSpacing.sm),
-              Expanded(child: block(height: 96, radius: 12)),
-            ],
-          ),
-        ),
-        const SizedBox(height: AppSpacing.lg),
-        for (var i = 0; i < 3; i++) ...[
-          block(height: 72, radius: 12),
-          const SizedBox(height: AppSpacing.sm),
-        ],
-        block(height: 200, radius: 12),
-      ],
     );
   }
 }
