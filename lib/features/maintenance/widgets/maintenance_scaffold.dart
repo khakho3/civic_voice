@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import '../../../widgets/account_menu_button.dart';
+
+import '../../../services/app_haptics.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../../../services/notification_directory.dart';
@@ -18,9 +21,7 @@ import '../services/maintenance_task_directory.dart';
 enum MaintenanceTab {
   dashboard(label: 'Home', icon: AppIcons.home, headerTitle: 'CivicVoice'),
   tasks(label: 'Tasks', icon: AppIcons.task, headerTitle: 'Assigned Tasks'),
-  // Deliberately just "Profile", not "My Profile" — the profile body's own
-  // headline already reads "My Profile"; a matching header title would
-  // duplicate that text on-screen for no reason.
+  // Matches the concise title used by the other module profile screens.
   profile(label: 'Profile', icon: AppIcons.profile, headerTitle: 'Profile');
 
   const MaintenanceTab({
@@ -39,17 +40,15 @@ enum MaintenanceTab {
 /// [MinistryScaffold]/`MunicipalScaffold`/`AdminScaffold`, generic over
 /// [MaintenanceTab] instead. Replaces the raw `Scaffold(appBar: AppBar(...),
 /// bottomNavigationBar: NavigationBar(...))` every Maintenance screen used
-/// to build independently — which meant an opaque, non-glass header, a
-/// Material 3 filled-pill active-tab indicator (every other module's nav
-/// uses a plain color/weight change instead, no pill), and no header
-/// shortcut to Profile.
+/// to build independently. It supplies the same glass treatment and plain
+/// color/weight active-tab style as the other modules, plus shared access to
+/// notifications.
 class MaintenanceScaffold extends StatelessWidget {
   const MaintenanceScaffold({
     super.key,
     required this.body,
     required this.selectedTab,
     this.onNotificationsTap,
-    this.onProfileTap,
     this.onTabSelected,
     this.hideBottomNav = false,
   });
@@ -58,10 +57,6 @@ class MaintenanceScaffold extends StatelessWidget {
   final MaintenanceTab selectedTab;
   final VoidCallback? onNotificationsTap;
 
-  /// Opens Maintenance Profile — shown on every tab rather than just
-  /// [MaintenanceTab.profile], matching Ministry/Municipal's own header
-  /// avatar (account access isn't tied to one tab's content).
-  final VoidCallback? onProfileTap;
   final ValueChanged<MaintenanceTab>? onTabSelected;
 
   /// Hides the floating bottom nav — used while Profile is mid-edit, where
@@ -151,16 +146,14 @@ class _Header extends StatelessWidget {
                           children: [
                             Image.asset(
                               AppAssets.logoApp,
-                              width: AppIconSize.xl,
-                              height: AppIconSize.xl,
+                              width: AppIconSize.lg,
+                              height: AppIconSize.lg,
                             ),
                             const SizedBox(width: AppSpacing.sm),
                             Flexible(
                               child: Text(
                                 'CivicVoice',
-                                style: textTheme.titleLarge?.copyWith(
-                                  color: AppColors.primary,
-                                ),
+                                style: textTheme.titleLarge,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                               ),
@@ -191,6 +184,8 @@ class _Header extends StatelessWidget {
                     ),
                   ),
                 ),
+                if (tab != MaintenanceTab.profile)
+                  const AccountMenuButton(showProfile: false),
               ],
             ),
           ),
@@ -257,7 +252,12 @@ class _BottomNav extends StatelessWidget {
                     child: _NavItem(
                       tab: tab,
                       isSelected: tab == selected,
-                      onTap: onSelected == null ? null : () => onSelected!(tab),
+                      onTap: onSelected == null
+                          ? null
+                          : () {
+                              AppHaptics.activate();
+                              onSelected!(tab);
+                            },
                     ),
                   ),
                   if (tab != MaintenanceTab.values.last)
@@ -287,7 +287,7 @@ class _NavItem extends StatelessWidget {
     final textTheme = Theme.of(context).textTheme;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final foreground = isSelected
-        ? AppColors.primary
+        ? AppSemanticColors.of(context).actionText
         : (isDark ? AppColorsDark.secondaryText : AppColorsLight.secondaryText);
 
     return InkWell(

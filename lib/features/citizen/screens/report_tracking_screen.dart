@@ -1,18 +1,20 @@
+import '../../../widgets/report_location_map_screen.dart';
+import 'package:civic_voice/core/theme/app_map_style.dart';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 
+import '../../../utils/civic_date.dart';
+
 import '../../../core/theme/app_theme.dart';
 import '../../../widgets/evidence_image_viewer.dart';
+import '../../../widgets/pending_coverage_notice.dart';
 import '../widgets/civic_glass_card.dart';
 import '../models/civic_report.dart';
 import '../services/report_crud_service.dart';
 import '../widgets/civic_app_chrome.dart';
-import 'citizen_alerts_screen.dart';
-import 'citizen_profile_screen.dart';
-import 'citizen_reports_screen.dart';
-import 'create_report_screen.dart';
+import 'citizen_tab_routes.dart';
 
 class ReportTrackingScreen extends StatelessWidget {
   const ReportTrackingScreen({super.key, required this.reportId});
@@ -33,29 +35,29 @@ class ReportTrackingScreen extends StatelessWidget {
   }
 
   void _openReports(BuildContext context) {
-    Navigator.of(context).pushNamedAndRemoveUntil(
-      CitizenReportsScreen.routeName,
+    Navigator.of(context).pushAndRemoveUntil(
+      citizenReportsTabRoute(context),
       (route) => route.isFirst,
     );
   }
 
   void _openCreateReport(BuildContext context) {
-    Navigator.of(context).pushNamedAndRemoveUntil(
-      CreateReportScreen.routeName,
+    Navigator.of(context).pushAndRemoveUntil(
+      citizenCreateReportTabRoute(context),
       (route) => route.isFirst,
     );
   }
 
   void _openAlerts(BuildContext context) {
-    Navigator.of(context).pushNamedAndRemoveUntil(
-      CitizenAlertsScreen.routeName,
+    Navigator.of(context).pushAndRemoveUntil(
+      citizenAlertsTabRoute(context),
       (route) => route.isFirst,
     );
   }
 
   void _openProfile(BuildContext context) {
-    Navigator.of(context).pushNamedAndRemoveUntil(
-      CitizenProfileScreen.routeName,
+    Navigator.of(context).pushAndRemoveUntil(
+      citizenProfileTabRoute(context),
       (route) => route.isFirst,
     );
   }
@@ -99,6 +101,13 @@ class ReportTrackingScreen extends StatelessWidget {
                   ),
                   children: [
                     _ReportSummaryCard(report: report),
+                    if (report.status == ReportStatus.submitted &&
+                        report.hasMunicipalCoverage != true) ...[
+                      const SizedBox(height: AppSpacing.md),
+                      PendingCoverageNotice(
+                        coverageUnknown: report.hasMunicipalCoverage == null,
+                      ),
+                    ],
                     const SizedBox(height: AppSpacing.md),
                     _CurrentStatusCard(report: report),
                     const SizedBox(height: AppSpacing.md),
@@ -149,14 +158,7 @@ class ReportTrackingScreen extends StatelessWidget {
 }
 
 double _statusProgress(ReportStatus status) {
-  return switch (status) {
-    ReportStatus.submitted => 0.2,
-    ReportStatus.underReview => 0.4,
-    ReportStatus.assigned => 0.6,
-    ReportStatus.inProgress => 0.8,
-    ReportStatus.resolved => 1,
-    ReportStatus.rejected => 1,
-  };
+  return status.progressPercent / 100;
 }
 
 class _ReportSummaryCard extends StatelessWidget {
@@ -181,7 +183,10 @@ class _ReportSummaryCard extends StatelessWidget {
               color: AppColors.primary.withValues(alpha: 0.08),
               borderRadius: AppRadius.allMd,
             ),
-            child: const Icon(AppIcons.report, color: AppColors.primary),
+            child: Icon(
+              AppIcons.report,
+              color: AppSemanticColors.of(context).actionText,
+            ),
           ),
           const SizedBox(width: AppSpacing.md),
           Expanded(
@@ -283,7 +288,7 @@ class _CurrentStatusCard extends StatelessWidget {
               Text(
                 '$percent%',
                 style: theme.textTheme.labelMedium?.copyWith(
-                  color: AppColors.primary,
+                  color: AppSemanticColors.of(context).actionText,
                   fontWeight: AppFontWeight.bold,
                 ),
               ),
@@ -317,6 +322,7 @@ class _TrackingProgress extends StatelessWidget {
     ReportStatus.underReview,
     ReportStatus.assigned,
     ReportStatus.inProgress,
+    ReportStatus.pendingApproval,
     ReportStatus.resolved,
   ];
 
@@ -421,6 +427,7 @@ class _TimelineStep extends StatelessWidget {
       ReportStatus.underReview => 'Under review',
       ReportStatus.assigned => 'Assigned',
       ReportStatus.inProgress => 'In progress',
+      ReportStatus.pendingApproval => 'Awaiting Confirmation',
       ReportStatus.resolved => 'Resolved',
       ReportStatus.rejected => 'Rejected',
     };
@@ -431,10 +438,13 @@ class _TimelineStep extends StatelessWidget {
       ReportStatus.submitted =>
         'Reference ${report.referenceNumber} was received by CivicVoice.',
       ReportStatus.underReview =>
-        'The municipality confirmed the report details and location.',
+        'A municipal officer is reviewing the report details and evidence.',
       ReportStatus.assigned => 'Field team assignment created for repair work.',
       ReportStatus.inProgress =>
         'The assigned team is actively working on this report.',
+      ReportStatus.pendingApproval =>
+        'The team finished the work and submitted it. A municipal officer is '
+            'confirming it before the report closes.',
       ReportStatus.resolved =>
         'The repair is complete and the report is closed.',
       ReportStatus.rejected =>
@@ -444,14 +454,16 @@ class _TimelineStep extends StatelessWidget {
 
   String get _time {
     if (!complete) return 'Not started';
-    return switch (status) {
-      ReportStatus.submitted => '09 Jul, 08:42',
-      ReportStatus.underReview => '09 Jul, 10:15',
-      ReportStatus.assigned => '09 Jul, 11:00',
-      ReportStatus.inProgress => '09 Jul, 12:30',
-      ReportStatus.resolved => '10 Jul, 09:00',
-      ReportStatus.rejected => '09 Jul, 11:00',
+    final date = switch (status) {
+      ReportStatus.submitted => report.submittedAt,
+      ReportStatus.underReview => null,
+      ReportStatus.assigned => report.assignedAt,
+      ReportStatus.inProgress => report.startedAt,
+      ReportStatus.pendingApproval => report.completionSubmittedAt,
+      ReportStatus.resolved => report.approvedAt,
+      ReportStatus.rejected => report.rejectedAt,
     };
+    return formatCivicTimestamp(date, fallback: 'Time not recorded');
   }
 
   @override
@@ -530,6 +542,15 @@ class _TimelineStep extends StatelessWidget {
                         fontWeight: AppFontWeight.semiBold,
                       ),
                     ),
+                    if (status == ReportStatus.inProgress &&
+                        complete &&
+                        report.progressNotes?.isNotEmpty == true) ...[
+                      const SizedBox(height: AppSpacing.xs),
+                      Text(
+                        report.progressNotes!,
+                        style: theme.textTheme.bodySmall,
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -558,6 +579,8 @@ class _LatestUpdateCard extends StatelessWidget {
         'Your report was assigned to the responsible maintenance team.',
       ReportStatus.inProgress =>
         'Public Works started repair work for this report.',
+      ReportStatus.pendingApproval =>
+        'Repair work is complete and awaiting municipal confirmation.',
       ReportStatus.resolved => 'The report has been resolved and closed.',
       ReportStatus.rejected =>
         report.rejectionReason?.trim().isNotEmpty == true
@@ -578,7 +601,10 @@ class _LatestUpdateCard extends StatelessWidget {
               color: AppColors.primary.withValues(alpha: 0.1),
               borderRadius: AppRadius.allLg,
             ),
-            child: const Icon(AppIcons.refresh, color: AppColors.primary),
+            child: Icon(
+              AppIcons.refresh,
+              color: AppSemanticColors.of(context).actionText,
+            ),
           ),
           const SizedBox(width: AppSpacing.md),
           Expanded(
@@ -670,8 +696,11 @@ class _TrackingDetails extends StatelessWidget {
                             borderRadius: AppRadius.allLg,
                             child: InkWell(
                               key: ValueKey('evidence-photo-$path'),
-                              onTap: () =>
-                                  EvidenceImageViewer.open(context, path),
+                              onTap: () => EvidenceImageViewer.openGallery(
+                                context,
+                                report.photoPaths,
+                                initialIndex: report.photoPaths.indexOf(path),
+                              ),
                               child: path.startsWith('http')
                                   ? Image.network(
                                       path,
@@ -740,6 +769,7 @@ class _TrackingLocation extends StatelessWidget {
               height: 160,
               child: hasCoordinates
                   ? GoogleMap(
+                      style: AppMapStyle.of(context),
                       initialCameraPosition: CameraPosition(
                         target: LatLng(report.latitude!, report.longitude!),
                         zoom: 15,
@@ -756,9 +786,9 @@ class _TrackingLocation extends StatelessWidget {
                   : Container(
                       color: Theme.of(context).colorScheme.surfaceContainerLow,
                       alignment: Alignment.center,
-                      child: const Icon(
+                      child: Icon(
                         AppIcons.pinned,
-                        color: AppColors.primary,
+                        color: AppSemanticColors.of(context).actionText,
                         size: AppIconSize.lg,
                       ),
                     ),
@@ -766,6 +796,11 @@ class _TrackingLocation extends StatelessWidget {
           ),
           const SizedBox(height: AppSpacing.md),
           _InfoLine(icon: AppIcons.location, label: report.location),
+          ReportLocationPreviewAction(
+            latitude: report.latitude,
+            longitude: report.longitude,
+            label: report.location,
+          ),
         ],
       ),
     );
@@ -811,7 +846,11 @@ class _InfoLine extends StatelessWidget {
   Widget build(BuildContext context) {
     return Row(
       children: [
-        Icon(icon, size: AppIconSize.sm, color: AppColors.primary),
+        Icon(
+          icon,
+          size: AppIconSize.sm,
+          color: AppSemanticColors.of(context).actionText,
+        ),
         const SizedBox(width: AppSpacing.xs),
         Expanded(
           child: Text(
@@ -880,9 +919,9 @@ class _MissingReportState extends StatelessWidget {
           borderRadius: AppRadius.allXl,
           child: Column(
             children: [
-              const Icon(
+              Icon(
                 AppIcons.empty,
-                color: AppColors.primary,
+                color: AppSemanticColors.of(context).actionText,
                 size: AppIconSize.xl,
               ),
               const SizedBox(height: AppSpacing.md),
