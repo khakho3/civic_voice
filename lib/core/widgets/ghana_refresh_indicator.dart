@@ -7,7 +7,22 @@ import '../theme/app_theme.dart';
 
 /// A custom pull-to-refresh indicator that uses the Ghana Black Star during the
 /// drag phase, and a sweeping Ghana flag linear progress bar during the load phase.
-class GhanaRefreshIndicator extends StatelessWidget {
+///
+/// The gesture follows Snapchat's pull-to-refresh as its reference:
+///
+/// * The star and its Ghana-gold disc track the finger frame for frame,
+///   through a rubber-band resistance ([GhanaPullPhysics.pullForFinger]), in
+///   both directions. Pulling back up shrinks the reveal continuously instead
+///   of snapping it away, and the list itself stays put until the pull is
+///   fully given back.
+/// * Releasing while armed (the disc turns solid gold, completing the flag's
+///   star-on-gold center) starts exactly one refresh. Slowly returning below
+///   the threshold before release disarms it, and that release cancels
+///   without calling [onRefresh].
+/// * Reduced motion keeps the finger-tracked reveal (it is the gesture's only
+///   feedback) but drops the decorative spin and every settle/cancel/
+///   finalize animation.
+class GhanaRefreshIndicator extends StatefulWidget {
   final Widget child;
   final Future<void> Function() onRefresh;
 
@@ -30,17 +45,57 @@ class GhanaRefreshIndicator extends StatelessWidget {
     this.topOffset = 0.0,
   });
 
+  /// Pull distance, in logical pixels, at which a release refreshes.
+  static const double indicatorHeight = 80.0;
+
+  @override
+  State<GhanaRefreshIndicator> createState() => _GhanaRefreshIndicatorState();
+}
+
+class _GhanaRefreshIndicatorState extends State<GhanaRefreshIndicator> {
+  static const double _indicatorHeight = GhanaRefreshIndicator.indicatorHeight;
+
+  final IndicatorController _controller = IndicatorController();
+
+  ScrollBehavior? _inheritedBehavior;
+  Type? _inheritedPhysicsType;
+  late ScrollBehavior _behavior;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final inherited = ScrollConfiguration.of(context);
+    final inheritedPhysics = inherited.getScrollPhysics(context);
+    // Rebuild the wrapped behavior only when what it wraps changes. A new
+    // physics instance per build would make every Scrollable below rebuild
+    // its ScrollPosition, which drops an in-flight drag.
+    if (!identical(inherited, _inheritedBehavior) ||
+        inheritedPhysics.runtimeType != _inheritedPhysicsType) {
+      _inheritedBehavior = inherited;
+      _inheritedPhysicsType = inheritedPhysics.runtimeType;
+      _behavior = inherited.copyWith(
+        physics: GhanaPullPhysics(
+          controller: _controller,
+          offsetToArmed: _indicatorHeight,
+          parent: inheritedPhysics,
+        ),
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
-    const double indicatorHeight = 80.0;
-    // Plain black reads as a void on a dark background — Ghana Gold keeps
-    // the star clearly a star (and still visibly "the flag") in dark mode
-    // instead of nearly vanishing against it.
-    final starColor = Theme.of(context).brightness == Brightness.dark
-        ? AppColors.ghanaGold
-        : Colors.black;
+    final reduceMotion = AppMotion.reduceMotion(context);
+    final topOffset = widget.topOffset;
 
     return CustomRefreshIndicator(
+      controller: _controller,
       // The package awaits this outside a try/catch of its own (only a
       // `finally` retracts the indicator regardless of outcome) — a
       // network failure inside a caller's refresh() would otherwise
@@ -50,10 +105,17 @@ class GhanaRefreshIndicator extends StatelessWidget {
       // once here instead of at every wiring site.
       onRefresh: () async {
         try {
-          await onRefresh();
+          await widget.onRefresh();
         } catch (_) {}
       },
-      offsetToArmed: indicatorHeight,
+      offsetToArmed: _indicatorHeight,
+      durations: reduceMotion
+          ? const RefreshIndicatorDurations(
+              cancelDuration: Duration.zero,
+              settleDuration: Duration.zero,
+              finalizeDuration: Duration.zero,
+            )
+          : const RefreshIndicatorDurations(),
       builder: (BuildContext context, Widget child, IndicatorController controller) {
         // Star owns every state before a refresh is actually running (drag,
         // released-but-not-armed retract, armed, settle-into-armed); bar owns
@@ -85,43 +147,33 @@ class GhanaRefreshIndicator extends StatelessWidget {
                 top: topOffset,
                 left: 0,
                 right: 0,
-                height: indicatorHeight * pullFraction,
+                height: _indicatorHeight * pullFraction,
                 child: Center(
-                  child: Transform.scale(
-                    scale: pullFraction,
-                    child: Transform.rotate(
-                      // Raw (unclamped) value on purpose: overpulling past
-                      // armed keeps spinning it faster/further as tactile
-                      // feedback, rather than capping mid-gesture.
-                      angle: controller.value * 2 * math.pi,
-                      // A hand-drawn 5-pointed star, not Icons.star — the
-                      // Material glyph is rounded/generic and doesn't read
-                      // as the flag's Black Star specifically. Drawing it
-                      // with CustomPainter costs nothing extra in app size
-                      // (no image asset) and paints via a GPU compositing
-                      // layer under Transform, so rotating/scaling it every
-                      // drag frame doesn't re-run the path math each time.
-                      child: SizedBox(
-                        width: 36,
-                        height: 36,
-                        child: CustomPaint(
-                          painter: _StarPainter(color: starColor),
-                        ),
-                      ),
+                  child: OverflowBox(
+                    minWidth: 0,
+                    minHeight: 0,
+                    maxWidth: _PullStar.extent,
+                    maxHeight: _PullStar.extent,
+                    child: _PullStar(
+                      progress: pullFraction,
+                      rawValue: controller.value,
+                      armed: controller.isArmed || controller.isSettling,
+                      reduceMotion: reduceMotion,
                     ),
                   ),
                 ),
               ),
 
-            // Phase B: The main content — pushed down 1:1 with the pull while
+            // Phase B: The main content — pushed down with the pull while
             // dragging/settling, then eased back up to 0 exactly once when
             // loading starts, so it hugs the top divider while the bar runs.
             _RefreshContent(
               // Preserve the snap animation when the star/bar siblings change.
               key: const ValueKey('ghana-refresh-content'),
               controller: controller,
-              indicatorHeight: indicatorHeight,
+              indicatorHeight: _indicatorHeight,
               showBar: showBar,
+              reduceMotion: reduceMotion,
               child: _GhanaRefreshScope(controller: controller, child: child),
             ),
 
@@ -137,7 +189,189 @@ class GhanaRefreshIndicator extends StatelessWidget {
           ],
         );
       },
-      child: child,
+      child: ScrollConfiguration(behavior: _behavior, child: widget.child),
+    );
+  }
+}
+
+/// Scroll physics that hand a top-edge pull to [GhanaRefreshIndicator].
+///
+/// Active only on a vertical scrollable while the indicator is tracking a
+/// drag (`dragging` or `armed`); everything else, including flings that hit
+/// the top and every horizontal list, goes to [parent] untouched, so native
+/// momentum and the platform's edge behavior are preserved.
+///
+/// While active:
+/// * Pulling down past the top keeps the list at its top and reports the
+///   whole move as overscroll, so the indicator alone moves the content.
+///   (On iOS the list no longer bounces *and* translates at once.)
+/// * Finger travel maps to pull distance through a rubber band that starts
+///   1:1 and approaches [maxPull], the same curve in both directions, so
+///   returning the finger to where it started returns the pull to zero.
+/// * Moving back up first gives back the pull; only the remainder scrolls
+///   the list. On Clamping physics this replaces the old behavior where any
+///   reversal scrolled the list and snapped the indicator away.
+/// * A release with pull showing never starts a fling, so the indicator's
+///   state at the moment of release alone decides refresh or cancel.
+class GhanaPullPhysics extends ScrollPhysics {
+  const GhanaPullPhysics({
+    required this.controller,
+    required this.offsetToArmed,
+    super.parent,
+  });
+
+  final IndicatorController controller;
+  final double offsetToArmed;
+
+  /// The largest pull the rubber band approaches. 1.5× the threshold matches
+  /// the package's own value cap, so the indicator value stays proportional
+  /// to the pull over its whole range.
+  double get maxPull => offsetToArmed * 1.5;
+
+  @override
+  GhanaPullPhysics applyTo(ScrollPhysics? ancestor) => GhanaPullPhysics(
+    controller: controller,
+    offsetToArmed: offsetToArmed,
+    parent: buildParent(ancestor),
+  );
+
+  /// Pull distance for a given finger travel past the top edge.
+  static double pullForFinger(double finger, double maxPull) {
+    if (finger <= 0) return 0;
+    return maxPull * (1 - math.exp(-finger / maxPull));
+  }
+
+  /// Finger travel that produces [pull]; the inverse of [pullForFinger].
+  static double fingerForPull(double pull, double maxPull) {
+    if (pull <= 0) return 0;
+    final fraction = math.min(pull / maxPull, 0.999);
+    return -maxPull * math.log(1 - fraction);
+  }
+
+  bool _tracking(ScrollMetrics position) =>
+      position.axis == Axis.vertical &&
+      (controller.isDragging || controller.isArmed);
+
+  double get _pull => math.max(0.0, controller.value) * offsetToArmed;
+
+  @override
+  double applyPhysicsToUserOffset(ScrollMetrics position, double offset) {
+    if (!_tracking(position) || position.pixels > position.minScrollExtent) {
+      return super.applyPhysicsToUserOffset(position, offset);
+    }
+    final pull = _pull;
+    if (offset > 0) {
+      final finger = fingerForPull(pull, maxPull) + offset;
+      return pullForFinger(finger, maxPull) - pull;
+    }
+    if (offset < 0 && pull > 0) {
+      final finger = fingerForPull(pull, maxPull) + offset;
+      // Past the starting point: give back all of the pull and let the rest
+      // of the move scroll the list 1:1, as it would have without a pull.
+      if (finger <= 0) return finger - pull;
+      return pullForFinger(finger, maxPull) - pull;
+    }
+    return super.applyPhysicsToUserOffset(position, offset);
+  }
+
+  @override
+  double applyBoundaryConditions(ScrollMetrics position, double value) {
+    if (_tracking(position)) {
+      final min = position.minScrollExtent;
+      if (value < position.pixels && position.pixels <= min) {
+        // Pulling past the top: hold the list, report the move as overscroll.
+        return value - position.pixels;
+      }
+      final pull = _pull;
+      if (value > position.pixels && position.pixels <= min && pull > 0) {
+        // Moving back up with a pull showing: give back the pull first.
+        return math.min(value - position.pixels, pull);
+      }
+    }
+    return super.applyBoundaryConditions(position, value);
+  }
+
+  @override
+  Simulation? createBallisticSimulation(
+    ScrollMetrics position,
+    double velocity,
+  ) {
+    if (_tracking(position) &&
+        _pull > 0 &&
+        position.pixels <= position.minScrollExtent) {
+      return null;
+    }
+    return super.createBallisticSimulation(position, velocity);
+  }
+}
+
+/// The Black Star on a Ghana-gold disc that grows with the pull.
+///
+/// Below the threshold the disc is a faint gold wash; once armed it turns
+/// solid gold with a black star, the flag's own center. The armed change is
+/// an implicit tween, so disarming mid-change reverses from wherever it is.
+class _PullStar extends StatelessWidget {
+  const _PullStar({
+    required this.progress,
+    required this.rawValue,
+    required this.armed,
+    required this.reduceMotion,
+  });
+
+  static const double extent = 44;
+  static const double _starSize = 26;
+
+  final double progress;
+  final double rawValue;
+  final bool armed;
+  final bool reduceMotion;
+
+  @override
+  Widget build(BuildContext context) {
+    // Plain black reads as a void on a dark background — Ghana Gold keeps
+    // the star clearly a star before the disc fills in dark mode. Once the
+    // disc is solid gold, black is the flag's star in both themes.
+    final restingStar = Theme.of(context).brightness == Brightness.dark
+        ? AppColors.ghanaGold
+        : Colors.black;
+    return TweenAnimationBuilder<double>(
+      tween: Tween<double>(end: armed ? 1.0 : 0.0),
+      duration: reduceMotion
+          ? Duration.zero
+          : AppMotionDuration.fast + const Duration(milliseconds: 40),
+      curve: AppMotionCurve.decelerate,
+      builder: (context, armedT, _) {
+        final disc = Color.lerp(
+          AppColors.ghanaGold.withValues(alpha: 0.28 * progress),
+          AppColors.ghanaGold,
+          armedT,
+        )!;
+        final star = Color.lerp(restingStar, Colors.black, armedT)!;
+        return Transform.scale(
+          scale: progress,
+          child: SizedBox.square(
+            dimension: extent,
+            child: DecoratedBox(
+              decoration: BoxDecoration(color: disc, shape: BoxShape.circle),
+              child: Center(
+                child: Transform.rotate(
+                  // Raw (unclamped) value on purpose: overpulling past
+                  // armed keeps turning it as tactile feedback. Decorative,
+                  // so reduced motion holds it upright.
+                  angle: reduceMotion ? 0 : rawValue * 2 * math.pi,
+                  // A hand-drawn 5-pointed star, not Icons.star — the
+                  // Material glyph is rounded/generic and doesn't read as the
+                  // flag's Black Star specifically.
+                  child: SizedBox.square(
+                    dimension: _starSize,
+                    child: CustomPaint(painter: _StarPainter(color: star)),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 }
@@ -145,7 +379,8 @@ class GhanaRefreshIndicator extends StatelessWidget {
 /// Positions [child] under the pull indicator.
 ///
 /// During drag/cancel/armed/settling it tracks `controller.value` directly,
-/// frame-for-frame — no animation of its own, since the package already
+/// frame-for-frame (the pull itself is already rubber-banded by
+/// [GhanaPullPhysics]) — no animation of its own, since the package already
 /// drives that value with a real, eased [AnimationController] during
 /// settling/canceling/finalizing, and 1:1 with the finger during a raw drag.
 /// Re-animating an already-animating value on top (the previous
@@ -163,12 +398,14 @@ class _RefreshContent extends StatefulWidget {
     required this.controller,
     required this.indicatorHeight,
     required this.showBar,
+    required this.reduceMotion,
     required this.child,
   });
 
   final IndicatorController controller;
   final double indicatorHeight;
   final bool showBar;
+  final bool reduceMotion;
   final Widget child;
 
   @override
@@ -177,14 +414,17 @@ class _RefreshContent extends StatefulWidget {
 
 class _RefreshContentState extends State<_RefreshContent>
     with SingleTickerProviderStateMixin {
+  static const _snapDuration = Duration(milliseconds: 250);
+
   late final AnimationController _snap = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 250),
+    duration: widget.reduceMotion ? Duration.zero : _snapDuration,
   );
 
   @override
   void didUpdateWidget(covariant _RefreshContent oldWidget) {
     super.didUpdateWidget(oldWidget);
+    _snap.duration = widget.reduceMotion ? Duration.zero : _snapDuration;
     if (widget.showBar && !oldWidget.showBar) {
       _snap.forward(from: 0.0);
     } else if (!widget.showBar && oldWidget.showBar) {
