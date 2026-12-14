@@ -1,32 +1,32 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:http/http.dart' as http;
 import 'package:http_parser/http_parser.dart';
+import '../models/trust_standing.dart';
 
 /// Thin wrapper around civic_voice_api (c:\Projects\mobile\servers\civic_voice_api).
-/// Only covers the calls the real auth flow needs right now — registration,
-/// resolving a phone number to its synthetic login email (see the backend's
-/// src/utils/staffAuth.js), and syncing the signed-in Firebase user into
-/// Postgres. Every other module still reads local/mock data; widening this
-/// client is future work, not something to speculatively build out now.
+/// Auth uses server-verified password handoffs and signed session sync;
+/// module requests share this client's base URL and request boundaries.
 class ApiClient {
   ApiClient._();
 
   static final ApiClient instance = ApiClient._();
+  static const _requestTimeout = Duration(seconds: 20);
+  static const _uploadTimeout = Duration(seconds: 75);
 
-  /// LAN IP of the machine running civic_voice_api during local dev — a
-  /// physical device can't reach "localhost" (that resolves to itself).
-  /// Swap this for a real deployed URL once the backend has one.
+  /// Public HTTPS endpoint used by release builds. Local development can
+  /// override it with `--dart-define=API_BASE_URL=http://<host>:<port>`.
   ///
   /// Deliberately mutable (not const): widget tests override this to a
   /// guaranteed-unreachable address in setUp() so they never make live
-  /// calls against the real dev backend/WittyFlow, regardless of whether
+  /// calls against the real dev backend/Speso, regardless of whether
   /// civic_voice_api happens to be running on the machine the tests run
   /// on (it usually is, since that's the same machine).
   static String baseUrl = const String.fromEnvironment(
     'API_BASE_URL',
-    defaultValue: 'http://192.168.100.8:4000',
+    defaultValue: 'https://api.civicvoice.eraaxis.com',
   );
 
   static String assetUrl(String value) {
@@ -44,9 +44,17 @@ class ApiClient {
   }
 
   Map<String, dynamic> _decode(http.Response response) {
-    final decoded = response.body.isEmpty
-        ? <String, dynamic>{}
-        : jsonDecode(response.body) as Map<String, dynamic>;
+    Map<String, dynamic> decoded;
+    try {
+      decoded = response.body.isEmpty
+          ? <String, dynamic>{}
+          : jsonDecode(response.body) as Map<String, dynamic>;
+    } on FormatException {
+      throw const ApiException(
+        statusCode: 502,
+        message: 'The CivicVoice service returned an invalid response.',
+      );
+    }
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw ApiException(
         statusCode: response.statusCode,
@@ -58,6 +66,27 @@ class ApiClient {
     return decoded;
   }
 
+  Future<T> _bounded<T>(
+    Future<T> request, {
+    Duration timeout = _requestTimeout,
+  }) async {
+    try {
+      return await request.timeout(timeout);
+    } on TimeoutException {
+      throw const ApiException(
+        statusCode: 408,
+        message:
+            'The request took too long. Check your connection and try again.',
+      );
+    } on SocketException {
+      throw const ApiException(
+        statusCode: 0,
+        message:
+            'Could not reach CivicVoice. Check your connection and try again.',
+      );
+    }
+  }
+
   /// Thrown for any non-2xx response, carrying the backend's own error
   /// message (civic_voice_api always responds with `{ "error": "..." }`)
   /// so callers can show it directly instead of a generic failure.
@@ -66,13 +95,15 @@ class ApiClient {
     Map<String, dynamic> body, {
     String? idToken,
   }) async {
-    final response = await http.post(
-      Uri.parse('$baseUrl$path'),
-      headers: {
-        'Content-Type': 'application/json',
-        if (idToken != null) 'Authorization': 'Bearer $idToken',
-      },
-      body: jsonEncode(body),
+    final response = await _bounded(
+      http.post(
+        Uri.parse('$baseUrl$path'),
+        headers: {
+          'Content-Type': 'application/json',
+          if (idToken != null) 'Authorization': 'Bearer $idToken',
+        },
+        body: jsonEncode(body),
+      ),
     );
 
     return _decode(response);
@@ -83,18 +114,57 @@ class ApiClient {
     required String idToken,
   }) async {
     return _decode(
-      await http.get(
-        Uri.parse('$baseUrl$path'),
-        headers: {'Authorization': 'Bearer $idToken'},
+      await _bounded(
+        http.get(
+          Uri.parse('$baseUrl$path'),
+          headers: {'Authorization': 'Bearer $idToken'},
+        ),
       ),
     );
   }
 
+  Future<Map<String, dynamic>> _patch(
+    String path,
+    Map<String, dynamic> body, {
+    required String idToken,
+  }) async {
+    final response = await _bounded(
+      http.patch(
+        Uri.parse('$baseUrl$path'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer $idToken',
+        },
+        body: jsonEncode(body),
+      ),
+    );
+    return _decode(response);
+  }
+
+  Future<Map<String, dynamic>> notificationInbox({
+    required String idToken,
+    String? cursor,
+  }) => _get(
+    '/api/notifications?limit=25${cursor == null ? '' : '&cursor=${Uri.encodeQueryComponent(cursor)}'}',
+    idToken: idToken,
+  );
+
+  Future<Map<String, dynamic>> notificationAction({
+    required String idToken,
+    required List<String> ids,
+    required String action,
+  }) => _post('/api/notifications/actions', {
+    'ids': ids,
+    'action': action,
+  }, idToken: idToken);
+
   Future<void> deleteReport(String id, {required String idToken}) async {
     _decode(
-      await http.delete(
-        Uri.parse('$baseUrl/api/reports/$id'),
-        headers: {'Authorization': 'Bearer $idToken'},
+      await _bounded(
+        http.delete(
+          Uri.parse('$baseUrl/api/reports/$id'),
+          headers: {'Authorization': 'Bearer $idToken'},
+        ),
       ),
     );
   }
@@ -111,19 +181,28 @@ class ApiClient {
       ..fields.addAll(fields);
     for (final entry in files.entries) {
       for (final filePath in entry.value) {
-        if (await File(filePath).exists()) {
-          request.files.add(
-            await http.MultipartFile.fromPath(
-              entry.key,
-              filePath,
-              contentType: _imageMediaType(filePath),
-            ),
+        if (!await File(filePath).exists()) {
+          throw const ApiException(
+            statusCode: 400,
+            message: 'An attached photo is missing. Add it again.',
           );
         }
+        request.files.add(
+          await http.MultipartFile.fromPath(
+            entry.key,
+            filePath,
+            contentType: _imageMediaType(filePath),
+          ),
+        );
       }
     }
-    final streamed = await request.send();
-    return _decode(await http.Response.fromStream(streamed));
+    final streamed = await _bounded(request.send(), timeout: _uploadTimeout);
+    return _decode(
+      await _bounded(
+        http.Response.fromStream(streamed),
+        timeout: _uploadTimeout,
+      ),
+    );
   }
 
   MediaType _imageMediaType(String path) {
@@ -140,37 +219,104 @@ class ApiClient {
   /// Sends a real SMS verification code to confirm the citizen owns this
   /// phone number before any account gets created for it. Must succeed
   /// before [registerCitizen] will accept the matching otp.
-  Future<void> sendRegistrationOtp(String phone) async {
-    await _post('/api/auth/registration-otp', {'phone': phone});
+  Future<DateTime?> sendRegistrationOtp(String phone) async {
+    final result = await _post('/api/auth/registration-otp', {'phone': phone});
+    return _otpExpiryFrom(result);
   }
 
   /// Completes Citizen self-registration — creates the Firebase Auth
   /// identity (real phone number + a synthetic login email + the password
   /// the citizen just typed) and the mirrored Postgres row, but only once
-  /// [otp] matches what [sendRegistrationOtp] most recently sent. Returns
-  /// the synthetic email so the caller can immediately sign in with it via
-  /// FirebaseAuth.instance.signInWithEmailAndPassword.
-  Future<String> registerCitizen({
+  /// Speso verifies [otp] against the latest code requested through
+  /// [sendRegistrationOtp]. Returns the synthetic email so the caller can
+  /// immediately sign in through Firebase password authentication.
+  ///
+  /// Pass [guestIdToken] when the caller is currently signed in as an
+  /// existing Guest, including a partially linked provider — the backend
+  /// upgrades that same account in place instead of creating a new one,
+  /// so any reports filed while a guest carry over automatically.
+  Future<SyncedUser> registerCitizen({
     required String fullName,
     required String phone,
     required String password,
     required String otp,
+    String? guestIdToken,
+    String? expectedUid,
   }) async {
+    if (expectedUid != null &&
+        (guestIdToken == null || guestIdToken.trim().isEmpty)) {
+      throw const ApiException(
+        statusCode: 401,
+        message:
+            'Your registration session could not be verified. Please sign in again.',
+      );
+    }
     final result = await _post('/api/auth/citizen-register', {
       'fullName': fullName,
       'phone': phone,
       'password': password,
       'otp': otp,
-    });
-    return result['email'] as String;
+    }, idToken: guestIdToken);
+    final raw = result['user'];
+    if (raw is! Map<String, dynamic> ||
+        ['id', 'publicId', 'firebaseUid', 'fullName'].any(
+          (key) => raw[key] is! String || (raw[key] as String).trim().isEmpty,
+        ) ||
+        raw['fullName'] != fullName.trim() ||
+        raw['role'] != 'CITIZEN' ||
+        raw['active'] != true ||
+        raw['isGuest'] != false ||
+        raw['mustChangePassword'] != false ||
+        expectedUid != null && raw['firebaseUid'] != expectedUid) {
+      throw const ApiException(
+        statusCode: 502,
+        message:
+            'Registration could not be verified. Please sign in or refresh your session.',
+      );
+    }
+    try {
+      return SyncedUser.fromJson(raw);
+    } catch (_) {
+      throw const ApiException(
+        statusCode: 502,
+        message:
+            'Registration could not be verified. Please sign in or refresh your session.',
+      );
+    }
   }
 
-  /// Resolves a phone number (staff or citizen) to the synthetic email its
-  /// Firebase account was created with — the piece every real sign-in
-  /// needs before it can call signInWithEmailAndPassword.
-  Future<String> resolveLoginEmail(String phone) async {
-    final result = await _post('/api/auth/login-email', {'phone': phone});
-    return result['email'] as String;
+  /// The API verifies the password and returns a short-lived Firebase custom
+  /// handoff. Never fall back to direct Firebase password authentication.
+  Future<String> passwordLogin({
+    required String phone,
+    required String password,
+  }) async {
+    final response = await _bounded(
+      http.post(
+        Uri.parse('$baseUrl/api/auth/password-login'),
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode({'phone': phone, 'password': password}),
+      ),
+    );
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      // Do not mistake an HTML proxy error or a missing endpoint for a bad
+      // password, and do not render arbitrary upstream error bodies.
+      throw ApiException(
+        statusCode: response.statusCode,
+        message: 'Could not complete sign-in.',
+      );
+    }
+    try {
+      final result = jsonDecode(response.body);
+      final token = result is Map ? result['customToken'] : null;
+      if (token is String && token.trim().isNotEmpty) return token;
+    } on FormatException {
+      /* Handled as an invalid service response below. */
+    }
+    throw const ApiException(
+      statusCode: 502,
+      message: 'Could not verify the sign-in response.',
+    );
   }
 
   /// Upserts the signed-in Firebase user into Postgres and returns that
@@ -185,10 +331,27 @@ class ApiClient {
     return SyncedUser.fromJson(result['user'] as Map<String, dynamic>);
   }
 
+  /// Best-effort evidence of a logout request, not proof of token revocation.
+  Future<void> reportSignOut({required String idToken}) async {
+    _decode(
+      await _bounded(
+        http.post(
+          Uri.parse('$baseUrl/api/auth/session-events'),
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': 'Bearer $idToken',
+          },
+          body: jsonEncode({'type': 'SIGN_OUT'}),
+        ),
+        timeout: const Duration(milliseconds: 1500),
+      ),
+    );
+  }
+
   /// Admin provisions a Municipal/Maintenance/Ministry/Admin account —
   /// creates the real Firebase identity (phone + synthetic login email +
   /// a generated temp password) and mirrors it into Postgres, then SMS's
-  /// the temp password via WittyFlow. [idToken] must belong to a
+  /// the temp password via Speso. [idToken] must belong to a
   /// signed-in real ADMIN — the backend 403s otherwise. [role] is the
   /// backend's UserRole string (MUNICIPAL/MAINTENANCE/MINISTRY/ADMIN).
   ///
@@ -229,17 +392,21 @@ class ApiClient {
     }, idToken: idToken);
   }
 
-  Future<void> sendForgotPasswordOtp(String phone) async {
-    await _post('/api/auth/forgot-password-otp', {'phone': phone});
+  Future<DateTime?> sendForgotPasswordOtp(String phone) async {
+    final result = await _post('/api/auth/forgot-password-otp', {
+      'phone': phone,
+    });
+    return _otpExpiryFrom(result);
   }
 
-  Future<void> sendAuthenticatedPasswordChangeOtp({
+  Future<DateTime?> sendAuthenticatedPasswordChangeOtp({
     required String idToken,
     required String phone,
   }) async {
-    await _post('/api/auth/change-password-otp', {
+    final result = await _post('/api/auth/change-password-otp', {
       'phone': phone,
     }, idToken: idToken);
+    return _otpExpiryFrom(result);
   }
 
   Future<String> verifyAuthenticatedPasswordChangeOtp({
@@ -274,6 +441,15 @@ class ApiClient {
     }, idToken: idToken);
   }
 
+  Future<void> unregisterPushToken({
+    required String idToken,
+    required String token,
+  }) async {
+    await _post('/api/auth/push-token/unregister', {
+      'token': token,
+    }, idToken: idToken);
+  }
+
   Future<void> resetPassword({
     required String phone,
     required String resetToken,
@@ -292,6 +468,62 @@ class ApiClient {
     final result = await _get('/api/reports', idToken: idToken);
     return (result['reports'] as List).cast<Map<String, dynamic>>();
   }
+
+  Future<List<Map<String, dynamic>>> fetchNearbySeconding({
+    required String idToken,
+    required double latitude,
+    required double longitude,
+    required double accuracy,
+    required DateTime capturedAt,
+  }) async {
+    final query = Uri(
+      queryParameters: {
+        'latitude': '$latitude',
+        'longitude': '$longitude',
+        'accuracy': '$accuracy',
+        'capturedAt': _positionTimestamp(capturedAt),
+      },
+    ).query;
+    final result = await _get(
+      '/api/reports/nearby-seconding?$query',
+      idToken: idToken,
+    );
+    return (result['reports'] as List).cast<Map<String, dynamic>>();
+  }
+
+  Future<void> secondReport(
+    String reportId, {
+    required String idToken,
+    required double latitude,
+    required double longitude,
+    required double accuracy,
+    required DateTime capturedAt,
+  }) async {
+    final result =
+        await _post('/api/reports/${Uri.encodeComponent(reportId)}/second', {
+          'latitude': latitude,
+          'longitude': longitude,
+          'accuracy': accuracy,
+          'capturedAt': _positionTimestamp(capturedAt),
+        }, idToken: idToken);
+    final count = result['seconderCount'];
+    if (result['secondedByMe'] != true ||
+        count is! int ||
+        count < 1 ||
+        count > 5) {
+      throw const ApiException(
+        statusCode: 502,
+        message:
+            'Could not verify this confirmation. Refresh Nearby Reports before trying again.',
+      );
+    }
+  }
+
+  static String _positionTimestamp(DateTime value) =>
+      DateTime.fromMillisecondsSinceEpoch(
+        value.millisecondsSinceEpoch,
+        isUtc: true,
+      ).toIso8601String();
 
   Future<List<Map<String, dynamic>>> listMunicipalMaintenanceOptions({
     required String idToken,
@@ -327,15 +559,12 @@ class ApiClient {
     required String idToken,
     required Map<String, dynamic> fields,
   }) async {
-    final response = await http.patch(
-      Uri.parse('$baseUrl/api/admin/maintenance-teams/$teamId'),
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': 'Bearer $idToken',
-      },
-      body: jsonEncode(fields),
+    final result = await _patch(
+      '/api/admin/maintenance-teams/$teamId',
+      fields,
+      idToken: idToken,
     );
-    return _decode(response)['team'] as Map<String, dynamic>;
+    return result['team'] as Map<String, dynamic>;
   }
 
   Future<void> deleteMaintenanceTeam(
@@ -343,9 +572,11 @@ class ApiClient {
     required String idToken,
   }) async {
     _decode(
-      await http.delete(
-        Uri.parse('$baseUrl/api/admin/maintenance-teams/$teamId'),
-        headers: {'Authorization': 'Bearer $idToken'},
+      await _bounded(
+        http.delete(
+          Uri.parse('$baseUrl/api/admin/maintenance-teams/$teamId'),
+          headers: {'Authorization': 'Bearer $idToken'},
+        ),
       ),
     );
   }
@@ -375,6 +606,13 @@ class ApiClient {
     required Map<String, String> fields,
     List<String> photoPaths = const [],
   }) async {
+    final key = fields['submissionKey'];
+    if (key == null || !RegExp(r'^[a-zA-Z0-9_-]{16,128}$').hasMatch(key)) {
+      throw const ApiException(
+        statusCode: 400,
+        message: 'Submission key required.',
+      );
+    }
     final result = await _multipart(
       'POST',
       '/api/reports',
@@ -382,7 +620,48 @@ class ApiClient {
       fields: fields,
       files: {'photos': photoPaths},
     );
-    return result['report'] as Map<String, dynamic>;
+    return validateReportReceipt(result, key);
+  }
+
+  Future<List<Map<String, dynamic>>> reportDuplicateCandidates({
+    required String idToken,
+    required Map<String, dynamic> issue,
+  }) async {
+    final result = await _post(
+      '/api/reports/duplicate-candidates',
+      issue,
+      idToken: idToken,
+    );
+    final rows = result['reports'];
+    if (rows is! List ||
+        rows.length > 3 ||
+        rows.any((row) => row is! Map<String, dynamic>)) {
+      throw const FormatException('Similar reports could not be verified.');
+    }
+    return rows.cast<Map<String, dynamic>>();
+  }
+
+  /// A successful HTTP response alone cannot acknowledge an uncertain save.
+  static Map<String, dynamic> validateReportReceipt(
+    Map<String, dynamic> result,
+    String key,
+  ) {
+    final receipt = result['submission'];
+    final report = result['report'];
+    if (receipt is! Map ||
+        receipt['key'] != key ||
+        receipt['replayed'] is! bool ||
+        report is! Map<String, dynamic> ||
+        report['id'] is! String ||
+        (report['id'] as String).trim().isEmpty ||
+        report['publicReference'] is! String ||
+        (report['publicReference'] as String).trim().isEmpty) {
+      throw const ApiException(
+        statusCode: 502,
+        message: 'Submission not confirmed. Check the same submission again.',
+      );
+    }
+    return report;
   }
 
   Future<Map<String, dynamic>> updateReport(
@@ -391,6 +670,18 @@ class ApiClient {
     required Map<String, String> fields,
     List<String> resolutionPhotoPaths = const [],
   }) async {
+    // The API rate-limits multipart requests (12 per user per 10 minutes,
+    // shared with report creation). Workflow decisions that carry no photos
+    // must go as JSON, or a busy officer or crew is throttled on ordinary
+    // claims, assignments, approvals and progress notes.
+    if (resolutionPhotoPaths.isEmpty) {
+      final result = await _patch(
+        '/api/reports/$id',
+        fields,
+        idToken: idToken,
+      );
+      return result['report'] as Map<String, dynamic>;
+    }
     final result = await _multipart(
       'PATCH',
       '/api/reports/$id',
@@ -408,15 +699,111 @@ class ApiClient {
     return (result['users'] as List).cast<Map<String, dynamic>>();
   }
 
+  Future<Map<String, dynamic>> adminOverview({required String idToken}) =>
+      _get('/api/admin/overview', idToken: idToken);
+
+  Future<Map<String, dynamic>> adminRoutingQueue({
+    required String idToken, String query = '', String? cursor,
+  }) {
+    final params = Uri(queryParameters: {'limit': '25',
+      if (query.isNotEmpty) 'q': query, 'cursor': ?cursor}).query;
+    return _get('/api/admin/report-routing?$params', idToken: idToken);
+  }
+
+  Future<Map<String, dynamic>> adminRoutingReport(String id, {
+    required String idToken,
+  }) => _get('/api/admin/report-routing/${Uri.encodeComponent(id)}', idToken: idToken);
+
+  Future<Map<String, dynamic>> routeAdminReport(String id, {
+    required String idToken, required Map<String, dynamic> body,
+  }) => _patch('/api/admin/report-routing/${Uri.encodeComponent(id)}', body, idToken: idToken);
+
+  Future<Map<String, dynamic>> adminAlerts({
+    required String idToken,
+    String state = 'ACTIVE',
+    String query = '',
+    String? cursor,
+  }) {
+    final params = Uri(
+      queryParameters: {
+        'limit': '25',
+        'state': state,
+        if (query.isNotEmpty) 'q': query,
+        'cursor': ?cursor,
+      },
+    ).query;
+    return _get('/api/admin/alerts?$params', idToken: idToken);
+  }
+
+  Future<Map<String, dynamic>> adminAlert(
+    String id, {
+    required String idToken,
+  }) => _get('/api/admin/alerts/${Uri.encodeComponent(id)}', idToken: idToken);
+
+  Future<Map<String, dynamic>> reviewAdminAlert(
+    String id, {
+    required String idToken,
+    required String action,
+    required int revision,
+    required String note,
+  }) => _patch('/api/admin/alerts/${Uri.encodeComponent(id)}', {
+    'action': action,
+    'expectedRevision': revision,
+    'note': note,
+  }, idToken: idToken);
+
   Future<List<Map<String, dynamic>>> listAdminActivity({
     required String idToken,
+    String? search,
   }) async {
-    final result = await _get('/api/admin/activity', idToken: idToken);
+    final query = (search != null && search.trim().isNotEmpty)
+        ? '?q=${Uri.encodeQueryComponent(search.trim())}'
+        : '';
+    final result = await _get('/api/admin/activity$query', idToken: idToken);
     return (result['activity'] as List).cast<Map<String, dynamic>>();
   }
 
+  Future<Map<String, dynamic>> adminActivityPage({
+    required String idToken,
+    required Map<String, String> query,
+  }) => _get(
+    '/api/admin/activity?${Uri(queryParameters: {...query, 'limit': '50'}).query}',
+    idToken: idToken,
+  );
+
+  Future<Map<String, dynamic>> adminActivityDetail(
+    String id, {
+    required String idToken,
+  }) =>
+      _get('/api/admin/activity/${Uri.encodeComponent(id)}', idToken: idToken);
+
   Future<Map<String, dynamic>> getAdminHealth({required String idToken}) async {
     return _get('/api/admin/health', idToken: idToken);
+  }
+
+  Future<Map<String, dynamic>> getAdminSettings({
+    required String idToken,
+  }) async {
+    final result = await _get('/api/admin/settings', idToken: idToken);
+    return result['settings'] as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> getSessionSettings({
+    required String idToken,
+  }) async {
+    return _get('/api/auth/session-settings', idToken: idToken);
+  }
+
+  Future<Map<String, dynamic>> updateAdminSettings({
+    required String idToken,
+    required Map<String, dynamic> fields,
+  }) async {
+    final result = await _patch(
+      '/api/admin/settings',
+      fields,
+      idToken: idToken,
+    );
+    return result['settings'] as Map<String, dynamic>;
   }
 
   Future<List<Map<String, dynamic>>> listMinistryMunicipalContacts({
@@ -434,22 +821,21 @@ class ApiClient {
     required String idToken,
     required Map<String, dynamic> fields,
   }) async {
-    final response = await http.patch(
-      Uri.parse('$baseUrl/api/admin/users/$userId'),
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': 'Bearer $idToken',
-      },
-      body: jsonEncode(fields),
+    final result = await _patch(
+      '/api/admin/users/$userId',
+      fields,
+      idToken: idToken,
     );
-    return _decode(response)['user'] as Map<String, dynamic>;
+    return result['user'] as Map<String, dynamic>;
   }
 
   Future<void> deleteUser(String userId, {required String idToken}) async {
     _decode(
-      await http.delete(
-        Uri.parse('$baseUrl/api/admin/users/$userId'),
-        headers: {'Authorization': 'Bearer $idToken'},
+      await _bounded(
+        http.delete(
+          Uri.parse('$baseUrl/api/admin/users/$userId'),
+          headers: {'Authorization': 'Bearer $idToken'},
+        ),
       ),
     );
   }
@@ -457,22 +843,16 @@ class ApiClient {
   Future<Map<String, dynamic>> updateProfile({
     required String idToken,
     String? fullName,
-    String? avatarPath,
-    bool removeAvatar = false,
   }) async {
-    final result = await _multipart(
-      'PATCH',
-      '/api/auth/me',
-      idToken: idToken,
-      fields: {
-        ...fullName == null ? const {} : {'fullName': fullName},
-        if (removeAvatar) 'removeAvatar': 'true',
-      },
-      files: {
-        if (avatarPath != null) 'avatar': [avatarPath],
-      },
-    );
+    final result = await _patch('/api/auth/me', {
+      ...fullName == null ? const {} : {'fullName': fullName},
+    }, idToken: idToken);
     return result['user'] as Map<String, dynamic>;
+  }
+
+  DateTime? _otpExpiryFrom(Map<String, dynamic> result) {
+    final value = result['expiresAt'];
+    return value is String ? DateTime.tryParse(value) : null;
   }
 }
 
@@ -484,13 +864,16 @@ class SyncedUser {
     required this.fullName,
     required this.mustChangePassword,
     required this.phone,
-    required this.avatarUrl,
     required this.adminTier,
     required this.region,
     required this.assembly,
     required this.maintenanceTeamId,
     required this.maintenanceTeamName,
     required this.maintenanceTeamLeadUserId,
+    required this.isGuest,
+    this.firebaseUid,
+    this.active = false,
+    this.trustRating,
   });
 
   final String id;
@@ -499,13 +882,16 @@ class SyncedUser {
   final String fullName;
   final bool mustChangePassword;
   final String? phone;
-  final String? avatarUrl;
   final String? adminTier;
   final String? region;
   final String? assembly;
   final String? maintenanceTeamId;
   final String? maintenanceTeamName;
   final String? maintenanceTeamLeadUserId;
+  final bool isGuest;
+  final String? firebaseUid;
+  final bool active;
+  final TrustStandingData? trustRating;
 
   factory SyncedUser.fromJson(Map<String, dynamic> json) {
     return SyncedUser(
@@ -515,13 +901,21 @@ class SyncedUser {
       fullName: json['fullName'] as String,
       mustChangePassword: json['mustChangePassword'] as bool? ?? false,
       phone: json['phone'] as String?,
-      avatarUrl: json['avatarUrl'] as String?,
       adminTier: json['adminTier'] as String?,
       region: json['region'] as String?,
       assembly: json['assembly'] as String?,
       maintenanceTeamId: json['maintenanceTeamId'] as String?,
       maintenanceTeamName: json['maintenanceTeamName'] as String?,
       maintenanceTeamLeadUserId: json['maintenanceTeamLeadUserId'] as String?,
+      isGuest: json['isGuest'] as bool? ?? false,
+      firebaseUid: json['firebaseUid'] as String?,
+      active: json['active'] == true,
+      trustRating:
+          json['role'] == 'CITIZEN' &&
+              json['isGuest'] != true &&
+              json['active'] == true
+          ? TrustStandingData.fromJson(json['trustRating'])
+          : null,
     );
   }
 }
