@@ -1,4 +1,6 @@
 import 'package:civic_voice/core/theme/app_theme.dart';
+import 'package:civic_voice/features/maintenance/widgets/maintenance_scaffold.dart';
+import 'package:civic_voice/features/ministry/widgets/ministry_scaffold.dart';
 import 'package:civic_voice/features/municipal/widgets/municipal_scaffold.dart';
 import 'package:civic_voice/widgets/role_sidebar.dart';
 import 'package:flutter/material.dart';
@@ -43,6 +45,37 @@ void main() {
       expect(tester.getSize(find.byType(RoleSidebar)).width, entry.value);
       expect(find.text('Inbox'), findsOneWidget);
       expect(picked, MunicipalTab.inbox);
+    });
+  }
+
+  for (final entry in <String, Widget>{
+    'Ministry': MinistryScaffold(
+      body: const SizedBox(),
+      selectedTab: MinistryTab.dashboard,
+      onTabSelected: (_) {},
+    ),
+    'Maintenance': MaintenanceScaffold(
+      body: const SizedBox(),
+      selectedTab: MaintenanceTab.dashboard,
+      onTabSelected: (_) {},
+    ),
+  }.entries) {
+    testWidgets('${entry.key} swaps the bottom nav for the sidebar', (
+      tester,
+    ) async {
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      tester.view.devicePixelRatio = 1;
+      for (final width in [390.0, 834.0]) {
+        tester.view.physicalSize = Size(width, 900);
+        await tester.pumpWidget(
+          MaterialApp(theme: AppTheme.light, home: entry.value),
+        );
+        expect(
+          find.byType(RoleSidebar),
+          width < 768 ? findsNothing : findsOneWidget,
+        );
+      }
     });
   }
 }
