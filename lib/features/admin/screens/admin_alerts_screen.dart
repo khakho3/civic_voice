@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../../../widgets/wide_split_layout.dart';
 import '../../../widgets/civic_filter_chip.dart';
 import 'package:flutter/material.dart';
 
@@ -521,114 +522,120 @@ class _AdminAlertReviewScreenState extends State<AdminAlertReviewScreen> {
                   liveRegion: true,
                   child: Text(_source.error ?? 'This alert is unavailable.'),
                 ),
-              if (alert != null) ...[
-                _AlertCard(
-                  children: [
-                    Text(
-                      '${alert.severity} · ${_stateLabel(alert.state)}',
-                      style: Theme.of(context).textTheme.labelSmall,
-                    ),
-                    Text(
-                      alert.title,
-                      style: Theme.of(context).textTheme.headlineSmall,
-                    ),
-                    Text(alert.description),
-                    Text(
-                      formatCivicTimestamp(alert.createdAt, precise: true),
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
-                    Text(
-                      _geography(alert),
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
-                    TextButton(
-                      onPressed: () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => _OriginalAlertEvent(alert: alert),
+              if (alert != null)
+                WideSplitLayout(
+                  spacing: 16,
+                  primary: [
+                    _AlertCard(
+                      children: [
+                        Text(
+                          '${alert.severity} · ${_stateLabel(alert.state)}',
+                          style: Theme.of(context).textTheme.labelSmall,
                         ),
-                      ),
-                      child: const Text('View original audit event'),
+                        Text(
+                          alert.title,
+                          style: Theme.of(context).textTheme.headlineSmall,
+                        ),
+                        Text(alert.description),
+                        Text(
+                          formatCivicTimestamp(alert.createdAt, precise: true),
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                        Text(
+                          _geography(alert),
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                        TextButton(
+                          onPressed: () => Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => _OriginalAlertEvent(alert: alert),
+                            ),
+                          ),
+                          child: const Text('View original audit event'),
+                        ),
+                      ],
                     ),
                   ],
-                ),
-                const SizedBox(height: 16),
-                _AlertCard(
-                  children: [
-                    Text(
-                      'Alert follow-up',
-                      style: Theme.of(context).textTheme.titleLarge,
-                    ),
-                    const Text(
-                      'Record who is reviewing this alert and how it was handled. Resolving an alert leaves the original event and report unchanged.',
-                    ),
-                    TextField(
-                      controller: _note,
-                      enabled: !locked,
-                      minLines: 3,
-                      maxLines: 5,
-                      maxLength: 1000,
-                      onChanged: (_) => setState(() {}),
-                      decoration: const InputDecoration(
-                        labelText: 'Follow-up note',
-                        helperText:
-                            '10–1000 characters. Describe the follow-up; do not include passwords or private credentials.',
-                        helperMaxLines: 4,
-                      ),
-                    ),
-                    Wrap(
-                      spacing: AppSpacing.sm,
-                      runSpacing: AppSpacing.sm,
+                  secondary: [
+                    _AlertCard(
                       children: [
-                        if (alert.state == 'OPEN')
-                          _action(
-                            'Acknowledge',
-                            'ACKNOWLEDGE',
-                            'ACKNOWLEDGED',
-                            locked,
+                        Text(
+                          'Alert follow-up',
+                          style: Theme.of(context).textTheme.titleLarge,
+                        ),
+                        const Text(
+                          'Record who is reviewing this alert and how it was handled. Resolving an alert leaves the original event and report unchanged.',
+                        ),
+                        TextField(
+                          controller: _note,
+                          enabled: !locked,
+                          minLines: 3,
+                          maxLines: 5,
+                          maxLength: 1000,
+                          onChanged: (_) => setState(() {}),
+                          decoration: const InputDecoration(
+                            labelText: 'Follow-up note',
+                            helperText:
+                                '10–1000 characters. Describe the follow-up; do not include passwords or private credentials.',
+                            helperMaxLines: 4,
                           ),
-                        if (alert.state != 'RESOLVED')
-                          _action(
-                            'Resolve alert',
-                            'RESOLVE',
-                            'RESOLVED',
-                            locked,
+                        ),
+                        Wrap(
+                          spacing: AppSpacing.sm,
+                          runSpacing: AppSpacing.sm,
+                          children: [
+                            if (alert.state == 'OPEN')
+                              _action(
+                                'Acknowledge',
+                                'ACKNOWLEDGE',
+                                'ACKNOWLEDGED',
+                                locked,
+                              ),
+                            if (alert.state != 'RESOLVED')
+                              _action(
+                                'Resolve alert',
+                                'RESOLVE',
+                                'RESOLVED',
+                                locked,
+                              ),
+                            if (alert.state != 'OPEN')
+                              _action('Reopen alert', 'REOPEN', 'OPEN', locked),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ],
+                  primaryAfter: [
+                    _AlertCard(
+                      children: [
+                        Text(
+                          'Recorded follow-up',
+                          style: Theme.of(context).textTheme.titleLarge,
+                        ),
+                        if (detail!.actions.isEmpty)
+                          const Text('No follow-up recorded yet.'),
+                        for (final item in detail.actions) ...[
+                          Text(
+                            '${_stateLabel(item['state'])} · ${item['actorName']} (${item['actorPublicId']})',
+                            style: Theme.of(context).textTheme.titleSmall,
                           ),
-                        if (alert.state != 'OPEN')
-                          _action('Reopen alert', 'REOPEN', 'OPEN', locked),
+                          Text(item['note']),
+                          Text(
+                            formatCivicTimestamp(
+                              adminInstant(item['createdAt']),
+                              precise: true,
+                            ),
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
+                        ],
+                        if (detail.actionCount > detail.actions.length)
+                          Text(
+                            'Showing the latest ${detail.actions.length} of ${detail.actionCount} follow-up records.',
+                          ),
                       ],
                     ),
                   ],
                 ),
-                const SizedBox(height: 16),
-                _AlertCard(
-                  children: [
-                    Text(
-                      'Recorded follow-up',
-                      style: Theme.of(context).textTheme.titleLarge,
-                    ),
-                    if (detail!.actions.isEmpty)
-                      const Text('No follow-up recorded yet.'),
-                    for (final item in detail.actions) ...[
-                      Text(
-                        '${_stateLabel(item['state'])} · ${item['actorName']} (${item['actorPublicId']})',
-                        style: Theme.of(context).textTheme.titleSmall,
-                      ),
-                      Text(item['note']),
-                      Text(
-                        formatCivicTimestamp(
-                          adminInstant(item['createdAt']),
-                          precise: true,
-                        ),
-                        style: Theme.of(context).textTheme.bodySmall,
-                      ),
-                    ],
-                    if (detail.actionCount > detail.actions.length)
-                      Text(
-                        'Showing the latest ${detail.actions.length} of ${detail.actionCount} follow-up records.',
-                      ),
-                  ],
-                ),
-              ],
               TextButton(
                 onPressed: _source.loading || _source.writing || _confirming
                     ? null
