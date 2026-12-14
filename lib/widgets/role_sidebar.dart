@@ -1,0 +1,183 @@
+import 'package:flutter/material.dart';
+
+import '../core/theme/app_breakpoints.dart';
+import '../core/theme/app_theme.dart';
+import 'glass_bar.dart';
+import 'nav_selected_pill.dart';
+
+/// One destination in a [RoleSidebar].
+class RoleSidebarItem {
+  const RoleSidebarItem({
+    required this.icon,
+    required this.label,
+    required this.selected,
+    this.onTap,
+    this.decorateIcon,
+  });
+
+  final IconData icon;
+  final String label;
+  final bool selected;
+  final VoidCallback? onTap;
+
+  /// Wraps the icon, e.g. in an unread dot badge, the same way the role's
+  /// bottom nav does.
+  final Widget Function(Widget icon)? decorateIcon;
+}
+
+/// Tablet and desktop navigation shared by every role's scaffold.
+///
+/// Design System §19.10 puts Sidebar Navigation at [AppBreakpoints.tablet]
+/// and up, and web #20 uses a sidebar on desktop. From 768 to 1023 it is a
+/// compact rail (icon over label); from [extendedBreakpoint] it widens to
+/// icon-and-label rows. The selected item uses the same [NavSelectedPill]
+/// as the bottom nav, so both bars read as one pattern.
+class RoleSidebar extends StatelessWidget {
+  const RoleSidebar({super.key, required this.items});
+
+  final List<RoleSidebarItem> items;
+
+  static const double railWidth = 88;
+  static const double extendedWidth = 232;
+  static const double extendedBreakpoint = 1024;
+
+  /// True when a role scaffold should show this sidebar instead of its
+  /// bottom nav.
+  static bool showsFor(BuildContext context) => context.isTabletLayout;
+
+  @override
+  Widget build(BuildContext context) {
+    final extended = MediaQuery.sizeOf(context).width >= extendedBreakpoint;
+    final semantic = AppSemanticColors.of(context);
+    return GlassBar(
+      border: Border(right: BorderSide(color: semantic.glassBorder)),
+      child: SafeArea(
+        right: false,
+        child: SizedBox(
+          width: extended ? extendedWidth : railWidth,
+          child: ListView(
+            padding: EdgeInsets.fromLTRB(
+              AppSpacing.sm,
+              AppDimensions.headerHeight + AppSpacing.sm,
+              AppSpacing.sm,
+              AppSpacing.lg,
+            ),
+            children: [
+              for (final item in items) ...[
+                _SidebarItem(item: item, extended: extended),
+                const SizedBox(height: AppSpacing.xs),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SidebarItem extends StatelessWidget {
+  const _SidebarItem({required this.item, required this.extended});
+
+  final RoleSidebarItem item;
+  final bool extended;
+
+  @override
+  Widget build(BuildContext context) {
+    final semantic = AppSemanticColors.of(context);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final foreground = item.selected
+        ? semantic.actionText
+        : (isDark ? AppColorsDark.secondaryText : AppColorsLight.secondaryText);
+    final icon = Icon(item.icon, size: AppIconSize.md, color: foreground);
+    final decorated = item.decorateIcon?.call(icon) ?? icon;
+    final label = Text(
+      item.label,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      textAlign: extended ? TextAlign.start : TextAlign.center,
+      style: Theme.of(context).textTheme.labelMedium?.copyWith(
+        color: foreground,
+        fontWeight: item.selected
+            ? AppFontWeight.semiBold
+            : AppFontWeight.medium,
+      ),
+    );
+    return Semantics(
+      button: true,
+      selected: item.selected,
+      child: NavSelectedPill(
+        selected: item.selected,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(999),
+          onTap: item.onTap,
+          child: Padding(
+            padding: EdgeInsets.symmetric(
+              horizontal: extended ? AppSpacing.md : AppSpacing.xs,
+              vertical: AppSpacing.sm,
+            ),
+            child: extended
+                ? Row(
+                    children: [
+                      decorated,
+                      const SizedBox(width: AppSpacing.md),
+                      Expanded(child: label),
+                    ],
+                  )
+                : Column(
+                    children: [
+                      decorated,
+                      const SizedBox(height: AppSpacing.xs),
+                      label,
+                    ],
+                  ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Shared body layout for every role scaffold: [body] edge to edge with the
+/// glass [header] floating over it, and either [bottomNav] (phones) or a
+/// [RoleSidebar] built from [sidebarItems] (tablet and up). Pass a null
+/// [bottomNav] to hide it, e.g. while the keyboard is up.
+class RoleShellLayout extends StatelessWidget {
+  const RoleShellLayout({
+    super.key,
+    required this.body,
+    required this.header,
+    required this.bottomNav,
+    required this.sidebarItems,
+  });
+
+  final Widget body;
+  final Widget header;
+  final Widget? bottomNav;
+  final List<RoleSidebarItem> sidebarItems;
+
+  /// Bottom space a role's content must reserve for its nav: the bottom nav
+  /// height on phones, a small margin beside the sidebar.
+  static double navReserve(BuildContext context, double bottomNavHeight) =>
+      RoleSidebar.showsFor(context) ? AppSpacing.lg : bottomNavHeight;
+
+  @override
+  Widget build(BuildContext context) {
+    final sidebar = RoleSidebar.showsFor(context);
+    final content = Stack(
+      children: [
+        Positioned.fill(child: body),
+        Align(alignment: Alignment.topCenter, child: header),
+        if (!sidebar && bottomNav != null)
+          Align(alignment: Alignment.bottomCenter, child: bottomNav),
+      ],
+    );
+    if (!sidebar) return content;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        RoleSidebar(items: sidebarItems),
+        Expanded(child: content),
+      ],
+    );
+  }
+}

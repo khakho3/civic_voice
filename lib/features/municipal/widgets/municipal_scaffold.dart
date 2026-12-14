@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../../widgets/account_menu_button.dart';
 import '../../../widgets/nav_selected_pill.dart';
+import '../../../widgets/role_sidebar.dart';
 
 import '../../../services/app_haptics.dart';
 
@@ -106,7 +107,7 @@ class MunicipalScaffold extends StatelessWidget {
           viewPadding.bottom +
           (viewInsets.bottom > 0
               ? viewInsets.bottom
-              : bottomNavHeight(context)),
+              : RoleShellLayout.navReserve(context, bottomNavHeight(context))),
     );
   }
 
@@ -149,31 +150,49 @@ class MunicipalScaffold extends StatelessWidget {
         // button (or focusing another field).
         onTap: () => FocusScope.of(context).unfocus(),
         behavior: HitTestBehavior.translucent,
-        child: Stack(
-          children: [
-            Positioned.fill(child: body),
-            Align(
-              alignment: Alignment.topCenter,
-              child: _Header(
-                tab: selectedTab,
-                subtitle: headerSubtitle,
-                onNotificationsTap: onNotificationsTap,
-                onProfileTap: onProfileTap,
-              ),
-            ),
-            if (!keyboardVisible)
-              Align(
-                alignment: Alignment.bottomCenter,
-                child: _BottomNav(
-                  selected: selectedTab,
-                  onSelected: onTabSelected,
-                ),
+        child: RoleShellLayout(
+          body: body,
+          header: _Header(
+            tab: selectedTab,
+            subtitle: headerSubtitle,
+            onNotificationsTap: onNotificationsTap,
+            onProfileTap: onProfileTap,
+          ),
+          bottomNav: !keyboardVisible
+              ? _BottomNav(selected: selectedTab, onSelected: onTabSelected)
+              : null,
+          sidebarItems: [
+            for (final tab in MunicipalTab.values)
+              RoleSidebarItem(
+                icon: tab.icon,
+                label: tab.label,
+                selected: tab == selectedTab,
+                onTap: onTabSelected == null
+                    ? null
+                    : () {
+                        AppHaptics.activate();
+                        onTabSelected!(tab);
+                      },
+                decorateIcon: tab == MunicipalTab.inbox ? _navDot : null,
               ),
           ],
         ),
       ),
     );
   }
+
+  static Widget _navDot(Widget icon) => AnimatedBuilder(
+    animation: Listenable.merge([
+      MunicipalReportDirectory.instance.reports,
+      NotificationDirectory.instance.readIds,
+    ]),
+    builder: (context, _) => UnreadDotBadge(
+      show: NotificationDirectory.instance.hasUnread(
+        NotificationDirectory.instance.forMunicipal(),
+      ),
+      child: icon,
+    ),
+  );
 }
 
 class _Header extends StatelessWidget {
