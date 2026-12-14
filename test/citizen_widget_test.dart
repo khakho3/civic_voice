@@ -27,6 +27,7 @@ import 'package:civic_voice/widgets/evidence_image_viewer.dart';
 import 'package:civic_voice/widgets/glass_dialog_backdrop.dart';
 import 'package:civic_voice/widgets/profile_edit_button.dart';
 import 'package:civic_voice/widgets/profile_header_card.dart';
+import 'package:civic_voice/widgets/role_sidebar.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:geolocator/geolocator.dart';
@@ -93,18 +94,17 @@ const _nearbyReports = [
 
 ReviewReportScreen _reviewForSubmissionTest({
   required ReportSubmitter submitReport,
-}) =>
-    ReviewReportScreen(
-      reportTitle: 'Submission guard report',
-      reportLocationLabel: 'Test location',
-      locationService: _FakeLocationService(
-        LocationAccessResult(
-          status: LocationAccessStatus.ready,
-          position: _position(5.6, -0.2),
-        ),
-      ),
-      submitReport: submitReport,
-    );
+}) => ReviewReportScreen(
+  reportTitle: 'Submission guard report',
+  reportLocationLabel: 'Test location',
+  locationService: _FakeLocationService(
+    LocationAccessResult(
+      status: LocationAccessStatus.ready,
+      position: _position(5.6, -0.2),
+    ),
+  ),
+  submitReport: submitReport,
+);
 
 CivicReport _submittedReport() => const CivicReport(
   id: 'submitted-report-id',
@@ -252,8 +252,9 @@ void main() {
     },
   );
 
-
-  testWidgets('C03 Submit Report prevents concurrent submissions', (tester) async {
+  testWidgets('C03 Submit Report prevents concurrent submissions', (
+    tester,
+  ) async {
     // Review performs the real draft clear before it navigates after a
     // confirmed submission. Supply the same initialized cache fixture used by
     // the retry-success path below so this test exercises that success path
@@ -287,7 +288,10 @@ void main() {
 
     expect(requests, 1);
     expect(find.byType(BusyIndicator), findsOneWidget);
-    final pendingSubmit = find.ancestor(of: find.byType(BusyIndicator), matching: find.byType(FilledButton));
+    final pendingSubmit = find.ancestor(
+      of: find.byType(BusyIndicator),
+      matching: find.byType(FilledButton),
+    );
     expect(tester.widget<FilledButton>(pendingSubmit).onPressed, isNull);
 
     final semantics = tester.ensureSemantics();
@@ -310,58 +314,61 @@ void main() {
     expect(find.byType(ReportSubmittedScreen), findsOneWidget);
   });
 
-  testWidgets('C03 failed submission preserves its draft and enables one retry',
-      (tester) async {
-    SharedPreferences.setMockInitialValues(<String, Object>{});
-    await AppCacheService.instance.initialize();
-    const draft = ReportDraft(
-      title: 'Submission guard report',
-      description: 'A meaningful draft retained after a failed submission.',
-      category: 'General',
-      location: 'Test location',
-      community: 'Test community',
-    );
-    await AppCacheService.instance.saveReportDraft(draft);
-    addTearDown(AppCacheService.instance.clearReportDraft);
+  testWidgets(
+    'C03 failed submission preserves its draft and enables one retry',
+    (tester) async {
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      await AppCacheService.instance.initialize();
+      const draft = ReportDraft(
+        title: 'Submission guard report',
+        description: 'A meaningful draft retained after a failed submission.',
+        category: 'General',
+        location: 'Test location',
+        community: 'Test community',
+      );
+      await AppCacheService.instance.saveReportDraft(draft);
+      addTearDown(AppCacheService.instance.clearReportDraft);
 
-    final firstResponse = Completer<CivicReport>();
-    final retryResponse = Completer<CivicReport>();
-    var requests = 0;
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: AppTheme.light,
-        home: _reviewForSubmissionTest(
-          submitReport: (draft, {submissionLatitude, submissionLongitude}) =>
-              requests++ == 0 ? firstResponse.future : retryResponse.future,
+      final firstResponse = Completer<CivicReport>();
+      final retryResponse = Completer<CivicReport>();
+      var requests = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: _reviewForSubmissionTest(
+            submitReport: (draft, {submissionLatitude, submissionLongitude}) =>
+                requests++ == 0 ? firstResponse.future : retryResponse.future,
+          ),
         ),
-      ),
-    );
-    await tester.pump();
+      );
+      await tester.pump();
 
-    await _revealReviewSubmit(tester);
-    final submit = _filledButtonWithLabel('Submit Report');
-    expect(submit, findsOneWidget);
-    await tester.tap(submit);
-    await tester.pump();
-    firstResponse.completeError(StateError('network failed'));
-    await tester.pump();
-    await tester.pump();
+      await _revealReviewSubmit(tester);
+      final submit = _filledButtonWithLabel('Submit Report');
+      expect(submit, findsOneWidget);
+      await tester.tap(submit);
+      await tester.pump();
+      firstResponse.completeError(StateError('network failed'));
+      await tester.pump();
+      await tester.pump();
 
-    expect(AppCacheService.instance.reportDraft?.title, draft.title);
-    expect(tester.widget<FilledButton>(submit).onPressed, isNotNull);
+      expect(AppCacheService.instance.reportDraft?.title, draft.title);
+      expect(tester.widget<FilledButton>(submit).onPressed, isNotNull);
 
-    await tester.tap(submit);
-    await tester.tap(submit);
-    await tester.pump();
-    expect(requests, 2);
+      await tester.tap(submit);
+      await tester.tap(submit);
+      await tester.pump();
+      expect(requests, 2);
 
-    retryResponse.complete(_submittedReport());
-    await _waitForSubmittedRoute(tester);
-    expect(find.byType(ReportSubmittedScreen), findsOneWidget);
-  });
+      retryResponse.complete(_submittedReport());
+      await _waitForSubmittedRoute(tester);
+      expect(find.byType(ReportSubmittedScreen), findsOneWidget);
+    },
+  );
 
-  testWidgets('C03 ignores a completed submission after Review is disposed',
-      (tester) async {
+  testWidgets('C03 ignores a completed submission after Review is disposed', (
+    tester,
+  ) async {
     final response = Completer<CivicReport>();
     await tester.pumpWidget(
       MaterialApp(
@@ -386,7 +393,9 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('C03 Submitted shows a supplied genuine reference', (tester) async {
+  testWidgets('C03 Submitted shows a supplied genuine reference', (
+    tester,
+  ) async {
     await tester.pumpWidget(
       MaterialApp(
         theme: AppTheme.light,
@@ -403,14 +412,22 @@ void main() {
     await tester.scrollUntilVisible(
       find.text('Track My Report'),
       240,
-      scrollable: find.byType(Scrollable).first,
+      // The content's scrollable, not the tablet sidebar's list.
+      scrollable: find
+          .byElementPredicate(
+            (e) =>
+                e.widget is Scrollable &&
+                e.findAncestorWidgetOfExactType<RoleSidebar>() == null,
+          )
+          .first,
     );
     expect(find.text('Track My Report'), findsOneWidget);
     expect(find.text('Reference number unavailable'), findsNothing);
   });
 
-  testWidgets('C03 Submitted is honest when its reference is incomplete',
-      (tester) async {
+  testWidgets('C03 Submitted is honest when its reference is incomplete', (
+    tester,
+  ) async {
     for (final reference in <String?>[null, '', '   ']) {
       await tester.pumpWidget(
         MaterialApp(
@@ -624,9 +641,9 @@ void main() {
 
     expect(find.text('streetlight'), findsOneWidget);
     expect(
-      tester.widget<ChoiceChip>(
-        find.widgetWithText(ChoiceChip, 'In Progress'),
-      ).selected,
+      tester
+          .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'In Progress'))
+          .selected,
       isTrue,
     );
   });
@@ -653,7 +670,9 @@ void main() {
         theme: AppTheme.light,
         home: CitizenDashboardScreen(
           locationService: _FakeLocationService(
-            const LocationAccessResult(status: LocationAccessStatus.unavailable),
+            const LocationAccessResult(
+              status: LocationAccessStatus.unavailable,
+            ),
           ),
         ),
       ),
@@ -708,7 +727,9 @@ void main() {
         theme: AppTheme.light,
         home: CitizenDashboardScreen(
           locationService: _FakeLocationService(
-            const LocationAccessResult(status: LocationAccessStatus.unavailable),
+            const LocationAccessResult(
+              status: LocationAccessStatus.unavailable,
+            ),
           ),
         ),
       ),
@@ -746,7 +767,9 @@ void main() {
         theme: AppTheme.light,
         home: CitizenDashboardScreen(
           locationService: _FakeLocationService(
-            const LocationAccessResult(status: LocationAccessStatus.unavailable),
+            const LocationAccessResult(
+              status: LocationAccessStatus.unavailable,
+            ),
           ),
         ),
       ),
@@ -807,10 +830,7 @@ void main() {
       expect(cardSurface, findsOneWidget);
       expect(find.text('View Report'), findsNothing);
       expect(
-        find.descendant(
-          of: card,
-          matching: find.byIcon(AppIcons.chevronRight),
-        ),
+        find.descendant(of: card, matching: find.byIcon(AppIcons.chevronRight)),
         findsOneWidget,
       );
 
@@ -831,9 +851,7 @@ void main() {
         semantics.dispose();
       }
 
-      await tester.tapAt(
-        tester.getTopLeft(cardSurface) + const Offset(20, 20),
-      );
+      await tester.tapAt(tester.getTopLeft(cardSurface) + const Offset(20, 20));
       await tester.pumpAndSettle();
 
       expect(find.byType(ReportTrackingScreen), findsOneWidget);
@@ -841,50 +859,49 @@ void main() {
     },
   );
 
-  testWidgets(
-    'Report Tracking explains Awaiting Confirmation at 90 percent',
-    (tester) async {
-      final reports = ReportCrudService.instance;
-      final previousReports = reports.reports.value;
-      addTearDown(() => reports.reports.value = previousReports);
-      reports.reports.value = const [
-        CivicReport(
-          id: 'pending-approval-tracking-report',
-          referenceNumber: 'CV-2026-PENDING',
-          title: 'Road drainage repair',
-          location: 'Community Road',
-          timeLabel: 'Just now',
-          status: ReportStatus.pendingApproval,
-          progressNotes: 'Cleared the first drain and checked the outlet.',
-        ),
-      ];
+  testWidgets('Report Tracking explains Awaiting Confirmation at 90 percent', (
+    tester,
+  ) async {
+    final reports = ReportCrudService.instance;
+    final previousReports = reports.reports.value;
+    addTearDown(() => reports.reports.value = previousReports);
+    reports.reports.value = const [
+      CivicReport(
+        id: 'pending-approval-tracking-report',
+        referenceNumber: 'CV-2026-PENDING',
+        title: 'Road drainage repair',
+        location: 'Community Road',
+        timeLabel: 'Just now',
+        status: ReportStatus.pendingApproval,
+        progressNotes: 'Cleared the first drain and checked the outlet.',
+      ),
+    ];
 
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.light,
-          home: const ReportTrackingScreen(
-            reportId: 'pending-approval-tracking-report',
-          ),
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        home: const ReportTrackingScreen(
+          reportId: 'pending-approval-tracking-report',
         ),
-      );
-      await tester.pumpAndSettle();
+      ),
+    );
+    await tester.pumpAndSettle();
 
-      expect(find.text('Awaiting Confirmation'), findsWidgets);
-      expect(find.text('90%'), findsOneWidget);
-      expect(
-        find.text('Cleared the first drain and checked the outlet.'),
-        findsOneWidget,
-      );
-      expect(
-        find.text(
-          'The team finished the work and submitted it. A municipal officer is '
-          'confirming it before the report closes.',
-        ),
-        findsOneWidget,
-      );
-      expect(find.text('Report not found'), findsNothing);
-    },
-  );
+    expect(find.text('Awaiting Confirmation'), findsWidgets);
+    expect(find.text('90%'), findsOneWidget);
+    expect(
+      find.text('Cleared the first drain and checked the outlet.'),
+      findsOneWidget,
+    );
+    expect(
+      find.text(
+        'The team finished the work and submitted it. A municipal officer is '
+        'confirming it before the report closes.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('Report not found'), findsNothing);
+  });
 
   testWidgets('guest profile offers account creation instead of editing', (
     tester,

@@ -56,6 +56,9 @@ class RoleSidebar extends StatelessWidget {
         child: SizedBox(
           width: extended ? extendedWidth : railWidth,
           child: ListView(
+            // The page's list keeps the primary scroll controller, so a
+            // status-bar tap scrolls the content, not the sidebar.
+            primary: false,
             padding: EdgeInsets.fromLTRB(
               AppSpacing.sm,
               AppDimensions.headerHeight + AppSpacing.sm,

@@ -348,95 +348,94 @@ class _CitizenDashboardScreenState extends State<CitizenDashboardScreen>
   @override
   Widget build(BuildContext context) {
     final keyboardVisible = MediaQuery.viewInsetsOf(context).bottom > 0;
+    final nav = CivicBottomNav(
+      selectedIndex: _selectedIndex,
+      onDestinationSelected: (index) {
+        if (index == 1) {
+          Navigator.of(context).push(citizenReportsTabRoute(context));
+          return;
+        }
+        if (index == 2) {
+          Navigator.of(context).push(citizenCreateReportTabRoute(context));
+          return;
+        }
+        if (index == 3) {
+          Navigator.of(context).push(citizenAlertsTabRoute(context));
+          return;
+        }
+        if (index == 4) {
+          Navigator.of(context).push(citizenProfileTabRoute(context));
+          return;
+        }
+        setState(() => _selectedIndex = index);
+      },
+    );
     return Scaffold(
       // See create_report_screen.dart's build() for why this is false and
       // paired with the keyboardVisible-guarded nav below.
       resizeToAvoidBottomInset: false,
-      body: Stack(
-        children: [
-          Positioned.fill(
-            child: GhanaRefreshIndicator(
-              onRefresh: () async {
-                await Future.wait<void>([
-                  _reportCrudService.refresh(),
-                  _profileCrudService.refreshStanding(),
-                ]);
-              },
-              // CivicTopBar paints on top of this Positioned.fill (a later
-              // sibling in the outer Stack), so without this the pull
-              // indicator would grow in from behind it, invisible until it
-              // grew past the header's own height.
-              topOffset: civicContentPadding(context).top,
-              child: ValueListenableBuilder<DashboardViewState>(
-                valueListenable: _dashboardStateService.state,
-                builder: (context, dashboardState, _) {
-                  return ValueListenableBuilder<CitizenProfile>(
-                    valueListenable: _profileCrudService.profile,
-                    builder: (context, profile, _) {
-                      return ValueListenableBuilder<List<CivicReport>>(
-                        valueListenable: _reportCrudService.reports,
-                        builder: (context, reports, _) {
-                          return _DashboardBody(
-                            state: dashboardState,
-                            reports: reports,
-                            displayName: profile.isGuest
-                                ? 'Guest'
-                                : profile.fullName,
-                            onReset: _dashboardStateService.reset,
-                            onOpenSettings:
-                                widget.locationService.openAppSettings,
-                            nearbySecondingReport: _nearbySecondingReport,
-                            secondingBusy: _secondingBusy,
-                            onConfirmNearby: _confirmNearbySeconding,
-                            onDismissNearby: _dismissNearbySeconding,
-                            onCreateReport: () => Navigator.of(
-                              context,
-                            ).push(citizenCreateReportTabRoute(context)),
-                            onViewReports: () => Navigator.of(
-                              context,
-                            ).push(citizenReportsTabRoute(context)),
-                          );
-                        },
-                      );
-                    },
-                  );
+      body: CivicNavFrame(
+        nav: nav,
+        child: Stack(
+          children: [
+            Positioned.fill(
+              child: GhanaRefreshIndicator(
+                onRefresh: () async {
+                  await Future.wait<void>([
+                    _reportCrudService.refresh(),
+                    _profileCrudService.refreshStanding(),
+                  ]);
                 },
+                // CivicTopBar paints on top of this Positioned.fill (a later
+                // sibling in the outer Stack), so without this the pull
+                // indicator would grow in from behind it, invisible until it
+                // grew past the header's own height.
+                topOffset: civicContentPadding(context).top,
+                child: ValueListenableBuilder<DashboardViewState>(
+                  valueListenable: _dashboardStateService.state,
+                  builder: (context, dashboardState, _) {
+                    return ValueListenableBuilder<CitizenProfile>(
+                      valueListenable: _profileCrudService.profile,
+                      builder: (context, profile, _) {
+                        return ValueListenableBuilder<List<CivicReport>>(
+                          valueListenable: _reportCrudService.reports,
+                          builder: (context, reports, _) {
+                            return _DashboardBody(
+                              state: dashboardState,
+                              reports: reports,
+                              displayName: profile.isGuest
+                                  ? 'Guest'
+                                  : profile.fullName,
+                              onReset: _dashboardStateService.reset,
+                              onOpenSettings:
+                                  widget.locationService.openAppSettings,
+                              nearbySecondingReport: _nearbySecondingReport,
+                              secondingBusy: _secondingBusy,
+                              onConfirmNearby: _confirmNearbySeconding,
+                              onDismissNearby: _dismissNearbySeconding,
+                              onCreateReport: () => Navigator.of(
+                                context,
+                              ).push(citizenCreateReportTabRoute(context)),
+                              onViewReports: () => Navigator.of(
+                                context,
+                              ).push(citizenReportsTabRoute(context)),
+                            );
+                          },
+                        );
+                      },
+                    );
+                  },
+                ),
               ),
             ),
-          ),
-          const Align(
-            alignment: Alignment.topCenter,
-            child: CivicTopBar(showNotifications: false, isHomeTab: true),
-          ),
-          if (!keyboardVisible)
-            Align(
-              alignment: Alignment.bottomCenter,
-              child: CivicBottomNav(
-                selectedIndex: _selectedIndex,
-                onDestinationSelected: (index) {
-                  if (index == 1) {
-                    Navigator.of(context).push(citizenReportsTabRoute(context));
-                    return;
-                  }
-                  if (index == 2) {
-                    Navigator.of(
-                      context,
-                    ).push(citizenCreateReportTabRoute(context));
-                    return;
-                  }
-                  if (index == 3) {
-                    Navigator.of(context).push(citizenAlertsTabRoute(context));
-                    return;
-                  }
-                  if (index == 4) {
-                    Navigator.of(context).push(citizenProfileTabRoute(context));
-                    return;
-                  }
-                  setState(() => _selectedIndex = index);
-                },
-              ),
+            const Align(
+              alignment: Alignment.topCenter,
+              child: CivicTopBar(showNotifications: false, isHomeTab: true),
             ),
-        ],
+            if (!keyboardVisible)
+              Align(alignment: Alignment.bottomCenter, child: nav),
+          ],
+        ),
       ),
     );
   }
