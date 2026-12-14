@@ -13,6 +13,7 @@ class RoleSidebarItem {
     required this.selected,
     this.onTap,
     this.decorateIcon,
+    this.group,
   });
 
   final IconData icon;
@@ -23,6 +24,11 @@ class RoleSidebarItem {
   /// Wraps the icon, e.g. in an unread dot badge, the same way the role's
   /// bottom nav does.
   final Widget Function(Widget icon)? decorateIcon;
+
+  /// Optional heading this item sits under, e.g. Admin's Overview, People
+  /// and Account (web #20). Consecutive items with the same group share one
+  /// heading; the compact rail shows a gap instead of the text.
+  final String? group;
 }
 
 /// Tablet and desktop navigation shared by every role's scaffold.
@@ -66,11 +72,57 @@ class RoleSidebar extends StatelessWidget {
               AppSpacing.lg,
             ),
             children: [
-              for (final item in items) ...[
-                _SidebarItem(item: item, extended: extended),
+              for (var i = 0; i < items.length; i++) ...[
+                if (items[i].group != null &&
+                    (i == 0 || items[i - 1].group != items[i].group))
+                  _GroupHeading(
+                    label: items[i].group!,
+                    extended: extended,
+                    first: i == 0,
+                  ),
+                _SidebarItem(item: items[i], extended: extended),
                 const SizedBox(height: AppSpacing.xs),
               ],
             ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _GroupHeading extends StatelessWidget {
+  const _GroupHeading({
+    required this.label,
+    required this.extended,
+    required this.first,
+  });
+
+  final String label;
+  final bool extended;
+  final bool first;
+
+  @override
+  Widget build(BuildContext context) {
+    final top = first ? 0.0 : AppSpacing.md;
+    if (!extended) return SizedBox(height: top);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        AppSpacing.md,
+        top,
+        AppSpacing.md,
+        AppSpacing.xs,
+      ),
+      child: Semantics(
+        header: true,
+        child: Text(
+          label.toUpperCase(),
+          style: Theme.of(context).textTheme.labelSmall?.copyWith(
+            color: isDark
+                ? AppColorsDark.secondaryText
+                : AppColorsLight.secondaryText,
+            fontWeight: AppFontWeight.semiBold,
           ),
         ),
       ),
