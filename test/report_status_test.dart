@@ -32,7 +32,7 @@ void main() {
       status.badgeTextColor(Brightness.dark),
       AppColors.statusPendingApprovalTextDark,
     );
-    expect(status.icon, AppIcons.verify);
+    expect(status.icon, AppIcons.statusPendingApproval);
   });
 
   test('maps lifecycle progress percentages', () {

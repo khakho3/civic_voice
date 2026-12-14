@@ -432,7 +432,7 @@ class NotificationDirectory {
             icon: switch (task.status) {
               MaintenanceTaskStatus.assigned => AppIcons.statusAssigned,
               MaintenanceTaskStatus.inProgress => AppIcons.statusInProgress,
-              MaintenanceTaskStatus.pendingApproval => AppIcons.verify,
+              MaintenanceTaskStatus.pendingApproval => AppIcons.statusPendingApproval,
               MaintenanceTaskStatus.completed => AppIcons.statusResolved,
               MaintenanceTaskStatus.failed => AppIcons.statusRejected,
             },

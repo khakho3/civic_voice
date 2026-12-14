@@ -73,9 +73,10 @@ abstract final class AppIcons {
   // Report status — pair with the matching [AppColors] status color and a
   // text label; color/icon alone must never carry meaning (§19.3 Rule 3).
   static const IconData statusSubmitted = LucideIcons.sendHorizontal;
-  static const IconData statusUnderReview = LucideIcons.clock;
+  static const IconData statusUnderReview = LucideIcons.fileSearch;
   static const IconData statusAssigned = LucideIcons.userCheck;
-  static const IconData statusInProgress = LucideIcons.loaderCircle;
+  static const IconData statusInProgress = LucideIcons.hardHat;
+  static const IconData statusPendingApproval = LucideIcons.clipboardCheck;
   static const IconData statusResolved = LucideIcons.circleCheckBig;
   static const IconData statusRejected = LucideIcons.circleX;
 

@@ -57,7 +57,7 @@ enum ReportStatus {
     ReportStatus.underReview => AppIcons.statusUnderReview,
     ReportStatus.assigned => AppIcons.statusAssigned,
     ReportStatus.inProgress => AppIcons.statusInProgress,
-    ReportStatus.pendingApproval => AppIcons.verify,
+    ReportStatus.pendingApproval => AppIcons.statusPendingApproval,
     ReportStatus.resolved => AppIcons.statusResolved,
     ReportStatus.rejected => AppIcons.statusRejected,
   };
