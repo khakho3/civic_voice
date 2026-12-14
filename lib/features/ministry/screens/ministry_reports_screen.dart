@@ -1,10 +1,15 @@
 import 'package:flutter/material.dart';
 
+import '../../../widgets/civic_filter_chip.dart';
+import '../../../widgets/search_filter_list.dart';
+import '../../../widgets/focused_search.dart';
+
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/ghana_refresh_indicator.dart';
 import '../../../models/region.dart';
 import '../../../widgets/app_state_message.dart';
-import '../../../widgets/collapsible_list_header.dart';
 import '../../../widgets/glass_card.dart';
+import '../../../widgets/status_badge.dart';
 import '../models/ministry_reports_data.dart';
 import '../widgets/ministry_scaffold.dart';
 import '../widgets/region_picker_chip.dart';
@@ -56,6 +61,7 @@ class MinistryReportsScreen extends StatefulWidget {
     this.onNotificationsTap,
     this.onViewReportInsights,
     this.data,
+    this.onRefresh,
   });
 
   final MinistryReportsViewState initialState;
@@ -77,13 +83,18 @@ class MinistryReportsScreen extends StatefulWidget {
   final VoidCallback? onViewReportInsights;
   final MinistryReportsData? data;
 
+  /// Pull-to-refresh — omitted (falls back to a plain, non-refreshable
+  /// view) when there's no real backend session to refresh against, e.g.
+  /// tests/previews.
+  final Future<void> Function()? onRefresh;
+
   @override
   State<MinistryReportsScreen> createState() => _MinistryReportsScreenState();
 }
 
 class _MinistryReportsScreenState extends State<MinistryReportsScreen> {
   late MinistryReportsViewState _state = widget.initialState;
-  MinistryReportsData get _data => widget.data ?? MinistryReportsData.mock();
+  MinistryReportsData? get _data => widget.data;
   final TextEditingController _searchController = TextEditingController();
   ReportStatusFilter _filter = ReportStatusFilter.all;
   String _query = '';
@@ -94,16 +105,29 @@ class _MinistryReportsScreenState extends State<MinistryReportsScreen> {
   Region? _region;
 
   @override
+  void didUpdateWidget(covariant MinistryReportsScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.initialState != widget.initialState) {
+      _state = widget.initialState;
+    }
+  }
+
+  @override
   void dispose() {
     _searchController.dispose();
     super.dispose();
   }
 
-  void _retry() {
-    setState(() => _state = MinistryReportsViewState.loading);
-    Future.delayed(const Duration(milliseconds: 500), () {
-      if (mounted) setState(() => _state = MinistryReportsViewState.loaded);
-    });
+  Future<void> _retry() async {
+    final refresh = widget.onRefresh;
+    if (refresh == null) return;
+    try {
+      await refresh();
+      // The parent owns authoritative state/data. A completed refresh request
+      // is not evidence that a new confirmed snapshot is available yet.
+    } catch (_) {
+      if (mounted) setState(() => _state = MinistryReportsViewState.error);
+    }
   }
 
   void _clearFilters() {
@@ -117,8 +141,28 @@ class _MinistryReportsScreenState extends State<MinistryReportsScreen> {
   }
 
   Future<void> _pickRegion() async {
-    final selected = await pickRegion(context, current: _region);
-    setState(() => _region = selected);
+    final selection = await pickRegion(context, current: _region);
+    if (!mounted || selection == null) return;
+    setState(() => _region = selection.region);
+  }
+
+  Widget _wrapWithRefresh(Widget child) {
+    final onRefresh = widget.onRefresh;
+    if (onRefresh == null) return child;
+    return GhanaRefreshIndicator(
+      onRefresh: () async {
+        try {
+          await onRefresh();
+        } catch (_) {
+          if (mounted) setState(() => _state = MinistryReportsViewState.error);
+        }
+      },
+      // The header paints on top of this content (a later sibling in
+      // MinistryScaffold's own Stack), so without this the pull indicator
+      // would grow in from behind it.
+      topOffset: MinistryScaffold.contentPadding(context).top,
+      child: child,
+    );
   }
 
   @override
@@ -129,9 +173,21 @@ class _MinistryReportsScreenState extends State<MinistryReportsScreen> {
     // scroll gesture to drive a collapse in the first place. Offline/Error/
     // Unauthorized go a step further and disable the chrome entirely, same
     // as before.
+    final data = _data;
+    final hasActiveFilters =
+        _query.isNotEmpty ||
+        _filter != ReportStatusFilter.all ||
+        _region != null;
+    final viewState =
+        _state == MinistryReportsViewState.loaded &&
+            (data == null || data.reports.isEmpty)
+        ? hasActiveFilters
+              ? MinistryReportsViewState.noResults
+              : MinistryReportsViewState.empty
+        : _state;
     final chromeEnabled =
-        _state == MinistryReportsViewState.empty ||
-        _state == MinistryReportsViewState.noResults;
+        viewState == MinistryReportsViewState.empty ||
+        viewState == MinistryReportsViewState.noResults;
 
     return MinistryScaffold(
       selectedTab: MinistryTab.reports,
@@ -144,29 +200,42 @@ class _MinistryReportsScreenState extends State<MinistryReportsScreen> {
           widget.onNavigateToMunicipalities?.call();
         }
       },
-      body: switch (_state) {
+      body: switch (viewState) {
         MinistryReportsViewState.loading => const _LoadingSkeleton(),
-        MinistryReportsViewState.loaded => Padding(
-          padding: EdgeInsets.only(
-            top: MinistryScaffold.contentPadding(context).top,
-          ),
-          child: CollapsibleListHeader(
-            header: _FilterChrome(
-              controller: _searchController,
-              filter: _filter,
-              region: _region,
-              enabled: true,
-              onQueryChanged: (q) => setState(() => _query = q),
-              onFilterSelected: (f) => setState(() => _filter = f),
-              onRegionTap: _pickRegion,
+        MinistryReportsViewState.loaded => _wrapWithRefresh(
+          Padding(
+            padding: EdgeInsets.only(
+              top: MinistryScaffold.contentPadding(context).top,
             ),
-            child: _ReportsContent(
-              data: _data,
-              query: _query,
-              filter: _filter,
-              region: _region,
-              onClearFilters: _clearFilters,
-              onViewReportInsights: widget.onViewReportInsights,
+            child: SearchFilterList.builder(
+              headerBuilder: (compact) => _FilterChrome(
+                compact: compact,
+                controller: _searchController,
+                filter: _filter,
+                region: _region,
+                enabled: true,
+                onQueryChanged: (q) => setState(() => _query = q),
+                onFilterSelected: (f) => setState(() => _filter = f),
+                onRegionTap: _pickRegion,
+                results: (term) => [
+                  for (final item in data.reports)
+                    if (_filter.matches(item.status) &&
+                        (_region == null || item.region == _region) &&
+                        item.matchesSearch(term))
+                      FocusedSearchResult(
+                        title: item.title,
+                        subtitle: item.municipality,
+                      ),
+                ],
+              ),
+              child: _ReportsContent(
+                data: data!,
+                query: _query,
+                filter: _filter,
+                region: _region,
+                onClearFilters: _clearFilters,
+                onViewReportInsights: widget.onViewReportInsights,
+              ),
             ),
           ),
         ),
@@ -187,73 +256,95 @@ class _MinistryReportsScreenState extends State<MinistryReportsScreen> {
               onRegionTap: chromeEnabled ? _pickRegion : null,
             ),
             Expanded(
-              child: switch (_state) {
-                MinistryReportsViewState.loading ||
-                MinistryReportsViewState.loaded => const SizedBox.shrink(),
-                MinistryReportsViewState.empty => Padding(
-                  padding: const EdgeInsets.all(AppSpacing.md),
-                  child: AppStateMessage(
-                    icon: AppIcons.noDataFile,
-                    badgeColor: AppColors.primary,
-                    title: 'No Reports',
-                    message:
-                        'Aggregated reports will appear here once ministry '
-                        'report data is available.',
-                    primaryActionLabel: 'Refresh',
-                    onPrimaryAction: _retry,
+              child: Padding(
+                padding: EdgeInsets.only(
+                  bottom: MinistryScaffold.contentPadding(context).bottom,
+                ),
+                child: LayoutBuilder(
+                  builder: (context, constraints) => SingleChildScrollView(
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        minHeight: constraints.maxHeight,
+                      ),
+                      child: switch (viewState) {
+                        MinistryReportsViewState.loading ||
+                        MinistryReportsViewState.loaded =>
+                          const SizedBox.shrink(),
+                        MinistryReportsViewState.empty => Padding(
+                          padding: const EdgeInsets.all(AppSpacing.md),
+                          child: AppStateMessage(
+                            icon: AppIcons.noDataFile,
+                            badgeColor: AppColors.primary,
+                            title: 'No Reports',
+                            message:
+                                'Aggregated reports will appear here once ministry '
+                                'report data is available.',
+                            primaryActionLabel: 'Refresh',
+                            onPrimaryAction: widget.onRefresh == null
+                                ? null
+                                : _retry,
+                          ),
+                        ),
+                        MinistryReportsViewState.noResults => Padding(
+                          padding: const EdgeInsets.all(AppSpacing.md),
+                          child: AppStateMessage(
+                            icon: AppIcons.noFilterMatch,
+                            badgeColor: AppColors.primary,
+                            title: 'No Results',
+                            message:
+                                'No aggregated reports match the current search '
+                                'or filters.',
+                            primaryActionLabel: 'Clear Filters',
+                            onPrimaryAction: _clearFilters,
+                          ),
+                        ),
+                        MinistryReportsViewState.offline => Padding(
+                          padding: const EdgeInsets.all(AppSpacing.md),
+                          child: AppStateMessage(
+                            icon: AppIcons.offline,
+                            badgeColor: AppColors.error,
+                            title: 'You\'re offline',
+                            message:
+                                'Check your connection and retry loading reports.',
+                            primaryActionLabel: 'Retry connection',
+                            onPrimaryAction: widget.onRefresh == null
+                                ? null
+                                : _retry,
+                            primaryActionColor: AppColors.error,
+                          ),
+                        ),
+                        MinistryReportsViewState.error => Padding(
+                          padding: const EdgeInsets.all(AppSpacing.md),
+                          child: AppStateMessage(
+                            icon: AppIcons.warning,
+                            badgeColor: AppColors.error,
+                            title: 'Unable to Load Reports',
+                            message:
+                                'The reports service could not return aggregated '
+                                'data right now.',
+                            primaryActionLabel: 'Try again',
+                            onPrimaryAction: widget.onRefresh == null
+                                ? null
+                                : _retry,
+                            primaryActionColor: AppColors.error,
+                          ),
+                        ),
+                        MinistryReportsViewState.unauthorized => Padding(
+                          padding: const EdgeInsets.all(AppSpacing.md),
+                          child: const AppStateMessage(
+                            icon: AppIcons.permissionDenied,
+                            badgeColor: AppColors.error,
+                            title: 'Unauthorized Access',
+                            message:
+                                'This read-only ministry reports overview requires '
+                                'supervisor permissions.',
+                          ),
+                        ),
+                      },
+                    ),
                   ),
                 ),
-                MinistryReportsViewState.noResults => Padding(
-                  padding: const EdgeInsets.all(AppSpacing.md),
-                  child: AppStateMessage(
-                    icon: AppIcons.noFilterMatch,
-                    badgeColor: AppColors.primary,
-                    title: 'No Results',
-                    message:
-                        'No aggregated reports match the current search '
-                        'or filters.',
-                    primaryActionLabel: 'Clear Filters',
-                    onPrimaryAction: _clearFilters,
-                  ),
-                ),
-                MinistryReportsViewState.offline => Padding(
-                  padding: const EdgeInsets.all(AppSpacing.md),
-                  child: AppStateMessage(
-                    icon: AppIcons.offline,
-                    badgeColor: AppColors.error,
-                    title: 'You\'re offline',
-                    message: 'Check your connection and retry loading reports.',
-                    primaryActionLabel: 'Retry connection',
-                    onPrimaryAction: _retry,
-                    primaryActionColor: AppColors.error,
-                  ),
-                ),
-                MinistryReportsViewState.error => Padding(
-                  padding: const EdgeInsets.all(AppSpacing.md),
-                  child: AppStateMessage(
-                    icon: AppIcons.warning,
-                    badgeColor: AppColors.error,
-                    title: 'Unable to Load Reports',
-                    message:
-                        'The reports service could not return aggregated '
-                        'data right now.',
-                    primaryActionLabel: 'Try again',
-                    onPrimaryAction: _retry,
-                    primaryActionColor: AppColors.error,
-                  ),
-                ),
-                MinistryReportsViewState.unauthorized => Padding(
-                  padding: const EdgeInsets.all(AppSpacing.md),
-                  child: const AppStateMessage(
-                    icon: AppIcons.permissionDenied,
-                    badgeColor: AppColors.error,
-                    title: 'Unauthorized Access',
-                    message:
-                        'This read-only ministry reports overview requires '
-                        'supervisor permissions.',
-                  ),
-                ),
-              },
+              ),
             ),
           ],
         ),
@@ -272,6 +363,8 @@ class _FilterChrome extends StatelessWidget {
     required this.filter,
     required this.region,
     required this.enabled,
+    this.compact = false,
+    this.results = emptySearchResults,
     this.onQueryChanged,
     this.onFilterSelected,
     this.onRegionTap,
@@ -285,120 +378,48 @@ class _FilterChrome extends StatelessWidget {
   final ValueChanged<ReportStatusFilter>? onFilterSelected;
   final VoidCallback? onRegionTap;
 
+  final bool compact;
+  final FocusedSearchResultsBuilder results;
   @override
-  Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        AppSpacing.md,
-        AppSpacing.md,
-        AppSpacing.md,
-        AppSpacing.sm,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Material(
-            color: colorScheme.surfaceContainer,
-            borderRadius: AppComponentRadius.inputField,
-            child: TextField(
-              controller: controller,
-              enabled: enabled,
-              onChanged: onQueryChanged,
-              style: Theme.of(context).textTheme.bodyLarge,
-              decoration: InputDecoration(
-                hintText: 'Search aggregated reports',
-                border: InputBorder.none,
-                prefixIcon: Icon(
-                  AppIcons.search,
-                  size: AppIconSize.md,
-                  color: colorScheme.onSurfaceVariant,
-                ),
-                suffixIcon: controller.text.isEmpty
-                    ? null
-                    : IconButton(
-                        icon: Icon(
-                          AppIcons.close,
-                          size: AppIconSize.md,
-                          color: colorScheme.onSurfaceVariant,
-                        ),
-                        onPressed: enabled
-                            ? () {
-                                controller.clear();
-                                onQueryChanged?.call('');
-                              }
-                            : null,
-                      ),
-                contentPadding: const EdgeInsets.symmetric(
-                  vertical: AppSpacing.sm,
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          SizedBox(
-            height: 40,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              // Region picker last — status is the primary chip row here
-              // (matching the approved MIN-004 chip row), region is the
-              // additional narrowing dimension appended after it.
-              itemCount: ReportStatusFilter.values.length + 1,
-              separatorBuilder: (_, _) => const SizedBox(width: AppSpacing.xs),
-              itemBuilder: (context, index) {
-                if (index == ReportStatusFilter.values.length) {
-                  return RegionPickerChip(
-                    label: region?.label ?? 'All Regions',
-                    active: region != null,
-                    onTap: onRegionTap,
-                  );
-                }
-                final option = ReportStatusFilter.values[index];
-                return _StatusChip(
-                  label: option.label,
-                  selected: option == filter,
-                  onTap: enabled ? () => onFilterSelected?.call(option) : null,
-                );
-              },
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
+  Widget build(BuildContext context) => SearchFilterHeader(
+    screenKey: 'ministry-reports',
+    hintText: 'Search aggregated reports',
+    query: controller.text,
+    enabled: enabled,
+    compact: compact,
+    results: results,
+    onQueryChanged: (value) {
+      controller.text = value;
+      onQueryChanged?.call(value);
+    },
 
-class _StatusChip extends StatelessWidget {
-  const _StatusChip({required this.label, required this.selected, this.onTap});
-
-  final String label;
-  final bool selected;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    return Material(
-      color: selected ? AppColors.primary : colorScheme.surfaceContainer,
-      shape: const StadiumBorder(),
-      child: InkWell(
-        customBorder: const StadiumBorder(),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppSpacing.md,
-            vertical: AppSpacing.sm,
-          ),
-          child: Text(
-            label,
-            style: Theme.of(context).textTheme.labelLarge?.copyWith(
-              color: selected ? Colors.white : colorScheme.onSurfaceVariant,
-            ),
-          ),
-        ),
+    filters: SizedBox(
+      height: 48,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        // Region picker last — status is the primary chip row here
+        // (matching the approved MIN-004 chip row), region is the
+        // additional narrowing dimension appended after it.
+        itemCount: ReportStatusFilter.values.length + 1,
+        separatorBuilder: (_, _) => const SizedBox(width: AppSpacing.xs),
+        itemBuilder: (context, index) {
+          if (index == ReportStatusFilter.values.length) {
+            return RegionPickerChip(
+              label: region?.label ?? 'All Regions',
+              active: region != null,
+              onTap: onRegionTap,
+            );
+          }
+          final option = ReportStatusFilter.values[index];
+          return CivicFilterChip(
+            label: option.label,
+            selected: option == filter,
+            onTap: enabled ? () => onFilterSelected?.call(option) : null,
+          );
+        },
       ),
-    );
-  }
+    ),
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -436,6 +457,9 @@ class _ReportsContent extends StatelessWidget {
         .toList();
 
     return ListView(
+      // Stays draggable even when a short/filtered list fits the viewport
+      // — otherwise pull-to-refresh silently wouldn't trigger.
+      physics: const AlwaysScrollableScrollPhysics(),
       padding: EdgeInsets.fromLTRB(
         AppSpacing.md,
         0,
@@ -457,7 +481,7 @@ class _ReportsContent extends StatelessWidget {
               Text(
                 _formatThousands(data.stats.aggregatedReports),
                 style: textTheme.headlineMedium?.copyWith(
-                  color: AppColors.primary,
+                  color: AppSemanticColors.of(context).actionText,
                 ),
               ),
               const SizedBox(height: 2),
@@ -571,11 +595,19 @@ class _StatCard extends StatelessWidget {
 class _ReportCard extends StatelessWidget {
   const _ReportCard({required this.item});
 
+  static const _minInlineHeadingWidth = 240.0;
+
   final ReportSummaryItem item;
 
   @override
   Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
+    final theme = Theme.of(context);
+    final textTheme = theme.textTheme;
+    final title = Text(item.title, style: textTheme.titleSmall);
+    final badge = ReportStatusBadge(status: item.status, maxLines: 3);
+    final textScale =
+        MediaQuery.textScalerOf(context).scale(AppFontSize.bodySmall) /
+        AppFontSize.bodySmall;
     return GlassCard(
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -584,74 +616,58 @@ class _ReportCard extends StatelessWidget {
             width: AppDimensions.controlHeightStandard,
             height: AppDimensions.controlHeightStandard,
             decoration: BoxDecoration(
-              color: item.status.color.withValues(alpha: 0.12),
+              color: theme.colorScheme.surfaceContainer,
               borderRadius: AppRadius.allSm,
             ),
             child: Icon(
               item.status.icon,
               size: AppIconSize.md,
-              color: item.status.color,
+              color: theme.colorScheme.onSurfaceVariant,
             ),
           ),
           const SizedBox(width: AppSpacing.md),
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  item.title,
-                  style: textTheme.titleSmall,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  '${item.municipality} · ${item.category}',
-                  style: textTheme.bodySmall,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ],
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final stacked =
+                    constraints.maxWidth / textScale < _minInlineHeadingWidth;
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (stacked) ...[
+                      Align(
+                        alignment: AlignmentDirectional.centerEnd,
+                        child: badge,
+                      ),
+                      const SizedBox(height: AppSpacing.sm),
+                      title,
+                    ] else
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(child: title),
+                          const SizedBox(width: AppSpacing.sm),
+                          ConstrainedBox(
+                            constraints: BoxConstraints(
+                              maxWidth: constraints.maxWidth / 2,
+                            ),
+                            child: badge,
+                          ),
+                        ],
+                      ),
+                    const SizedBox(height: AppSpacing.xs),
+                    Text(
+                      '${item.municipality} · ${item.category}',
+                      style: textTheme.bodySmall,
+                    ),
+                    const SizedBox(height: AppSpacing.xs),
+                    Text(item.dateLabel, style: textTheme.bodySmall),
+                  ],
+                );
+              },
             ),
           ),
-          const SizedBox(width: AppSpacing.sm),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              _StatusBadge(status: item.status),
-              const SizedBox(height: AppSpacing.xs),
-              Text(item.dateLabel, style: textTheme.bodySmall),
-            ],
-          ),
         ],
-      ),
-    );
-  }
-}
-
-class _StatusBadge extends StatelessWidget {
-  const _StatusBadge({required this.status});
-
-  final ReportStatus status;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.sm,
-        vertical: 2,
-      ),
-      decoration: BoxDecoration(
-        color: status.color.withValues(alpha: 0.12),
-        borderRadius: AppRadius.allXl,
-      ),
-      child: Text(
-        status.label,
-        style: Theme.of(
-          context,
-        ).textTheme.labelSmall?.copyWith(color: status.color),
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
       ),
     );
   }
@@ -709,10 +725,10 @@ class _ReportInsightsCallout extends StatelessWidget {
               color: AppColors.primary.withValues(alpha: 0.12),
               shape: BoxShape.circle,
             ),
-            child: const Icon(
+            child: Icon(
               AppIcons.analytics,
               size: AppIconSize.md,
-              color: AppColors.primary,
+              color: AppSemanticColors.of(context).actionText,
             ),
           ),
           const SizedBox(width: AppSpacing.md),
@@ -804,14 +820,13 @@ class _LoadingSkeletonState extends State<_LoadingSkeleton>
       children: [
         block(height: 48, radius: 12),
         const SizedBox(height: AppSpacing.sm),
-        Row(
+        Wrap(
+          spacing: AppSpacing.xs,
+          runSpacing: AppSpacing.xs,
           children: [
             block(width: 56, height: 32, radius: 20),
-            const SizedBox(width: AppSpacing.xs),
             block(width: 88, height: 32, radius: 20),
-            const SizedBox(width: AppSpacing.xs),
             block(width: 72, height: 32, radius: 20),
-            const SizedBox(width: AppSpacing.xs),
             block(width: 88, height: 32, radius: 20),
           ],
         ),

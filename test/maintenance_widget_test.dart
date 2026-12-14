@@ -6,10 +6,19 @@ import 'package:url_launcher_platform_interface/url_launcher_platform_interface.
 
 import 'package:civic_voice/core/theme/app_theme.dart';
 import 'package:civic_voice/features/admin/services/admin_maintenance_team_directory.dart';
+import 'package:civic_voice/features/admin/models/admin_maintenance_team_data.dart';
+import 'package:civic_voice/features/maintenance/models/maintenance_profile.dart';
 import 'package:civic_voice/features/maintenance/models/maintenance_task.dart';
+import 'package:civic_voice/features/maintenance/screens/profile_screen.dart'
+    as mnt;
 import 'package:civic_voice/features/maintenance/screens/task_details_screen.dart';
+import 'package:civic_voice/features/maintenance/services/maintenance_session.dart';
 import 'package:civic_voice/features/maintenance/services/maintenance_task_directory.dart';
 import 'package:civic_voice/main.dart' as app;
+import 'package:civic_voice/models/report_status.dart';
+import 'package:civic_voice/utils/time_greeting.dart';
+import 'package:civic_voice/widgets/glass_bar.dart';
+import 'package:civic_voice/widgets/glass_card.dart';
 
 class _FakeImagePickerPlatform extends ImagePickerPlatform {
   int _counter = 0;
@@ -60,6 +69,10 @@ Future<void> _attachThreeEvidencePhotos(WidgetTester tester) async {
     await tester.ensureVisible(find.text(label));
     await tester.tap(find.text(label));
     await tester.pumpAndSettle();
+    if (find.text('Camera').evaluate().isNotEmpty) {
+      await tester.tap(find.text('Camera'));
+      await tester.pumpAndSettle();
+    }
     if (find.text('Allow Camera').evaluate().isNotEmpty) {
       await tester.tap(find.text('Allow Camera'));
       await tester.pumpAndSettle();
@@ -68,6 +81,7 @@ Future<void> _attachThreeEvidencePhotos(WidgetTester tester) async {
 }
 
 void main() {
+  setUp(_preserveMaintenanceTaskDirectory);
   setUpAll(() {
     ImagePickerPlatform.instance = _FakeImagePickerPlatform();
   });
@@ -130,7 +144,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Good Morning, Yaw'), findsOneWidget);
+    expect(find.text('${timeBasedGreeting()}, Yaw'), findsOneWidget);
     expect(find.text('Weekly Completion'), findsOneWidget);
     expect(find.text('Scheduled Work'), findsOneWidget);
     expect(tester.takeException(), isNull);
@@ -187,6 +201,45 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets(
+    'saving a field issue keeps the task editable and in the active workflow',
+    (tester) async {
+      tester.view.physicalSize = const Size(428, 1800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(
+        const app.CivicVoiceApp(
+          initialRoute: app.AppRoutes.maintenanceUpdateProgress,
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Field issue'));
+      await tester.enterText(
+        find.byType(EditableText).first,
+        'Replacement parts are needed.',
+      );
+      await tester.ensureVisible(find.text('Save Update'));
+      await tester.tap(find.text('Save Update'));
+      await tester.pumpAndSettle();
+      final task = MaintenanceTaskDirectory.instance.taskById('MNT-1001')!;
+      expect(task.status, MaintenanceTaskStatus.inProgress);
+      expect(task.needsEvidence, isTrue);
+      expect(task.fieldIssueNotes, 'Replacement parts are needed.');
+      expect(find.text('Task Marked Failed'), findsNothing);
+      expect(find.text('Progress saved'), findsOneWidget);
+      expect(find.text('Previous field issue'), findsOneWidget);
+      expect(
+        tester
+            .widget<FilledButton>(
+              find.widgetWithText(FilledButton, 'Save Update'),
+            )
+            .onPressed,
+        isNotNull,
+      );
+    },
+  );
+
   testWidgets('Maintenance progress status rules require evidence and notes', (
     WidgetTester tester,
   ) async {
@@ -204,40 +257,43 @@ void main() {
 
     await tester.tap(find.text('Completed'));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Save Update'));
-    await tester.tap(find.text('Save Update'));
+    await tester.ensureVisible(find.text('Submit for Approval'));
+    await tester.tap(find.text('Submit for Approval'));
     await tester.pumpAndSettle();
 
+    // Shown twice by design — the inline field error plus a SnackBar, since
+    // this form is long enough that the inline error can be scrolled
+    // off-screen from where the Save button lives.
     expect(
       find.text(
         'Completion notes are required. Describe the work completed in at least 10 characters.',
       ),
-      findsOneWidget,
+      findsWidgets,
     );
 
     await tester.enterText(
       find.byType(EditableText).first,
       'Completed the required repair.',
     );
-    await tester.ensureVisible(find.text('Save Update'));
-    await tester.tap(find.text('Save Update'));
+    await tester.ensureVisible(find.text('Submit for Approval'));
+    await tester.tap(find.text('Submit for Approval'));
     await tester.pumpAndSettle();
 
     expect(
-      find.text('Attach 3 photos to mark this completed.'),
-      findsOneWidget,
+      find.text('Attach 3 photos to submit this for approval.'),
+      findsWidgets,
     );
 
     await tester.enterText(find.byType(EditableText).first, '');
-    await tester.tap(find.text('Failed'));
+    await tester.tap(find.text('Field issue'));
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Save Update'));
     await tester.tap(find.text('Save Update'));
     await tester.pumpAndSettle();
 
     expect(
-      find.text('Failure note must explain why the task failed.'),
-      findsOneWidget,
+      find.text('Describe the field issue in at least 10 characters.'),
+      findsWidgets,
     );
   });
 
@@ -349,6 +405,57 @@ void main() {
     },
   );
 
+  testWidgets('saving work notes returns to the same task timeline', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(428, 1800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      const app.CivicVoiceApp(
+        initialRoute: app.AppRoutes.maintenanceAssignedTasks,
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Broken Street Light at Main Ave'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Update Progress'));
+    await tester.tap(find.text('Update Progress'));
+    await tester.pumpAndSettle();
+    const note = 'Inspected the wiring and isolated the fault.';
+    await tester.enterText(find.byType(EditableText).first, note);
+    await tester.ensureVisible(find.text('Save Update'));
+    await tester.tap(find.text('Save Update'));
+    await tester.pumpAndSettle();
+    expect(find.text('Task Timeline'), findsOneWidget);
+    expect(find.text('#MNT-1001'), findsOneWidget);
+    expect(find.text(note), findsOneWidget);
+    final timeline = find.ancestor(
+      of: find.text(note),
+      matching: find.byType(GlassCard),
+    );
+    expect(
+      find.descendant(
+        of: timeline,
+        matching: find.byIcon(ReportStatus.inProgress.icon),
+      ),
+      findsWidgets,
+    );
+    expect(
+      find.descendant(
+        of: timeline,
+        matching: find.byIcon(AppIcons.activityPulse),
+      ),
+      findsNothing,
+    );
+    expect(find.text('Save Update'), findsNothing);
+    expect(
+      MaintenanceTaskDirectory.instance.taskById('MNT-1001')!.completionNotes,
+      isNull,
+    );
+  });
+
   testWidgets('Maintenance routes connect dashboard, tasks, details, progress, '
       'completion, and profile — merged evidence flow, no separate Upload '
       'Evidence step', (WidgetTester tester) async {
@@ -362,7 +469,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Good Morning, Yaw'), findsOneWidget);
+    expect(find.text('${timeBasedGreeting()}, Yaw'), findsOneWidget);
     expect(find.text('Scheduled Work'), findsOneWidget);
 
     await tester.tap(find.text('Tasks'));
@@ -378,7 +485,7 @@ void main() {
       find.text('Problem Description', skipOffstage: false),
       findsOneWidget,
     );
-    expect(find.text('Report Photos (2)'), findsOneWidget);
+    expect(find.text('Report Photos (0)'), findsOneWidget);
     expect(find.text('Problem Location'), findsOneWidget);
     expect(
       find.text('Assignment received by maintenance team'),
@@ -409,18 +516,32 @@ void main() {
 
     await _attachThreeEvidencePhotos(tester);
 
+    final secondPhoto = find
+        .descendant(of: find.byType(InkWell), matching: find.byType(Image))
+        .at(1);
+    await tester.ensureVisible(secondPhoto);
+    await tester.tap(secondPhoto);
+    await tester.pumpAndSettle();
+    expect(find.text('2 / 3'), findsOneWidget);
+    await tester.drag(find.byType(PageView), const Offset(-500, 0));
+    await tester.pumpAndSettle();
+    expect(find.text('3 / 3'), findsOneWidget);
+    await tester.tap(find.byTooltip('Close'));
+    await tester.pumpAndSettle();
+    expect(find.text('3 of 3 photos attached'), findsOneWidget);
+
     await tester.enterText(
       find.byType(EditableText).first,
       'Replaced the damaged wiring and verified the light is working.',
     );
-    await tester.ensureVisible(find.text('Save Update'));
-    await tester.tap(find.text('Save Update'));
+    await tester.ensureVisible(find.text('Submit for Approval'));
+    await tester.tap(find.text('Submit for Approval'));
     await tester.pump(const Duration(milliseconds: 700));
     await tester.pumpAndSettle();
 
     // No separate evidence-upload step — saving a Completed update lands
     // straight on Task Completed with the real task's own data.
-    expect(find.text('Task Completed'), findsWidgets);
+    expect(find.text('Submitted for Approval'), findsWidgets);
     expect(find.text('Task Summary'), findsOneWidget);
     expect(find.text('Broken Street Light at Main Ave'), findsOneWidget);
     expect(
@@ -429,14 +550,18 @@ void main() {
       ),
       findsOneWidget,
     );
-    expect(find.text('Go to Dashboard'), findsOneWidget);
+    expect(find.text('Back to Task Details'), findsOneWidget);
 
-    await tester.ensureVisible(find.text('Go to Dashboard'));
-    await tester.tap(find.text('Go to Dashboard'));
+    await tester.ensureVisible(find.text('Back to Task Details'));
+    await tester.tap(find.text('Back to Task Details'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Scheduled Work'), findsOneWidget);
+    expect(find.text('Task Timeline'), findsOneWidget);
     expect(find.text('Update Progress'), findsNothing);
+    expect(
+      find.textContaining('Awaiting municipal confirmation'),
+      findsOneWidget,
+    );
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpAndSettle();
@@ -446,11 +571,11 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('My Profile'), findsOneWidget);
-    // Matches both the header's name display and the now-editable Full
-    // Name field's current value — the real Admin-provisioned account
-    // (Yaw Asare, MNT-000004) this screen now reads from.
-    expect(find.text('Yaw Asare'), findsNWidgets(2));
+    expect(find.text('Profile'), findsWidgets);
+    // The real Admin-provisioned account (Yaw Asare, MNT-000004) heads the
+    // hero; its Employee ID sits in the read-only Account group.
+    expect(find.text('Yaw Asare'), findsOneWidget);
+    expect(find.text('MNT-000004'), findsOneWidget);
   });
 
   testWidgets(
@@ -491,12 +616,12 @@ void main() {
         find.byType(EditableText).first,
         'Pothole filled and surface leveled.',
       );
-      await tester.ensureVisible(find.text('Save Update'));
-      await tester.tap(find.text('Save Update'));
+      await tester.ensureVisible(find.text('Submit for Approval'));
+      await tester.tap(find.text('Submit for Approval'));
       await tester.pump(const Duration(milliseconds: 700));
       await tester.pumpAndSettle();
 
-      expect(find.text('Task Completed'), findsWidgets);
+      expect(find.text('Submitted for Approval'), findsWidgets);
 
       // Task Completed is a drill-down with no bottom nav of its own —
       // jump directly to Dashboard/Tasks to confirm MaintenanceTaskDirectory
@@ -511,7 +636,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Pothole Repair Request'), findsNothing);
+      expect(find.text('Pothole Repair Request'), findsOneWidget);
 
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pumpAndSettle();
@@ -522,13 +647,12 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Pothole Repair Request'), findsNothing);
+      expect(find.text('Pothole Repair Request'), findsOneWidget);
     },
   );
 
   testWidgets(
-    'Maintenance Profile header profile avatar and bottom nav both use the '
-    'no-filled-pill active style shared with every other module',
+    'Maintenance header shows account menu beside the bell and keeps bottom Profile',
     (WidgetTester tester) async {
       tester.view.physicalSize = const Size(428, 2600);
       tester.view.devicePixelRatio = 1.0;
@@ -545,6 +669,13 @@ void main() {
       expect(find.text('Home'), findsOneWidget);
       expect(find.text('Tasks'), findsOneWidget);
       expect(find.text('Profile'), findsOneWidget);
+      expect(find.byIcon(AppIcons.profile), findsOneWidget);
+      expect(
+        tester.getCenter(find.byIcon(AppIcons.notifications)).dx,
+        lessThan(tester.getCenter(find.byTooltip('Account options')).dx),
+      );
+      final glassBars = tester.widgetList<GlassBar>(find.byType(GlassBar));
+      expect(glassBars.last.borderRadius, isNull);
       expect(tester.takeException(), isNull);
     },
   );
@@ -580,7 +711,9 @@ void main() {
   );
 
   testWidgets('Maintenance Update Progress blocks evidence submission when the '
-      'signed-in technician is not the team lead', (WidgetTester tester) async {
+      'signed-in technician is not the team lead (any member may submit)', (
+    WidgetTester tester,
+  ) async {
     tester.view.physicalSize = const Size(428, 1800);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
@@ -590,6 +723,11 @@ void main() {
     // (Yaw Asare) so this exercises the "not the lead" branch, then
     // restore it — other tests in this file rely on Yaw Asare being the
     // lead of the one mock team.
+    final previousTeams = MaintenanceTeamDirectory.instance.teams.value;
+    MaintenanceTeamDirectory.instance.teams.value = mockMaintenanceTeams();
+    addTearDown(
+      () => MaintenanceTeamDirectory.instance.teams.value = previousTeams,
+    );
     final team = MaintenanceTeamDirectory.instance.teamById('TEAM-0001')!;
     MaintenanceTeamDirectory.instance.updateTeam(
       team.copyWith(leadUserId: 'MNT-000010'),
@@ -613,14 +751,14 @@ void main() {
 
     expect(
       find.textContaining('Only Kojo Mensah-Boateng can submit'),
-      findsOneWidget,
+      findsNothing,
     );
-    expect(find.text('Add 1'), findsNothing);
+    expect(find.text('Add 1'), findsOneWidget);
   });
 
   testWidgets(
-    'Maintenance Profile has a real Edit toggle — Save/Cancel only appear '
-    'once editing, and Cancel discards changes',
+    'Maintenance Profile is read-only until the avatar pencil opens the '
+    'name editor, and Cancel discards changes',
     (WidgetTester tester) async {
       tester.view.physicalSize = const Size(428, 2600);
       tester.view.devicePixelRatio = 1.0;
@@ -634,29 +772,107 @@ void main() {
 
       // Read-only by default — no Save/Cancel sitting around with nothing
       // to enter edit mode through.
-      expect(find.text('Save Changes'), findsNothing);
+      expect(find.text('Save changes'), findsNothing);
       expect(find.text('Cancel'), findsNothing);
-      expect(find.byIcon(AppIcons.edit), findsOneWidget);
+      expect(find.byTooltip('Edit profile'), findsOneWidget);
+      expect(find.text('Preferences'), findsOneWidget);
+      expect(find.text('Security'), findsNothing);
+      expect(find.text('Session'), findsNothing);
+      expect(find.text('Change password'), findsOneWidget);
+      expect(find.text('Log out'), findsOneWidget);
+      // Administrator-controlled account details are listed, locked.
+      expect(find.text('Department'), findsOneWidget);
+      expect(find.text('Employee ID'), findsOneWidget);
 
-      await tester.tap(find.byIcon(AppIcons.edit));
+      await tester.tap(find.byTooltip('Edit profile'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Save Changes'), findsOneWidget);
+      expect(find.text('Save changes'), findsOneWidget);
       expect(find.text('Cancel'), findsOneWidget);
-      // The Edit affordance itself is gone while already editing.
-      expect(find.byIcon(AppIcons.edit), findsNothing);
+      expect(
+        find.descendant(
+          of: find.byType(BottomSheet),
+          matching: find.byType(TextField),
+        ),
+        findsOneWidget,
+      );
 
       await tester.enterText(find.byType(TextField).first, 'Someone Else');
       await tester.tap(find.text('Cancel'));
       await tester.pumpAndSettle();
 
-      // Matches both the header's name display and the read-only Full Name
-      // field — the original name, not the discarded edit.
-      expect(find.text('Yaw Asare'), findsNWidgets(2));
+      // The original name, not the discarded edit.
+      expect(find.text('Yaw Asare'), findsOneWidget);
       expect(find.text('Someone Else'), findsNothing);
-      expect(find.text('Save Changes'), findsNothing);
+      expect(find.text('Save changes'), findsNothing);
     },
   );
+
+  group('Maintenance Profile team lead and team assignment', () {
+    late MaintenanceProfile original;
+    setUp(() => original = MaintenanceSession.instance.profile.value);
+    tearDown(() => MaintenanceSession.instance.profile.value = original);
+
+    Future<void> pumpProfile(
+      WidgetTester tester, {
+      String? teamId,
+      String? teamName,
+      String? teamLeadUserId,
+    }) async {
+      tester.view.physicalSize = const Size(428, 2600);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      MaintenanceSession.instance.profile.value = MaintenanceProfile(
+        publicId: 'MNT-000004',
+        fullName: 'Yaw Asare',
+        phone: '+233 20 000 0000',
+        region: 'Ashanti Region',
+        assembly: 'Kumasi Metropolitan Assembly',
+        // Not a team the shared directory knows, so the session's lead
+        // value is what decides.
+        teamId: teamId,
+        teamName: teamName,
+        teamLeadUserId: teamLeadUserId,
+      );
+      await tester.pumpWidget(
+        MaterialApp(theme: AppTheme.light, home: const mnt.ProfileScreen()),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('the current lead sees the Team Lead pill', (tester) async {
+      await pumpProfile(
+        tester,
+        teamId: 'TEAM-TEST-LEAD',
+        teamName: 'Test Crew',
+        teamLeadUserId: 'MNT-000004',
+      );
+      expect(find.text('Team Lead'), findsOneWidget);
+      expect(find.text('Test Crew'), findsOneWidget);
+    });
+
+    testWidgets('a member who is not the lead has no Team Lead pill', (
+      tester,
+    ) async {
+      await pumpProfile(
+        tester,
+        teamId: 'TEAM-TEST-LEAD',
+        teamName: 'Test Crew',
+        teamLeadUserId: 'MNT-000099',
+      );
+      expect(find.text('Team Lead'), findsNothing);
+      expect(find.text('Maintenance Team'), findsOneWidget);
+    });
+
+    testWidgets('an unassigned technician sees an honest team fallback', (
+      tester,
+    ) async {
+      await pumpProfile(tester);
+      expect(find.text('Not assigned to a team'), findsOneWidget);
+      expect(find.text('Team Lead'), findsNothing);
+    });
+  });
 
   testWidgets('Maintenance Notifications shows new task assignments for the '
       "technician's own team and marks them read on open", (
