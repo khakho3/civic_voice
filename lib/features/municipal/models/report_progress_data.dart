@@ -1,15 +1,19 @@
+import '../../../utils/civic_date.dart';
 import '../../../models/report_status.dart';
 import 'incoming_report.dart';
 
 /// One entry in the Status Timeline card.
 class ProgressTimelineStep {
   const ProgressTimelineStep({
+    required this.status,
     required this.label,
     required this.timestamp,
     required this.description,
     this.isCurrent = false,
   });
 
+  /// A return for rework is an event without a separate lifecycle status.
+  final ReportStatus? status;
   final String label;
   final String timestamp;
   final String description;
@@ -52,6 +56,8 @@ class CaseSummary {
 /// Full data payload for MUN-007 Report Progress.
 class ReportProgressData {
   const ReportProgressData({
+    this.latitude,
+    this.longitude,
     required this.referenceId,
     required this.title,
     required this.districtLabel,
@@ -65,8 +71,15 @@ class ReportProgressData {
     required this.latestUpdateNote,
     required this.cachedActivity,
     required this.caseSummary,
+    this.maintenanceContactName,
+    this.maintenanceContactPhone,
+    this.failureNote,
+    this.reportPhotoUrls = const [],
+    this.completionPhotoUrls = const [],
   });
 
+  final double? latitude;
+  final double? longitude;
   final String referenceId;
   final String title;
   final String districtLabel;
@@ -86,6 +99,20 @@ class ReportProgressData {
   /// Shown only in the Offline state.
   final List<ActivityLogEntry> cachedActivity;
   final CaseSummary caseSummary;
+
+  /// Whichever Maintenance user most recently touched this report's
+  /// workflow — null until a maintenance team has actually acted on it.
+  final String? maintenanceContactName;
+  final String? maintenanceContactPhone;
+
+  /// Non-null when the maintenance team reported the task couldn't be
+  /// completed (see `Report.maintenanceFailureNotes`) — the report itself
+  /// stays IN_PROGRESS rather than moving to a distinct failed state, so
+  /// this is the one place that reason is visible outside the transient
+  /// notification it was also sent as.
+  final String? failureNote;
+  final List<String> reportPhotoUrls;
+  final List<String> completionPhotoUrls;
 
   /// Placeholder content matching the approved MUN-007 design, used until
   /// the Cloud Firestore-backed service (Issue 03 dependency) is wired up.
@@ -115,21 +142,25 @@ class ReportProgressData {
       completionPercent: 65,
       timeline: [
         ProgressTimelineStep(
+          status: ReportStatus.submitted,
           label: 'Submitted',
           timestamp: 'Oct 24, 08:30',
           description: 'Citizen report received via CivicVoice app.',
         ),
         ProgressTimelineStep(
+          status: ReportStatus.underReview,
           label: 'Verified',
           timestamp: 'Oct 24, 10:15',
           description: 'Officer J. Smith approved the request.',
         ),
         ProgressTimelineStep(
+          status: ReportStatus.assigned,
           label: 'Assigned',
           timestamp: 'Oct 25, 09:00',
           description: 'Unit Alpha dispatched with equipment.',
         ),
         ProgressTimelineStep(
+          status: ReportStatus.inProgress,
           label: 'In Progress',
           timestamp: 'Today, 11:45',
           description: 'Patching in progress on main section.',
@@ -174,37 +205,80 @@ class ReportProgressData {
     final team = report.teamName ?? 'Maintenance team not assigned';
     return ReportProgressData(
       referenceId: report.referenceId,
+      latitude: report.latitude,
+      longitude: report.longitude,
       title: report.title,
       districtLabel: report.assembly ?? report.locationLabel,
       officerName: report.reviewerName ?? 'Reviewing officer unavailable',
       officerPhone: report.reviewerPhone ?? 'Contact unavailable',
       status: report.status,
+      reportPhotoUrls: report.photoUrls,
+      completionPhotoUrls: report.resolutionPhotoUrls,
       completionPercent: progress,
       timeline: [
         ProgressTimelineStep(
+          status: ReportStatus.submitted,
           label: 'Submitted',
           timestamp: report.timeAgo,
           description: 'Citizen report received by Civic Voice.',
         ),
         if (report.hasReviewer)
           ProgressTimelineStep(
+            status: ReportStatus.underReview,
             label: 'Reviewed',
             timestamp: report.updatedLabel ?? 'Completed',
             description: '${report.reviewerName} reviewed the report.',
           ),
         if (report.teamName != null)
           ProgressTimelineStep(
+            status: ReportStatus.assigned,
             label: 'Assigned',
-            timestamp: report.updatedLabel ?? 'Assigned',
+            timestamp: formatCivicTimestamp(
+              report.assignedAt,
+              fallback: 'Time not recorded',
+            ),
             description: '$team is responsible for this report.',
             isCurrent: report.status == ReportStatus.assigned,
           ),
-        if (report.status == ReportStatus.inProgress)
+        if (report.startedAt != null ||
+            report.status == ReportStatus.inProgress ||
+            report.status == ReportStatus.pendingApproval)
           ProgressTimelineStep(
+            status: ReportStatus.inProgress,
             label: 'In Progress',
-            timestamp: report.updatedLabel ?? 'In progress',
+            timestamp: formatCivicTimestamp(
+              report.startedAt,
+              fallback: 'Time not recorded',
+            ),
             description: '$team reported $progress% completion.',
-            isCurrent: true,
+            isCurrent: report.status == ReportStatus.inProgress,
+          ),
+        if (report.sendBackReason?.trim().isNotEmpty == true)
+          ProgressTimelineStep(
+            status: null,
+            label: 'Completion sent back',
+            timestamp: 'Time not recorded',
+            description: report.sendBackReason!,
+          ),
+        if (report.completionSubmittedAt != null ||
+            report.status == ReportStatus.pendingApproval)
+          ProgressTimelineStep(
+            status: ReportStatus.pendingApproval,
+            label: 'Submitted for Approval',
+            timestamp: formatCivicTimestamp(
+              report.completionSubmittedAt,
+              fallback: 'Time not recorded',
+            ),
+            description: 'Awaiting municipal confirmation',
+            isCurrent: report.status == ReportStatus.pendingApproval,
+          ),
+        if (report.approvedAt != null)
+          ProgressTimelineStep(
+            status: ReportStatus.resolved,
+            label: 'Approved and closed',
+            timestamp: formatCivicTimestamp(report.approvedAt),
+            description: 'Completion confirmed by a municipal officer',
+            isCurrent: report.status == ReportStatus.resolved,
           ),
       ],
       latestUpdateTeam: team,
@@ -219,15 +293,16 @@ class ReportProgressData {
         referenceId: report.referenceId,
         title: report.title,
         resolutionDate: report.status == ReportStatus.resolved
-            ? (report.updatedAt ?? DateTime.now())
-                  .toLocal()
-                  .toString()
-                  .split(' ')
-                  .first
+            ? formatCivicDate(report.approvedAt)
             : 'Not resolved',
         reporterName: report.citizenName ?? 'Citizen',
         evidencePhotoCount: report.resolutionPhotoUrls.length,
       ),
+      maintenanceContactName: report.maintenanceContactName,
+      maintenanceContactPhone: report.maintenanceContactPhone,
+      failureNote: report.maintenanceFailureNotes?.trim().isNotEmpty == true
+          ? report.maintenanceFailureNotes
+          : null,
     );
   }
 }
