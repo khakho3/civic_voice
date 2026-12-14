@@ -421,7 +421,7 @@ Status legend: **Themed** = a Material widget already picks this up automaticall
 | **Navigation Bars** | Themed | `NavigationBarThemeData` (Material 3 `NavigationBar`, not the legacy `BottomNavigationBar`). Cap destinations at `AppNavigationSemantics.bottomNavMaxItems` (5) — this is a documented convention, not a compile-time guard. |
 | **App Bars** | Themed | `AppBarTheme`: flat by default (`AppElevation.level0`), elevates on scroll, left-aligned title per the typography left-alignment rule. |
 | **Snackbars** | Themed | `SnackBarThemeData`: floating behavior, `AppComponentRadius.inputField`, `AppElevation.level2`. |
-| **Skeleton Loaders** | Tokens only | No shimmer package/widget is wired up yet. Interim guidance: base = `secondarySurface`, highlight = `primarySurface`, cycle duration ≈ `AppMotionDuration.moderate`. Blank loading screens are prohibited — always show a loading state. |
+| **Loading states** | `GhanaLoadingIndicator` | Skeleton and shimmer loaders are retired (Dec 2026). First loads show `GhanaLoadingIndicator` with a short label inside the screen's content padding; user refresh keeps content and uses `GhanaRefreshIndicator`. Blank loading screens are prohibited. |
 | **Empty States** | Tokens only | Compose from `AppIcons.empty`, `AppTypography.h3` message, `AppTypography.body` supporting copy, and a recommended action button — per §19.18 required structure (illustration/icon + message + action). |
 | **Error States** | Tokens only | Compose from `AppIcons.error` / `AppColors.error`, an error message, and a retry/recovery action — per §19.18 required structure. |
 
@@ -559,7 +559,7 @@ Never hardcode a design value — every one of the snippets above resolves throu
 
 The following are intentionally out of scope for this foundation pass and reserved for later work:
 
-- **Component library** — `AppButton` (incl. Danger/Icon/FAB variants), `AppStatusBadge`, `AppEmptyState`, `AppErrorState`, `AppSkeletonLoader`, and the rest of the "Tokens only" rows in [Component Guidelines](#component-guidelines).
+- **Component library** — `AppButton` (incl. Danger/Icon/FAB variants), `AppStatusBadge`, `AppEmptyState`, `AppErrorState`, and the rest of the "Tokens only" rows in [Component Guidelines](#component-guidelines).
 - **Animation library** — shared route-transition builders and reusable motion widgets built on top of `app_motion.dart`.
 - **Charts / data visualization** — for Ministry Supervisor analytics screens.
 - **Maps** — location picker and report-map styling, layered on Google Maps Flutter.
