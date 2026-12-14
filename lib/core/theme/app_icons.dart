@@ -113,12 +113,10 @@ abstract final class AppIcons {
   static const IconData team = LucideIcons.users;
   static const IconData teamLead = LucideIcons.crown;
 
-  /// Same glyph as [ministrySupervisor] — the classic civic/government
-  /// building silhouette (columns + dome) reads clearly as "a municipality"
-  /// the way a generic office tower ([systemAdministrator]'s `building2`)
-  /// doesn't; that one reads as a corporate/organization icon instead. Same
-  /// reuse pattern as [citizen]/[profile] both aliasing the plain user icon.
-  static const IconData municipality = LucideIcons.landmark;
+  /// A municipal or district assembly: a local place, not a head office.
+  /// `mapPinHouse` keeps it apart from [ministrySupervisor]'s `landmark`
+  /// (national government) without the corporate read of `building2`.
+  static const IconData municipality = LucideIcons.mapPinHouse;
 
   // Content & reporting.
   static const IconData report = LucideIcons.fileText;
