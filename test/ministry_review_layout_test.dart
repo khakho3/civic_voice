@@ -2,6 +2,7 @@ import 'package:civic_voice/features/ministry/screens/ministry_reports_screen.da
 import 'package:civic_voice/features/ministry/screens/ministry_report_insights_screen.dart';
 import 'package:civic_voice/features/ministry/screens/ministry_municipal_performance_screen.dart';
 import 'package:civic_voice/features/ministry/screens/ministry_municipality_detail_screen.dart';
+import 'package:civic_voice/widgets/role_sidebar.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:civic_voice/core/theme/app_theme.dart';
@@ -73,11 +74,16 @@ void main() {
               findsWidgets,
               reason: 'The explicit fixture must visibly populate $screen',
             );
+            // The content's scrollable, not the tablet sidebar's list.
             final scroll = find
-                .byWidgetPredicate(
-                  (w) =>
-                      w is Scrollable &&
-                      axisDirectionToAxis(w.axisDirection) == Axis.vertical,
+                .byElementPredicate(
+                  (e) =>
+                      e.widget is Scrollable &&
+                      axisDirectionToAxis(
+                            (e.widget as Scrollable).axisDirection,
+                          ) ==
+                          Axis.vertical &&
+                      e.findAncestorWidgetOfExactType<RoleSidebar>() == null,
                 )
                 .first;
             final position = tester.state<ScrollableState>(scroll).position;

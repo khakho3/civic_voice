@@ -5,6 +5,7 @@ import '../../../services/app_haptics.dart';
 import '../../../services/notification_directory.dart';
 import '../../../widgets/glass_bar.dart';
 import '../../../widgets/nav_selected_pill.dart';
+import '../../../widgets/role_sidebar.dart';
 import '../../../widgets/unread_dot_badge.dart';
 import '../services/report_crud_service.dart';
 
@@ -125,8 +126,84 @@ EdgeInsets civicContentPadding(BuildContext context) {
         viewPadding.bottom +
         (viewInsets.bottom > 0
             ? viewInsets.bottom
-            : AppDimensions.bottomNavHeight),
+            : RoleShellLayout.navReserve(
+                context,
+                AppDimensions.bottomNavHeight,
+              )),
   );
+}
+
+/// Puts a Citizen screen beside the shared [RoleSidebar] on tablets and up,
+/// using the same destinations as [nav]; phones get [child] as is, with
+/// [nav] still floating at the bottom of it. [CivicBottomNav] hides itself
+/// on those widths, so each screen keeps a single nav definition.
+class CivicNavFrame extends StatelessWidget {
+  const CivicNavFrame({required this.nav, required this.child, super.key});
+
+  final CivicBottomNav nav;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!RoleSidebar.showsFor(context)) return child;
+    void go(int index) {
+      AppHaptics.activate();
+      nav.onDestinationSelected(index);
+    }
+
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        RoleSidebar(
+          items: [
+            RoleSidebarItem(
+              icon: AppIcons.home,
+              label: 'Home',
+              selected: nav.selectedIndex == 0,
+              onTap: () => go(0),
+            ),
+            RoleSidebarItem(
+              icon: AppIcons.report,
+              label: 'Reports',
+              selected: nav.selectedIndex == 1,
+              onTap: () => go(1),
+            ),
+            RoleSidebarItem(
+              icon: AppIcons.add,
+              label: 'Create',
+              selected: nav.selectedIndex == 2,
+              onTap: () => go(2),
+            ),
+            RoleSidebarItem(
+              icon: AppIcons.notifications,
+              label: 'Alerts',
+              selected: nav.selectedIndex == 3,
+              onTap: () => go(3),
+              decorateIcon: (icon) => AnimatedBuilder(
+                animation: Listenable.merge([
+                  ReportCrudService.instance.reports,
+                  NotificationDirectory.instance.readIds,
+                ]),
+                builder: (context, _) => UnreadDotBadge(
+                  show: NotificationDirectory.instance.hasUnread(
+                    NotificationDirectory.instance.forCitizen(),
+                  ),
+                  child: icon,
+                ),
+              ),
+            ),
+            RoleSidebarItem(
+              icon: AppIcons.profile,
+              label: 'Profile',
+              selected: nav.selectedIndex == 4,
+              onTap: () => go(4),
+            ),
+          ],
+        ),
+        Expanded(child: child),
+      ],
+    );
+  }
 }
 
 class CivicBottomNav extends StatelessWidget {
@@ -141,6 +218,8 @@ class CivicBottomNav extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Tablets and up use the sidebar from [CivicNavFrame] instead.
+    if (RoleSidebar.showsFor(context)) return const SizedBox.shrink();
     final bottomInset = MediaQuery.paddingOf(context).bottom;
     final semantic = AppSemanticColors.of(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;

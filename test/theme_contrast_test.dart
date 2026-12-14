@@ -229,6 +229,11 @@ void main() {
       });
 
       testWidgets('Citizen Create FAB and selected nav item', (tester) async {
+        // The bottom bar only shows on phones; tablets get the sidebar.
+        tester.view.physicalSize = const Size(390, 844);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
         await tester.pumpWidget(
           MaterialApp(
             theme: theme,
