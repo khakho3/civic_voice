@@ -23,7 +23,10 @@ abstract final class AppColors {
   static const Color primaryPressed = Color(0xFFD7AB00);
   static const Color onPrimary = Color(0xFF241C06);
   static const Color primaryText = Color(0xFF765400);
-  static const Color controlBorder = Color(0xFF82755B);
+  /// Neutral control outline (inputs, outlined buttons, radios): 4.74:1 on
+  /// white and 4.35:1 on [AppColorsLight.secondarySurface], the same grey the
+  /// dark theme uses.
+  static const Color controlBorder = Color(0xFF737373);
   static const Color focus = Color(0xFF765400);
 
   /// Slightly brighter gold action fill used by the dark theme.
@@ -100,9 +103,11 @@ abstract final class AppColors {
 abstract final class AppColorsLight {
   const AppColorsLight._();
 
-  static const Color canvas = Color(0xFFFAFAF7);
+  // Neutral near-white ramp, the mirror of [AppColorsDark] (#0A0A0A canvas
+  // there, #FAFAFA here). No warm or green tint.
+  static const Color canvas = Color(0xFFFAFAFA);
   static const Color primarySurface = Color(0xFFFFFFFF);
-  static const Color secondarySurface = Color(0xFFF1F2EB);
+  static const Color secondarySurface = Color(0xFFF5F5F5);
 
   /// rgba(255,255,255,0.65) — permitted only on navigation panels, cards,
   /// dialogs, bottom sheets, filters, and search containers (§19.10 Glass
@@ -124,26 +129,26 @@ abstract final class AppColorsLight {
   /// Lowered to 0.72 — still more opaque than [glassSurface] for chrome
   /// legibility over scrolled content, but moving toward the standard
   /// rather than further past it.
-  static const Color glassNavSurface = Color.fromRGBO(250, 250, 247, 0.94);
+  static const Color glassNavSurface = Color.fromRGBO(250, 250, 250, 0.94);
 
-  static const Color primaryText = Color(0xFF172019);
-  static const Color secondaryText = Color(0xFF50594F);
-  static const Color border = Color(0xFFDADDD3);
+  static const Color primaryText = Color(0xFF0A0A0A);
+  static const Color secondaryText = Color(0xFF525252);
+  static const Color border = Color(0xFFE5E5E5);
 
   /// Translucent hairline border used on glass surfaces (cards, glass
   /// buttons, navigation) instead of the solid [border] token — sourced from
   /// MUN-001 Dashboard (rgba(148,163,184,0.32)). Not yet formalized in the
   /// Design System Requirements; verify against additional approved screens.
-  static const Color glassBorder = Color.fromRGBO(148, 163, 184, 0.32);
+  static const Color glassBorder = Color.fromRGBO(10, 10, 10, 0.08);
 
   /// Subtle primary-tint background for small icon badges (stat icons, brand
   /// mark). Sourced from MUN-001 Dashboard (#DBEAFE) — a distinct swatch, not
   /// an alpha blend of [AppColors.primary].
-  static const Color iconBadgeSurface = Color(0xFFF8EFC9);
+  static const Color iconBadgeSurface = Color(0xFFEDEDED);
 
   /// Inverse surface for snackbars and tooltips: dark in the light theme.
-  static const Color surfaceInverse = Color(0xFF172019);
-  static const Color textInverse = Color(0xFFFAFAF7);
+  static const Color surfaceInverse = Color(0xFF171717);
+  static const Color textInverse = Color(0xFFFAFAFA);
 }
 
 /// Dark theme surface, text, and border tokens — §19.3 "Dark Theme".

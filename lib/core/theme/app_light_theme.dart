@@ -131,13 +131,15 @@ abstract final class AppLightTheme {
       filled: true,
       fillColor: AppColorsLight.secondarySurface,
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      // Field outlines carry meaning, so they use the 3:1 control outline,
+      // not the decorative hairline (matches the dark theme).
       border: OutlineInputBorder(
         borderRadius: AppComponentRadius.inputField,
-        borderSide: const BorderSide(color: AppColorsLight.border),
+        borderSide: const BorderSide(color: AppColors.controlBorder),
       ),
       enabledBorder: OutlineInputBorder(
         borderRadius: AppComponentRadius.inputField,
-        borderSide: const BorderSide(color: AppColorsLight.border),
+        borderSide: const BorderSide(color: AppColors.controlBorder),
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: AppComponentRadius.inputField,
