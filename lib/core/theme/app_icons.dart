@@ -40,12 +40,14 @@ abstract final class AppIcons {
   static const IconData back = LucideIcons.arrowLeft;
   static const IconData close = LucideIcons.x;
   static const IconData search = LucideIcons.search;
+  static const IconData recentSearch = LucideIcons.history;
   static const IconData filter = LucideIcons.slidersHorizontal;
   static const IconData chevronDown = LucideIcons.chevronDown;
   static const IconData chevronUp = LucideIcons.chevronUp;
   static const IconData chevronRight = LucideIcons.chevronRight;
   static const IconData notifications = LucideIcons.bell;
   static const IconData notificationsActive = LucideIcons.bellRing;
+  static const IconData notificationsOff = LucideIcons.bellOff;
   static const IconData profile = LucideIcons.user;
   static const IconData settings = LucideIcons.settings;
   static const IconData sun = LucideIcons.sun;
@@ -93,18 +95,20 @@ abstract final class AppIcons {
   // Forms & auth.
   static const IconData email = LucideIcons.mail;
   static const IconData sms = LucideIcons.messageSquareText;
-  static const IconData password = LucideIcons.keyRound;
+  static const IconData password = LucideIcons.lock;
   static const IconData phone = LucideIcons.phone;
   static const IconData visibilityOn = LucideIcons.eye;
   static const IconData visibilityOff = LucideIcons.eyeOff;
   static const IconData idCard = LucideIcons.idCard;
+  static const IconData biometricLock = LucideIcons.fingerprintPattern;
+  static const IconData haptics = LucideIcons.vibrate;
 
   // Role & module iconography (Screen Specifications Standard role prefixes).
   static const IconData citizen = LucideIcons.user;
-  static const IconData municipalOfficer = LucideIcons.shieldCheck;
+  static const IconData municipalOfficer = LucideIcons.building2;
   static const IconData maintenanceTeam = LucideIcons.wrench;
   static const IconData ministrySupervisor = LucideIcons.landmark;
-  static const IconData systemAdministrator = LucideIcons.building2;
+  static const IconData systemAdministrator = LucideIcons.shieldCheck;
   static const IconData team = LucideIcons.users;
   static const IconData teamLead = LucideIcons.crown;
 

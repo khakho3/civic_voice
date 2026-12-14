@@ -2,19 +2,44 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:native_exif/native_exif.dart';
 
+import '../../../utils/civic_date.dart';
 import '../models/civic_report.dart';
 import '../models/report_draft.dart';
 import 'citizen_data_repository.dart';
 import '../../../services/api_client.dart';
 import '../../../models/region.dart';
+import 'report_submission_store.dart';
+import '../../../services/app_cache_service.dart';
 
 export '../models/report_draft.dart';
 
 class ReportCrudService implements ReportsRepository {
   ReportCrudService._();
 
+  @visibleForTesting
+  ReportCrudService.forTesting({
+    required String? Function() account,
+    required Future<String> Function() token,
+    required ReportSubmissionStore store,
+    Future<Map<String, dynamic>> Function(ReportDraft)? send,
+  }) : _testAccount = account,
+       _testToken = token,
+       _testStore = store,
+       _testSend = send;
+
+  String? Function()? _testAccount;
+  Future<String> Function()? _testToken;
+  ReportSubmissionStore? _testStore;
+  Future<Map<String, dynamic>> Function(ReportDraft)? _testSend;
+  String? _account() => _testAccount != null
+      ? _testAccount!()
+      : FirebaseAuth.instance.currentUser?.uid;
+
   static final ReportCrudService instance = ReportCrudService._();
+  int _sessionGeneration = 0;
+  final Map<String, Future<CivicReport>> _submissions = {};
 
   final StreamController<List<CivicReport>> _reportsController =
       StreamController<List<CivicReport>>.broadcast();
@@ -24,6 +49,7 @@ class ReportCrudService implements ReportsRepository {
       ValueNotifier<List<CivicReport>>(<CivicReport>[]);
 
   Future<String> _token() async {
+    if (_testToken != null) return _testToken!();
     final token = await FirebaseAuth.instance.currentUser?.getIdToken();
     if (token == null) {
       throw const ApiException(statusCode: 401, message: 'Sign in required');
@@ -32,8 +58,17 @@ class ReportCrudService implements ReportsRepository {
   }
 
   Future<void> refresh() async {
-    final raw = await ApiClient.instance.listReports(idToken: await _token());
+    final identity = _account(), generation = _sessionGeneration;
+    final token = await _token();
+    if (identity != _account() || generation != _sessionGeneration) return;
+    final raw = await ApiClient.instance.listReports(idToken: token);
+    if (identity != _account() || generation != _sessionGeneration) return;
     _publishReports(raw.map(_fromApi).toList());
+  }
+
+  void clearSession() {
+    _sessionGeneration++;
+    _publishReports(const <CivicReport>[]);
   }
 
   @override
@@ -75,32 +110,142 @@ class ReportCrudService implements ReportsRepository {
   }
 
   @override
-  Future<CivicReport> createReport(ReportDraft draft) async {
-    final raw = await ApiClient.instance.createReport(
-      idToken: await _token(),
-      fields: {
-        'title': draft.title.trim().isEmpty
-            ? 'Untitled report'
-            : draft.title.trim(),
-        'description': draft.description.trim(),
-        'category': draft.category.trim().isEmpty
-            ? 'General'
-            : draft.category.trim(),
-        'location': draft.location.trim().isEmpty
-            ? 'Current GPS location'
-            : draft.location.trim(),
-        'community': draft.community.trim(),
-        if (draft.latitude != null) 'latitude': '${draft.latitude}',
-        if (draft.longitude != null) 'longitude': '${draft.longitude}',
-        if (draft.region != null) 'region': draft.region!.name,
-        if (draft.assembly != null) 'assembly': draft.assembly!,
-      },
-      photoPaths: draft.photoPaths,
+  Future<CivicReport> createReport(
+    ReportDraft draft, {
+    double? submissionLatitude,
+    double? submissionLongitude,
+  }) async {
+    final owner = _account();
+    if (owner == null) {
+      throw const ApiException(statusCode: 401, message: 'Sign in required');
+    }
+    final active = _submissions[owner];
+    if (active != null) return active;
+    final task = _createReport(
+      owner,
+      _sessionGeneration,
+      draft,
+      submissionLatitude: submissionLatitude,
+      submissionLongitude: submissionLongitude,
     );
-    final report = _fromApi(raw);
+    _submissions[owner] = task;
+    try {
+      return await task;
+    } finally {
+      _submissions.remove(owner);
+    }
+  }
 
-    _publishReports(<CivicReport>[report, ...reports.value]);
+  Future<CivicReport> _createReport(
+    String owner,
+    int generation,
+    ReportDraft requested, {
+    double? submissionLatitude,
+    double? submissionLongitude,
+  }) async {
+    void checkAccount() {
+      if (generation != _sessionGeneration || _account() != owner) {
+        throw const ApiException(
+          statusCode: 401,
+          message: 'Account changed. Sign in again to check your submission.',
+        );
+      }
+    }
+
+    final token = await _token();
+    checkAccount();
+    final store = _testStore ?? ReportSubmissionStore.instance;
+    final previous = await store.pending(owner);
+    final draft = await store.prepare(owner, requested);
+    await store.verifyEvidence(draft);
+    checkAccount();
+    final photoExif = await _firstPhotoExif(draft.photoPaths);
+    checkAccount();
+    late final Map<String, dynamic> raw;
+    try {
+      raw = _testSend != null
+          ? await _testSend!(draft)
+          : await ApiClient.instance.createReport(
+              idToken: token,
+              fields: {
+                'submissionKey': draft.submissionKey!,
+                'title': draft.title.trim().isEmpty
+                    ? 'Untitled report'
+                    : draft.title.trim(),
+                'description': draft.description.trim(),
+                'category': draft.category.trim().isEmpty
+                    ? 'General'
+                    : draft.category.trim(),
+                'location': draft.location.trim().isEmpty
+                    ? 'Current GPS location'
+                    : draft.location.trim(),
+                'community': draft.community.trim(),
+                if (draft.latitude != null) 'latitude': '${draft.latitude}',
+                if (draft.longitude != null) 'longitude': '${draft.longitude}',
+                // Routing is derived server-side from this report's issue pin,
+                // never from account locality or geocoder display hints.
+                if (submissionLatitude != null)
+                  'submissionLatitude': '$submissionLatitude',
+                if (submissionLongitude != null)
+                  'submissionLongitude': '$submissionLongitude',
+                'hasLiveCameraPhoto':
+                    '${draft.photoIsFromCamera.any((isFromCamera) => isFromCamera)}',
+                if (photoExif != null) ...{
+                  'photoExifLatitude': '${photoExif.latitude}',
+                  'photoExifLongitude': '${photoExif.longitude}',
+                  if (photoExif.capturedAt != null)
+                    'photoExifCapturedAt': photoExif.capturedAt!
+                        .toIso8601String(),
+                },
+              },
+              photoPaths: draft.photoPaths,
+            );
+    } on ApiException catch (error) {
+      // A first, definitive rejection did not save a report. Once a response
+      // was uncertain, even a later rejection cannot discard that old intent.
+      if (previous == null &&
+          const [400, 401, 403, 422, 429].contains(error.statusCode)) {
+        await store.acknowledge(owner, draft.submissionKey!);
+      }
+      rethrow;
+    }
+    checkAccount();
+    final report = _fromApi(raw);
+    // Clear the editable source first: a crash between these operations must
+    // leave a replayable receipt, never an old draft eligible for a new key.
+    await AppCacheService.instance.clearReportDraft(expectedAccount: owner);
+    await store.acknowledge(owner, draft.submissionKey!);
+    checkAccount();
+    _publishReports(<CivicReport>[
+      report,
+      ...reports.value.where((item) => item.id != report.id),
+    ]);
     return report;
+  }
+
+  Future<_PhotoExifData?> _firstPhotoExif(List<String> photoPaths) async {
+    for (final path in photoPaths) {
+      Exif? exif;
+      try {
+        exif = await Exif.fromPath(path);
+        final coordinates = await exif.getLatLong();
+        if (coordinates == null) continue;
+        return _PhotoExifData(
+          latitude: coordinates.latitude,
+          longitude: coordinates.longitude,
+          capturedAt: await exif.getOriginalDate(),
+        );
+      } catch (_) {
+        // Missing/invalid EXIF is explicitly neutral and never blocks a report.
+      } finally {
+        if (exif != null) {
+          try {
+            await exif.close();
+          } catch (_) {}
+        }
+      }
+    }
+    return null;
   }
 
   @override
@@ -199,10 +344,32 @@ class ReportCrudService implements ReportsRepository {
       submittedAt: created,
       rejectionReason: json['rejectionReason'] as String?,
       rejectedAt: DateTime.tryParse(json['rejectedAt'] as String? ?? ''),
-      timeLabel: created == null ? '' : _relative(created),
+      timeLabel: formatCivicTimestamp(created),
       status: _statusFromApi(json['status'] as String?),
+      reviewedAt: DateTime.tryParse(json['reviewedAt'] as String? ?? ''),
+      assignedAt: DateTime.tryParse(json['assignedAt'] as String? ?? ''),
+      startedAt: DateTime.tryParse(json['startedAt'] as String? ?? ''),
+      progressNotes: (json['maintenanceProgressNotes'] as String?)?.trim(),
+      completionSubmittedAt: DateTime.tryParse(
+        json['completionSubmittedAt'] as String? ?? '',
+      ),
+      approvedAt: DateTime.tryParse(json['approvedAt'] as String? ?? ''),
+      sendBackReason: json['sendBackReason'] as String?,
+      hasMunicipalCoverage: json['hasMunicipalCoverage'] as bool?,
     );
   }
+}
+
+class _PhotoExifData {
+  const _PhotoExifData({
+    required this.latitude,
+    required this.longitude,
+    this.capturedAt,
+  });
+
+  final double latitude;
+  final double longitude;
+  final DateTime? capturedAt;
 }
 
 Region? _region(String? name) {
@@ -212,28 +379,14 @@ Region? _region(String? name) {
   return null;
 }
 
-ReportStatus _statusFromApi(String? value) => switch (value) {
-  'UNDER_REVIEW' => ReportStatus.underReview,
-  'ASSIGNED' => ReportStatus.assigned,
-  'IN_PROGRESS' => ReportStatus.inProgress,
-  'RESOLVED' => ReportStatus.resolved,
-  'REJECTED' => ReportStatus.rejected,
-  _ => ReportStatus.submitted,
-};
+ReportStatus _statusFromApi(String? value) => ReportStatus.fromApi(value);
 
 String _statusToApi(ReportStatus value) => switch (value) {
   ReportStatus.submitted => 'SUBMITTED',
   ReportStatus.underReview => 'UNDER_REVIEW',
   ReportStatus.assigned => 'ASSIGNED',
   ReportStatus.inProgress => 'IN_PROGRESS',
+  ReportStatus.pendingApproval => 'PENDING_APPROVAL',
   ReportStatus.resolved => 'RESOLVED',
   ReportStatus.rejected => 'REJECTED',
 };
-
-String _relative(DateTime value) {
-  final age = DateTime.now().difference(value.toLocal());
-  if (age.inMinutes < 1) return 'Just now';
-  if (age.inHours < 1) return '${age.inMinutes}m ago';
-  if (age.inDays < 1) return '${age.inHours}h ago';
-  return '${age.inDays}d ago';
-}
