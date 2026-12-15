@@ -27,7 +27,11 @@ class SettingsSection extends StatelessWidget {
       children: [
         Row(
           children: [
-            Icon(icon, size: AppIconSize.sm, color: AppColors.primary),
+            Icon(
+              icon,
+              size: AppIconSize.sm,
+              color: AppSemanticColors.of(context).actionText,
+            ),
             const SizedBox(width: AppSpacing.xs),
             Flexible(
               child: Text(
@@ -45,7 +49,11 @@ class SettingsSection extends StatelessWidget {
           decoration: BoxDecoration(
             color: colorScheme.surface,
             borderRadius: AppComponentRadius.card,
-            border: Border.all(color: colorScheme.outlineVariant),
+            border: Border.all(
+              color: colorScheme.outlineVariant.withValues(
+                alpha: colorScheme.outlineVariant.a * 0.6,
+              ),
+            ),
           ),
           child: Column(
             children: [
@@ -55,7 +63,12 @@ class SettingsSection extends StatelessWidget {
                   child: children[i],
                 ),
                 if (i != children.length - 1)
-                  Divider(height: 1, color: colorScheme.outlineVariant),
+                  Divider(
+                    height: 1,
+                    color: colorScheme.outlineVariant.withValues(
+                      alpha: colorScheme.outlineVariant.a * 0.6,
+                    ),
+                  ),
               ],
             ],
           ),

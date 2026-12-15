@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -14,37 +15,164 @@ class AppCacheService {
   static final instance = AppCacheService._();
 
   static const _onboardingCompleteKey = 'onboarding_complete_v1';
+  static const _keepSignedInKey = 'keep_signed_in_v1';
   static const _reportDraftKey = 'citizen_report_draft_v1';
+  static const _activeReportStepKey = 'citizen_active_report_step_v1';
+  static const _secondingSeenReportIdsKey = 'seconding_seen_report_ids_v1';
+  static const _nearbySecondingEnabledKey = 'nearby_seconding_enabled_v1';
+  static const _biometricLockEnabledKey = 'biometric_lock_enabled_v1';
+  static const _hapticFeedbackEnabledKey = 'haptic_feedback_enabled_v1';
+  static const _searchHistoryKey = 'search_history_v1';
+
+  /// Most recent entries kept per screen's search history.
+  static const searchHistoryLimit = 8;
 
   SharedPreferences? _preferences;
+  String? _accountId;
+  int _sessionGeneration = 0;
+  int get sessionGeneration => _sessionGeneration;
+  String? get activeAccountId => _accountId;
   ReportDraft? _reportDraft;
+  int _reportDraftClearGeneration = 0;
 
   bool get onboardingComplete =>
       _preferences?.getBool(_onboardingCompleteKey) ?? false;
+  bool get keepSignedIn => _preferences?.getBool(_keepSignedInKey) ?? false;
+  bool get nearbySecondingEnabled =>
+      _preferences?.getBool(_nearbySecondingEnabledKey) ?? true;
+  bool get biometricLockEnabled =>
+      _preferences?.getBool(_biometricLockEnabledKey) ?? false;
+  bool get hapticFeedbackEnabled =>
+      _preferences?.getBool(_hapticFeedbackEnabledKey) ?? true;
+  Set<String> get secondingSeenIds =>
+      (_preferences?.getStringList(_scopedKey(_secondingSeenReportIdsKey)) ??
+              const <String>[])
+          .toSet();
   ReportDraft? get reportDraft => _reportDraft;
+  ReportDraftStep? get activeReportStep {
+    if (_accountId == null) return null;
+    final name = _preferences?.getString(_scopedKey(_activeReportStepKey));
+    return ReportDraftStep.values.asNameMap()[name];
+  }
 
-  Future<void> initialize() async {
+  /// Changes whenever a completed report explicitly clears its draft. A
+  /// report form can capture this value when it opens and avoid saving stale
+  /// in-memory fields during disposal if completion cleared the draft while
+  /// that form was still underneath the submission flow.
+  int get reportDraftClearGeneration => _reportDraftClearGeneration;
+
+  String _scopedKey(String base) =>
+      _accountId == null ? '${base}_signed_out' : '${base}_${_accountId!}';
+
+  String _searchKey(String screenKey) =>
+      _scopedKey('${_searchHistoryKey}_$screenKey');
+
+  /// Recent searches for one screen, newest first, scoped to the signed-in
+  /// account so another account on a shared device never sees them.
+  List<String> searchHistory(String screenKey) =>
+      _preferences?.getStringList(_searchKey(screenKey)) ?? const <String>[];
+
+  /// Records [query] as the newest entry: trimmed, case-insensitively
+  /// de-duplicated, capped at [searchHistoryLimit]. Blank queries are
+  /// ignored. Call on submit or result activation, never per keystroke.
+  Future<List<String>> recordSearch(String screenKey, String query) async {
+    final term = query.trim();
+    if (term.isEmpty) return searchHistory(screenKey);
+    final lower = term.toLowerCase();
+    final next = [
+      term,
+      ...searchHistory(
+        screenKey,
+      ).where((entry) => entry.toLowerCase() != lower),
+    ].take(searchHistoryLimit).toList();
+    final preferences = _preferences ?? await SharedPreferences.getInstance();
+    _preferences = preferences;
+    await preferences.setStringList(_searchKey(screenKey), next);
+    return next;
+  }
+
+  /// Removes one entry (case-insensitive) from a screen's history.
+  Future<List<String>> removeSearch(String screenKey, String query) async {
+    final lower = query.trim().toLowerCase();
+    final next = searchHistory(
+      screenKey,
+    ).where((entry) => entry.toLowerCase() != lower).toList();
+    final preferences = _preferences ?? await SharedPreferences.getInstance();
+    _preferences = preferences;
+    await preferences.setStringList(_searchKey(screenKey), next);
+    return next;
+  }
+
+  /// Clears a screen's history. Callers confirm with the person first.
+  Future<void> clearSearchHistory(String screenKey) async {
+    final preferences = _preferences ?? await SharedPreferences.getInstance();
+    _preferences = preferences;
+    await preferences.remove(_searchKey(screenKey));
+  }
+
+  Future<void> initialize({String? accountId = 'default'}) async {
     _preferences = await SharedPreferences.getInstance();
+    await activateAccount(accountId);
+  }
+
+  Future<void> activateAccount(String? accountId) async {
+    final generation = ++_sessionGeneration;
+    _accountId = accountId;
     _reportDraft = null;
-    final encoded = _preferences?.getString(_reportDraftKey);
+    final key = _scopedKey(_reportDraftKey);
+    final encoded = _preferences?.getString(key);
     if (encoded == null) return;
     try {
       final decoded = ReportDraft.fromMap(
         jsonDecode(encoded) as Map<String, dynamic>,
       );
       final existingPhotos = <String>[];
-      for (final path in decoded.photoPaths) {
-        if (await File(path).exists()) existingPhotos.add(path);
+      final existingPhotoSources = <bool>[];
+      for (var index = 0; index < decoded.photoPaths.length; index++) {
+        final path = decoded.photoPaths[index];
+        if (await File(path).exists()) {
+          existingPhotos.add(path);
+          existingPhotoSources.add(
+            index < decoded.photoIsFromCamera.length
+                ? decoded.photoIsFromCamera[index]
+                : false,
+          );
+        }
       }
-      _reportDraft = decoded.copyWith(photoPaths: existingPhotos);
+      if (generation != _sessionGeneration) return;
+      _reportDraft = decoded.copyWith(
+        photoPaths: existingPhotos,
+        photoIsFromCamera: existingPhotoSources,
+      );
       if (existingPhotos.length != decoded.photoPaths.length) {
-        await _preferences?.setString(
-          _reportDraftKey,
-          jsonEncode(_reportDraft!.toMap()),
-        );
+        await _preferences?.setString(key, jsonEncode(_reportDraft!.toMap()));
       }
     } catch (_) {
-      await _preferences?.remove(_reportDraftKey);
+      if (generation == _sessionGeneration) await _preferences?.remove(key);
+    }
+  }
+
+  void clearSession() {
+    unawaited(setActiveReportStep(null));
+    _sessionGeneration++;
+    _accountId = null;
+    _reportDraft = null;
+  }
+
+  Future<void> setActiveReportStep(ReportDraftStep? step) async {
+    final preferences = _preferences;
+    if (_accountId == null || preferences == null || step == activeReportStep) {
+      return;
+    }
+    final key = _scopedKey(_activeReportStepKey);
+    try {
+      if (step == null) {
+        await preferences.remove(key);
+      } else {
+        await preferences.setString(key, step.name);
+      }
+    } catch (_) {
+      // Draft data and live navigation still work if this bookmark fails.
     }
   }
 
@@ -54,11 +182,56 @@ class AppCacheService {
     await preferences.setBool(_onboardingCompleteKey, true);
   }
 
-  Future<void> saveReportDraft(ReportDraft draft) async {
+  Future<void> setKeepSignedIn(bool value) async {
     final preferences = _preferences ?? await SharedPreferences.getInstance();
     _preferences = preferences;
+    await preferences.setBool(_keepSignedInKey, value);
+  }
+
+  Future<void> setNearbySecondingEnabled(bool value) async {
+    final preferences = _preferences ?? await SharedPreferences.getInstance();
+    _preferences = preferences;
+    await preferences.setBool(_nearbySecondingEnabledKey, value);
+  }
+
+  Future<void> setBiometricLockEnabled(bool value) async {
+    final preferences = _preferences ?? await SharedPreferences.getInstance();
+    _preferences = preferences;
+    await preferences.setBool(_biometricLockEnabledKey, value);
+  }
+
+  Future<void> setHapticFeedbackEnabled(bool value) async {
+    final preferences = _preferences ?? await SharedPreferences.getInstance();
+    _preferences = preferences;
+    await preferences.setBool(_hapticFeedbackEnabledKey, value);
+  }
+
+  Future<void> markSecondingSeen(String reportId) async {
+    final preferences = _preferences ?? await SharedPreferences.getInstance();
+    _preferences = preferences;
+    final seenIds = secondingSeenIds..add(reportId);
+    await preferences.setStringList(
+      _scopedKey(_secondingSeenReportIdsKey),
+      seenIds.toList()..sort(),
+    );
+  }
+
+  Future<void> saveReportDraft(ReportDraft draft) async {
+    final owner = _accountId;
+    final generation = _reportDraftClearGeneration;
+    final session = _sessionGeneration;
+    final preferences = _preferences ?? await SharedPreferences.getInstance();
+    if (owner != _accountId ||
+        generation != _reportDraftClearGeneration ||
+        session != _sessionGeneration) {
+      return;
+    }
+    _preferences = preferences;
     _reportDraft = draft;
-    await preferences.setString(_reportDraftKey, jsonEncode(draft.toMap()));
+    await preferences.setString(
+      _scopedKey(_reportDraftKey),
+      jsonEncode(draft.toMap()),
+    );
   }
 
   Future<ReportDraft> saveReportPhotos(
@@ -72,11 +245,17 @@ class AppCacheService {
     await photoDirectory.create(recursive: true);
 
     final persisted = <String>[];
+    final persistedPhotoSources = <bool>[];
     for (var index = 0; index < sourcePaths.length; index++) {
       final source = File(sourcePaths[index]);
       if (!await source.exists()) continue;
       if (source.path.startsWith(photoDirectory.path)) {
         persisted.add(source.path);
+        persistedPhotoSources.add(
+          index < draft.photoIsFromCamera.length
+              ? draft.photoIsFromCamera[index]
+              : false,
+        );
         continue;
       }
       final extensionIndex = source.path.lastIndexOf('.');
@@ -89,6 +268,11 @@ class AppCacheService {
       );
       await source.copy(target.path);
       persisted.add(target.path);
+      persistedPhotoSources.add(
+        index < draft.photoIsFromCamera.length
+            ? draft.photoIsFromCamera[index]
+            : false,
+      );
     }
 
     final retained = persisted.toSet();
@@ -103,17 +287,24 @@ class AppCacheService {
       }
     }
 
-    final saved = draft.copyWith(photoPaths: persisted);
+    final saved = draft.copyWith(
+      photoPaths: persisted,
+      photoIsFromCamera: persistedPhotoSources,
+    );
     await saveReportDraft(saved);
     return saved;
   }
 
-  Future<void> clearReportDraft() async {
+  Future<void> clearReportDraft({String? expectedAccount}) async {
+    if (expectedAccount != null && expectedAccount != _accountId) return;
+    final key = _scopedKey(_reportDraftKey);
     final cachedPaths = _reportDraft?.photoPaths ?? const <String>[];
     _reportDraft = null;
+    _reportDraftClearGeneration++;
+    unawaited(setActiveReportStep(null));
     final preferences = _preferences ?? await SharedPreferences.getInstance();
     _preferences = preferences;
-    await preferences.remove(_reportDraftKey);
+    await preferences.remove(key);
     for (final path in cachedPaths) {
       try {
         final file = File(path);
