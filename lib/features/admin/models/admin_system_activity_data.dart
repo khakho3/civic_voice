@@ -31,12 +31,12 @@ enum ActivityFilter {
 /// "Security"/"Infrastructure").
 enum ActivityCategory { systemUpdate, userModification }
 
-/// The time window the "Last 24 Hours" dropdown filters by.
+/// The time window selected in the activity feed.
 enum ActivityTimeRange {
+  allTime('All Time', null),
   last24Hours('Last 24 Hours', Duration(hours: 24)),
   last7Days('Last 7 Days', Duration(days: 7)),
-  last30Days('Last 30 Days', Duration(days: 30)),
-  allTime('All Time', null);
+  last30Days('Last 30 Days', Duration(days: 30));
 
   const ActivityTimeRange(this.label, this.window);
 
@@ -106,6 +106,19 @@ class ActivityItem {
 
   bool matchesTimeRange(ActivityTimeRange range) => range.includes(timestamp);
 
+  /// Case-insensitive match against title/description/tag — the same
+  /// fields civic_voice_api's own GET /api/admin/activity?q= searches
+  /// server-side. Client-side here since the feed is already fully
+  /// loaded (a bounded 500-record snapshot) by the time this runs, same
+  /// as [matches]/[matchesTimeRange]'s existing client-side filtering.
+  bool matchesQuery(String query) {
+    final normalized = query.trim().toLowerCase();
+    if (normalized.isEmpty) return true;
+    return title.toLowerCase().contains(normalized) ||
+        description.toLowerCase().contains(normalized) ||
+        tag.toLowerCase().contains(normalized);
+  }
+
   factory ActivityItem.fromApi(Map<String, dynamic> json) {
     final regionName = json['region'] as String?;
     final region = Region.values.cast<Region?>().firstWhere(
@@ -120,13 +133,15 @@ class ActivityItem {
         orElse: () => null,
       );
     }
+    final timestamp = DateTime.tryParse(json['createdAt'] as String? ?? '');
+    if (timestamp == null) {
+      throw const FormatException('Audit activity is missing a timestamp');
+    }
     return ActivityItem(
       id: json['id'] as String?,
       title: json['title'] as String? ?? 'System activity',
       description: json['description'] as String? ?? '',
-      timestamp:
-          DateTime.tryParse(json['createdAt'] as String? ?? '')?.toLocal() ??
-          DateTime.now(),
+      timestamp: timestamp.toLocal(),
       severity: switch (json['severity']) {
         'CRITICAL' => ActivitySeverity.critical,
         'ALERT' => ActivitySeverity.alert,
@@ -176,17 +191,35 @@ class SystemHealthStats {
   }
 
   factory SystemHealthStats.fromApi(Map<String, dynamic> json) {
+    final apiOnline = json['apiOnline'];
+    final databaseOnline = json['databaseOnline'];
+    final dbLatency = json['dbLatencyMs'];
+    final uptime = json['uptimeSeconds'];
+    final checkedAtValue = json['checkedAt'];
+    final checkedAt = checkedAtValue is String
+        ? DateTime.tryParse(checkedAtValue)
+        : null;
+    if (apiOnline is! bool ||
+        databaseOnline is! bool ||
+        dbLatency is! num ||
+        dbLatency < 0 ||
+        uptime is! num ||
+        uptime < 0 ||
+        checkedAt == null) {
+      throw const FormatException('Health response is incomplete');
+    }
     return SystemHealthStats(
-      apiOnline: json['apiOnline'] as bool? ?? false,
-      databaseOnline: json['databaseOnline'] as bool? ?? false,
-      dbLatencyMs: (json['dbLatencyMs'] as num?)?.round() ?? 0,
-      uptimeSeconds: (json['uptimeSeconds'] as num?)?.round() ?? 0,
-      checkedAt: DateTime.tryParse(json['checkedAt'] as String? ?? ''),
+      apiOnline: apiOnline,
+      databaseOnline: databaseOnline,
+      dbLatencyMs: dbLatency.round(),
+      uptimeSeconds: uptime.round(),
+      checkedAt: checkedAt.toLocal(),
     );
   }
 }
 
-/// Placeholder content, used until a real health-check service is wired up.
+/// Explicit sample fixture for isolated tests and previews. Production callers
+/// must obtain health readings from the authorized directory contract.
 SystemHealthStats mockSystemHealthStats() {
   return const SystemHealthStats(
     apiOnline: true,
@@ -196,6 +229,9 @@ SystemHealthStats mockSystemHealthStats() {
   );
 }
 
+/// Explicit sample fixture for isolated tests. It is not production fallback
+/// content; its generated timestamps deliberately stay inside this test-only
+/// helper rather than being inferred from an incomplete server record.
 List<ActivityItem> mockActivityItems() {
   final now = DateTime.now();
   return [

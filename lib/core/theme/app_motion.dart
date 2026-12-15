@@ -12,11 +12,18 @@
 /// are respected automatically.
 library;
 
-import 'package:flutter/widgets.dart';
+import 'package:flutter/material.dart';
 
 /// Standard animation durations, aligned to the Material 3 motion scale.
 abstract final class AppMotionDuration {
   const AppMotionDuration._();
+
+  /// 80ms — a control shrinking under the finger (Figma "Button press
+  /// state — spec": press on pointer-down).
+  static const Duration pressIn = Duration(milliseconds: 80);
+
+  /// 150ms — a pressed control returning to rest on release.
+  static const Duration pressOut = Duration(milliseconds: 150);
 
   /// 100ms — micro-interactions (ripple, icon toggle).
   static const Duration fast = Duration(milliseconds: 100);
@@ -53,8 +60,40 @@ abstract final class AppMotion {
   /// Returns [Duration.zero] when the platform requests reduced motion,
   /// otherwise returns [base]. Use for any non-essential animation.
   static Duration duration(BuildContext context, Duration base) {
-    final disableAnimations =
-        MediaQuery.maybeOf(context)?.disableAnimations ?? false;
-    return disableAnimations ? Duration.zero : base;
+    return reduceMotion(context) ? Duration.zero : base;
   }
+
+  /// Dialog motion for `showDialog(animationStyle: ...)`. The framework's
+  /// dialog route fades for 150ms even when reduced motion is on, so every
+  /// dialog passes this: a 200ms fade in, 100ms out (as sheets), and none
+  /// under reduced motion.
+  static AnimationStyle dialogAnimation(BuildContext context) => AnimationStyle(
+    duration: duration(context, AppMotionDuration.standard),
+    reverseDuration: duration(context, AppMotionDuration.fast),
+  );
+
+  /// Whether the platform asks for reduced motion. Nonessential movement
+  /// (entrances, shakes, looping indicators) must stop or hold a static
+  /// frame when this is true.
+  static bool reduceMotion(BuildContext context) =>
+      MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+
+  /// The one route-transition builder every platform target uses — wired
+  /// into both [AppLightTheme] and [AppDarkTheme] so it applies to every
+  /// `MaterialPageRoute` app-wide with no per-route changes. Material 3's
+  /// Fade-Forwards transition (incoming page fades+slides in from the
+  /// trailing edge, outgoing page fades back) — subtle and modern rather
+  /// than the platform-default zoom. Framework-level, so it honors
+  /// `MediaQuery.disableAnimations` automatically without needing
+  /// [duration] above.
+  static const PageTransitionsTheme pageTransitionsTheme = PageTransitionsTheme(
+    builders: {
+      TargetPlatform.android: FadeForwardsPageTransitionsBuilder(),
+      TargetPlatform.iOS: FadeForwardsPageTransitionsBuilder(),
+      TargetPlatform.macOS: FadeForwardsPageTransitionsBuilder(),
+      TargetPlatform.windows: FadeForwardsPageTransitionsBuilder(),
+      TargetPlatform.linux: FadeForwardsPageTransitionsBuilder(),
+      TargetPlatform.fuchsia: FadeForwardsPageTransitionsBuilder(),
+    },
+  );
 }

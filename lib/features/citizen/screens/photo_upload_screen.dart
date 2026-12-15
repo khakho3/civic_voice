@@ -1,3 +1,4 @@
+import '../../../widgets/evidence_image_viewer.dart';
 import 'dart:io';
 
 import 'dart:async';
@@ -13,16 +14,15 @@ import '../widgets/civic_glass_card.dart';
 import '../models/report_draft.dart';
 import '../models/photo_upload_view_state.dart';
 import '../widgets/civic_app_chrome.dart';
-import 'citizen_alerts_screen.dart';
-import 'citizen_profile_screen.dart';
-import 'citizen_reports_screen.dart';
 import 'review_report_screen.dart';
+import 'package:civic_voice/core/widgets/press_scale.dart';
 
 class PhotoUploadScreen extends StatefulWidget {
   const PhotoUploadScreen({
     super.key,
     this.initialState = PhotoUploadViewState.uploadComplete,
     this.initialPhotos = const [],
+    this.initialPhotoIsFromCamera = const [],
     this.reportTitle,
     this.reportDescription,
     this.reportCategory,
@@ -32,12 +32,15 @@ class PhotoUploadScreen extends StatefulWidget {
     this.reportLongitude,
     this.reportRegion,
     this.reportAssembly,
+    this.returnToReports = false,
+    this.resumeReview = false,
   });
 
   static const String routeName = '/citizen/photo-upload';
 
   final PhotoUploadViewState initialState;
   final List<XFile> initialPhotos;
+  final List<bool> initialPhotoIsFromCamera;
   final String? reportTitle;
   final String? reportDescription;
   final String? reportCategory;
@@ -47,6 +50,8 @@ class PhotoUploadScreen extends StatefulWidget {
   final double? reportLongitude;
   final Region? reportRegion;
   final String? reportAssembly;
+  final bool returnToReports;
+  final bool resumeReview;
 
   @override
   State<PhotoUploadScreen> createState() => _PhotoUploadScreenState();
@@ -59,6 +64,7 @@ class _PhotoUploadScreenState extends State<PhotoUploadScreen> {
   final ImagePicker _picker = ImagePicker();
   late PhotoUploadViewState _state;
   late final List<XFile> _photos;
+  late final List<bool> _photoIsFromCamera;
 
   bool get _hasMinimumPhotos => _photos.length >= _minPhotos;
   bool get _isBlocked => _state == PhotoUploadViewState.offline;
@@ -67,11 +73,27 @@ class _PhotoUploadScreenState extends State<PhotoUploadScreen> {
   void initState() {
     super.initState();
     final cachedPaths = AppCacheService.instance.reportDraft?.photoPaths;
+    final cachedSources =
+        AppCacheService.instance.reportDraft?.photoIsFromCamera;
     _photos = widget.initialPhotos.isNotEmpty
         ? List<XFile>.of(widget.initialPhotos)
         : [for (final path in cachedPaths ?? const <String>[]) XFile(path)];
+    final sourceValues = widget.initialPhotos.isNotEmpty
+        ? widget.initialPhotoIsFromCamera
+        : cachedSources ?? const <bool>[];
+    _photoIsFromCamera = [
+      for (var index = 0; index < _photos.length; index++)
+        index < sourceValues.length ? sourceValues[index] : false,
+    ];
     _state = _photos.isEmpty ? PhotoUploadViewState.empty : widget.initialState;
-    WidgetsBinding.instance.addPostFrameCallback((_) => _recoverLostData());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (widget.resumeReview && _hasMinimumPhotos) {
+        _openReview();
+      } else {
+        unawaited(_recoverLostData());
+      }
+    });
   }
 
   Future<void> _recoverLostData() async {
@@ -92,7 +114,11 @@ class _PhotoUploadScreenState extends State<PhotoUploadScreen> {
       if (remaining <= 0) return;
 
       setState(() {
-        _photos.addAll(recovered.take(remaining));
+        final recoveredPhotos = recovered.take(remaining).toList();
+        _photos.addAll(recoveredPhotos);
+        _photoIsFromCamera.addAll(
+          List<bool>.filled(recoveredPhotos.length, false),
+        );
         _state = PhotoUploadViewState.uploadComplete;
       });
       unawaited(_persistPhotos());
@@ -123,6 +149,7 @@ class _PhotoUploadScreenState extends State<PhotoUploadScreen> {
       }
       setState(() {
         _photos.add(photo);
+        _photoIsFromCamera.add(true);
         _state = PhotoUploadViewState.uploadComplete;
       });
       await _persistPhotos();
@@ -155,7 +182,11 @@ class _PhotoUploadScreenState extends State<PhotoUploadScreen> {
         return;
       }
       setState(() {
-        _photos.addAll(selected.take(remaining));
+        final selectedPhotos = selected.take(remaining).toList();
+        _photos.addAll(selectedPhotos);
+        _photoIsFromCamera.addAll(
+          List<bool>.filled(selectedPhotos.length, false),
+        );
         _state = PhotoUploadViewState.uploadComplete;
       });
       await _persistPhotos();
@@ -170,7 +201,10 @@ class _PhotoUploadScreenState extends State<PhotoUploadScreen> {
 
   void _removePhoto(XFile photo) {
     setState(() {
-      _photos.remove(photo);
+      final index = _photos.indexOf(photo);
+      if (index < 0) return;
+      _photos.removeAt(index);
+      _photoIsFromCamera.removeAt(index);
       _state = _photos.isEmpty
           ? PhotoUploadViewState.empty
           : PhotoUploadViewState.uploadComplete;
@@ -193,14 +227,17 @@ class _PhotoUploadScreenState extends State<PhotoUploadScreen> {
           region: widget.reportRegion,
           assembly: widget.reportAssembly,
         );
-    await AppCacheService.instance.saveReportPhotos(draft, [
-      for (final photo in _photos) photo.path,
-    ]);
+    await AppCacheService.instance.saveReportPhotos(
+      draft.copyWith(photoIsFromCamera: List<bool>.of(_photoIsFromCamera)),
+      [for (final photo in _photos) photo.path],
+    );
   }
 
   void _openReview() {
+    if (_isBlocked || !_hasMinimumPhotos) return;
     Navigator.of(context).push(
       MaterialPageRoute<void>(
+        settings: const RouteSettings(name: ReviewReportScreen.routeName),
         builder: (_) => ReviewReportScreen(
           reportTitle: widget.reportTitle,
           reportDescription: widget.reportDescription,
@@ -212,6 +249,8 @@ class _PhotoUploadScreenState extends State<PhotoUploadScreen> {
           reportRegion: widget.reportRegion,
           reportAssembly: widget.reportAssembly,
           photos: List<XFile>.of(_photos),
+          photoIsFromCamera: List<bool>.of(_photoIsFromCamera),
+          returnToReports: widget.returnToReports,
         ),
       ),
     );
@@ -219,7 +258,6 @@ class _PhotoUploadScreenState extends State<PhotoUploadScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final keyboardVisible = MediaQuery.viewInsetsOf(context).bottom > 0;
     return Scaffold(
       // See create_report_screen.dart's build() for why this is false and
       // paired with the keyboardVisible-guarded nav below.
@@ -233,7 +271,11 @@ class _PhotoUploadScreenState extends State<PhotoUploadScreen> {
                 final horizontalPadding = compact
                     ? AppSpacing.sm
                     : AppSpacing.md;
-                final chromeInset = civicContentPadding(context);
+                final chromeInset = civicContentPadding(context).copyWith(
+                  bottom:
+                      MediaQuery.paddingOf(context).bottom +
+                      MediaQuery.viewInsetsOf(context).bottom,
+                );
 
                 return ListView(
                   padding: EdgeInsets.fromLTRB(
@@ -243,44 +285,53 @@ class _PhotoUploadScreenState extends State<PhotoUploadScreen> {
                     chromeInset.bottom + AppSpacing.lg,
                   ),
                   children: [
-                    const _StepProgress(),
-                    const SizedBox(height: AppSpacing.xl),
-                    Text(
-                      'Add Photos',
-                      style: Theme.of(context).textTheme.headlineSmall,
-                    ),
-                    const SizedBox(height: AppSpacing.xs),
-                    Text(
-                      'Attach clear photos so the municipal team can understand the issue before assigning it.',
-                      style: Theme.of(context).textTheme.bodyMedium,
-                    ),
-                    const SizedBox(height: AppSpacing.lg),
-                    _PhotoUploadBanner(
-                      state: _state,
-                      onRetryCamera: _takePhoto,
-                      onRetryGallery: _pickFromGallery,
-                    ),
-                    _UploadActions(
-                      disabled: _isBlocked,
-                      uploading: _state == PhotoUploadViewState.uploading,
-                      maxReached: _photos.length >= _maxPhotos,
-                      onCamera: _takePhoto,
-                      onGallery: _pickFromGallery,
-                    ),
-                    const SizedBox(height: AppSpacing.xl),
-                    _UploadedPhotosSection(
-                      photos: _photos,
-                      maxPhotos: _maxPhotos,
-                      onRemovePhoto: _removePhoto,
-                    ),
-                    const SizedBox(height: AppSpacing.lg),
-                    const _PhotoTipsCard(),
-                    const SizedBox(height: AppSpacing.lg),
-                    _PhotoActionsCard(
-                      enabled: !_isBlocked && _hasMinimumPhotos,
-                      photoCount: _photos.length,
-                      minPhotos: _minPhotos,
-                      onContinue: _openReview,
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        const _StepProgress(),
+                        const SizedBox(height: AppSpacing.xl),
+                        Text(
+                          'Add Photos',
+                          style: Theme.of(context).textTheme.headlineSmall,
+                        ),
+                        const SizedBox(height: AppSpacing.xs),
+                        Text(
+                          'Attach clear photos so the municipal team can understand the issue before assigning it.',
+                          style: Theme.of(context).textTheme.bodyMedium,
+                        ),
+                        const SizedBox(height: AppSpacing.lg),
+                        _PhotoUploadBanner(
+                          state: _state,
+                          onRetryCamera: _takePhoto,
+                          onRetryGallery: _pickFromGallery,
+                        ),
+                        _UploadActions(
+                          disabled: _isBlocked,
+                          uploading: _state == PhotoUploadViewState.uploading,
+                          maxReached: _photos.length >= _maxPhotos,
+                          onCamera: _takePhoto,
+                          onGallery: _pickFromGallery,
+                        ),
+                        const SizedBox(height: AppSpacing.xl),
+                        _UploadedPhotosSection(
+                          photos: _photos,
+                          photoIsFromCamera: _photoIsFromCamera,
+                          maxPhotos: _maxPhotos,
+                          onRemovePhoto: _removePhoto,
+                        ),
+                        const SizedBox(height: AppSpacing.lg),
+                        const _PhotoTipsCard(),
+                        const SizedBox(height: AppSpacing.lg),
+                        _PhotoActionsCard(
+                          enabled:
+                              !_isBlocked &&
+                              _state != PhotoUploadViewState.uploading &&
+                              _hasMinimumPhotos,
+                          photoCount: _photos.length,
+                          minPhotos: _minPhotos,
+                          onContinue: _openReview,
+                        ),
+                      ],
                     ),
                   ],
                 );
@@ -295,33 +346,6 @@ class _PhotoUploadScreenState extends State<PhotoUploadScreen> {
               onBack: () => Navigator.of(context).maybePop(),
             ),
           ),
-          if (!keyboardVisible)
-            Align(
-              alignment: Alignment.bottomCenter,
-              child: CivicBottomNav(
-                selectedIndex: 2,
-                onDestinationSelected: (index) {
-                  if (index == 0) {
-                    Navigator.of(context).maybePop();
-                  } else if (index == 1) {
-                    Navigator.of(context).pushNamedAndRemoveUntil(
-                      CitizenReportsScreen.routeName,
-                      (route) => route.isFirst,
-                    );
-                  } else if (index == 3) {
-                    Navigator.of(context).pushNamedAndRemoveUntil(
-                      CitizenAlertsScreen.routeName,
-                      (route) => route.isFirst,
-                    );
-                  } else if (index == 4) {
-                    Navigator.of(context).pushNamedAndRemoveUntil(
-                      CitizenProfileScreen.routeName,
-                      (route) => route.isFirst,
-                    );
-                  }
-                },
-              ),
-            ),
         ],
       ),
     );
@@ -345,7 +369,7 @@ class _StepProgress extends StatelessWidget {
             Text(
               '65% complete',
               style: theme.textTheme.labelMedium?.copyWith(
-                color: AppColors.primary,
+                color: AppSemanticColors.of(context).actionText,
                 fontWeight: AppFontWeight.semiBold,
               ),
             ),
@@ -479,19 +503,19 @@ class _UploadActions extends StatelessWidget {
     return Row(
       children: [
         Expanded(
-          child: FilledButton.icon(
+          child: PressScale(child: FilledButton.icon(
             onPressed: blocked ? null : onCamera,
             icon: const Icon(AppIcons.camera),
             label: Text(maxReached ? 'Max reached' : 'Take Photo'),
-          ),
+          )),
         ),
         const SizedBox(width: AppSpacing.md),
         Expanded(
-          child: OutlinedButton.icon(
+          child: PressScale(child: OutlinedButton.icon(
             onPressed: blocked ? null : onGallery,
             icon: const Icon(AppIcons.upload),
             label: Text(maxReached ? 'Max reached' : 'Gallery'),
-          ),
+          )),
         ),
       ],
     );
@@ -501,11 +525,13 @@ class _UploadActions extends StatelessWidget {
 class _UploadedPhotosSection extends StatelessWidget {
   const _UploadedPhotosSection({
     required this.photos,
+    required this.photoIsFromCamera,
     required this.maxPhotos,
     required this.onRemovePhoto,
   });
 
   final List<XFile> photos;
+  final List<bool> photoIsFromCamera;
   final int maxPhotos;
   final ValueChanged<XFile> onRemovePhoto;
 
@@ -530,7 +556,7 @@ class _UploadedPhotosSection extends StatelessWidget {
             Text(
               '${photos.length} / $maxPhotos photos',
               style: theme.textTheme.labelMedium?.copyWith(
-                color: AppColors.primary,
+                color: AppSemanticColors.of(context).actionText,
                 fontWeight: AppFontWeight.semiBold,
               ),
             ),
@@ -548,12 +574,21 @@ class _UploadedPhotosSection extends StatelessWidget {
                 spacing: AppSpacing.sm,
                 runSpacing: AppSpacing.sm,
                 children: [
-                  for (final photo in photos)
+                  for (var index = 0; index < photos.length; index++)
                     SizedBox(
                       width: itemWidth,
                       child: _PhotoPreview(
-                        photo: photo,
-                        onRemove: () => onRemovePhoto(photo),
+                        key: ValueKey(
+                          'photo-${photos[index].path}-'
+                          '${photoIsFromCamera[index] ? 'camera' : 'gallery'}',
+                        ),
+                        photo: photos[index],
+                        onPreview: () => EvidenceImageViewer.openGallery(
+                          context,
+                          photos.map((photo) => photo.path).toList(),
+                          initialIndex: index,
+                        ),
+                        onRemove: () => onRemovePhoto(photos[index]),
                       ),
                     ),
                 ],
@@ -581,10 +616,16 @@ class _UploadedPhotosSection extends StatelessWidget {
 }
 
 class _PhotoPreview extends StatelessWidget {
-  const _PhotoPreview({required this.photo, required this.onRemove});
+  const _PhotoPreview({
+    super.key,
+    required this.photo,
+    required this.onRemove,
+    required this.onPreview,
+  });
 
   final XFile photo;
   final VoidCallback onRemove;
+  final VoidCallback onPreview;
 
   @override
   Widget build(BuildContext context) {
@@ -597,14 +638,18 @@ class _PhotoPreview extends StatelessWidget {
         child: Stack(
           fit: StackFit.expand,
           children: [
-            Image.file(
-              File(photo.path),
-              fit: BoxFit.cover,
-              errorBuilder: (context, error, stackTrace) => DecoratedBox(
-                decoration: BoxDecoration(
-                  color: theme.colorScheme.surfaceContainerHighest,
+            InkWell(
+              onTap: onPreview,
+              child: Image.file(
+                File(photo.path),
+                semanticLabel: 'Preview attached photo',
+                fit: BoxFit.cover,
+                errorBuilder: (context, error, stackTrace) => DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: theme.colorScheme.surfaceContainerHighest,
+                  ),
+                  child: const Center(child: Icon(AppIcons.imageUnavailable)),
                 ),
-                child: const Center(child: Icon(AppIcons.imageUnavailable)),
               ),
             ),
             Positioned(
@@ -651,7 +696,10 @@ class _PhotoTipsCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              const Icon(AppIcons.info, color: AppColors.primary),
+              Icon(
+                AppIcons.info,
+                color: AppSemanticColors.of(context).actionText,
+              ),
               const SizedBox(width: AppSpacing.sm),
               Text('Photography Tips', style: theme.textTheme.titleMedium),
             ],
@@ -703,11 +751,11 @@ class _PhotoActionsCard extends StatelessWidget {
         children: [
           SizedBox(
             width: double.infinity,
-            child: FilledButton.icon(
+            child: PressScale(child: FilledButton.icon(
               onPressed: enabled ? onContinue : null,
               icon: const Icon(AppIcons.chevronRight),
               label: const Text('Continue'),
-            ),
+            )),
           ),
           const SizedBox(height: AppSpacing.sm),
           Text(
@@ -760,7 +808,7 @@ class _InlineState extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, color: color),
+          Icon(icon, color: AppSemanticColors.of(context).foregroundFor(color)),
           const SizedBox(width: AppSpacing.sm),
           Expanded(
             child: Column(
@@ -773,11 +821,11 @@ class _InlineState extends StatelessWidget {
                   const SizedBox(height: AppSpacing.sm),
                   Align(
                     alignment: Alignment.centerLeft,
-                    child: TextButton.icon(
+                    child: PressScale(child: TextButton.icon(
                       onPressed: onAction,
                       icon: const Icon(AppIcons.permissionDenied),
                       label: Text(actionLabel!),
-                    ),
+                    )),
                   ),
                 ],
               ],
