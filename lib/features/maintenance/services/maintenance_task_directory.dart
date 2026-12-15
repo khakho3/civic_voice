@@ -6,7 +6,10 @@ import '../../../services/api_client.dart';
 import '../../admin/models/admin_maintenance_team_data.dart';
 import '../../admin/services/admin_maintenance_team_directory.dart';
 import '../models/maintenance_task.dart';
+import '../models/maintenance_profile.dart';
 import 'maintenance_session.dart';
+import 'maintenance_update_service.dart';
+import '../../../services/report_rows.dart';
 
 /// In-memory source of truth for the current technician's assigned tasks —
 /// mirrors [MaintenanceTeamDirectory]'s shape (a `ValueNotifier` singleton)
@@ -15,30 +18,155 @@ import 'maintenance_session.dart';
 /// writes through here on save, so Dashboard/Assigned Tasks/Task Completed
 /// all see the same status change immediately.
 class MaintenanceTaskDirectory {
-  MaintenanceTaskDirectory._();
+  MaintenanceTaskDirectory._({
+    MaintenanceSession? session,
+    bool Function()? live,
+    String? Function()? owner,
+    Future<List<Map<String, dynamic>>> Function()? fetch,
+  }) : _session = session ?? MaintenanceSession.instance,
+       _live = live ?? (() => Firebase.apps.isNotEmpty),
+       _owner = owner ?? (() => FirebaseAuth.instance.currentUser?.uid),
+       _fetch = fetch ?? _fetchCurrent {
+    _session.profile.addListener(_observeScope);
+    _observeScope();
+  }
+
+  @visibleForTesting
+  factory MaintenanceTaskDirectory.forTesting({
+    required MaintenanceSession session,
+    required String? Function() owner,
+    required Future<List<Map<String, dynamic>>> Function() fetch,
+  }) => MaintenanceTaskDirectory._(
+    session: session,
+    live: () => true,
+    owner: owner,
+    fetch: fetch,
+  );
+
+  final MaintenanceSession _session;
+  final bool Function() _live;
+  final String? Function() _owner;
+  final Future<List<Map<String, dynamic>>> Function() _fetch;
+  int _scopeRevision = 0;
+  (String?, String, String, String, String?)? _observedScope;
+
+  static Future<List<Map<String, dynamic>>> _fetchCurrent() async {
+    final token = await FirebaseAuth.instance.currentUser?.getIdToken();
+    if (token == null) throw StateError('A signed-in technician is required');
+    return ApiClient.instance.listReports(idToken: token);
+  }
+
+  void _observeScope() {
+    if (!_live()) return;
+    final profile = _session.profile.value;
+    final scope = (
+      _owner(),
+      profile.publicId,
+      profile.region,
+      profile.assembly,
+      profile.teamId,
+    );
+    if (_observedScope == scope) return;
+    _observedScope = scope;
+    ++_scopeRevision;
+    tasks.value = const [];
+    hasLiveSnapshot = false;
+    error.value = null;
+  }
 
   static final MaintenanceTaskDirectory instance = MaintenanceTaskDirectory._();
 
-  /// The signed-in technician's own account — the same real Admin-
-  /// provisioned Maintenance Team record (Yaw Asare, already a member of
-  /// `TEAM-0001` "Kumasi Central Crew" in [MaintenanceTeamDirectory]) that
-  /// Profile now displays, rather than an unrelated made-up name with no
-  /// backing account. This is what "my team" and the evidence-upload lead
-  /// check below are actually computed against.
+  /// The signed-in technician's public account identifier.
   static String get currentUserId =>
       MaintenanceSession.instance.profile.value.publicId;
 
   final ValueNotifier<List<MaintenanceTask>> tasks = ValueNotifier(
-    mockMaintenanceTasks(),
+    Firebase.apps.isEmpty ? mockMaintenanceTasks() : const <MaintenanceTask>[],
   );
+  final ValueNotifier<bool> loading = ValueNotifier(false);
+  final ValueNotifier<String?> error = ValueNotifier(null);
   bool hasLiveSnapshot = false;
+  ValueListenable<MaintenanceProfile> get profile => _session.profile;
+  bool get isLive => _live();
+  int get scopeRevision => _scopeRevision;
+  bool get unassigned =>
+      _session.authenticated &&
+      _session.profile.value.publicId.isNotEmpty &&
+      !_session.profile.value.hasTeam;
+
+  bool canReadTask(MaintenanceTask task) =>
+      !unassigned &&
+      (!_live() ||
+          (_session.authenticated &&
+              _session.verifiedOwner != null &&
+              _session.verifiedOwner == _owner() &&
+              _session.profile.value.hasTeam &&
+              _session.profile.value.teamId == task.teamId));
+  final _updates = MaintenanceUpdateService();
+  int _sessionRevision = 0;
+  int _refreshRevision = 0;
+  void clearSession() {
+    ++_sessionRevision;
+    ++_refreshRevision;
+    tasks.value = const [];
+    loading.value = false;
+    error.value = null;
+    hasLiveSnapshot = false;
+    ++_scopeRevision;
+    _observedScope = null;
+  }
 
   Future<void> refresh() async {
-    final token = await FirebaseAuth.instance.currentUser?.getIdToken();
-    if (token == null) throw StateError('A signed-in technician is required');
-    final response = await ApiClient.instance.listReports(idToken: token);
-    tasks.value = response.map(MaintenanceTask.fromApi).toList();
-    hasLiveSnapshot = true;
+    if (!_live()) return;
+    _observeScope();
+    final revision = _sessionRevision, refresh = ++_refreshRevision;
+    final owner = _owner();
+    int? readScope;
+    loading.value = true;
+    error.value = null;
+    try {
+      await _session.refresh();
+      if (revision != _sessionRevision ||
+          refresh != _refreshRevision ||
+          owner != _owner()) {
+        return;
+      }
+      final scope = readScope = _scopeRevision;
+      if (!_session.profile.value.hasTeam) {
+        tasks.value = const [];
+        hasLiveSnapshot = true;
+        return;
+      }
+      final response = await _fetch();
+      if (revision != _sessionRevision ||
+          refresh != _refreshRevision ||
+          scope != _scopeRevision ||
+          owner != _owner()) {
+        return;
+      }
+      tasks.value = parseReportRows(
+        response,
+        MaintenanceTask.fromApi,
+      ).where(canReadTask).toList();
+      hasLiveSnapshot = true;
+    } catch (exception) {
+      if (revision == _sessionRevision &&
+          refresh == _refreshRevision &&
+          owner == _owner() &&
+          (readScope == null || readScope == _scopeRevision)) {
+        if (exception is ApiException &&
+            (exception.statusCode == 401 || exception.statusCode == 403)) {
+          tasks.value = const [];
+          hasLiveSnapshot = false;
+        }
+        error.value = exception.toString();
+      }
+      rethrow;
+    } finally {
+      if (revision == _sessionRevision && refresh == _refreshRevision) {
+        loading.value = false;
+      }
+    }
   }
 
   MaintenanceTask? taskById(String taskId) {
@@ -61,10 +189,38 @@ class MaintenanceTaskDirectory {
     String? notes,
     List<String> evidencePhotoPaths = const [],
   }) async {
+    final revision = _sessionRevision;
+    final scope = _scopeRevision;
+    if (!task.needsEvidence) throw StateError('This task is read-only');
+    if (!canSubmitEvidence(task)) throw StateError('Task is outside your team');
+    if (status == MaintenanceTaskStatus.pendingApproval) {
+      throw StateError('Choose Completed to submit evidence');
+    }
+    final submitting = status == MaintenanceTaskStatus.completed;
+    await MaintenanceUpdateService.validate(
+      status: status,
+      notes: notes ?? '',
+      photos: evidencePhotoPaths,
+      checkFiles: Firebase.apps.isNotEmpty,
+    );
+    if (revision != _sessionRevision || scope != _scopeRevision) {
+      throw StateError('Your session changed');
+    }
     if (Firebase.apps.isEmpty) {
       final updated = task.copyWith(
-        status: status,
-        completionNotes: notes,
+        status: submitting
+            ? MaintenanceTaskStatus.pendingApproval
+            : MaintenanceTaskStatus.inProgress,
+        fieldIssueNotes: status == MaintenanceTaskStatus.failed ? notes : null,
+        resolutionPhotoUrls: submitting ? evidencePhotoPaths : null,
+        completionSubmittedAt: submitting ? DateTime.now() : null,
+        clearSendBack: submitting,
+        completionNotes: submitting ? notes : null,
+        progressNotes:
+            status == MaintenanceTaskStatus.inProgress &&
+                notes?.trim().isNotEmpty == true
+            ? notes!.trim()
+            : null,
         completedAtLabel: status == MaintenanceTaskStatus.completed
             ? 'Just now'
             : null,
@@ -72,34 +228,33 @@ class MaintenanceTaskDirectory {
       updateTask(updated);
       return updated;
     }
+    final identity = FirebaseAuth.instance.currentUser?.uid;
     final token = await FirebaseAuth.instance.currentUser?.getIdToken();
     if (token == null) throw StateError('A signed-in technician is required');
-    final fields = <String, String>{
-      if (status == MaintenanceTaskStatus.assigned ||
-          status == MaintenanceTaskStatus.inProgress)
-        'status': 'IN_PROGRESS',
-      if (status == MaintenanceTaskStatus.completed) ...{
-        'status': 'RESOLVED',
-        'progressPercent': '100',
-        'resolutionNotes': notes ?? '',
-        'maintenanceFailureNotes': '',
-      },
-      if (status == MaintenanceTaskStatus.failed) ...{
-        'status': 'IN_PROGRESS',
-        'progressPercent': '0',
-        'maintenanceFailureNotes': notes ?? '',
-      },
-      if (notes?.trim().isNotEmpty == true &&
-          status != MaintenanceTaskStatus.failed)
-        'resolutionNotes': notes!.trim(),
-    };
-    final response = await ApiClient.instance.updateReport(
-      task.apiId ?? task.id,
-      idToken: token,
-      fields: fields,
-      resolutionPhotoPaths: evidencePhotoPaths,
+    void checkOwnership() {
+      if (revision != _sessionRevision ||
+          scope != _scopeRevision ||
+          identity != FirebaseAuth.instance.currentUser?.uid ||
+          !canSubmitEvidence(taskById(task.id) ?? task)) {
+        throw StateError('Your session or task access changed. Refresh Tasks.');
+      }
+    }
+
+    final updated = await _updates.save(
+      task,
+      status: status,
+      notes: notes ?? '',
+      photos: evidencePhotoPaths,
+      checkOwnership: checkOwnership,
+      update: (id, fields, photos) => ApiClient.instance.updateReport(
+        id,
+        idToken: token,
+        fields: fields,
+        resolutionPhotoPaths: photos,
+      ),
     );
-    final updated = MaintenanceTask.fromApi(response);
+    checkOwnership();
+    ++_refreshRevision;
     updateTask(updated);
     return updated;
   }
@@ -110,22 +265,20 @@ class MaintenanceTaskDirectory {
   MaintenanceTeam? teamForTask(MaintenanceTask task) =>
       MaintenanceTeamDirectory.instance.teamById(task.teamId);
 
-  /// Whether [currentUserId] may submit completion evidence for [task].
-  ///
-  /// If the team has a lead, only the lead may submit — once one member
-  /// submits, [updateTask] above updates the single shared task record, so
-  /// every teammate immediately sees it as done rather than each having
-  /// their own separate copy to individually mark complete. If the team
-  /// has no lead set (or can't be resolved at all), any member may submit,
-  /// since there's no one designated to be the sole submitter.
+  /// Any member of the assigned team may submit; the officer reviews it.
+  /// Server-side authorization remains authoritative for real requests.
   bool canSubmitEvidence(MaintenanceTask task) {
-    final team = teamForTask(task);
-    final leadUserId =
-        team?.leadUserId ??
-        (MaintenanceSession.instance.profile.value.teamId == task.teamId
-            ? MaintenanceSession.instance.profile.value.teamLeadUserId
-            : null);
-    if (leadUserId == null) return true;
-    return leadUserId == currentUserId;
+    if (!task.needsEvidence) return false;
+    if (!_live()) return true;
+    return canReadTask(task);
+  }
+
+  @visibleForTesting
+  void dispose() {
+    clearSession();
+    _session.profile.removeListener(_observeScope);
+    tasks.dispose();
+    loading.dispose();
+    error.dispose();
   }
 }
