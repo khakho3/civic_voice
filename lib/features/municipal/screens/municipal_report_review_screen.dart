@@ -16,6 +16,7 @@ import '../widgets/municipal_evidence_gallery.dart';
 import '../widgets/officer_contact_row.dart';
 import '../../../widgets/app_state_message.dart';
 import '../../../widgets/status_badge.dart';
+import '../../../widgets/wide_split_layout.dart';
 
 /// MUN-003 — Report Review.
 ///
@@ -308,8 +309,83 @@ class _ReviewBody extends StatelessWidget {
 
   final ReportReviewData data;
 
+  /// Adds the standard gap between cards in one column.
+  static List<Widget> _spaced(List<Widget> cards) => [
+    for (var i = 0; i < cards.length; i++) ...[
+      if (i > 0) const SizedBox(height: AppSpacing.lg),
+      cards[i],
+    ],
+  ];
+
   @override
   Widget build(BuildContext context) {
+    // Phones keep one column in the original order. From 880px of space the
+    // review details sit on the left and the evidence, map and timeline on
+    // the right, the same as web Report Review on desktop.
+    final details = _spaced([
+      _SectionCard(
+        icon: AppIcons.citizen,
+        title: 'Citizen Information',
+        child: _CitizenInfo(data: data),
+      ),
+      _SectionCard(
+        icon: AppIcons.phone,
+        title: 'Contact Citizen',
+        child: OfficerContactRow(
+          officerName: data.citizenName,
+          officerPhone: data.citizenPhone ?? '',
+          label: data.citizenIsGuest ? 'Guest report' : 'Citizen',
+          actionsEnabled: data.canContactCitizen,
+          supportingText: data.citizenIsGuest
+              ? 'Guest report — no contact number provided.'
+              : data.canContactCitizen
+              ? null
+              : 'No contact number is available for this citizen.',
+        ),
+      ),
+      if (data.officerName != 'Not claimed yet')
+        _SectionCard(
+          icon: AppIcons.municipalOfficer,
+          title: 'Review Ownership',
+          child: Text(
+            data.canCurrentOfficerReview
+                ? 'You are the reviewing officer for this report.'
+                : '${data.officerName} is currently reviewing this report. You can still view all updates.',
+          ),
+        ),
+      _SectionCard(
+        icon: AppIcons.report,
+        title: 'Report Details',
+        child: _ReportDetails(data: data),
+      ),
+      if (data.confidence != null)
+        _SectionCard(
+          icon: AppIcons.verify,
+          title: 'Confidence Signals',
+          child: _ConfidenceSignals(data: data),
+        ),
+    ]);
+    final record = _spaced([
+      _SectionCard(
+        icon: AppIcons.camera,
+        title: 'Evidence (${data.evidencePhotoUrls.length})',
+        child: _EvidenceGallery(photoUrls: data.evidencePhotoUrls),
+      ),
+      _SectionCard(
+        icon: AppIcons.location,
+        title: 'Location',
+        child: _ReportLocationMap(
+          latitude: data.latitude,
+          longitude: data.longitude,
+          locationLabel: data.locationLabel,
+        ),
+      ),
+      _SectionCard(
+        icon: AppIcons.task,
+        title: 'Timeline',
+        child: _Timeline(steps: data.timeline),
+      ),
+    ]);
     return ListView(
       padding: const EdgeInsets.fromLTRB(
         AppSpacing.md,
@@ -318,74 +394,10 @@ class _ReviewBody extends StatelessWidget {
         AppSpacing.xl,
       ),
       children: [
-        _SectionCard(
-          icon: AppIcons.citizen,
-          title: 'Citizen Information',
-          child: _CitizenInfo(data: data),
-        ),
-        const SizedBox(height: AppSpacing.lg),
-        _SectionCard(
-          icon: AppIcons.phone,
-          title: 'Contact Citizen',
-          child: OfficerContactRow(
-            officerName: data.citizenName,
-            officerPhone: data.citizenPhone ?? '',
-            label: data.citizenIsGuest ? 'Guest report' : 'Citizen',
-            actionsEnabled: data.canContactCitizen,
-            supportingText: data.citizenIsGuest
-                ? 'Guest report — no contact number provided.'
-                : data.canContactCitizen
-                ? null
-                : 'No contact number is available for this citizen.',
-          ),
-        ),
-        if (data.officerName != 'Not claimed yet') ...[
-          const SizedBox(height: AppSpacing.lg),
-          _SectionCard(
-            icon: AppIcons.municipalOfficer,
-            title: 'Review Ownership',
-            child: Text(
-              data.canCurrentOfficerReview
-                  ? 'You are the reviewing officer for this report.'
-                  : '${data.officerName} is currently reviewing this report. You can still view all updates.',
-            ),
-          ),
-        ],
-        const SizedBox(height: AppSpacing.lg),
-        _SectionCard(
-          icon: AppIcons.report,
-          title: 'Report Details',
-          child: _ReportDetails(data: data),
-        ),
-        if (data.confidence != null) ...[
-          const SizedBox(height: AppSpacing.lg),
-          _SectionCard(
-            icon: AppIcons.verify,
-            title: 'Confidence Signals',
-            child: _ConfidenceSignals(data: data),
-          ),
-        ],
-        const SizedBox(height: AppSpacing.lg),
-        _SectionCard(
-          icon: AppIcons.camera,
-          title: 'Evidence (${data.evidencePhotoUrls.length})',
-          child: _EvidenceGallery(photoUrls: data.evidencePhotoUrls),
-        ),
-        const SizedBox(height: AppSpacing.lg),
-        _SectionCard(
-          icon: AppIcons.location,
-          title: 'Location',
-          child: _ReportLocationMap(
-            latitude: data.latitude,
-            longitude: data.longitude,
-            locationLabel: data.locationLabel,
-          ),
-        ),
-        const SizedBox(height: AppSpacing.lg),
-        _SectionCard(
-          icon: AppIcons.task,
-          title: 'Timeline',
-          child: _Timeline(steps: data.timeline),
+        WideSplitLayout(
+          spacing: AppSpacing.lg,
+          primary: details,
+          secondary: record,
         ),
       ],
     );

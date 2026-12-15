@@ -433,6 +433,32 @@ void main() {
   }
 
   testWidgets(
+    'Municipal Report Review puts evidence beside the details on wide screens',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(1280, 1600);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: const MunicipalReportReviewScreen(
+            initialState: MunicipalReportReviewViewState.loaded,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final details = tester.getTopLeft(find.text('Citizen Information'));
+      final evidence = tester.getTopLeft(find.text('Evidence (2)'));
+      expect(evidence.dx, greaterThan(details.dx + 300));
+      expect((evidence.dy - details.dy).abs(), lessThan(4));
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
     'Municipal Report Review shows the full report in its loaded state',
     (WidgetTester tester) async {
       tester.view.physicalSize = const Size(428, 2600);
