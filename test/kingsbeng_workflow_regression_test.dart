@@ -359,6 +359,29 @@ void main() {
     },
   );
 
+  testWidgets('work stage picker offers only stages above the saved one', (
+    tester,
+  ) async {
+    final task = MaintenanceTask.fromApi({
+      ...fixture('IN_PROGRESS'),
+      'progressPercent': 25,
+    });
+    MaintenanceTaskDirectory.instance.tasks.value = [task];
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.dark,
+        home: UpdateProgressScreen(task: task),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('How far along is the work?'), findsOneWidget);
+    expect(find.text('Keep at 25%'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('maintenance-work-stage')));
+    await tester.pumpAndSettle();
+    expect(find.text('About halfway (50%)'), findsWidgets);
+    expect(find.text('Work started (25%)'), findsNothing);
+  });
+
   testWidgets(
     'pending detail and editor are readonly without an Update Progress action',
     (tester) async {

@@ -188,6 +188,7 @@ class MaintenanceTaskDirectory {
     required MaintenanceTaskStatus status,
     String? notes,
     List<String> evidencePhotoPaths = const [],
+    int? progressPercent,
   }) async {
     final revision = _sessionRevision;
     final scope = _scopeRevision;
@@ -245,6 +246,7 @@ class MaintenanceTaskDirectory {
       status: status,
       notes: notes ?? '',
       photos: evidencePhotoPaths,
+      progressPercent: progressPercent,
       checkOwnership: checkOwnership,
       update: (id, fields, photos) => ApiClient.instance.updateReport(
         id,

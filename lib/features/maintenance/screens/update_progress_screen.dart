@@ -60,6 +60,7 @@ class _UpdateProgressScreenState extends State<UpdateProgressScreen> {
       : widget.task.status;
   late MaintenanceTaskStatus _selectedStatus = _baselineStatus;
   final TextEditingController _notesController = TextEditingController();
+  int? _stage;
   String? _validationError;
   String? _evidenceError;
   final List<XFile> _evidencePhotos = [];
@@ -73,6 +74,7 @@ class _UpdateProgressScreenState extends State<UpdateProgressScreen> {
   bool get _hasUnsavedChanges =>
       !_saved &&
       (_selectedStatus != _baselineStatus ||
+          _stage != null ||
           _notesController.text.isNotEmpty ||
           _evidencePhotos.isNotEmpty);
   MaintenanceTask get _task =>
@@ -251,6 +253,9 @@ class _UpdateProgressScreenState extends State<UpdateProgressScreen> {
         status: _selectedStatus,
         notes: notes,
         evidencePhotoPaths: _evidencePhotos.map((photo) => photo.path).toList(),
+        progressPercent: _selectedStatus == MaintenanceTaskStatus.inProgress
+            ? _stage
+            : null,
       );
       if (!mounted) return;
       setState(() {
@@ -258,6 +263,7 @@ class _UpdateProgressScreenState extends State<UpdateProgressScreen> {
         _evidenceError = null;
         _saved = true;
         _baselineStatus = _selectedStatus;
+        _stage = null;
         _submitting = false;
       });
     } catch (error) {
@@ -326,6 +332,7 @@ class _UpdateProgressScreenState extends State<UpdateProgressScreen> {
     if (!mounted) return;
     setState(() {
       _selectedStatus = _baselineStatus;
+      _stage = null;
       _notesController.clear();
       _validationError = null;
       _evidenceError = null;
@@ -390,6 +397,13 @@ class _UpdateProgressScreenState extends State<UpdateProgressScreen> {
                 task: task,
                 disabled: readOnly,
                 selectedStatus: _selectedStatus,
+                stage: _stage,
+                onStageChanged: readOnly || _submitting
+                    ? null
+                    : (stage) => setState(() {
+                        _stage = stage;
+                        _saved = false;
+                      }),
                 notesController: _notesController,
                 minNotesLength: _minNotesLength,
                 validationError: _validationError,
@@ -462,6 +476,8 @@ class _UpdateProgressForm extends StatelessWidget {
     required this.task,
     required this.disabled,
     required this.selectedStatus,
+    required this.stage,
+    required this.onStageChanged,
     required this.notesController,
     required this.minNotesLength,
     required this.validationError,
@@ -487,6 +503,8 @@ class _UpdateProgressForm extends StatelessWidget {
   final FocusNode notesFocus;
   final ValueChanged<int> onRemoveEvidence;
   final MaintenanceTaskStatus selectedStatus;
+  final int? stage;
+  final ValueChanged<int?>? onStageChanged;
   final TextEditingController notesController;
   final int minNotesLength;
   final String? validationError;
@@ -582,6 +600,14 @@ class _UpdateProgressForm extends StatelessWidget {
                   ? null
                   : () => onStatusChanged!(MaintenanceTaskStatus.failed),
             ),
+            if (selectedStatus == MaintenanceTaskStatus.inProgress) ...[
+              const SizedBox(height: AppSpacing.lg),
+              _WorkStagePicker(
+                current: task.progressPercent,
+                value: stage,
+                onChanged: onStageChanged,
+              ),
+            ],
             const SizedBox(height: AppSpacing.lg),
             Text(
               selectedStatus == MaintenanceTaskStatus.failed
@@ -714,6 +740,55 @@ class _UpdateProgressForm extends StatelessWidget {
           ],
         ),
       ],
+    );
+  }
+}
+
+/// Crews say how far along the work is in plain stages, matching web. Only
+/// stages above the saved value are offered; 100% comes from completion.
+class _WorkStagePicker extends StatelessWidget {
+  const _WorkStagePicker({
+    required this.current,
+    required this.value,
+    required this.onChanged,
+  });
+
+  static const stages = <int, String>{
+    25: 'Work started (25%)',
+    50: 'About halfway (50%)',
+    75: 'Nearly done (75%)',
+  };
+
+  final int? current;
+  final int? value;
+  final ValueChanged<int?>? onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final saved = current;
+    return DropdownButtonFormField<int?>(
+      key: const ValueKey('maintenance-work-stage'),
+      initialValue: value,
+      isExpanded: true,
+      decoration: const InputDecoration(
+        labelText: 'How far along is the work?',
+      ),
+      items: [
+        DropdownMenuItem<int?>(
+          value: null,
+          child: Text(
+            saved == null ? 'Keep as it is' : 'Keep at $saved%',
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+        for (final entry in stages.entries)
+          if (saved == null || entry.key > saved)
+            DropdownMenuItem<int?>(
+              value: entry.key,
+              child: Text(entry.value, overflow: TextOverflow.ellipsis),
+            ),
+      ],
+      onChanged: onChanged,
     );
   }
 }
