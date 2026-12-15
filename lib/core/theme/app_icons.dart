@@ -68,14 +68,15 @@ abstract final class AppIcons {
   static const IconData myLocation = LucideIcons.crosshair;
   static const IconData calendar = LucideIcons.calendar;
   static const IconData refresh = LucideIcons.refreshCw;
-  static const IconData verify = LucideIcons.shieldCheck;
+  static const IconData verify = LucideIcons.badgeCheck;
 
   // Report status — pair with the matching [AppColors] status color and a
   // text label; color/icon alone must never carry meaning (§19.3 Rule 3).
   static const IconData statusSubmitted = LucideIcons.sendHorizontal;
-  static const IconData statusUnderReview = LucideIcons.clock;
+  static const IconData statusUnderReview = LucideIcons.fileSearch;
   static const IconData statusAssigned = LucideIcons.userCheck;
-  static const IconData statusInProgress = LucideIcons.loaderCircle;
+  static const IconData statusInProgress = LucideIcons.hardHat;
+  static const IconData statusPendingApproval = LucideIcons.clipboardCheck;
   static const IconData statusResolved = LucideIcons.circleCheckBig;
   static const IconData statusRejected = LucideIcons.circleX;
 
@@ -112,12 +113,10 @@ abstract final class AppIcons {
   static const IconData team = LucideIcons.users;
   static const IconData teamLead = LucideIcons.crown;
 
-  /// Same glyph as [ministrySupervisor] — the classic civic/government
-  /// building silhouette (columns + dome) reads clearly as "a municipality"
-  /// the way a generic office tower ([systemAdministrator]'s `building2`)
-  /// doesn't; that one reads as a corporate/organization icon instead. Same
-  /// reuse pattern as [citizen]/[profile] both aliasing the plain user icon.
-  static const IconData municipality = LucideIcons.landmark;
+  /// A municipal or district assembly: a local place, not a head office.
+  /// `mapPinHouse` keeps it apart from [ministrySupervisor]'s `landmark`
+  /// (national government) without the corporate read of `building2`.
+  static const IconData municipality = LucideIcons.mapPinHouse;
 
   // Content & reporting.
   static const IconData report = LucideIcons.fileText;

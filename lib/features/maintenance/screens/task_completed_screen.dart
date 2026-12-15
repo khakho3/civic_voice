@@ -123,7 +123,7 @@ class _TaskCompletedContent extends StatelessWidget {
     final resolvedAsFailed = task.status == MaintenanceTaskStatus.failed;
     final team = MaintenanceTaskDirectory.instance.teamForTask(task);
     final statusIcon = pending
-        ? AppIcons.verify
+        ? AppIcons.statusPendingApproval
         : resolvedAsFailed
         ? AppIcons.statusRejected
         : AppIcons.statusResolved;
