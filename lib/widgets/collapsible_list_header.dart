@@ -2,6 +2,7 @@ import 'dart:ui';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/gestures.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 
 import '../core/theme/app_theme.dart';
@@ -73,6 +74,28 @@ class _CollapsibleListHeaderState extends State<CollapsibleListHeader>
       parent: _railOverlay,
       curve: AppMotionCurve.decelerate,
     );
+    _railOverlay.addListener(_onRailProgress);
+    // Runs after the final value's listeners, so the last frame of an
+    // anchored ease is still corrected.
+    _railOverlay.addStatusListener((status) {
+      if (!_railOverlay.isAnimating) _anchorDuringSnap = false;
+    });
+  }
+
+  bool _railWasAtRest = true;
+  bool _railWasCollapsed = false;
+  bool _anchorDuringSnap = false;
+
+  void _onRailProgress() {
+    if (_anchorDuringSnap) _correctNextLayout = true;
+    final value = _railOverlay.value;
+    final atRest = value == 0 || value == 1;
+    final collapsed = value >= 0.5;
+    if (atRest != _railWasAtRest || collapsed != _railWasCollapsed) {
+      _railWasAtRest = atRest;
+      _railWasCollapsed = collapsed;
+      if (mounted) setState(() {});
+    }
   }
 
   @override
@@ -127,116 +150,136 @@ class _CollapsibleListHeaderState extends State<CollapsibleListHeader>
     }
   }
 
-  bool _railCollapsed = false;
-  double _railAccumulated = 0;
-  final _railKey = GlobalKey();
-  bool _adjustingRail = false;
+  // Collapsed-rail mode (Telegram style). [_railOverlay] holds the
+  // progress from the full header (0) to the compact rail (1). A drag moves
+  // it by the same pixels the finger moves, so the header's bottom edge and
+  // the list travel together; it only snaps to the nearer end once the
+  // scroll settles, and any new drag stops that snap where it is.
+  final _expandedKey = GlobalKey();
+  final _railChildKey = GlobalKey();
+  double _expandedHeight = 0;
+  double _railHeight = 0;
   double? _railListTop;
-  int _railTransition = 0;
+  bool _correctNextLayout = false;
   ScrollNotification? _lastRailScroll;
+
+  bool get _railCollapsed => _railOverlay.value >= 0.5;
+
+  // The list's top edge travels the full header height: once folded, the
+  // list runs behind the frosted rail.
+  double get _travel => _expandedHeight.clamp(1.0, 10000.0);
 
   void _revealRailAtTop() {
     final notification = _lastRailScroll;
     final context = notification?.context;
-    if (!_railCollapsed ||
+    if (_railOverlay.value == 0 ||
         notification == null ||
         context == null ||
         !context.mounted) {
       return;
     }
     final position = Scrollable.maybeOf(context)?.position;
-    if (position != null && position.pixels <= 4) {
-      _setRailCollapsed(false, notification);
-    }
+    if (position != null && position.pixels <= 4) _snapRail(0);
   }
 
-  void _setRailCollapsed(bool collapsed, ScrollNotification notification) {
-    if (_railCollapsed == collapsed) return;
-    final height = _railKey.currentContext?.size?.height ?? 0;
-    // Keep short lists expanded: reclaiming header height must not erase
-    // their scroll range and strand the person in the compact mode.
-    if (collapsed &&
-        (notification.metrics.maxScrollExtent <= height ||
-            notification.metrics.pixels < height)) {
-      return;
-    }
-    _adjustingRail = true;
-    _railTransition++;
-    _railOverlay.duration = AppMotion.duration(
-      context,
-      AppMotionDuration.standard,
-    );
-    if (_railOverlay.duration == Duration.zero) {
-      _railOverlay.value = collapsed ? 1 : 0;
+  void _snapRail(double target) {
+    final duration = AppMotion.duration(context, AppMotionDuration.standard);
+    if (duration == Duration.zero) {
+      _railOverlay.value = target;
     } else {
-      _railOverlay.animateTo(collapsed ? 1 : 0);
+      _railOverlay.animateTo(
+        target,
+        duration:
+            duration * (_railOverlay.value - target).abs().clamp(0.3, 1.0),
+        curve: AppMotionCurve.decelerate,
+      );
     }
-    setState(() => _railCollapsed = collapsed);
-    if (AppMotion.duration(context, AppMotionDuration.standard) ==
-        Duration.zero) {
-      _finishRailTransition();
-    }
+    setState(() {});
   }
 
-  void _finishRailTransition() {
-    final transition = _railTransition;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || transition != _railTransition) return;
-      _adjustingRail = false;
-    });
+  void _moveRail(double pixels) {
+    final next = (_railOverlay.value + pixels / _travel).clamp(0.0, 1.0);
+    if (next == _railOverlay.value) return;
+    _railOverlay.stop();
+    _correctNextLayout = true;
+    _railOverlay.value = next;
   }
 
   void _correctRailOrigin(double top) {
     final previousTop = _railListTop;
     _railListTop = top;
+    final correct = _correctNextLayout;
+    _correctNextLayout = false;
     final scrollContext = _lastRailScroll?.context;
-    if (_adjustingRail &&
-        _railCollapsed &&
-        previousTop != null &&
-        scrollContext != null &&
-        scrollContext.mounted) {
-      final position = Scrollable.maybeOf(scrollContext)?.position;
-      if (position != null &&
-          position.hasContentDimensions &&
-          !position.outOfRange) {
-        final target = (position.pixels + top - previousTop).clamp(
-          position.minScrollExtent,
-          position.maxScrollExtent,
-        );
-        // Layout correction preserves the held drag and fling activity.
-        position.correctBy(target - position.pixels);
-      }
+    if (!correct ||
+        previousTop == null ||
+        scrollContext == null ||
+        !scrollContext.mounted) {
+      return;
+    }
+    final position = Scrollable.maybeOf(scrollContext)?.position;
+    if (position != null &&
+        position.hasContentDimensions &&
+        !position.outOfRange) {
+      final target = (position.pixels + top - previousTop).clamp(
+        position.minScrollExtent,
+        position.maxScrollExtent,
+      );
+      // Layout correction preserves the held drag and fling activity, so
+      // the header absorbs the finger's travel instead of the list.
+      position.correctBy(target - position.pixels);
     }
   }
 
-  /// Collapsed-rail mode: expand only at the true top (or by pulling down
-  /// there); collapse after a deliberate downward scroll; ignore upward
-  /// scrolling in between.
+  /// Collapsed-rail mode: the header folds into the rail with the finger
+  /// while scrolling down, unfolds only at the true top (scrolling or
+  /// pulling up there), and ignores upward scrolling in between.
   bool _onRailScroll(ScrollNotification notification) {
     if (notification.depth != 0 || notification.metrics.axis != Axis.vertical) {
       return false;
     }
     _lastRailScroll = notification;
-    if (notification is ScrollUpdateNotification) {
+    final metrics = notification.metrics;
+    final atTop = metrics.pixels <= metrics.minScrollExtent + 0.5;
+    if (notification is ScrollStartNotification) {
+      if (notification.dragDetails != null) _railOverlay.stop();
+    } else if (notification is ScrollUpdateNotification) {
       final delta = notification.scrollDelta ?? 0;
-      if (notification.metrics.pixels <= 4 && delta < 0) {
-        _railAccumulated = 0;
-        _setRailCollapsed(false, notification);
-        return false;
-      }
-      if (delta <= 0) {
-        _railAccumulated = 0;
-        return false;
-      }
-      _railAccumulated += delta;
-      if (!_railCollapsed && _railAccumulated > _directionThreshold) {
-        _setRailCollapsed(true, notification);
+      final position = Scrollable.maybeOf(notification.context!)?.position;
+      // A programmatic jump (no drag, no fling) eases the fold instead of
+      // cutting it, keeping the content where the jump put it.
+      final jumped =
+          notification.dragDetails == null &&
+          position != null &&
+          !position.isScrollingNotifier.value;
+      if (delta > 0) {
+        // Keep short lists expanded: reclaiming header height must not
+        // erase their scroll range and strand the person in the rail.
+        if (_railOverlay.value < 1 && metrics.maxScrollExtent > _travel) {
+          if (jumped) {
+            _anchorDuringSnap = true;
+            _snapRail(1);
+          } else {
+            _moveRail(delta);
+          }
+        }
+      } else if (delta < 0 && atTop) {
+        _moveRail(delta);
       }
     } else if (notification is OverscrollNotification &&
         notification.overscroll < 0 &&
-        notification.metrics.pixels <= 4 &&
-        _railCollapsed) {
-      _setRailCollapsed(false, notification);
+        atTop &&
+        _railOverlay.value > 0) {
+      _railOverlay.stop();
+      _railOverlay.value =
+          (_railOverlay.value + notification.overscroll / _travel).clamp(
+            0.0,
+            1.0,
+          );
+      setState(() {});
+    } else if (notification is ScrollEndNotification) {
+      final value = _railOverlay.value;
+      if (value > 0 && value < 1) _snapRail(value >= 0.5 ? 1 : 0);
     }
     return false;
   }
@@ -294,11 +337,27 @@ class _CollapsibleListHeaderState extends State<CollapsibleListHeader>
   Widget build(BuildContext context) {
     final rail = widget.collapsedHeader;
     if (rail != null) {
-      final duration = AppMotion.duration(context, AppMotionDuration.standard);
-      final activeHeader = KeyedSubtree(
-        key: ValueKey(_railCollapsed ? 'collapsed_rail' : 'expanded_header'),
-        child: _railCollapsed ? rail : widget.header,
-      );
+      final collapsed = _railCollapsed;
+      final atRest = _railOverlay.value == 0 || _railOverlay.value == 1;
+      Widget layer(
+        Widget child, {
+        required bool active,
+        required Key key,
+        required ValueChanged<double> onHeight,
+      }) {
+        final measured = _MeasureHeight(onHeight: onHeight, child: child);
+        if (active) return KeyedSubtree(key: key, child: measured);
+        // At rest the hidden layer stays laid out (so its height is known
+        // before the next fold) but is offstage: not painted, hit, focused
+        // or found. It only joins the screen while the fold is in motion.
+        return Offstage(
+          offstage: atRest,
+          child: IgnorePointer(
+            child: ExcludeFocus(child: ExcludeSemantics(child: measured)),
+          ),
+        );
+      }
+
       return Listener(
         onPointerSignal: (event) {
           if (event is PointerScrollEvent && event.scrollDelta.dy < 0) {
@@ -317,65 +376,58 @@ class _CollapsibleListHeaderState extends State<CollapsibleListHeader>
           },
           child: NotificationListener<ScrollNotification>(
             onNotification: _onScrollNotification,
-            child: CustomMultiChildLayout(
-              delegate: _SearchRailLayout(
-                _railOverlayCurve,
-                _correctRailOrigin,
-              ),
-              children: [
-                LayoutId(id: _RailSlot.list, child: widget.child),
-                LayoutId(
-                  id: _RailSlot.fog,
-                  child: IgnorePointer(
-                    child: FadeTransition(
-                      opacity: _railOverlayCurve,
-                      child: const _SearchRailFog(),
+            child: ClipRect(
+              child: CustomMultiChildLayout(
+                delegate: _SearchRailLayout(
+                  _railOverlay,
+                  _correctRailOrigin,
+                  () => (_expandedHeight, _railHeight),
+                ),
+                children: [
+                  LayoutId(id: _RailSlot.list, child: widget.child),
+                  LayoutId(
+                    id: _RailSlot.fog,
+                    child: IgnorePointer(
+                      child: FadeTransition(
+                        opacity: _railOverlayCurve,
+                        child: const _SearchRailFog(),
+                      ),
                     ),
                   ),
-                ),
-                LayoutId(
-                  id: _RailSlot.header,
-                  child: ClipRect(
-                    key: _railKey,
-                    child: duration == Duration.zero
-                        ? KeyedSubtree(
-                            key: const ValueKey('collapsible_header'),
-                            child: activeHeader,
-                          )
-                        : AnimatedSize(
-                            key: const ValueKey('collapsible_header'),
-                            duration: duration,
-                            curve: AppMotionCurve.decelerate,
-                            alignment: Alignment.topCenter,
-                            onEnd: _finishRailTransition,
-                            child: AnimatedSwitcher(
-                              duration: duration,
-                              layoutBuilder: (current, previous) => Stack(
-                                alignment: Alignment.topCenter,
-                                clipBehavior: Clip.none,
-                                children: [
-                                  for (final outgoing in previous)
-                                    Positioned(
-                                      top: 0,
-                                      left: 0,
-                                      right: 0,
-                                      child: IgnorePointer(
-                                        child: ExcludeFocus(
-                                          child: ExcludeSemantics(
-                                            child: outgoing,
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  ?current,
-                                ],
-                              ),
-                              child: activeHeader,
-                            ),
-                          ),
+                  LayoutId(
+                    id: _RailSlot.frame,
+                    child: IgnorePointer(
+                      child: SizedBox.expand(
+                        key: ValueKey('collapsible_header'),
+                      ),
+                    ),
                   ),
-                ),
-              ],
+                  LayoutId(
+                    id: _RailSlot.expanded,
+                    child: FadeTransition(
+                      opacity: ReverseAnimation(_railOverlay),
+                      child: layer(
+                        KeyedSubtree(key: _expandedKey, child: widget.header),
+                        active: !collapsed,
+                        key: const ValueKey('expanded_header'),
+                        onHeight: (h) => _expandedHeight = h,
+                      ),
+                    ),
+                  ),
+                  LayoutId(
+                    id: _RailSlot.rail,
+                    child: FadeTransition(
+                      opacity: _railOverlay,
+                      child: layer(
+                        KeyedSubtree(key: _railChildKey, child: rail),
+                        active: collapsed,
+                        key: const ValueKey('collapsed_rail'),
+                        onHeight: (h) => _railHeight = h,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -402,21 +454,26 @@ class _CollapsibleListHeaderState extends State<CollapsibleListHeader>
 
 // Paint the list first, then the frost and controls. A translucent Column
 // sibling cannot blur a list that is laid out entirely below it.
-enum _RailSlot { list, fog, header }
+enum _RailSlot { list, fog, frame, expanded, rail }
 
 class _SearchRailLayout extends MultiChildLayoutDelegate {
-  _SearchRailLayout(this.overlay, this.correctOrigin)
-    : super(relayout: overlay);
-  final Animation<double> overlay;
+  _SearchRailLayout(this.progress, this.correctOrigin, this.heights)
+    : super(relayout: progress);
+  final Animation<double> progress;
   final ValueChanged<double> correctOrigin;
+  final (double, double) Function() heights;
 
   @override
   void performLayout(Size size) {
-    final header = layoutChild(
-      _RailSlot.header,
-      BoxConstraints.tightFor(width: size.width),
-    );
-    final top = header.height * (1 - overlay.value);
+    final width = BoxConstraints.tightFor(width: size.width);
+    layoutChild(_RailSlot.expanded, width);
+    layoutChild(_RailSlot.rail, width);
+    final (expanded, rail) = heights();
+    final t = progress.value;
+    // The list's top follows the finger the whole header height, ending
+    // behind the frosted rail; the visible chrome eases to the rail height.
+    final top = expanded * (1 - t);
+    final chrome = expanded + (rail - expanded) * t;
     correctOrigin(top);
     layoutChild(
       _RailSlot.list,
@@ -425,10 +482,18 @@ class _SearchRailLayout extends MultiChildLayoutDelegate {
     positionChild(_RailSlot.list, Offset(0, top));
     layoutChild(
       _RailSlot.fog,
-      BoxConstraints.tight(Size(size.width, header.height + 32)),
+      BoxConstraints.tight(Size(size.width, chrome + 32)),
     );
     positionChild(_RailSlot.fog, Offset.zero);
-    positionChild(_RailSlot.header, Offset.zero);
+    layoutChild(
+      _RailSlot.frame,
+      BoxConstraints.tight(Size(size.width, chrome)),
+    );
+    positionChild(_RailSlot.frame, Offset.zero);
+    // Both layers keep their bottom on the moving edge: the full header
+    // slides up under the top of the screen as the rail fades in.
+    positionChild(_RailSlot.expanded, Offset(0, top - expanded));
+    positionChild(_RailSlot.rail, Offset(0, chrome - rail));
   }
 
   @override
@@ -469,4 +534,32 @@ class _FogMaskPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_FogMaskPainter oldDelegate) => false;
+}
+
+/// Reports its child's laid-out height, even while an [Offstage] ancestor
+/// hides it, so the fold distance is known before the hidden layer shows.
+class _MeasureHeight extends SingleChildRenderObjectWidget {
+  const _MeasureHeight({required this.onHeight, super.child});
+  final ValueChanged<double> onHeight;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderMeasureHeight(onHeight);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderMeasureHeight renderObject,
+  ) => renderObject.onHeight = onHeight;
+}
+
+class _RenderMeasureHeight extends RenderProxyBox {
+  _RenderMeasureHeight(this.onHeight);
+  ValueChanged<double> onHeight;
+
+  @override
+  void performLayout() {
+    super.performLayout();
+    onHeight(size.height);
+  }
 }
