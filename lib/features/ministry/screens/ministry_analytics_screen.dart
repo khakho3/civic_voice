@@ -2,7 +2,9 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../../../widgets/civic_filter_chip.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../widgets/app_dropdown_field.dart';
 import '../../../widgets/app_state_message.dart';
 import '../../../widgets/collapsible_list_header.dart';
 import '../../../widgets/glass_card.dart';
@@ -45,6 +47,7 @@ class MinistryAnalyticsScreen extends StatefulWidget {
     this.onViewReportInsights,
     this.data,
     this.dataForRange,
+    this.onRefresh,
   });
 
   final MinistryAnalyticsViewState initialState;
@@ -66,6 +69,7 @@ class MinistryAnalyticsScreen extends StatefulWidget {
   final VoidCallback? onViewReportInsights;
   final MinistryAnalyticsData? data;
   final MinistryAnalyticsData Function(AnalyticsDateRange range)? dataForRange;
+  final Future<void> Function()? onRefresh;
 
   @override
   State<MinistryAnalyticsScreen> createState() =>
@@ -74,30 +78,47 @@ class MinistryAnalyticsScreen extends StatefulWidget {
 
 class _MinistryAnalyticsScreenState extends State<MinistryAnalyticsScreen> {
   late MinistryAnalyticsViewState _state = widget.initialState;
-  MinistryAnalyticsData get _data =>
-      widget.dataForRange?.call(_dateRange) ??
-      widget.data ??
-      MinistryAnalyticsData.mock();
+  MinistryAnalyticsData? get _data =>
+      widget.dataForRange?.call(_dateRange) ?? widget.data;
   AnalyticsDimension _dimension = AnalyticsDimension.category;
-  AnalyticsDateRange _dateRange = AnalyticsDateRange.last30Days;
+  AnalyticsDateRange _dateRange = AnalyticsDateRange.allTime;
 
-  void _retry() {
-    setState(() => _state = MinistryAnalyticsViewState.loading);
-    Future.delayed(const Duration(milliseconds: 500), () {
-      if (mounted) setState(() => _state = MinistryAnalyticsViewState.loaded);
-    });
+  @override
+  void didUpdateWidget(covariant MinistryAnalyticsScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.initialState != widget.initialState) {
+      _state = widget.initialState;
+    }
+  }
+
+  Future<void> _requestRefresh() async {
+    // The data directory owns success/failure state. Do not turn a retry into
+    // a local success merely because a timer elapsed.
+    try {
+      await widget.onRefresh?.call();
+    } catch (_) {
+      if (mounted) setState(() => _state = MinistryAnalyticsViewState.error);
+    }
   }
 
   void _clearFilters() {
     setState(() {
       _dimension = AnalyticsDimension.category;
-      _dateRange = AnalyticsDateRange.last30Days;
+      _dateRange = AnalyticsDateRange.allTime;
       _state = MinistryAnalyticsViewState.loaded;
     });
   }
 
   @override
   Widget build(BuildContext context) {
+    final data = _data;
+    final displayState = _state == MinistryAnalyticsViewState.loaded
+        ? data == null
+              ? MinistryAnalyticsViewState.empty
+              : data.totalReports == 0
+              ? MinistryAnalyticsViewState.noResults
+              : MinistryAnalyticsViewState.loaded
+        : _state;
     // Empty/No Results keep the chrome fixed (not collapsible) rather than
     // wrapping it in CollapsibleListHeader like Loaded does: their content
     // is a short, centered state card with nothing to scroll, so there's no
@@ -105,8 +126,8 @@ class _MinistryAnalyticsScreenState extends State<MinistryAnalyticsScreen> {
     // Unauthorized go a step further and disable the chrome entirely, same
     // as before.
     final chromeEnabled =
-        _state == MinistryAnalyticsViewState.empty ||
-        _state == MinistryAnalyticsViewState.noResults;
+        displayState == MinistryAnalyticsViewState.empty ||
+        displayState == MinistryAnalyticsViewState.noResults;
 
     return MinistryScaffold(
       selectedTab: MinistryTab.analytics,
@@ -119,25 +140,34 @@ class _MinistryAnalyticsScreenState extends State<MinistryAnalyticsScreen> {
         }
         if (tab == MinistryTab.reports) widget.onNavigateToReports?.call();
       },
-      body: switch (_state) {
+      body: (switch (displayState) {
         MinistryAnalyticsViewState.loading => const _LoadingSkeleton(),
         MinistryAnalyticsViewState.loaded => Padding(
           padding: EdgeInsets.only(
             top: MinistryScaffold.contentPadding(context).top,
           ),
-          child: CollapsibleListHeader(
-            header: _FilterChrome(
-              dateRange: _dateRange,
-              dimension: _dimension,
-              enabled: true,
-              onDateRangeChanged: (r) => setState(() => _dateRange = r),
-              onDimensionSelected: (d) => setState(() => _dimension = d),
-            ),
-            child: _AnalyticsContent(
-              data: _data,
-              dimension: _dimension,
-              onViewReportInsights: widget.onViewReportInsights,
-            ),
+          child: Column(
+            children: [
+              _DimensionFilterRow(
+                dimension: _dimension,
+                enabled: true,
+                onDimensionSelected: (d) => setState(() => _dimension = d),
+              ),
+              Expanded(
+                child: CollapsibleListHeader(
+                  header: _DateRangeFilter(
+                    dateRange: _dateRange,
+                    enabled: true,
+                    onDateRangeChanged: (r) => setState(() => _dateRange = r),
+                  ),
+                  child: _AnalyticsContent(
+                    data: data!,
+                    dimension: _dimension,
+                    onViewReportInsights: widget.onViewReportInsights,
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
         _ => Column(
@@ -155,79 +185,101 @@ class _MinistryAnalyticsScreenState extends State<MinistryAnalyticsScreen> {
                   : null,
             ),
             Expanded(
-              child: switch (_state) {
-                MinistryAnalyticsViewState.loading ||
-                MinistryAnalyticsViewState.loaded => const SizedBox.shrink(),
-                MinistryAnalyticsViewState.empty => Padding(
-                  padding: const EdgeInsets.all(AppSpacing.md),
-                  child: AppStateMessage(
-                    icon: AppIcons.noDataFile,
-                    badgeColor: AppColors.primary,
-                    title: 'No Analytics Available',
-                    message:
-                        'Aggregated analytics will appear here once '
-                        'reports are available.',
-                    primaryActionLabel: 'Refresh',
-                    onPrimaryAction: _retry,
+              child: Padding(
+                padding: EdgeInsets.only(
+                  bottom: MinistryScaffold.contentPadding(context).bottom,
+                ),
+                child: LayoutBuilder(
+                  builder: (context, constraints) => SingleChildScrollView(
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        minHeight: constraints.maxHeight,
+                      ),
+                      child: (switch (displayState) {
+                        MinistryAnalyticsViewState.loading =>
+                          const SizedBox.shrink(),
+                        MinistryAnalyticsViewState.loaded =>
+                          const SizedBox.shrink(),
+                        MinistryAnalyticsViewState.empty => Padding(
+                          padding: const EdgeInsets.all(AppSpacing.md),
+                          child: AppStateMessage(
+                            icon: AppIcons.noDataFile,
+                            badgeColor: AppColors.primary,
+                            title: 'No Analytics Available',
+                            message:
+                                'Aggregated analytics will appear here once '
+                                'reports are available.',
+                            primaryActionLabel: 'Refresh',
+                            onPrimaryAction: widget.onRefresh == null
+                                ? null
+                                : _requestRefresh,
+                          ),
+                        ),
+                        MinistryAnalyticsViewState.noResults => Padding(
+                          padding: const EdgeInsets.all(AppSpacing.md),
+                          child: AppStateMessage(
+                            icon: AppIcons.noFilterMatch,
+                            badgeColor: AppColors.primary,
+                            title: 'No Results',
+                            message:
+                                'No aggregated analytics match the selected '
+                                'filters.',
+                            primaryActionLabel: 'Clear Filters',
+                            onPrimaryAction: _clearFilters,
+                          ),
+                        ),
+                        MinistryAnalyticsViewState.offline => Padding(
+                          padding: const EdgeInsets.all(AppSpacing.md),
+                          child: AppStateMessage(
+                            icon: AppIcons.offline,
+                            badgeColor: AppColors.error,
+                            title: 'You\'re offline',
+                            message:
+                                'Check your connection and retry loading '
+                                'analytics.',
+                            primaryActionLabel: 'Retry connection',
+                            onPrimaryAction: widget.onRefresh == null
+                                ? null
+                                : _requestRefresh,
+                            primaryActionColor: AppColors.error,
+                          ),
+                        ),
+                        MinistryAnalyticsViewState.error => Padding(
+                          padding: const EdgeInsets.all(AppSpacing.md),
+                          child: AppStateMessage(
+                            icon: AppIcons.warning,
+                            badgeColor: AppColors.error,
+                            title: 'Unable to Load Analytics',
+                            message:
+                                'The analytics service could not return '
+                                'aggregated data right now.',
+                            primaryActionLabel: 'Try again',
+                            onPrimaryAction: widget.onRefresh == null
+                                ? null
+                                : _requestRefresh,
+                            primaryActionColor: AppColors.error,
+                          ),
+                        ),
+                        MinistryAnalyticsViewState.unauthorized => Padding(
+                          padding: const EdgeInsets.all(AppSpacing.md),
+                          child: const AppStateMessage(
+                            icon: AppIcons.permissionDenied,
+                            badgeColor: AppColors.error,
+                            title: 'Unauthorized Access',
+                            message:
+                                'This read-only ministry analytics screen '
+                                'requires supervisor permissions.',
+                          ),
+                        ),
+                      }),
+                    ),
                   ),
                 ),
-                MinistryAnalyticsViewState.noResults => Padding(
-                  padding: const EdgeInsets.all(AppSpacing.md),
-                  child: AppStateMessage(
-                    icon: AppIcons.noFilterMatch,
-                    badgeColor: AppColors.primary,
-                    title: 'No Results',
-                    message:
-                        'No aggregated analytics match the selected '
-                        'filters.',
-                    primaryActionLabel: 'Clear Filters',
-                    onPrimaryAction: _clearFilters,
-                  ),
-                ),
-                MinistryAnalyticsViewState.offline => Padding(
-                  padding: const EdgeInsets.all(AppSpacing.md),
-                  child: AppStateMessage(
-                    icon: AppIcons.offline,
-                    badgeColor: AppColors.error,
-                    title: 'You\'re offline',
-                    message:
-                        'Check your connection and retry loading '
-                        'analytics.',
-                    primaryActionLabel: 'Retry connection',
-                    onPrimaryAction: _retry,
-                    primaryActionColor: AppColors.error,
-                  ),
-                ),
-                MinistryAnalyticsViewState.error => Padding(
-                  padding: const EdgeInsets.all(AppSpacing.md),
-                  child: AppStateMessage(
-                    icon: AppIcons.warning,
-                    badgeColor: AppColors.error,
-                    title: 'Unable to Load Analytics',
-                    message:
-                        'The analytics service could not return '
-                        'aggregated data right now.',
-                    primaryActionLabel: 'Try again',
-                    onPrimaryAction: _retry,
-                    primaryActionColor: AppColors.error,
-                  ),
-                ),
-                MinistryAnalyticsViewState.unauthorized => Padding(
-                  padding: const EdgeInsets.all(AppSpacing.md),
-                  child: const AppStateMessage(
-                    icon: AppIcons.permissionDenied,
-                    badgeColor: AppColors.error,
-                    title: 'Unauthorized Access',
-                    message:
-                        'This read-only ministry analytics screen '
-                        'requires supervisor permissions.',
-                  ),
-                ),
-              },
+              ),
             ),
           ],
         ),
-      },
+      }),
     );
   }
 }
@@ -253,8 +305,36 @@ class _FilterChrome extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    final textTheme = Theme.of(context).textTheme;
+    return Column(
+      children: [
+        _DateRangeFilter(
+          dateRange: dateRange,
+          enabled: enabled,
+          onDateRangeChanged: onDateRangeChanged,
+        ),
+        _DimensionFilterRow(
+          dimension: dimension,
+          enabled: enabled,
+          onDimensionSelected: onDimensionSelected,
+        ),
+      ],
+    );
+  }
+}
+
+class _DateRangeFilter extends StatelessWidget {
+  const _DateRangeFilter({
+    required this.dateRange,
+    required this.enabled,
+    this.onDateRangeChanged,
+  });
+
+  final AnalyticsDateRange dateRange;
+  final bool enabled;
+  final ValueChanged<AnalyticsDateRange>? onDateRangeChanged;
+
+  @override
+  Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(
         AppSpacing.md,
@@ -262,117 +342,59 @@ class _FilterChrome extends StatelessWidget {
         AppSpacing.md,
         AppSpacing.sm,
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // A real DropdownButton — matches Admin System Activity's own
-          // date-range control (_TimeRangeDropdown) — rather than a modal
-          // bottom sheet, so the same kind of filter opens the same way
-          // everywhere in the app.
-          Material(
-            color: colorScheme.surfaceContainer,
-            borderRadius: AppComponentRadius.inputField,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
-              child: DropdownButtonHideUnderline(
-                child: DropdownButton<AnalyticsDateRange>(
-                  value: dateRange,
-                  isExpanded: true,
-                  borderRadius: AppComponentRadius.inputField,
-                  icon: Icon(
-                    AppIcons.chevronDown,
-                    size: AppIconSize.md,
-                    color: colorScheme.onSurfaceVariant,
-                  ),
-                  style: textTheme.bodyLarge?.copyWith(
-                    color: colorScheme.onSurface,
-                  ),
-                  selectedItemBuilder: (context) => [
-                    for (final range in AnalyticsDateRange.values)
-                      Row(
-                        children: [
-                          Icon(
-                            AppIcons.calendar,
-                            size: AppIconSize.md,
-                            color: colorScheme.onSurfaceVariant,
-                          ),
-                          const SizedBox(width: AppSpacing.sm),
-                          Text(range.label),
-                        ],
-                      ),
-                  ],
-                  items: [
-                    for (final range in AnalyticsDateRange.values)
-                      DropdownMenuItem(value: range, child: Text(range.label)),
-                  ],
-                  onChanged: enabled
-                      ? (selected) {
-                          if (selected != null) {
-                            onDateRangeChanged?.call(selected);
-                          }
-                        }
-                      : null,
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          SizedBox(
-            height: 40,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              itemCount: AnalyticsDimension.values.length,
-              separatorBuilder: (_, _) => const SizedBox(width: AppSpacing.xs),
-              itemBuilder: (context, index) {
-                final option = AnalyticsDimension.values[index];
-                final selected = option == dimension;
-                return _DimensionChip(
-                  label: option.label,
-                  selected: selected,
-                  onTap: enabled
-                      ? () => onDimensionSelected?.call(option)
-                      : null,
-                );
-              },
-            ),
-          ),
+      child: AppDropdownField<AnalyticsDateRange>(
+        hint: '',
+        value: dateRange,
+        leadingIcon: AppIcons.calendar,
+        glass: true,
+        items: [
+          for (final range in AnalyticsDateRange.values)
+            AppDropdownItem(value: range, label: range.label),
         ],
+        onChanged: enabled
+            ? (selected) {
+                if (selected != null) onDateRangeChanged?.call(selected);
+              }
+            : null,
       ),
     );
   }
 }
 
-class _DimensionChip extends StatelessWidget {
-  const _DimensionChip({
-    required this.label,
-    required this.selected,
-    this.onTap,
+class _DimensionFilterRow extends StatelessWidget {
+  const _DimensionFilterRow({
+    required this.dimension,
+    required this.enabled,
+    this.onDimensionSelected,
   });
 
-  final String label;
-  final bool selected;
-  final VoidCallback? onTap;
+  final AnalyticsDimension dimension;
+  final bool enabled;
+  final ValueChanged<AnalyticsDimension>? onDimensionSelected;
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    return Material(
-      color: selected ? AppColors.primary : colorScheme.surfaceContainer,
-      shape: const StadiumBorder(),
-      child: InkWell(
-        customBorder: const StadiumBorder(),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppSpacing.md,
-            vertical: AppSpacing.sm,
-          ),
-          child: Text(
-            label,
-            style: Theme.of(context).textTheme.labelLarge?.copyWith(
-              color: selected ? Colors.white : colorScheme.onSurfaceVariant,
-            ),
-          ),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.md,
+        AppSpacing.md,
+        AppSpacing.md,
+        AppSpacing.sm,
+      ),
+      child: SizedBox(
+        height: 48,
+        child: ListView.separated(
+          scrollDirection: Axis.horizontal,
+          itemCount: AnalyticsDimension.values.length,
+          separatorBuilder: (_, _) => const SizedBox(width: AppSpacing.xs),
+          itemBuilder: (context, index) {
+            final option = AnalyticsDimension.values[index];
+            return CivicFilterChip(
+              label: option.label,
+              selected: option == dimension,
+              onTap: enabled ? () => onDimensionSelected?.call(option) : null,
+            );
+          },
         ),
       ),
     );
@@ -399,6 +421,11 @@ class _AnalyticsContent extends StatelessWidget {
     final textTheme = Theme.of(context).textTheme;
     final chromeInset = MinistryScaffold.contentPadding(context);
     final breakdown = data.breakdownsByDimension[dimension]!;
+    final breakdownTitle = switch (dimension) {
+      AnalyticsDimension.category => 'Category Resolution Rates',
+      AnalyticsDimension.status => 'Status Distribution',
+      AnalyticsDimension.municipality => 'Municipality Resolution Rates',
+    };
     return ListView(
       padding: EdgeInsets.fromLTRB(
         AppSpacing.md,
@@ -415,8 +442,6 @@ class _AnalyticsContent extends StatelessWidget {
                 child: _StatCard(
                   label: 'Total Reports',
                   value: _formatThousands(data.totalReports),
-                  delta: '+${data.totalReportsChangePercent}%',
-                  deltaColor: AppColors.primary,
                 ),
               ),
               const SizedBox(width: AppSpacing.sm),
@@ -424,8 +449,6 @@ class _AnalyticsContent extends StatelessWidget {
                 child: _StatCard(
                   label: 'Resolution Rate',
                   value: '${data.resolutionRate}%',
-                  delta: '+${data.resolutionRateChangePercent}%',
-                  deltaColor: AppColors.statusResolved,
                 ),
               ),
             ],
@@ -439,7 +462,9 @@ class _AnalyticsContent extends StatelessWidget {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text('Report Trends', style: textTheme.titleMedium),
+                  Expanded(
+                    child: Text('Report Trends', style: textTheme.titleMedium),
+                  ),
                   Icon(
                     AppIcons.trendUp,
                     size: AppIconSize.md,
@@ -448,16 +473,24 @@ class _AnalyticsContent extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: AppSpacing.md),
-              SimpleBarChart(values: data.trendValues),
-              const SizedBox(height: AppSpacing.sm),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(data.trendStartLabel, style: textTheme.bodySmall),
-                  Text(data.trendMidLabel, style: textTheme.bodySmall),
-                  Text(data.trendEndLabel, style: textTheme.bodySmall),
-                ],
+              SimpleBarChart(
+                values: data.trendValues,
+                labels: data.trendBucketLabels.isEmpty
+                    ? null
+                    : data.trendBucketLabels,
               ),
+              if (data.trendBucketLabels.isEmpty) ...[
+                const SizedBox(height: AppSpacing.sm),
+                Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  runSpacing: AppSpacing.xs,
+                  children: [
+                    Text(data.trendStartLabel, style: textTheme.bodySmall),
+                    Text(data.trendMidLabel, style: textTheme.bodySmall),
+                    Text(data.trendEndLabel, style: textTheme.bodySmall),
+                  ],
+                ),
+              ],
             ],
           ),
         ),
@@ -466,10 +499,7 @@ class _AnalyticsContent extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                '${dimension.label} Distribution',
-                style: textTheme.titleMedium,
-              ),
+              Text(breakdownTitle, style: textTheme.titleMedium),
               const SizedBox(height: AppSpacing.md),
               for (final item in breakdown) ...[
                 _BreakdownRow(item: item),
@@ -487,7 +517,9 @@ class _AnalyticsContent extends StatelessWidget {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text('Report Status', style: textTheme.titleMedium),
+                  Expanded(
+                    child: Text('Report Status', style: textTheme.titleMedium),
+                  ),
                   Icon(
                     AppIcons.chartBreakdown,
                     size: AppIconSize.md,
@@ -570,17 +602,10 @@ class _AnalyticsContent extends StatelessWidget {
 }
 
 class _StatCard extends StatelessWidget {
-  const _StatCard({
-    required this.label,
-    required this.value,
-    required this.delta,
-    required this.deltaColor,
-  });
+  const _StatCard({required this.label, required this.value});
 
   final String label;
   final String value;
-  final String delta;
-  final Color deltaColor;
 
   @override
   Widget build(BuildContext context) {
@@ -597,11 +622,6 @@ class _StatCard extends StatelessWidget {
           ),
           const SizedBox(height: AppSpacing.xs),
           Text(value, style: textTheme.headlineSmall),
-          const SizedBox(height: 2),
-          Text(
-            delta,
-            style: textTheme.labelMedium?.copyWith(color: deltaColor),
-          ),
         ],
       ),
     );
@@ -679,17 +699,17 @@ class _TrendInsightsCallout extends StatelessWidget {
             children: [
               Row(
                 children: [
-                  const Icon(
+                  Icon(
                     AppIcons.trendUp,
                     size: AppIconSize.md,
-                    color: AppColors.primary,
+                    color: AppSemanticColors.of(context).actionText,
                   ),
                   const SizedBox(width: AppSpacing.xs),
                   Expanded(
                     child: Text(
                       'Trend Insights',
                       style: textTheme.titleSmall?.copyWith(
-                        color: AppColors.primary,
+                        color: AppSemanticColors.of(context).actionText,
                       ),
                     ),
                   ),
@@ -697,7 +717,7 @@ class _TrendInsightsCallout extends StatelessWidget {
                     Icon(
                       AppIcons.chevronRight,
                       size: AppIconSize.sm,
-                      color: AppColors.primary,
+                      color: AppSemanticColors.of(context).actionText,
                     ),
                 ],
               ),
@@ -716,8 +736,7 @@ class _TrendInsightsCallout extends StatelessWidget {
 // ---------------------------------------------------------------------------
 
 /// A ring chart with one arc segment per slice — the fixed "Report Status"
-/// breakdown. Segment order/angles are illustrative: this is placeholder
-/// data with no live backend to compute exact proportions from yet.
+/// breakdown derived from the selected reporting interval.
 class _StatusDonutPainter extends CustomPainter {
   const _StatusDonutPainter(this.slices);
 

@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import '../../../widgets/account_menu_button.dart';
+
+import '../../../services/app_haptics.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../../../services/notification_directory.dart';
@@ -102,9 +105,24 @@ class MunicipalScaffold extends StatelessWidget {
           viewPadding.bottom +
           (viewInsets.bottom > 0
               ? viewInsets.bottom
-              : AppDimensions.bottomNavHeight),
+              : bottomNavHeight(context)),
     );
   }
+
+  /// Insets for report lists that start below the search and filter rail.
+  static EdgeInsets reportListPadding(BuildContext context) =>
+      EdgeInsets.fromLTRB(
+        AppSpacing.md,
+        AppSpacing.sm,
+        AppSpacing.md,
+        contentPadding(context).bottom + AppSpacing.xl,
+      );
+
+  static double bottomNavHeight(BuildContext context) =>
+      AppDimensions.bottomNavHeight *
+      (MediaQuery.textScalerOf(context).scale(AppFontSize.caption) /
+              AppFontSize.caption)
+          .clamp(1.0, double.infinity);
 
   @override
   Widget build(BuildContext context) {
@@ -191,16 +209,14 @@ class _Header extends StatelessWidget {
                           children: [
                             Image.asset(
                               AppAssets.logoApp,
-                              width: AppIconSize.xl,
-                              height: AppIconSize.xl,
+                              width: AppIconSize.lg,
+                              height: AppIconSize.lg,
                             ),
                             const SizedBox(width: AppSpacing.sm),
                             Expanded(
                               child: Text(
                                 'CivicVoice',
-                                style: textTheme.titleLarge?.copyWith(
-                                  color: AppColors.primary,
-                                ),
+                                style: textTheme.titleLarge,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                               ),
@@ -246,7 +262,7 @@ class _Header extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: AppSpacing.xs),
-                _ProfileButton(onTap: onProfileTap),
+                AccountMenuButton(onProfile: onProfileTap),
               ],
             ),
           ),
@@ -258,39 +274,6 @@ class _Header extends StatelessWidget {
 
 /// Opens Municipal Profile — a small circular avatar rather than a plain
 /// icon, so it visually reads as "your account" distinct from the bell.
-class _ProfileButton extends StatelessWidget {
-  const _ProfileButton({this.onTap});
-
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      width: AppDimensions.controlHeightStandard,
-      height: AppDimensions.controlHeightStandard,
-      child: Material(
-        color: Colors.transparent,
-        shape: const CircleBorder(),
-        child: InkWell(
-          customBorder: const CircleBorder(),
-          onTap: onTap,
-          child: Center(
-            child: CircleAvatar(
-              radius: AppIconSize.md / 2 + 2,
-              backgroundColor: AppColors.primary.withValues(alpha: 0.12),
-              child: Icon(
-                AppIcons.profile,
-                size: AppIconSize.sm,
-                color: AppColors.primary,
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 class _IconButton extends StatelessWidget {
   const _IconButton({
     required this.icon,
@@ -338,7 +321,7 @@ class _BottomNav extends StatelessWidget {
       child: SafeArea(
         top: false,
         child: SizedBox(
-          height: AppDimensions.bottomNavHeight,
+          height: MunicipalScaffold.bottomNavHeight(context),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
             child: Row(
@@ -348,7 +331,12 @@ class _BottomNav extends StatelessWidget {
                     child: _NavItem(
                       tab: tab,
                       isSelected: tab == selected,
-                      onTap: onSelected == null ? null : () => onSelected!(tab),
+                      onTap: onSelected == null
+                          ? null
+                          : () {
+                              AppHaptics.activate();
+                              onSelected!(tab);
+                            },
                     ),
                   ),
                   if (tab != MunicipalTab.values.last)
@@ -378,7 +366,7 @@ class _NavItem extends StatelessWidget {
     final textTheme = Theme.of(context).textTheme;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final foreground = isSelected
-        ? AppColors.primary
+        ? AppSemanticColors.of(context).actionText
         : (isDark ? AppColorsDark.secondaryText : AppColorsLight.secondaryText);
 
     return InkWell(
@@ -411,6 +399,8 @@ class _NavItem extends StatelessWidget {
             const SizedBox(height: AppSpacing.xs),
             Text(
               tab.label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: textTheme.labelMedium?.copyWith(
                 color: foreground,
                 fontWeight: isSelected

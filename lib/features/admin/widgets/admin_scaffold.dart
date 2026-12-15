@@ -1,8 +1,15 @@
+import '../../../services/notification_inbox_directory.dart';
+import '../../../widgets/unread_dot_badge.dart';
 import 'package:flutter/material.dart';
+import '../../../widgets/account_menu_button.dart';
+import 'package:firebase_core/firebase_core.dart';
+
+import '../../../services/app_haptics.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../../../widgets/glass_bar.dart';
 import '../services/admin_session.dart';
+import '../services/admin_resource.dart' show verifiedSuperAdmin;
 
 /// Primary bottom-navigation destinations for the System Administrator
 /// module — revised from the originally-approved Figma nav ("Dashboard /
@@ -51,6 +58,10 @@ enum AdminTab {
   final String headerTitle;
 }
 
+/// Drawer-only destinations. [AdminDrawerDestination.maintenanceTeams]
+/// deliberately covers the list, form, and detail route family.
+enum AdminDrawerDestination { roleManagement, maintenanceTeams, adminProfile }
+
 /// Shared shell (header + drawer + bottom navigation) for System
 /// Administrator screens — the same "Header ↓ Primary Content ↓
 /// Navigation" shell as [MinistryScaffold]/`MunicipalScaffold`, generic
@@ -90,10 +101,14 @@ class AdminScaffold extends StatelessWidget {
     this.onNotificationsTap,
     this.onTabSelected,
     this.onOpenRoleManagement,
+    this.onOpenAlerts,
+    this.onOpenRouting,
     this.onOpenMaintenanceTeams,
     this.onOpenProfile,
+    this.onBack,
     this.headerTitle,
     this.hideBottomNav = false,
+    this.activeDrawerDestination,
   });
 
   final Widget body;
@@ -119,21 +134,31 @@ class AdminScaffold extends StatelessWidget {
   final VoidCallback? onNotificationsTap;
   final ValueChanged<AdminTab>? onTabSelected;
 
-  /// Hides the floating bottom nav outright, same as it already hides
-  /// while the keyboard is up — for a screen mid-edit (ADM-008 Admin
-  /// Profile's own edit mode) where navigating away via the nav bar
-  /// mid-form is more likely a mistake than an intent, and where it would
-  /// otherwise sit directly on top of that screen's own sticky Save bar.
+  /// Hides the floating bottom nav outright, either for a drill-down that
+  /// should return through its header or for a screen mid-edit where the nav
+  /// would conflict with the sticky Save bar.
   final bool hideBottomNav;
+
+  /// The current destination when an Admin route belongs to the native drawer
+  /// rather than a bottom-navigation tab. At most one drawer item can be
+  /// selected at a time.
+  final AdminDrawerDestination? activeDrawerDestination;
 
   /// Opens ADM-004 Role Management — the drawer is its only entry point
   /// now that it's no longer a bottom-nav tab (see [AdminTab]'s own doc
   /// comment for why).
   final VoidCallback? onOpenRoleManagement;
+  final VoidCallback? onOpenAlerts;
+  final VoidCallback? onOpenRouting;
   final VoidCallback? onOpenMaintenanceTeams;
 
-  /// Opens ADM-008 Admin Profile — the drawer is its only entry point.
+  /// Opens ADM-008 Admin Profile from Super Admin's drawer or regular Admin's
+  /// header shortcut.
   final VoidCallback? onOpenProfile;
+
+  /// Replaces the regular Admin's profile shortcut with a leading back
+  /// button on drill-down screens such as the assembly Admin profile.
+  final VoidCallback? onBack;
 
   /// Overrides [AdminTab.headerTitle] for drill-down screens that inherit
   /// a tab's bottom-nav selection but need their own distinct header title
@@ -177,8 +202,21 @@ class AdminScaffold extends StatelessWidget {
       resizeToAvoidBottomInset: false,
       drawer: isSuperAdmin
           ? _AdminDrawer(
+              activeDestination: activeDrawerDestination,
               onOpenRoleManagement: onOpenRoleManagement,
+              onOpenAlerts:
+                  onOpenAlerts ??
+                  (Firebase.apps.isEmpty
+                      ? null
+                      : () => Navigator.of(context).pushNamed('/admin/alerts')),
               onOpenMaintenanceTeams: onOpenMaintenanceTeams,
+              onOpenRouting:
+                  onOpenRouting ??
+                  (verifiedSuperAdmin
+                      ? () => Navigator.of(
+                          context,
+                        ).pushNamed('/admin/report-routing')
+                      : null),
               onOpenProfile: onOpenProfile,
             )
           : null,
@@ -194,7 +232,11 @@ class AdminScaffold extends StatelessWidget {
                 tab: selectedTab,
                 onNotificationsTap: onNotificationsTap,
                 onOpenProfile: onOpenProfile,
+                onBack: onBack,
                 titleOverride: headerTitle,
+                showAccountMenu:
+                    activeDrawerDestination !=
+                    AdminDrawerDestination.adminProfile,
               ),
             ),
             if (!keyboardVisible && !hideBottomNav)
@@ -217,13 +259,17 @@ class _Header extends StatelessWidget {
     required this.tab,
     this.onNotificationsTap,
     this.onOpenProfile,
+    this.onBack,
     this.titleOverride,
+    required this.showAccountMenu,
   });
 
   final AdminTab? tab;
   final VoidCallback? onNotificationsTap;
   final VoidCallback? onOpenProfile;
+  final VoidCallback? onBack;
   final String? titleOverride;
+  final bool showAccountMenu;
 
   @override
   Widget build(BuildContext context) {
@@ -246,17 +292,27 @@ class _Header extends StatelessWidget {
                       _IconButton(
                         icon: AppIcons.menu,
                         onPressed: () => Scaffold.of(context).openDrawer(),
+                        semanticLabel: 'Open navigation menu',
                         semantic: semantic,
                       ),
                       const SizedBox(width: AppSpacing.xs),
+                      if (onBack != null) ...[
+                        _IconButton(
+                          icon: AppIcons.back,
+                          onPressed: onBack,
+                          semanticLabel: 'Go back',
+                          semantic: semantic,
+                        ),
+                        const SizedBox(width: AppSpacing.xs),
+                      ],
                       Expanded(
                         child:
                             tab == AdminTab.dashboard && titleOverride == null
                             ? Center(
                                 child: Image.asset(
                                   AppAssets.logoApp,
-                                  width: AppIconSize.xl,
-                                  height: AppIconSize.xl,
+                                  width: AppIconSize.lg,
+                                  height: AppIconSize.lg,
                                 ),
                               )
                             : Text(
@@ -266,31 +322,48 @@ class _Header extends StatelessWidget {
                                 overflow: TextOverflow.ellipsis,
                               ),
                       ),
-                      _IconButton(
-                        icon: AppIcons.notifications,
-                        onPressed: onNotificationsTap,
-                        semantic: semantic,
+                      AnimatedBuilder(
+                        animation: NotificationInboxDirectory.instance,
+                        builder: (context, child) => UnreadDotBadge(
+                          show:
+                              NotificationInboxDirectory.instance.unreadCount >
+                              0,
+                          child: child!,
+                        ),
+                        child: _IconButton(
+                          icon: AppIcons.notifications,
+                          onPressed: onNotificationsTap,
+                          semanticLabel: 'Notifications',
+                          semantic: semantic,
+                        ),
                       ),
                     ],
                   )
                 : Row(
                     children: [
+                      if (onBack != null) ...[
+                        _IconButton(
+                          icon: AppIcons.back,
+                          onPressed: onBack,
+                          semanticLabel: 'Go back',
+                          semantic: semantic,
+                        ),
+                        const SizedBox(width: AppSpacing.xs),
+                      ],
                       Expanded(
                         child: showNormalAdminBrand
                             ? Row(
                                 children: [
                                   Image.asset(
                                     AppAssets.logoApp,
-                                    width: AppIconSize.xl,
-                                    height: AppIconSize.xl,
+                                    width: AppIconSize.lg,
+                                    height: AppIconSize.lg,
                                   ),
                                   const SizedBox(width: AppSpacing.sm),
                                   Expanded(
                                     child: Text(
                                       'CivicVoice',
-                                      style: textTheme.titleLarge?.copyWith(
-                                        color: AppColors.primary,
-                                      ),
+                                      style: textTheme.titleLarge,
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                     ),
@@ -304,11 +377,8 @@ class _Header extends StatelessWidget {
                                 overflow: TextOverflow.ellipsis,
                               ),
                       ),
-                      _IconButton(
-                        icon: AppIcons.profile,
-                        onPressed: onOpenProfile,
-                        semantic: semantic,
-                      ),
+                      if (showAccountMenu && onBack == null)
+                        _ProfileButton(onTap: onOpenProfile),
                     ],
                   ),
           ),
@@ -318,32 +388,57 @@ class _Header extends StatelessWidget {
   }
 }
 
+/// Opens Admin Profile — a small circular avatar rather than a plain icon,
+/// so it visually reads as "your account", matching Ministry/Municipal/
+/// Maintenance's own header avatar.
+class _ProfileButton extends StatelessWidget {
+  const _ProfileButton({this.onTap});
+  final VoidCallback? onTap;
+  @override
+  Widget build(BuildContext context) => AccountMenuButton(onProfile: onTap);
+}
+
 class _IconButton extends StatelessWidget {
   const _IconButton({
     required this.icon,
     required this.semantic,
+    required this.semanticLabel,
     this.onPressed,
   });
 
   final IconData icon;
   final AppSemanticColors semantic;
+  final String semanticLabel;
   final VoidCallback? onPressed;
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      width: AppDimensions.controlHeightStandard,
-      height: AppDimensions.controlHeightStandard,
-      child: Material(
-        color: Colors.transparent,
-        shape: RoundedRectangleBorder(borderRadius: AppRadius.allLg),
-        child: InkWell(
-          borderRadius: AppRadius.allLg,
-          onTap: onPressed,
-          child: Icon(
-            icon,
-            size: AppIconSize.md,
-            color: Theme.of(context).colorScheme.onSurface,
+    return Semantics(
+      container: true,
+      button: true,
+      enabled: onPressed != null,
+      label: semanticLabel,
+      onTap: onPressed,
+      child: Tooltip(
+        message: semanticLabel,
+        excludeFromSemantics: true,
+        child: ExcludeSemantics(
+          child: SizedBox(
+            width: AppDimensions.controlHeightStandard,
+            height: AppDimensions.controlHeightStandard,
+            child: Material(
+              color: Colors.transparent,
+              shape: RoundedRectangleBorder(borderRadius: AppRadius.allLg),
+              child: InkWell(
+                borderRadius: AppRadius.allLg,
+                onTap: onPressed,
+                child: Icon(
+                  icon,
+                  size: AppIconSize.md,
+                  color: Theme.of(context).colorScheme.onSurface,
+                ),
+              ),
+            ),
           ),
         ),
       ),
@@ -357,12 +452,18 @@ class _IconButton extends StatelessWidget {
 
 class _AdminDrawer extends StatelessWidget {
   const _AdminDrawer({
+    this.activeDestination,
     this.onOpenRoleManagement,
+    this.onOpenAlerts,
+    this.onOpenRouting,
     this.onOpenMaintenanceTeams,
     this.onOpenProfile,
   });
 
+  final AdminDrawerDestination? activeDestination;
   final VoidCallback? onOpenRoleManagement;
+  final VoidCallback? onOpenAlerts;
+  final VoidCallback? onOpenRouting;
   final VoidCallback? onOpenMaintenanceTeams;
   final VoidCallback? onOpenProfile;
 
@@ -371,64 +472,95 @@ class _AdminDrawer extends StatelessWidget {
     final textTheme = Theme.of(context).textTheme;
     return Drawer(
       child: SafeArea(
-        child: ListView(
-          padding: EdgeInsets.zero,
+        child: Column(
           children: [
-            Padding(
-              padding: const EdgeInsets.all(AppSpacing.md),
-              child: Row(
+            Expanded(
+              child: ListView(
+                padding: EdgeInsets.zero,
                 children: [
-                  Image.asset(
-                    AppAssets.logoApp,
-                    width: AppIconSize.xl,
-                    height: AppIconSize.xl,
-                  ),
-                  const SizedBox(width: AppSpacing.sm),
-                  Text(
-                    'CivicVoice',
-                    style: textTheme.titleLarge?.copyWith(
-                      color: AppColors.primary,
+                  Padding(
+                    padding: const EdgeInsets.all(AppSpacing.md),
+                    child: Row(
+                      children: [
+                        Image.asset(
+                          AppAssets.logoApp,
+                          width: AppIconSize.lg,
+                          height: AppIconSize.lg,
+                        ),
+                        const SizedBox(width: AppSpacing.sm),
+                        Text('CivicVoice', style: textTheme.titleLarge),
+                      ],
                     ),
+                  ),
+                  const Divider(height: 1),
+                  if (onOpenAlerts != null)
+                    _DrawerItem(
+                      icon: AppIcons.warning,
+                      label: 'Open alerts',
+                      selected: false,
+                      onTap: () {
+                        Navigator.of(context).pop();
+                        onOpenAlerts!();
+                      },
+                    ),
+                  if (onOpenRouting != null)
+                    _DrawerItem(
+                      icon: AppIcons.location,
+                      label: 'Report Routing',
+                      selected: false,
+                      onTap: () {
+                        Navigator.of(context).pop();
+                        onOpenRouting!();
+                      },
+                    ),
+                  // Role Management is a Super Admin-only concern — so the item is
+                  // dropped entirely rather than shown disabled.
+                  if (AdminSession.instance.isSuperAdmin)
+                    _DrawerItem(
+                      icon: AppIcons.roleManagement,
+                      label: 'Role Management',
+                      selected:
+                          activeDestination ==
+                          AdminDrawerDestination.roleManagement,
+                      onTap: onOpenRoleManagement == null
+                          ? null
+                          : () {
+                              Navigator.of(context).pop();
+                              onOpenRoleManagement!();
+                            },
+                    ),
+                  if (AdminSession.instance.canManageTeams)
+                    _DrawerItem(
+                      icon: AppIcons.maintenanceTeam,
+                      label: 'Maintenance Teams',
+                      selected:
+                          activeDestination ==
+                          AdminDrawerDestination.maintenanceTeams,
+                      onTap: onOpenMaintenanceTeams == null
+                          ? null
+                          : () {
+                              Navigator.of(context).pop();
+                              onOpenMaintenanceTeams!();
+                            },
+                    ),
+                  _DrawerItem(
+                    icon: AppIcons.profile,
+                    label: 'Admin Profile',
+                    selected:
+                        activeDestination ==
+                        AdminDrawerDestination.adminProfile,
+                    onTap: onOpenProfile == null
+                        ? null
+                        : () {
+                            Navigator.of(context).pop();
+                            onOpenProfile!();
+                          },
                   ),
                 ],
               ),
             ),
             const Divider(height: 1),
-            // An assembly Admin has no tiers to review or reassign — Role
-            // Management is a Super Admin-only concern — so the item is
-            // dropped entirely rather than shown disabled.
-            if (AdminSession.instance.isSuperAdmin)
-              _DrawerItem(
-                icon: AppIcons.roleManagement,
-                label: 'Role Management',
-                onTap: onOpenRoleManagement == null
-                    ? null
-                    : () {
-                        Navigator.of(context).pop();
-                        onOpenRoleManagement!();
-                      },
-              ),
-            if (AdminSession.instance.canManageTeams)
-              _DrawerItem(
-                icon: AppIcons.maintenanceTeam,
-                label: 'Maintenance Teams',
-                onTap: onOpenMaintenanceTeams == null
-                    ? null
-                    : () {
-                        Navigator.of(context).pop();
-                        onOpenMaintenanceTeams!();
-                      },
-              ),
-            _DrawerItem(
-              icon: AppIcons.profile,
-              label: 'Admin Profile',
-              onTap: onOpenProfile == null
-                  ? null
-                  : () {
-                      Navigator.of(context).pop();
-                      onOpenProfile!();
-                    },
-            ),
+            const AccountLogoutButton(),
           ],
         ),
       ),
@@ -437,20 +569,41 @@ class _AdminDrawer extends StatelessWidget {
 }
 
 class _DrawerItem extends StatelessWidget {
-  const _DrawerItem({required this.icon, required this.label, this.onTap});
+  const _DrawerItem({
+    required this.icon,
+    required this.label,
+    required this.selected,
+    this.onTap,
+  });
 
   final IconData icon;
   final String label;
+  final bool selected;
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    return ListTile(
-      leading: Icon(icon, color: colorScheme.onSurfaceVariant),
-      title: Text(label),
-      onTap: onTap,
-      enabled: onTap != null,
+    final selectedColor = AppSemanticColors.of(context).actionText;
+    return Semantics(
+      selected: selected,
+      child: ListTile(
+        selected: selected,
+        selectedColor: selectedColor,
+        selectedTileColor: AppSemanticColors.of(
+          context,
+        ).actionFill.withValues(alpha: 0.10),
+        leading: Icon(
+          icon,
+          color: selected ? selectedColor : colorScheme.onSurfaceVariant,
+        ),
+        title: Text(label),
+        onTap: onTap,
+        // The current route can intentionally have no navigation callback;
+        // keep it enabled for selected-color contrast rather than rendering
+        // the active destination as a disabled grey item.
+        enabled: onTap != null || selected,
+      ),
     );
   }
 }
@@ -501,7 +654,12 @@ class _BottomNav extends StatelessWidget {
                     child: _NavItem(
                       tab: tab,
                       isSelected: tab == selected,
-                      onTap: onSelected == null ? null : () => onSelected!(tab),
+                      onTap: onSelected == null
+                          ? null
+                          : () {
+                              AppHaptics.activate();
+                              onSelected!(tab);
+                            },
                     ),
                   ),
                   if (tab != visibleTabs.last)
@@ -531,7 +689,7 @@ class _NavItem extends StatelessWidget {
     final textTheme = Theme.of(context).textTheme;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final foreground = isSelected
-        ? AppColors.primary
+        ? AppSemanticColors.of(context).actionText
         : (isDark ? AppColorsDark.secondaryText : AppColorsLight.secondaryText);
 
     return InkWell(
