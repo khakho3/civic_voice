@@ -1,9 +1,17 @@
+import '../../../widgets/form_section_card.dart';
 import 'package:flutter/material.dart';
 
+import '../../../utils/civic_date.dart';
+
+import '../../../widgets/busy_indicator.dart';
+
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/ghana_refresh_indicator.dart';
 import '../../../models/app_role.dart';
 import '../../../models/assembly.dart';
 import '../../../models/region.dart';
+import '../../../services/api_client.dart';
+import '../../../widgets/app_dropdown_field.dart';
 import '../../../widgets/app_state_message.dart';
 import '../../../widgets/confirm_dialog.dart';
 import '../models/admin_role_management_data.dart';
@@ -12,34 +20,6 @@ import '../services/admin_session.dart';
 import '../services/admin_user_directory.dart';
 import '../widgets/admin_scaffold.dart';
 import '../widgets/region_assembly_picker.dart';
-
-const _kMonthNames = [
-  'Jan',
-  'Feb',
-  'Mar',
-  'Apr',
-  'May',
-  'Jun',
-  'Jul',
-  'Aug',
-  'Sep',
-  'Oct',
-  'Nov',
-  'Dec',
-];
-
-String _formatDate(DateTime date) =>
-    '${date.day} ${_kMonthNames[date.month - 1]} ${date.year}';
-
-String _formatSignIn(DateTime date) {
-  final now = DateTime.now();
-  final isToday =
-      date.year == now.year && date.month == now.month && date.day == now.day;
-  if (!isToday) return _formatDate(date);
-  final hh = date.hour.toString().padLeft(2, '0');
-  final mm = date.minute.toString().padLeft(2, '0');
-  return 'Today, $hh:$mm';
-}
 
 /// ADM-003 — User Details.
 ///
@@ -70,11 +50,6 @@ String _formatSignIn(DateTime date) {
 /// the export suggests admins can rename another account or change its
 /// email from here, and User ID is never editable anywhere.
 ///
-/// Saving is local to this screen only — [AdminUserItem]'s edits aren't
-/// bubbled back into User Management's own separate in-memory list (same
-/// "wire it up once the next screen needs it" scoping as every other
-/// screen's mock data), but [onSaveChanges] is there for the app shell to
-/// use once that's worth doing.
 enum AdminUserDetailsViewState { loading, loaded, offline, error, unauthorized }
 
 class AdminUserDetailsScreen extends StatefulWidget {
@@ -112,8 +87,7 @@ class AdminUserDetailsScreen extends StatefulWidget {
   final VoidCallback? onOpenProfile;
   final VoidCallback? onNotificationsTap;
 
-  /// Fired with the edited record when "Save Changes" succeeds. See the
-  /// class doc comment — nullable because nothing consumes it yet.
+  /// Receives the confirmed server record after a successful save.
   final ValueChanged<AdminUserItem>? onSaveChanges;
 
   @override
@@ -122,35 +96,87 @@ class AdminUserDetailsScreen extends StatefulWidget {
 
 class _AdminUserDetailsScreenState extends State<AdminUserDetailsScreen> {
   late AdminUserDetailsViewState _state = widget.initialState;
+  late AdminUserItem _user = widget.user;
   late AppRole _role = widget.user.role;
   late AdminUserStatus _status = widget.user.status;
   late AdminTier? _tier = widget.user.adminTier;
   late Region? _region = widget.user.region;
   late Assembly? _assembly = widget.user.assembly;
   bool _showSuccess = false;
+  bool _saving = false;
+  bool _reloading = false;
+  bool _needsReload = false;
+  bool _missingUser = false;
+  String? _feedback;
 
-  void _retry() {
-    setState(() => _state = AdminUserDetailsViewState.loading);
-    Future.delayed(const Duration(milliseconds: 500), () {
-      if (mounted) {
-        setState(() => _state = AdminUserDetailsViewState.loaded);
+  bool get _dirty =>
+      (_role, _status, _tier, _region, _assembly) != _access(_user);
+
+  bool get _canReload =>
+      _user.apiId != null && AdminUserDirectory.instance.canRefresh;
+
+  (AppRole, AdminUserStatus, AdminTier?, Region?, Assembly?) _access(
+    AdminUserItem user,
+  ) => (user.role, user.status, user.adminTier, user.region, user.assembly);
+
+  void _useRecord(AdminUserItem user, {bool keepDraft = false}) {
+    if (!keepDraft || _access(_user) != _access(user)) {
+      _role = user.role;
+      _status = user.status;
+      _tier = user.adminTier;
+      _region = user.region;
+      _assembly = user.assembly;
+    }
+    _user = user;
+  }
+
+  Future<void> _reload() async {
+    if (!_canReload || _saving || _reloading) return;
+    final directory = AdminUserDirectory.instance;
+    final generation = directory.sessionGeneration;
+    setState(() => _reloading = true);
+    try {
+      final user = await directory.reloadUser(_user.apiRecordId);
+      if (!mounted || !directory.isSessionGenerationCurrent(generation)) return;
+      setState(() {
+        _missingUser = user == null;
+        _state = user == null
+            ? AdminUserDetailsViewState.error
+            : AdminUserDetailsViewState.loaded;
+        if (user != null) _useRecord(user, keepDraft: _dirty);
+        _showSuccess = false;
+        _feedback = null;
+        _needsReload = false;
+      });
+    } catch (error) {
+      if (!mounted || !directory.isSessionGenerationCurrent(generation)) return;
+      final status = error is ApiException ? error.statusCode : null;
+      setState(() {
+        if (status == 401 || status == 403) {
+          _state = AdminUserDetailsViewState.unauthorized;
+        } else if (_state == AdminUserDetailsViewState.loaded) {
+          _feedback = 'Could not reload the account. Try again.';
+          _needsReload = true;
+        } else {
+          _state = status == 0
+              ? AdminUserDetailsViewState.offline
+              : AdminUserDetailsViewState.error;
+        }
+      });
+    } finally {
+      if (mounted && directory.isSessionGenerationCurrent(generation)) {
+        setState(() => _reloading = false);
       }
-    });
+    }
   }
 
   Future<void> _handleCancel() async {
-    final dirty =
-        _role != widget.user.role ||
-        _status != widget.user.status ||
-        _tier != widget.user.adminTier ||
-        _region != widget.user.region ||
-        _assembly != widget.user.assembly;
-    if (dirty) {
+    if (_dirty) {
       final confirmed = await showConfirmDialog(
         context,
         title: 'Discard changes?',
         message:
-            'Unsaved changes to ${widget.user.name}\'s account will be '
+            'Unsaved changes to ${_user.name}\'s account will be '
             'lost.',
         confirmLabel: 'Discard',
         destructive: true,
@@ -161,30 +187,42 @@ class _AdminUserDetailsScreenState extends State<AdminUserDetailsScreen> {
   }
 
   Future<void> _save() async {
+    final directory = AdminUserDirectory.instance;
+    if (_saving ||
+        _reloading ||
+        _needsReload ||
+        directory.isOwnAccount(_user)) {
+      return;
+    }
+    final generation = directory.sessionGeneration;
     final session = AdminSession.instance;
     // A session that can't edit roles/deactivate accounts never changed
     // _role/_status in the first place (their dropdowns render read-only —
     // see _DetailsForm), so these effectively no-op for that session but
     // stay here as a second guarantee against a stale/replayed save.
-    final effectiveRole = session.canEditUserRoles ? _role : widget.user.role;
-    final effectiveStatus = session.canDeactivateUsers
-        ? _status
-        : widget.user.status;
-    final roleChanged = effectiveRole != widget.user.role;
+    final effectiveRole = session.canEditUserRoles ? _role : _user.role;
+    final effectiveStatus = session.canDeactivateUsers ? _status : _user.status;
+    final roleChanged = effectiveRole != _user.role;
     final confirmed = await showConfirmDialog(
       context,
       title: 'Save access changes?',
       message: roleChanged
-          ? '${widget.user.name}\'s role will change to '
+          ? '${_user.name}\'s role will change to '
                 '${effectiveRole.label} and their account status will be '
                 'updated.'
-          : '${widget.user.name}\'s account status will be updated.',
+          : '${_user.name}\'s account status will be updated.',
       confirmLabel: 'Save Changes',
       destructive: roleChanged,
     );
-    if (!confirmed || !mounted) return;
+    if (!confirmed ||
+        !mounted ||
+        _reloading ||
+        _needsReload ||
+        !directory.isSessionGenerationCurrent(generation)) {
+      return;
+    }
 
-    final updated = widget.user.copyWith(
+    final updated = _user.copyWith(
       role: effectiveRole,
       status: effectiveStatus,
       adminTier: effectiveRole == AppRole.systemAdministrator
@@ -197,27 +235,66 @@ class _AdminUserDetailsScreenState extends State<AdminUserDetailsScreen> {
           ? _assembly
           : null,
     );
+    setState(() {
+      _saving = true;
+      _feedback = null;
+      _showSuccess = false;
+    });
+    final AdminUserItem saved;
     try {
-      await AdminUserDirectory.instance.saveOnServer(updated);
-    } catch (_) {
-      if (mounted) setState(() => _state = AdminUserDetailsViewState.error);
+      saved = await directory.saveOnServer(updated);
+    } catch (error) {
+      if (!mounted || !directory.isSessionGenerationCurrent(generation)) return;
+      final status = error is ApiException ? error.statusCode : null;
+      final leadConflict =
+          error is ApiException &&
+          status == 409 &&
+          error.message.startsWith('Reassign the lead for ');
+      final rejected =
+          status == 400 ||
+          status == 401 ||
+          status == 403 ||
+          status == 422 ||
+          leadConflict;
+      setState(() {
+        _saving = false;
+        _needsReload = _canReload && !rejected;
+        _feedback = switch (status) {
+          409 when leadConflict => error.message,
+          401 ||
+          403 => 'Your account does not have access to save these changes.',
+          400 || 422 =>
+            'The account changes were rejected. Check the access settings and try again.',
+          409 =>
+            'The account update conflicts with another change. Reload its details before trying again.',
+          404 => 'This account is no longer available. Reload its details.',
+          _ when _needsReload =>
+            'The account change could not be confirmed. Reload its details before trying again.',
+          _ => 'Could not save changes right now.',
+        };
+      });
       return;
     }
-    if (!mounted) return;
-    widget.onSaveChanges?.call(updated);
+    if (!mounted || !directory.isSessionGenerationCurrent(generation)) return;
+    setState(() {
+      _useRecord(saved);
+      _saving = false;
+      _showSuccess = widget.onNavigateToUsers == null;
+    });
+    widget.onSaveChanges?.call(saved);
     final returnToUsers = widget.onNavigateToUsers;
     if (returnToUsers != null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Changes to ${widget.user.name} were saved.')),
+        SnackBar(content: Text('Changes to ${saved.name} were saved.')),
       );
       returnToUsers();
       return;
     }
-    setState(() => _showSuccess = true);
   }
 
   @override
   Widget build(BuildContext context) {
+    final ownAccount = AdminUserDirectory.instance.isOwnAccount(_user);
     return AdminScaffold(
       selectedTab: AdminTab.users,
       headerTitle: 'User Details',
@@ -234,79 +311,97 @@ class _AdminUserDetailsScreenState extends State<AdminUserDetailsScreen> {
       onOpenRoleManagement: widget.onNavigateToRoles,
       onOpenMaintenanceTeams: widget.onNavigateToMaintenanceTeams,
       onOpenProfile: widget.onOpenProfile,
-      body: switch (_state) {
-        AdminUserDetailsViewState.loading => const _LoadingSkeleton(),
-        AdminUserDetailsViewState.loaded => _DetailsForm(
-          user: widget.user,
-          role: _role,
-          status: _status,
-          tier: _tier,
-          region: _region,
-          assembly: _assembly,
-          showSuccess: _showSuccess,
-          canEditRole: AdminSession.instance.canEditUserRoles,
-          canEditStatus: AdminSession.instance.canDeactivateUsers,
-          onRoleChanged: (role) => setState(() {
-            _role = role;
-            _showSuccess = false;
-            if (role == AppRole.systemAdministrator) {
-              _tier ??= AdminTier.admin;
-            } else {
-              _tier = null;
-            }
-            if (!AdminUserItem.roleRequiresAssembly(role, _tier)) {
-              _region = null;
-              _assembly = null;
-            }
-          }),
-          onStatusChanged: (status) => setState(() {
-            _status = status;
-            _showSuccess = false;
-          }),
-          onTierChanged: (tier) => setState(() {
-            _tier = tier;
-            _showSuccess = false;
-            if (!AdminUserItem.roleRequiresAssembly(_role, tier)) {
-              _region = null;
-              _assembly = null;
-            }
-          }),
-          onRegionChanged: (region) => setState(() {
-            _region = region;
-            _showSuccess = false;
-          }),
-          onAssemblyChanged: (assembly) => setState(() {
-            _assembly = assembly;
-            _showSuccess = false;
-          }),
-          onCancel: _handleCancel,
-          onSave: _save,
-        ),
-        _ => Column(
-          children: [
-            SizedBox(height: AdminScaffold.contentPadding(context).top),
-            Expanded(
+      body: _buildBody(context, ownAccount),
+    );
+  }
+
+  Widget _buildBody(BuildContext context, bool ownAccount) {
+    final body = switch (_state) {
+      AdminUserDetailsViewState.loading => const _LoadingSkeleton(),
+      AdminUserDetailsViewState.loaded => _DetailsForm(
+        user: _user,
+        role: _role,
+        status: _status,
+        tier: _tier,
+        region: _region,
+        assembly: _assembly,
+        showSuccess: _showSuccess,
+        canEditRole: !ownAccount && AdminSession.instance.canEditUserRoles,
+        canEditStatus: !ownAccount && AdminSession.instance.canDeactivateUsers,
+        onRoleChanged: (role) => setState(() {
+          _role = role;
+          _showSuccess = false;
+          if (role == AppRole.systemAdministrator) {
+            _tier ??= AdminTier.admin;
+          } else {
+            _tier = null;
+          }
+          if (!AdminUserItem.roleRequiresAssembly(role, _tier)) {
+            _region = null;
+            _assembly = null;
+          }
+        }),
+        onStatusChanged: (status) => setState(() {
+          _status = status;
+          _showSuccess = false;
+        }),
+        onTierChanged: (tier) => setState(() {
+          _tier = tier;
+          _showSuccess = false;
+          if (!AdminUserItem.roleRequiresAssembly(_role, tier)) {
+            _region = null;
+            _assembly = null;
+          }
+        }),
+        onRegionChanged: (region) => setState(() {
+          _region = region;
+          _showSuccess = false;
+        }),
+        onAssemblyChanged: (assembly) => setState(() {
+          _assembly = assembly;
+          _showSuccess = false;
+        }),
+        onBack: _handleCancel,
+        onCancel: _handleCancel,
+        onSave: _save,
+        saving: _saving,
+        reloading: _reloading,
+        feedback: _feedback,
+        onReload: _needsReload ? _reload : null,
+        ownAccount: ownAccount,
+      ),
+      _ => CustomScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        slivers: [
+          SliverPadding(
+            padding: AdminScaffold.contentPadding(context),
+            sliver: SliverFillRemaining(
+              hasScrollBody: false,
               child: switch (_state) {
                 AdminUserDetailsViewState.offline => AppStateMessage(
                   icon: AppIcons.offline,
                   badgeColor: AppColors.error,
                   title: 'You\'re offline',
-                  message:
-                      'Check your connection and retry loading user '
-                      'details.',
-                  primaryActionLabel: 'Retry connection',
-                  onPrimaryAction: _retry,
-                  primaryActionColor: AppColors.error,
+                  message: _canReload
+                      ? 'Check your connection and try loading the account again.'
+                      : 'User details cannot be reloaded from this screen while offline.',
+                  primaryActionLabel: _canReload ? 'Retry connection' : null,
+                  onPrimaryAction: _reloading ? null : _reload,
                   bordered: true,
                 ),
                 AdminUserDetailsViewState.error => AppStateMessage(
                   icon: AppIcons.warning,
                   badgeColor: AppColors.error,
-                  title: 'Something went wrong',
-                  message: 'Unable to load user details right now.',
-                  primaryActionLabel: 'Retry',
-                  onPrimaryAction: _retry,
-                  primaryActionColor: AppColors.error,
+                  title: _missingUser
+                      ? 'User details unavailable'
+                      : 'Something went wrong',
+                  message: _missingUser
+                      ? 'This account could not be found in your user directory.'
+                      : _canReload
+                      ? 'Unable to load user details right now.'
+                      : 'Unable to load user details right now. Reloading details is not available from this screen.',
+                  primaryActionLabel: _canReload ? 'Retry' : null,
+                  onPrimaryAction: _reloading ? null : _reload,
                   bordered: true,
                 ),
                 AdminUserDetailsViewState.unauthorized => const AppStateMessage(
@@ -321,9 +416,19 @@ class _AdminUserDetailsScreenState extends State<AdminUserDetailsScreen> {
                 _ => const SizedBox.shrink(),
               },
             ),
-          ],
-        ),
-      },
+          ),
+        ],
+      ),
+    };
+    if (!_canReload ||
+        _state == AdminUserDetailsViewState.unauthorized ||
+        _state == AdminUserDetailsViewState.loading) {
+      return body;
+    }
+    return GhanaRefreshIndicator(
+      onRefresh: _reload,
+      topOffset: AdminScaffold.contentPadding(context).top,
+      child: body,
     );
   }
 }
@@ -349,7 +454,13 @@ class _DetailsForm extends StatelessWidget {
     required this.onRegionChanged,
     required this.onAssemblyChanged,
     required this.onSave,
+    this.onBack,
     this.onCancel,
+    this.saving = false,
+    this.reloading = false,
+    this.feedback,
+    this.onReload,
+    this.ownAccount = false,
   });
 
   final AdminUserItem user;
@@ -372,7 +483,13 @@ class _DetailsForm extends StatelessWidget {
   final ValueChanged<AdminTier> onTierChanged;
   final ValueChanged<Region?> onRegionChanged;
   final ValueChanged<Assembly?> onAssemblyChanged;
+  final VoidCallback? onBack;
   final VoidCallback? onCancel;
+  final bool saving;
+  final bool reloading;
+  final String? feedback;
+  final Future<void> Function()? onReload;
+  final bool ownAccount;
   final VoidCallback onSave;
 
   @override
@@ -389,6 +506,7 @@ class _DetailsForm extends StatelessWidget {
     );
 
     return ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
       padding: EdgeInsets.fromLTRB(
         AppSpacing.md,
         chromeInset.top + AppSpacing.md,
@@ -396,16 +514,47 @@ class _DetailsForm extends StatelessWidget {
         chromeInset.bottom + AppSpacing.xl,
       ),
       children: [
+        Row(
+          children: [
+            IconButton(
+              onPressed: onBack,
+              icon: const Icon(AppIcons.back),
+              tooltip: 'Back to user management',
+            ),
+          ],
+        ),
         if (showSuccess) ...[
           const _SuccessBanner(),
           const SizedBox(height: AppSpacing.sm),
         ],
-        _ProfileCard(user: user, previewRole: role, previewStatus: status),
+        Card(
+          margin: EdgeInsets.zero,
+          elevation: 0,
+          color: Theme.of(context).colorScheme.surface,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+            side: BorderSide(color: AppSemanticColors.of(context).glassBorder),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(AppSpacing.md),
+            child: _CompactIdentity(
+              user: user,
+              previewRole: role,
+              previewStatus: status,
+            ),
+          ),
+        ),
+        if (ownAccount) ...[
+          const SizedBox(height: AppSpacing.sm),
+          const Text(
+            'Your own account is read-only here. Use Profile to update your personal details.',
+          ),
+        ],
         const SizedBox(height: AppSpacing.lg),
         _Section(
-          icon: AppIcons.email,
-          title: 'User Information',
+          title: 'Account information',
           child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               _ReadOnlyField(label: 'Full Name', value: user.name),
               const SizedBox(height: AppSpacing.sm),
@@ -422,9 +571,9 @@ class _DetailsForm extends StatelessWidget {
         ),
         const SizedBox(height: AppSpacing.lg),
         _Section(
-          icon: AppIcons.shield,
-          title: 'Access Management',
+          title: 'Access',
           child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               if (canEditRole)
                 _LabeledDropdown<AppRole>(
@@ -454,12 +603,24 @@ class _DetailsForm extends StatelessWidget {
               ],
               if (needsAssembly) ...[
                 const SizedBox(height: AppSpacing.sm),
-                RegionAssemblyPicker(
-                  region: region,
-                  assembly: assembly,
-                  onRegionChanged: onRegionChanged,
-                  onAssemblyChanged: onAssemblyChanged,
-                ),
+                if (canEditRole)
+                  RegionAssemblyPicker(
+                    region: region,
+                    assembly: assembly,
+                    onRegionChanged: onRegionChanged,
+                    onAssemblyChanged: onAssemblyChanged,
+                  )
+                else ...[
+                  _ReadOnlyField(
+                    label: 'Region',
+                    value: region?.label ?? 'Not assigned',
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  _ReadOnlyField(
+                    label: 'Assembly',
+                    value: assembly?.name ?? 'Not assigned',
+                  ),
+                ],
               ],
               const SizedBox(height: AppSpacing.sm),
               if (canEditStatus)
@@ -477,8 +638,7 @@ class _DetailsForm extends StatelessWidget {
         ),
         const SizedBox(height: AppSpacing.lg),
         _Section(
-          icon: AppIcons.shield,
-          title: 'Permissions Summary',
+          title: 'Permissions',
           child: preview.permissionSummary.isEmpty
               ? Text(
                   'No permissions granted.',
@@ -495,36 +655,74 @@ class _DetailsForm extends StatelessWidget {
         ),
         const SizedBox(height: AppSpacing.lg),
         _Section(
-          icon: AppIcons.task,
           title: 'Account Activity',
           child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               _ActivityRow(
                 label: 'Last sign-in',
-                value: _formatSignIn(user.lastSignIn),
+                value: formatCivicTimestamp(user.lastSignIn),
               ),
               const Divider(height: AppSpacing.lg),
               _ActivityRow(
                 label: 'Account created',
-                value: _formatDate(user.accountCreated),
+                value: formatCivicDate(user.accountCreated),
               ),
             ],
           ),
         ),
         const SizedBox(height: AppSpacing.lg),
+        Text(
+          'Administrative actions',
+          style: Theme.of(context).textTheme.titleMedium,
+        ),
+        if (feedback case final message?) ...[
+          const SizedBox(height: AppSpacing.sm),
+          Semantics(
+            liveRegion: true,
+            child: Text(
+              message,
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+          ),
+          if (onReload != null)
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: TextButton(
+                onPressed: reloading ? null : onReload,
+                child: BusyLabel(
+                  busy: reloading,
+                  busyLabel: 'Reloading details',
+                  child: const Text('Reload details'),
+                ),
+              ),
+            ),
+        ],
+        const SizedBox(height: AppSpacing.sm),
         Row(
           children: [
             Expanded(
               child: OutlinedButton(
-                onPressed: onCancel,
+                onPressed: saving ? null : onCancel,
                 child: const Text('Cancel'),
               ),
             ),
             const SizedBox(width: AppSpacing.sm),
             Expanded(
               child: FilledButton(
-                onPressed: onSave,
-                child: const Text('Save Changes'),
+                onPressed:
+                    saving ||
+                        reloading ||
+                        onReload != null ||
+                        ownAccount ||
+                        (!canEditRole && !canEditStatus)
+                    ? null
+                    : onSave,
+                child: BusyLabel(
+                  busy: saving,
+                  busyLabel: 'Saving changes',
+                  child: const Text('Save Changes'),
+                ),
               ),
             ),
           ],
@@ -534,8 +732,8 @@ class _DetailsForm extends StatelessWidget {
   }
 }
 
-class _ProfileCard extends StatelessWidget {
-  const _ProfileCard({
+class _CompactIdentity extends StatelessWidget {
+  const _CompactIdentity({
     required this.user,
     required this.previewRole,
     required this.previewStatus,
@@ -548,67 +746,95 @@ class _ProfileCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
-    final colorScheme = Theme.of(context).colorScheme;
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(AppSpacing.lg),
-      decoration: BoxDecoration(
-        color: colorScheme.surface,
-        borderRadius: AppComponentRadius.card,
-        border: Border.all(color: colorScheme.outlineVariant),
-      ),
-      child: Column(
-        children: [
-          Container(
-            width: 96,
-            height: 96,
+    final actionColor = AppSemanticColors.of(context).actionText;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        ExcludeSemantics(
+          child: Container(
+            width: 48,
+            height: 48,
+            alignment: Alignment.center,
             decoration: BoxDecoration(
               color: AppColors.primary.withValues(alpha: 0.12),
               shape: BoxShape.circle,
             ),
-            child: const Icon(
-              AppIcons.profile,
-              size: AppIconSize.xl,
-              color: AppColors.primary,
+            child: Text(
+              user.initials,
+              style: textTheme.titleMedium?.copyWith(
+                color: actionColor,
+                fontWeight: AppFontWeight.semiBold,
+              ),
             ),
           ),
-          const SizedBox(height: AppSpacing.md),
-          Text(
-            user.name,
-            style: textTheme.titleLarge,
-            textAlign: TextAlign.center,
-          ),
-          Text(
-            user.phone,
-            style: textTheme.bodyMedium,
-            textAlign: TextAlign.center,
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          Wrap(
-            alignment: WrapAlignment.center,
-            spacing: AppSpacing.xs,
-            runSpacing: AppSpacing.xs,
+        ),
+        const SizedBox(width: AppSpacing.md),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _Pill(
-                icon: previewRole.icon,
-                label: previewRole.label,
-                color: AppColors.primary,
+              Semantics(
+                container: true,
+                label:
+                    'User identity: ${user.name}, ${user.phone}, '
+                    '${previewRole.label}',
+                child: ExcludeSemantics(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        user.name,
+                        style: textTheme.titleLarge,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      const SizedBox(height: AppSpacing.xs),
+                      Text(
+                        user.phone,
+                        style: textTheme.bodyMedium,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
+                  ),
+                ),
               ),
-              _Pill(label: previewStatus.label, color: previewStatus.color),
+              const SizedBox(height: AppSpacing.xs),
+              Wrap(
+                spacing: AppSpacing.sm,
+                runSpacing: AppSpacing.xs,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  ExcludeSemantics(
+                    child: Text(
+                      previewRole.label,
+                      style: textTheme.bodyMedium?.copyWith(color: actionColor),
+                    ),
+                  ),
+                  Semantics(
+                    label: 'Account status: ${previewStatus.label}',
+                    child: ExcludeSemantics(
+                      child: _Pill(
+                        label: previewStatus.label,
+                        color: previewStatus.color,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ],
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }
 
 class _Pill extends StatelessWidget {
-  const _Pill({required this.label, required this.color, this.icon});
+  const _Pill({required this.label, required this.color});
 
   final String label;
   final Color color;
-  final IconData? icon;
 
   @override
   Widget build(BuildContext context) {
@@ -624,10 +850,6 @@ class _Pill extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (icon != null) ...[
-            Icon(icon, size: AppIconSize.sm, color: color),
-            const SizedBox(width: AppSpacing.xs),
-          ],
           Flexible(
             child: Text(
               label,
@@ -646,51 +868,14 @@ class _Pill extends StatelessWidget {
 }
 
 class _Section extends StatelessWidget {
-  const _Section({
-    required this.icon,
-    required this.title,
-    required this.child,
-  });
+  const _Section({required this.title, required this.child});
 
-  final IconData icon;
   final String title;
   final Widget child;
 
   @override
-  Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-    final colorScheme = Theme.of(context).colorScheme;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Icon(icon, size: AppIconSize.sm, color: AppColors.primary),
-            const SizedBox(width: AppSpacing.xs),
-            Flexible(
-              child: Text(
-                title,
-                style: textTheme.titleMedium,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: AppSpacing.sm),
-        Container(
-          width: double.infinity,
-          padding: const EdgeInsets.all(AppSpacing.md),
-          decoration: BoxDecoration(
-            color: colorScheme.surface,
-            borderRadius: AppComponentRadius.card,
-            border: Border.all(color: colorScheme.outlineVariant),
-          ),
-          child: child,
-        ),
-      ],
-    );
-  }
+  Widget build(BuildContext context) =>
+      FormSectionCard(title: title, child: child);
 }
 
 class _ReadOnlyField extends StatelessWidget {
@@ -702,28 +887,16 @@ class _ReadOnlyField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
-    final colorScheme = Theme.of(context).colorScheme;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(label, style: textTheme.bodySmall),
         const SizedBox(height: AppSpacing.xs),
-        Container(
-          width: double.infinity,
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppSpacing.md,
-            vertical: AppSpacing.sm,
-          ),
-          decoration: BoxDecoration(
-            color: colorScheme.surfaceContainer,
-            borderRadius: AppComponentRadius.inputField,
-          ),
-          child: Text(
-            value,
-            style: textTheme.bodyLarge,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
+        Text(
+          value,
+          style: textTheme.bodyLarge,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
         ),
       ],
     );
@@ -747,43 +920,17 @@ class _LabeledDropdown<T> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-    final colorScheme = Theme.of(context).colorScheme;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(label, style: textTheme.bodySmall),
-        const SizedBox(height: AppSpacing.xs),
-        Material(
-          color: colorScheme.surfaceContainer,
-          borderRadius: AppComponentRadius.inputField,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
-            child: DropdownButtonHideUnderline(
-              child: DropdownButton<T>(
-                value: value,
-                isExpanded: true,
-                borderRadius: AppComponentRadius.inputField,
-                icon: Icon(
-                  AppIcons.chevronDown,
-                  size: AppIconSize.sm,
-                  color: colorScheme.onSurfaceVariant,
-                ),
-                style: textTheme.bodyLarge?.copyWith(
-                  color: colorScheme.onSurface,
-                ),
-                items: [
-                  for (final item in items)
-                    DropdownMenuItem(value: item, child: Text(itemLabel(item))),
-                ],
-                onChanged: (selected) {
-                  if (selected != null) onChanged(selected);
-                },
-              ),
-            ),
-          ),
-        ),
+    return AppDropdownField<T>(
+      label: label,
+      hint: '',
+      value: value,
+      items: [
+        for (final item in items)
+          AppDropdownItem(value: item, label: itemLabel(item)),
       ],
+      onChanged: (selected) {
+        if (selected != null) onChanged(selected);
+      },
     );
   }
 }
@@ -877,7 +1024,7 @@ class _SuccessBanner extends StatelessWidget {
                 Text(
                   'Changes saved',
                   style: textTheme.titleSmall?.copyWith(
-                    color: AppColors.statusResolved,
+                    color: AppSemanticColors.of(context).statusResolvedText,
                   ),
                 ),
                 Text(

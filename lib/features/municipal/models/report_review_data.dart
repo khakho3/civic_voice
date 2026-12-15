@@ -1,6 +1,3 @@
-import 'package:flutter/widgets.dart';
-
-import '../../../core/theme/app_theme.dart';
 import '../../../models/report_status.dart';
 import 'incoming_report.dart';
 
@@ -13,13 +10,13 @@ enum TimelineStepState { completed, current, pending }
 class ReportTimelineStep {
   const ReportTimelineStep({
     required this.label,
-    required this.icon,
+    required this.status,
     required this.state,
     this.timestamp,
   });
 
   final String label;
-  final IconData icon;
+  final ReportStatus status;
   final TimelineStepState state;
 
   /// Null when [state] is [TimelineStepState.pending] — shows "Pending"
@@ -37,6 +34,7 @@ class ReportReviewData {
     required this.status,
     required this.citizenName,
     required this.citizenPhone,
+    this.citizenIsGuest = false,
     required this.officerName,
     required this.officerPhone,
     required this.evidencePhotoUrls,
@@ -45,6 +43,9 @@ class ReportReviewData {
     required this.longitude,
     required this.timeline,
     required this.canCurrentOfficerReview,
+    this.isClaimed = true,
+    this.confidence,
+    this.citizenLowTrust = false,
   });
 
   final String referenceId;
@@ -53,7 +54,11 @@ class ReportReviewData {
   final ReportCategory category;
   final ReportStatus status;
   final String citizenName;
-  final String citizenPhone;
+  final String? citizenPhone;
+  final bool citizenIsGuest;
+
+  bool get canContactCitizen =>
+      !citizenIsGuest && (citizenPhone?.trim().isNotEmpty ?? false);
 
   /// The Municipal Officer this report is currently with — shown with
   /// real Call/Message actions via [OfficerContactRow] so anyone else
@@ -80,6 +85,12 @@ class ReportReviewData {
   final List<ReportTimelineStep> timeline;
   final bool canCurrentOfficerReview;
 
+  /// Whether an officer has started the review. An unclaimed report is read
+  /// only until an officer presses Start review, matching Web.
+  final bool isClaimed;
+  final ReportConfidence? confidence;
+  final bool citizenLowTrust;
+
   /// Placeholder content matching the approved MUN-003 design, used until
   /// the Cloud Firestore-backed service (Issue 03 dependency) is wired up.
   factory ReportReviewData.mock({bool withEvidence = true}) {
@@ -105,23 +116,33 @@ class ReportReviewData {
       timeline: const [
         ReportTimelineStep(
           label: 'Submitted',
-          icon: AppIcons.reportVerified,
+          status: ReportStatus.submitted,
           state: TimelineStepState.completed,
           timestamp: 'Oct 24, 09:14 AM',
         ),
         ReportTimelineStep(
           label: 'Under Review',
-          icon: AppIcons.municipalOfficer,
+          status: ReportStatus.underReview,
           state: TimelineStepState.current,
           timestamp: 'Oct 24, 10:02 AM',
         ),
         ReportTimelineStep(
           label: 'Awaiting Assignment',
-          icon: AppIcons.success,
+          status: ReportStatus.assigned,
           state: TimelineStepState.pending,
         ),
       ],
       canCurrentOfficerReview: true,
+      confidence: const ReportConfidence(
+        score: 75,
+        baseScore: 67,
+        seconderContribution: 8,
+        seconderCount: 2,
+        hasLiveCameraPhoto: true,
+        photoCount: 2,
+        liveGpsDistanceMeters: 42,
+        photoExifDistanceMeters: 86,
+      ),
     );
   }
 
@@ -133,7 +154,8 @@ class ReportReviewData {
       category: report.category,
       status: report.status,
       citizenName: report.citizenName ?? 'Citizen',
-      citizenPhone: report.citizenPhone ?? 'Phone unavailable',
+      citizenPhone: report.citizenPhone,
+      citizenIsGuest: report.citizenIsGuest,
       officerName: report.reviewerName ?? 'Not claimed yet',
       officerPhone: report.reviewerPhone ?? 'Contact unavailable',
       evidencePhotoUrls: report.photoUrls,
@@ -143,7 +165,7 @@ class ReportReviewData {
       timeline: [
         ReportTimelineStep(
           label: 'Submitted',
-          icon: AppIcons.reportVerified,
+          status: ReportStatus.submitted,
           state: report.status == ReportStatus.submitted
               ? TimelineStepState.current
               : TimelineStepState.completed,
@@ -151,7 +173,7 @@ class ReportReviewData {
         ),
         ReportTimelineStep(
           label: 'Under Review',
-          icon: AppIcons.municipalOfficer,
+          status: ReportStatus.underReview,
           state: report.status == ReportStatus.submitted
               ? TimelineStepState.pending
               : report.status == ReportStatus.underReview
@@ -163,7 +185,7 @@ class ReportReviewData {
         ),
         ReportTimelineStep(
           label: 'Team Assignment',
-          icon: AppIcons.success,
+          status: ReportStatus.assigned,
           state:
               report.status == ReportStatus.submitted ||
                   report.status == ReportStatus.underReview
@@ -173,6 +195,9 @@ class ReportReviewData {
         ),
       ],
       canCurrentOfficerReview: report.canCurrentOfficerReview,
+      isClaimed: report.hasReviewer,
+      confidence: report.confidence,
+      citizenLowTrust: report.citizenLowTrust,
     );
   }
 }

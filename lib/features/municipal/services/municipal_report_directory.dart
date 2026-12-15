@@ -5,6 +5,8 @@ import 'package:firebase_core/firebase_core.dart';
 import '../../../models/report_status.dart';
 import '../../../services/api_client.dart';
 import '../models/incoming_report.dart';
+import '../models/verification_data.dart';
+import '../../../services/report_rows.dart';
 
 /// The live, shared report list every Municipal screen reads from — the
 /// same "single source of truth" pattern as `AdminUserDirectory`/
@@ -17,16 +19,55 @@ class MunicipalReportDirectory {
   static final MunicipalReportDirectory instance = MunicipalReportDirectory._();
 
   final ValueNotifier<List<IncomingReportItem>> reports = ValueNotifier(
-    IncomingReportItem.mock(),
+    Firebase.apps.isEmpty
+        ? IncomingReportItem.mock()
+        : const <IncomingReportItem>[],
   );
+  final ValueNotifier<bool> loading = ValueNotifier(false);
+  final ValueNotifier<String?> error = ValueNotifier(null);
   bool hasLiveSnapshot = false;
+  final Set<String> changedReferences = {};
+  final Map<String, Set<int>> verificationDrafts = {};
+  int _sessionRevision = 0;
+  int _refreshRevision = 0;
+  void clearSession() {
+    ++_sessionRevision;
+    ++_refreshRevision;
+    reports.value = const [];
+    loading.value = false;
+    error.value = null;
+    hasLiveSnapshot = false;
+    verificationDrafts.clear();
+    changedReferences.clear();
+  }
 
   Future<void> refresh() async {
+    if (Firebase.apps.isEmpty) return;
+    final revision = _sessionRevision, refresh = ++_refreshRevision;
+    final identity = FirebaseAuth.instance.currentUser;
     final token = await FirebaseAuth.instance.currentUser?.getIdToken();
     if (token == null) throw StateError('A signed-in officer is required');
-    final response = await ApiClient.instance.listReports(idToken: token);
-    reports.value = response.map(IncomingReportItem.fromApi).toList();
-    hasLiveSnapshot = true;
+    loading.value = true;
+    error.value = null;
+    try {
+      final response = await ApiClient.instance.listReports(idToken: token);
+      if (revision != _sessionRevision ||
+          refresh != _refreshRevision ||
+          identity?.uid != FirebaseAuth.instance.currentUser?.uid) {
+        return;
+      }
+      reports.value = parseReportRows(response, IncomingReportItem.fromApi);
+      hasLiveSnapshot = true;
+    } catch (exception) {
+      if (revision == _sessionRevision && refresh == _refreshRevision) {
+        error.value = exception.toString();
+      }
+      rethrow;
+    } finally {
+      if (revision == _sessionRevision && refresh == _refreshRevision) {
+        loading.value = false;
+      }
+    }
   }
 
   IncomingReportItem? byReferenceId(String referenceId) {
@@ -40,6 +81,7 @@ class MunicipalReportDirectory {
     String referenceId,
     IncomingReportItem Function(IncomingReportItem report) transform,
   ) {
+    changedReferences.add(referenceId);
     reports.value = [
       for (final report in reports.value)
         if (report.referenceId == referenceId) transform(report) else report,
@@ -79,16 +121,101 @@ class MunicipalReportDirectory {
     );
   }
 
-  Future<void> verifyOnServer(String referenceId) =>
-      _updateOnServer(referenceId, const {'status': 'UNDER_REVIEW'});
+  Future<void> approveCompletion(String referenceId) async {
+    final report = byReferenceId(referenceId);
+    if (report?.status != ReportStatus.pendingApproval) {
+      throw StateError('This completion is no longer pending');
+    }
+    await _updateOnServer(referenceId, const {'status': 'RESOLVED'});
+  }
 
-  Future<void> rejectOnServer(String referenceId, String reason) =>
-      _updateOnServer(referenceId, {
-        'status': 'REJECTED',
-        'rejectionReason': reason,
-      });
+  Future<void> sendBackCompletion(String referenceId, String reason) async {
+    if (byReferenceId(referenceId)?.status != ReportStatus.pendingApproval) {
+      throw StateError('This completion is no longer pending');
+    }
+    final clean = reason.trim();
+    if (clean.isEmpty || clean.length > 1000) {
+      throw ArgumentError(
+        'Use between 1 and 1000 characters for the return reason',
+      );
+    }
+    await _updateOnServer(referenceId, {
+      'status': 'IN_PROGRESS',
+      'sendBackReason': clean,
+    });
+  }
+
+  /// Saves the checklist with the API's revision guard and returns whether
+  /// the server recorded the report as verified (the first four checks).
+  /// Throws [ApiException] 409 when another device saved first.
+  Future<bool> saveVerification(String referenceId, Set<int> checked) async {
+    final revision = _sessionRevision;
+    final current = byReferenceId(referenceId);
+    if (current == null) throw StateError('Report not found');
+    final checklist = {
+      for (var i = 0; i < reportVerificationKeys.length; i++)
+        reportVerificationKeys[i]: checked.contains(i),
+    };
+    final complete = reportVerificationKeys
+        .take(requiredVerificationChecks)
+        .every((key) => checklist[key]!);
+    if (Firebase.apps.isEmpty) {
+      // Test Role Selector: no Firebase session, keep the local preview
+      // deterministic.
+      _update(
+        referenceId,
+        (r) => r.copyWith(
+          status: ReportStatus.underReview,
+          verificationRevision: r.verificationRevision + 1,
+          verificationChecklist: checklist,
+          verifiedAt: complete ? DateTime.now() : null,
+        ),
+      );
+      return complete;
+    }
+    final token = await FirebaseAuth.instance.currentUser?.getIdToken();
+    if (token == null) throw StateError('A signed-in officer is required');
+    final saved = await ApiClient.instance.saveReportVerification(
+      current.apiRecordId,
+      idToken: token,
+      expectedRevision: current.verificationRevision,
+      checklist: checklist,
+    );
+    if (revision != _sessionRevision) throw StateError('Your session changed');
+    final savedRevision = (saved['revision'] as num?)?.toInt();
+    final savedChecklist = saved['checklist'];
+    final verifiedAt = DateTime.tryParse(saved['verifiedAt'] as String? ?? '');
+    if (savedRevision != current.verificationRevision + 1 ||
+        savedChecklist is! Map ||
+        checklist.entries.any((e) => savedChecklist[e.key] != e.value)) {
+      throw const ApiException(
+        statusCode: 502,
+        message: 'The checklist save was not confirmed. Reload the report.',
+      );
+    }
+    _update(
+      referenceId,
+      (r) => r.copyWith(
+        verificationRevision: savedRevision,
+        verificationChecklist: checklist,
+        verifiedAt: verifiedAt,
+      ),
+    );
+    return verifiedAt != null;
+  }
+
+  Future<void> rejectOnServer(
+    String referenceId,
+    String reason,
+    QuickRejectionReason? category,
+  ) => _updateOnServer(referenceId, {
+    'status': 'REJECTED',
+    'rejectionReason': reason,
+    if (category != null) 'rejectionCategory': category.apiValue,
+  });
 
   Future<IncomingReportItem> claimReviewOnServer(String referenceId) async {
+    final revision = _sessionRevision;
     final current = byReferenceId(referenceId);
     if (current == null) throw StateError('Report not found');
     if (current.hasReviewer) return current;
@@ -99,6 +226,8 @@ class MunicipalReportDirectory {
       current.apiRecordId,
       idToken: token,
     );
+    if (revision != _sessionRevision) throw StateError('Your session changed');
+    ++_refreshRevision;
     final updated = IncomingReportItem.fromApi(response);
     _update(referenceId, (_) => updated);
     return updated;
@@ -112,13 +241,13 @@ class MunicipalReportDirectory {
     'status': 'ASSIGNED',
     'assignedTeamId': teamId,
     'assignedTeamName': teamName,
-    'progressPercent': '0',
   });
 
   Future<void> _updateOnServer(
     String referenceId,
     Map<String, String> fields,
   ) async {
+    final revision = _sessionRevision;
     final current = byReferenceId(referenceId);
     if (current == null) throw StateError('Report not found');
     if (Firebase.apps.isEmpty) {
@@ -132,6 +261,23 @@ class MunicipalReportDirectory {
           reject(referenceId, fields['rejectionReason'] ?? 'Not actionable');
         case 'ASSIGNED':
           assignTeam(referenceId, fields['assignedTeamName'] ?? 'Assigned');
+        case 'RESOLVED':
+          _update(
+            referenceId,
+            (r) => r.copyWith(
+              status: ReportStatus.resolved,
+              approvedAt: DateTime.now(),
+              clearSendBack: true,
+            ),
+          );
+        case 'IN_PROGRESS':
+          _update(
+            referenceId,
+            (r) => r.copyWith(
+              status: ReportStatus.inProgress,
+              sendBackReason: fields['sendBackReason'],
+            ),
+          );
       }
       return;
     }
@@ -142,6 +288,8 @@ class MunicipalReportDirectory {
       idToken: token,
       fields: fields,
     );
+    if (revision != _sessionRevision) throw StateError('Your session changed');
+    ++_refreshRevision;
     final updated = IncomingReportItem.fromApi(response);
     _update(referenceId, (_) => updated);
   }

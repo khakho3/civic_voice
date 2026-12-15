@@ -1,9 +1,52 @@
+import '../../../utils/civic_date.dart';
 import '../../../models/report_category.dart';
 import '../../../models/report_status.dart';
 import '../../../models/region.dart';
 import '../../../services/api_client.dart';
 
 export '../../../models/report_category.dart';
+
+class ReportConfidence {
+  const ReportConfidence({
+    this.score,
+    this.baseScore,
+    this.seconderContribution,
+    this.seconderCount,
+    this.hasLiveCameraPhoto,
+    this.photoCount,
+    this.liveGpsDistanceMeters,
+    this.photoExifDistanceMeters,
+    this.photoExifCapturedAt,
+  });
+
+  final int? score;
+  final int? baseScore;
+  final int? seconderContribution;
+  final int? seconderCount;
+  final bool? hasLiveCameraPhoto;
+  final int? photoCount;
+  final double? liveGpsDistanceMeters;
+  final double? photoExifDistanceMeters;
+  final DateTime? photoExifCapturedAt;
+
+  factory ReportConfidence.fromApi(Map<String, dynamic> json) {
+    return ReportConfidence(
+      score: (json['score'] as num?)?.round(),
+      baseScore: (json['baseScore'] as num?)?.round(),
+      seconderContribution: (json['seconderContribution'] as num?)?.round(),
+      seconderCount: (json['seconderCount'] as num?)?.round(),
+      hasLiveCameraPhoto: json['hasLiveCameraPhoto'] as bool?,
+      photoCount: (json['photoCount'] as num?)?.round(),
+      liveGpsDistanceMeters: (json['liveGpsDistanceMeters'] as num?)
+          ?.toDouble(),
+      photoExifDistanceMeters: (json['photoExifDistanceMeters'] as num?)
+          ?.toDouble(),
+      photoExifCapturedAt: DateTime.tryParse(
+        json['photoExifCapturedAt'] as String? ?? '',
+      ),
+    );
+  }
+}
 
 /// A single report, shared by every Municipal list that shows one — MUN-002
 /// Incoming Reports, MUN-001 Dashboard's Recent Reports, and MUN-006 Active
@@ -22,12 +65,14 @@ class IncomingReportItem {
     required this.status,
     required this.timeAgo,
     this.teamName,
+    this.assignedTeamId,
     this.progressPercent,
     this.updatedLabel,
     this.photoUrl,
     this.photoUrls = const [],
     this.citizenName,
     this.citizenPhone,
+    this.citizenIsGuest = false,
     this.latitude,
     this.longitude,
     this.createdAt,
@@ -45,6 +90,19 @@ class IncomingReportItem {
     this.reviewerPublicId,
     this.reviewedByCurrentUser = false,
     this.reviewedAt,
+    this.maintenanceContactName,
+    this.maintenanceContactPhone,
+    this.confidence,
+    this.citizenLowTrust = false,
+    this.assignedAt,
+    this.startedAt,
+    this.completionSubmittedAt,
+    this.approvedAt,
+    this.sendBackReason,
+    this.rejectionCategory,
+    this.verificationRevision = 0,
+    this.verificationChecklist,
+    this.verifiedAt,
   });
 
   /// Internal database identifier used for API calls. [referenceId] remains
@@ -63,6 +121,7 @@ class IncomingReportItem {
   /// [MunicipalReportDirectory.assignTeam]. Null beforehand: a report still
   /// in triage (submitted/under review) has no team yet.
   final String? teamName;
+  final String? assignedTeamId;
 
   /// 0-100. Null until assigned, mirroring [teamName] — there's no progress
   /// to show before a team is on the case.
@@ -78,6 +137,7 @@ class IncomingReportItem {
   final List<String> photoUrls;
   final String? citizenName;
   final String? citizenPhone;
+  final bool citizenIsGuest;
   final double? latitude;
   final double? longitude;
   final DateTime? createdAt;
@@ -86,6 +146,20 @@ class IncomingReportItem {
   final String? resolutionNotes;
   final String? rejectionReason;
   final DateTime? rejectedAt;
+  final DateTime? assignedAt;
+  final DateTime? startedAt;
+  final DateTime? completionSubmittedAt;
+  final DateTime? approvedAt;
+  final String? sendBackReason;
+  final String? rejectionCategory;
+
+  /// Server-saved verification checklist (`PUT /api/reports/:id/verification`).
+  /// [verificationRevision] is sent back as `expectedRevision` on the next
+  /// save. [verifiedAt] is set once the four required checks are saved.
+  final int verificationRevision;
+  final Map<String, bool>? verificationChecklist;
+  final DateTime? verifiedAt;
+
   final String? maintenanceFailureNotes;
   final DateTime? maintenanceFailedAt;
   final String? assembly;
@@ -95,6 +169,15 @@ class IncomingReportItem {
   final String? reviewerPublicId;
   final bool reviewedByCurrentUser;
   final DateTime? reviewedAt;
+
+  /// Whichever Maintenance user most recently touched this report's
+  /// workflow (progress, failure note, or resolution) — see
+  /// `Report.maintenanceContactId` on the backend. Null until a maintenance
+  /// team has actually acted on the report at least once.
+  final String? maintenanceContactName;
+  final String? maintenanceContactPhone;
+  final ReportConfidence? confidence;
+  final bool citizenLowTrust;
 
   bool get hasReviewer => reviewerPublicId != null;
   bool get canCurrentOfficerReview => !hasReviewer || reviewedByCurrentUser;
@@ -115,16 +198,20 @@ class IncomingReportItem {
       locationLabel: json['location'] as String? ?? 'Location unavailable',
       category: _categoryFromApi(json['category'] as String?),
       status: _statusFromApi(json['status'] as String?),
-      timeAgo: _relativeTime(createdAt),
+      timeAgo: formatCivicTimestamp(createdAt),
       teamName: json['assignedTeamName'] as String?,
+      assignedTeamId: json['assignedTeamId'] as String?,
       progressPercent: (json['progressPercent'] as num?)?.round(),
-      updatedLabel: updatedAt == null ? null : _relativeTime(updatedAt),
+      updatedLabel: updatedAt == null ? null : formatCivicTimestamp(updatedAt),
       photoUrl: photos.isEmpty ? null : ApiClient.assetUrl(photos.first),
       photoUrls: photos.map(ApiClient.assetUrl).toList(),
       citizenName:
           (json['citizen'] as Map<String, dynamic>?)?['fullName'] as String?,
       citizenPhone:
           (json['citizen'] as Map<String, dynamic>?)?['phone'] as String?,
+      citizenIsGuest:
+          (json['citizen'] as Map<String, dynamic>?)?['isGuest'] as bool? ??
+          false,
       latitude: (json['latitude'] as num?)?.toDouble(),
       longitude: (json['longitude'] as num?)?.toDouble(),
       createdAt: createdAt,
@@ -137,6 +224,14 @@ class IncomingReportItem {
       resolutionNotes: json['resolutionNotes'] as String?,
       rejectionReason: json['rejectionReason'] as String?,
       rejectedAt: DateTime.tryParse(json['rejectedAt'] as String? ?? ''),
+      assignedAt: DateTime.tryParse(json['assignedAt'] as String? ?? ''),
+      startedAt: DateTime.tryParse(json['startedAt'] as String? ?? ''),
+      completionSubmittedAt: DateTime.tryParse(
+        json['completionSubmittedAt'] as String? ?? '',
+      ),
+      approvedAt: DateTime.tryParse(json['approvedAt'] as String? ?? ''),
+      sendBackReason: json['sendBackReason'] as String?,
+      rejectionCategory: json['rejectionCategory'] as String?,
       maintenanceFailureNotes: json['maintenanceFailureNotes'] as String?,
       maintenanceFailedAt: DateTime.tryParse(
         json['maintenanceFailedAt'] as String? ?? '',
@@ -154,7 +249,30 @@ class IncomingReportItem {
           (json['reviewer'] as Map<String, dynamic>?)?['publicId'] as String?,
       reviewedByCurrentUser: json['reviewedByCurrentUser'] as bool? ?? false,
       reviewedAt: DateTime.tryParse(json['reviewedAt'] as String? ?? ''),
+      maintenanceContactName:
+          (json['maintenanceContact'] as Map<String, dynamic>?)?['fullName']
+              as String?,
+      maintenanceContactPhone:
+          (json['maintenanceContact'] as Map<String, dynamic>?)?['phone']
+              as String?,
+      confidence: json['confidence'] is Map<String, dynamic>
+          ? ReportConfidence.fromApi(json['confidence'] as Map<String, dynamic>)
+          : null,
+      citizenLowTrust: json['citizenLowTrust'] as bool? ?? false,
+      verificationRevision:
+          (json['verificationRevision'] as num?)?.toInt() ?? 0,
+      verificationChecklist: _checklistFromApi(json['verificationChecklist']),
+      verifiedAt: DateTime.tryParse(json['verifiedAt'] as String? ?? ''),
     );
+  }
+
+  static Map<String, bool>? _checklistFromApi(Object? value) {
+    if (value is! Map) return null;
+    return {
+      for (final entry in value.entries)
+        if (entry.key is String && entry.value is bool)
+          entry.key as String: entry.value as bool,
+    };
   }
 
   IncomingReportItem copyWith({
@@ -164,6 +282,12 @@ class IncomingReportItem {
     String? updatedLabel,
     String? rejectionReason,
     DateTime? rejectedAt,
+    String? sendBackReason,
+    DateTime? approvedAt,
+    bool clearSendBack = false,
+    int? verificationRevision,
+    Map<String, bool>? verificationChecklist,
+    DateTime? verifiedAt,
   }) {
     return IncomingReportItem(
       apiId: apiId,
@@ -175,12 +299,14 @@ class IncomingReportItem {
       status: status ?? this.status,
       timeAgo: timeAgo,
       teamName: teamName ?? this.teamName,
+      assignedTeamId: assignedTeamId,
       progressPercent: progressPercent ?? this.progressPercent,
       updatedLabel: updatedLabel ?? this.updatedLabel,
       photoUrl: photoUrl,
       photoUrls: photoUrls,
       citizenName: citizenName,
       citizenPhone: citizenPhone,
+      citizenIsGuest: citizenIsGuest,
       latitude: latitude,
       longitude: longitude,
       createdAt: createdAt,
@@ -189,6 +315,14 @@ class IncomingReportItem {
       resolutionNotes: resolutionNotes,
       rejectionReason: rejectionReason ?? this.rejectionReason,
       rejectedAt: rejectedAt ?? this.rejectedAt,
+      assignedAt: assignedAt,
+      startedAt: startedAt,
+      completionSubmittedAt: completionSubmittedAt,
+      approvedAt: approvedAt ?? this.approvedAt,
+      sendBackReason: clearSendBack
+          ? null
+          : sendBackReason ?? this.sendBackReason,
+      rejectionCategory: rejectionCategory,
       maintenanceFailureNotes: maintenanceFailureNotes,
       maintenanceFailedAt: maintenanceFailedAt,
       assembly: assembly,
@@ -198,6 +332,14 @@ class IncomingReportItem {
       reviewerPublicId: reviewerPublicId,
       reviewedByCurrentUser: reviewedByCurrentUser,
       reviewedAt: reviewedAt,
+      maintenanceContactName: maintenanceContactName,
+      maintenanceContactPhone: maintenanceContactPhone,
+      confidence: confidence,
+      citizenLowTrust: citizenLowTrust,
+      verificationRevision: verificationRevision ?? this.verificationRevision,
+      verificationChecklist:
+          verificationChecklist ?? this.verificationChecklist,
+      verifiedAt: verifiedAt ?? this.verifiedAt,
     );
   }
 
@@ -211,23 +353,8 @@ class IncomingReportItem {
     );
   }
 
-  static ReportStatus _statusFromApi(String? value) => switch (value) {
-    'UNDER_REVIEW' => ReportStatus.underReview,
-    'ASSIGNED' => ReportStatus.assigned,
-    'IN_PROGRESS' => ReportStatus.inProgress,
-    'RESOLVED' => ReportStatus.resolved,
-    'REJECTED' => ReportStatus.rejected,
-    _ => ReportStatus.submitted,
-  };
-
-  static String _relativeTime(DateTime? value) {
-    if (value == null) return 'Recently';
-    final difference = DateTime.now().difference(value.toLocal());
-    if (difference.inMinutes < 1) return 'Just now';
-    if (difference.inMinutes < 60) return '${difference.inMinutes} min ago';
-    if (difference.inHours < 24) return '${difference.inHours} hrs ago';
-    return '${difference.inDays} days ago';
-  }
+  static ReportStatus _statusFromApi(String? value) =>
+      ReportStatus.fromApi(value);
 
   /// Placeholder content matching the approved MUN-002/MUN-006 designs, used
   /// until the Cloud Firestore-backed service (Issue 03 dependency) is wired
