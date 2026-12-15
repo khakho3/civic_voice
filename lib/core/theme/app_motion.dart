@@ -12,6 +12,7 @@
 /// are respected automatically.
 library;
 
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
 /// Standard animation durations, aligned to the Material 3 motion scale.
@@ -78,22 +79,82 @@ abstract final class AppMotion {
   static bool reduceMotion(BuildContext context) =>
       MediaQuery.maybeOf(context)?.disableAnimations ?? false;
 
-  /// The one route-transition builder every platform target uses — wired
-  /// into both [AppLightTheme] and [AppDarkTheme] so it applies to every
-  /// `MaterialPageRoute` app-wide with no per-route changes. Material 3's
-  /// Fade-Forwards transition (incoming page fades+slides in from the
-  /// trailing edge, outgoing page fades back) — subtle and modern rather
-  /// than the platform-default zoom. Framework-level, so it honors
-  /// `MediaQuery.disableAnimations` automatically without needing
-  /// [duration] above.
+  /// The route transitions every `MaterialPageRoute` uses, wired into both
+  /// [AppLightTheme] and [AppDarkTheme]. iPhone, iPad and Mac get the
+  /// standard iOS slide, which carries the edge swipe-back gesture; every
+  /// other platform keeps Material 3's Fade-Forwards. The framework doesn't
+  /// read reduced motion for page transitions, so each builder is wrapped:
+  /// with reduced motion on, pages cross-fade with no slide or scale, as
+  /// iOS itself does.
   static const PageTransitionsTheme pageTransitionsTheme = PageTransitionsTheme(
     builders: {
-      TargetPlatform.android: FadeForwardsPageTransitionsBuilder(),
-      TargetPlatform.iOS: FadeForwardsPageTransitionsBuilder(),
-      TargetPlatform.macOS: FadeForwardsPageTransitionsBuilder(),
-      TargetPlatform.windows: FadeForwardsPageTransitionsBuilder(),
-      TargetPlatform.linux: FadeForwardsPageTransitionsBuilder(),
-      TargetPlatform.fuchsia: FadeForwardsPageTransitionsBuilder(),
+      TargetPlatform.android: _ReducedMotionPageTransitions(
+        FadeForwardsPageTransitionsBuilder(),
+      ),
+      TargetPlatform.iOS: _ReducedMotionPageTransitions(
+        CupertinoPageTransitionsBuilder(),
+      ),
+      TargetPlatform.macOS: _ReducedMotionPageTransitions(
+        CupertinoPageTransitionsBuilder(),
+      ),
+      TargetPlatform.windows: _ReducedMotionPageTransitions(
+        FadeForwardsPageTransitionsBuilder(),
+      ),
+      TargetPlatform.linux: _ReducedMotionPageTransitions(
+        FadeForwardsPageTransitionsBuilder(),
+      ),
+      TargetPlatform.fuchsia: _ReducedMotionPageTransitions(
+        FadeForwardsPageTransitionsBuilder(),
+      ),
     },
   );
+}
+
+/// Uses [base] normally, and a plain cross-fade under reduced motion.
+class _ReducedMotionPageTransitions extends PageTransitionsBuilder {
+  const _ReducedMotionPageTransitions(this.base);
+
+  final PageTransitionsBuilder base;
+
+  @override
+  Duration get transitionDuration => base.transitionDuration;
+
+  @override
+  Duration get reverseTransitionDuration => base.reverseTransitionDuration;
+
+  @override
+  DelegatedTransitionBuilder? get delegatedTransition {
+    final delegated = base.delegatedTransition;
+    if (delegated == null) return null;
+    return (context, animation, secondaryAnimation, allowSnapshotting, child) =>
+        AppMotion.reduceMotion(context)
+        ? child
+        : delegated(
+            context,
+            animation,
+            secondaryAnimation,
+            allowSnapshotting,
+            child,
+          );
+  }
+
+  @override
+  Widget buildTransitions<T>(
+    PageRoute<T> route,
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) {
+    if (AppMotion.reduceMotion(context)) {
+      return FadeTransition(opacity: animation, child: child);
+    }
+    return base.buildTransitions(
+      route,
+      context,
+      animation,
+      secondaryAnimation,
+      child,
+    );
+  }
 }
