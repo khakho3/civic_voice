@@ -1,0 +1,170 @@
+import 'package:flutter/material.dart';
+
+import '../../../widgets/busy_indicator.dart';
+
+import '../../../core/theme/app_theme.dart';
+import 'civic_glass_card.dart';
+import 'package:civic_voice/core/widgets/press_scale.dart';
+
+class NearbySecondingReport {
+  const NearbySecondingReport({
+    required this.id,
+    required this.reference,
+    required this.title,
+    required this.category,
+    required this.distanceMeters,
+    required this.seconderCount,
+    this.latitude,
+    this.longitude,
+  });
+
+  /// Discovery contains only reports still eligible for confirmation. Similar
+  /// report suggestions share this display model but may already be confirmed.
+  factory NearbySecondingReport.fromDiscovery(Map<String, dynamic> json) {
+    final id = json['id'];
+    final latitude = json['latitude'], longitude = json['longitude'];
+    final distance = json['distanceMeters'], count = json['seconderCount'];
+    if (id is! String ||
+        !RegExp(r'^[A-Za-z0-9_-]{1,100}$').hasMatch(id) ||
+        ['publicReference', 'title', 'category'].any(
+          (key) => json[key] is! String || (json[key] as String).trim().isEmpty,
+        ) ||
+        latitude is! num ||
+        !latitude.isFinite ||
+        latitude.abs() > 90 ||
+        longitude is! num ||
+        !longitude.isFinite ||
+        longitude.abs() > 180 ||
+        distance is! num ||
+        !distance.isFinite ||
+        distance < 0 ||
+        distance > 300 ||
+        count is! int ||
+        count < 0 ||
+        count >= 5) {
+      throw const FormatException('Nearby report could not be verified.');
+    }
+    return NearbySecondingReport(
+      id: id,
+      latitude: latitude.toDouble(),
+      longitude: longitude.toDouble(),
+      reference: json['publicReference'] as String,
+      title: json['title'] as String,
+      category: json['category'] as String,
+      distanceMeters: distance.toDouble(),
+      seconderCount: count,
+    );
+  }
+
+  factory NearbySecondingReport.fromApi(Map<String, dynamic> json) =>
+      NearbySecondingReport(
+        id: json['id'] as String,
+        latitude: (json['latitude'] as num?)?.toDouble(),
+        longitude: (json['longitude'] as num?)?.toDouble(),
+        reference: json['publicReference'] as String? ?? '',
+        title: json['title'] as String? ?? 'Community issue',
+        category: json['category'] as String? ?? 'General',
+        distanceMeters: (json['distanceMeters'] as num?)?.toDouble() ?? 0,
+        seconderCount: (json['seconderCount'] as num?)?.toInt() ?? 0,
+      );
+
+  final String id;
+  final String reference;
+  final String title;
+  final String category;
+  final double distanceMeters;
+  final int seconderCount;
+  final double? latitude;
+  final double? longitude;
+}
+
+class NearbySecondingCard extends StatelessWidget {
+  const NearbySecondingCard({
+    super.key,
+    required this.report,
+    required this.onConfirm,
+    required this.onNotSure,
+    this.busy = false,
+  });
+
+  final NearbySecondingReport report;
+  final VoidCallback onConfirm;
+  final VoidCallback onNotSure;
+  final bool busy;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final roundedDistance = report.distanceMeters.round();
+
+    return CivicGlassCard(
+      key: ValueKey('nearby-seconding-${report.id}'),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(
+                AppIcons.location,
+                color: AppSemanticColors.of(context).actionText,
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Can you confirm this nearby report?',
+                      style: theme.textTheme.titleMedium,
+                    ),
+                    const SizedBox(height: AppSpacing.xs),
+                    Text(
+                      '${report.category} · ${roundedDistance}m away',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.md),
+          Text(report.title, style: theme.textTheme.bodyLarge),
+          if (report.reference.isNotEmpty) ...[
+            const SizedBox(height: AppSpacing.xs),
+            Text(
+              report.reference,
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ],
+          const SizedBox(height: AppSpacing.md),
+          Row(
+            children: [
+              Expanded(
+                child: PressScale(child: OutlinedButton(
+                  onPressed: busy ? null : onNotSure,
+                  child: const Text('Not sure'),
+                )),
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: PressScale(child: FilledButton(
+                  onPressed: busy ? null : onConfirm,
+                  child: BusyLabel(
+                    busy: busy,
+                    busyLabel: 'Confirming report',
+                    child: const Text("Confirm it's still there"),
+                  ),
+                )),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}

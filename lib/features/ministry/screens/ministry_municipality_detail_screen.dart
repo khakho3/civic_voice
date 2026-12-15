@@ -5,6 +5,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../widgets/detail_header.dart';
 import '../../../widgets/glass_card.dart';
 import '../models/municipal_performance_data.dart';
+import 'package:civic_voice/core/widgets/press_scale.dart';
 
 /// Drill-down opened from a Municipal Performance "Regional Leaders" row or
 /// a Dashboard "Municipality Performance" row — the actual next step a
@@ -76,14 +77,12 @@ class MinistryMunicipalityDetailScreen extends StatelessWidget {
                 bottomInset + AppSpacing.xl,
               ),
               children: [
-                Row(
+                Wrap(
+                  spacing: AppSpacing.sm,
+                  runSpacing: AppSpacing.xs,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    Expanded(
-                      child: Text(
-                        municipality.region.label,
-                        style: textTheme.bodySmall,
-                      ),
-                    ),
+                    Text(municipality.region.label, style: textTheme.bodySmall),
                     if (municipality.needsAttention)
                       _AttentionBadge(color: municipality.rankColor),
                   ],
@@ -130,8 +129,12 @@ class MinistryMunicipalityDetailScreen extends StatelessWidget {
                     _OfficerContactCard(
                       officer: officers[index],
                       primary: index == 0,
-                      onCall: () => _call(context, officers[index].phone),
-                      onMessage: () => _message(context, officers[index].phone),
+                      onCall: officers[index].phone.trim().isEmpty
+                          ? null
+                          : () => _call(context, officers[index].phone),
+                      onMessage: officers[index].phone.trim().isEmpty
+                          ? null
+                          : () => _message(context, officers[index].phone),
                     ),
                     if (index < officers.length - 1)
                       const SizedBox(height: AppSpacing.sm),
@@ -201,7 +204,11 @@ class _StatCard extends StatelessWidget {
               color: tint.withValues(alpha: 0.12),
               borderRadius: AppRadius.allSm,
             ),
-            child: Icon(icon, size: AppIconSize.sm + 2, color: tint),
+            child: Icon(
+              icon,
+              size: AppIconSize.sm + 2,
+              color: AppSemanticColors.of(context).foregroundFor(tint),
+            ),
           ),
           const SizedBox(height: AppSpacing.sm),
           Text(
@@ -229,8 +236,8 @@ class _OfficerContactCard extends StatelessWidget {
 
   final MinistryOfficerContact officer;
   final bool primary;
-  final VoidCallback onCall;
-  final VoidCallback onMessage;
+  final VoidCallback? onCall;
+  final VoidCallback? onMessage;
 
   @override
   Widget build(BuildContext context) {
@@ -249,10 +256,10 @@ class _OfficerContactCard extends StatelessWidget {
                   color: AppColors.primary.withValues(alpha: 0.12),
                   shape: BoxShape.circle,
                 ),
-                child: const Icon(
+                child: Icon(
                   AppIcons.municipalOfficer,
                   size: AppIconSize.md,
-                  color: AppColors.primary,
+                  color: AppSemanticColors.of(context).actionText,
                 ),
               ),
               const SizedBox(width: AppSpacing.md),
@@ -267,7 +274,7 @@ class _OfficerContactCard extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                     ),
                     Text(
-                      '${primary ? 'Primary contact' : 'Municipal Officer'} · ${officer.publicId}\n${officer.phone}',
+                      '${primary ? 'Primary contact' : 'Municipal Officer'} · ${officer.publicId}\n${officer.phone.trim().isEmpty ? 'Phone unavailable' : officer.phone}',
                       style: textTheme.bodySmall?.copyWith(
                         color: colorScheme.onSurfaceVariant,
                       ),
@@ -281,19 +288,19 @@ class _OfficerContactCard extends StatelessWidget {
           Row(
             children: [
               Expanded(
-                child: OutlinedButton.icon(
+                child: PressScale(child: OutlinedButton.icon(
                   onPressed: onMessage,
                   icon: const Icon(AppIcons.sms, size: AppIconSize.sm),
                   label: const Text('Message'),
-                ),
+                )),
               ),
               const SizedBox(width: AppSpacing.sm),
               Expanded(
-                child: FilledButton.icon(
+                child: PressScale(child: FilledButton.icon(
                   onPressed: onCall,
                   icon: const Icon(AppIcons.phone, size: AppIconSize.sm),
                   label: const Text('Call'),
-                ),
+                )),
               ),
             ],
           ),

@@ -1,4 +1,8 @@
+import 'package:civic_voice/widgets/search_filter_list.dart';
+import 'package:civic_voice/widgets/focused_search.dart';
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:civic_voice/services/app_cache_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:civic_voice/main.dart' as app;
@@ -21,9 +25,16 @@ import 'package:civic_voice/features/municipal/screens/municipal_resolved_report
 import 'package:civic_voice/features/municipal/screens/municipal_verification_screen.dart';
 import 'package:civic_voice/models/ghana_assemblies_data.dart';
 import 'package:civic_voice/models/region.dart';
+import 'package:civic_voice/models/report_status.dart';
 import 'package:civic_voice/models/team_availability.dart';
+import 'package:civic_voice/utils/time_greeting.dart';
 import 'package:civic_voice/services/notification_directory.dart';
 import 'package:civic_voice/widgets/collapsible_list_header.dart';
+import 'package:civic_voice/widgets/glass_card.dart';
+import 'package:civic_voice/widgets/profile_edit_button.dart';
+
+Finder _sectionCard(String label) =>
+    find.ancestor(of: find.text(label), matching: find.byType(GlassCard));
 
 /// Replaces the live `MaintenanceTeamDirectory` with 4 predictable teams for
 /// the Assign Team tests below, restoring the original directory state
@@ -91,7 +102,23 @@ void _preserveNotificationReadIds() {
   addTearDown(() => NotificationDirectory.instance.readIds.value = original);
 }
 
+Future<void> _applyFocusedQuery(
+  WidgetTester tester,
+  String hint,
+  String query,
+) async {
+  await tester.tap(find.text(hint));
+  await tester.pumpAndSettle();
+  await tester.enterText(find.byType(TextField), query);
+  await tester.testTextInput.receiveAction(TextInputAction.search);
+  await tester.pumpAndSettle();
+}
+
 void main() {
+  setUp(() async {
+    SharedPreferences.setMockInitialValues({});
+    await AppCacheService.instance.initialize(accountId: 'municipal-test');
+  });
   testWidgets('Municipal Dashboard renders its loaded state', (
     WidgetTester tester,
   ) async {
@@ -138,7 +165,10 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Good Morning, Alex Johnston'), findsOneWidget);
+      expect(
+        find.text('${timeBasedGreeting()}, Alex Johnston'),
+        findsOneWidget,
+      );
       expect(find.text('Springfield District'), findsOneWidget);
       // A chevron-down is the "tap to open a picker" affordance — it must
       // not be present now that officers can't self-select a municipality.
@@ -224,7 +254,9 @@ void main() {
 
       expect(find.text('Closed Reports'), findsOneWidget);
 
-      await tester.tap(find.byIcon(AppIcons.profile));
+      await tester.tap(find.byTooltip('Account options'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(PopupMenuItem<String>, 'Profile'));
       await advanceRoute();
 
       expect(find.text('Municipal Profile'), findsOneWidget);
@@ -271,7 +303,11 @@ void main() {
 
     expect(find.text('Traffic Light Malfunction'), findsOneWidget);
 
-    await tester.enterText(find.byType(TextField), 'Pothole on Main St');
+    await _applyFocusedQuery(
+      tester,
+      'Search incoming reports...',
+      'Pothole on Main St',
+    );
     await tester.pumpAndSettle();
 
     expect(find.text('Traffic Light Malfunction'), findsNothing);
@@ -341,7 +377,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byType(TextField));
+    await tester.tap(find.text('Search incoming reports...'));
     await tester.pumpAndSettle();
     tester.view.viewInsets = const FakeViewPadding(bottom: 340);
     await tester.pumpAndSettle();
@@ -357,7 +393,7 @@ void main() {
       expect(tester.takeException(), isNull, reason: 'after typing "$typed"');
     }
 
-    expect(find.text('No reports match your filters'), findsOneWidget);
+    expect(find.text('No results for "trafi".'), findsOneWidget);
 
     // And back out, character by character, returning to real results.
     while (typed.isNotEmpty) {
@@ -371,6 +407,8 @@ void main() {
       );
     }
 
+    await tester.tap(find.byTooltip('Close search'));
+    await tester.pumpAndSettle();
     expect(find.text('Traffic Light Malfunction'), findsOneWidget);
   });
 
@@ -417,11 +455,134 @@ void main() {
       expect(find.text('John Smith'), findsNWidgets(2));
       expect(find.text('Contact Citizen'), findsOneWidget);
       expect(find.text('Pothole on Main St.'), findsOneWidget);
+      expect(find.text('Confidence Signals'), findsOneWidget);
+      expect(find.text('High confidence · 75/95'), findsOneWidget);
+      expect(find.text('Live GPS vs pin: 42m'), findsOneWidget);
+      expect(find.text('Photo EXIF vs pin: 86m'), findsOneWidget);
+      expect(
+        find.text('Community confirmations: 2 of 5 cap — contributed 8/20 pts'),
+        findsOneWidget,
+      );
       expect(find.text('Evidence (2)'), findsOneWidget);
       expect(find.text('Reject'), findsOneWidget);
       expect(find.text('Verify Report'), findsOneWidget);
+      expect(
+        tester.getTopLeft(_sectionCard('Contact Citizen')).dy -
+            tester.getBottomLeft(_sectionCard('Citizen Information')).dy,
+        closeTo(AppSpacing.lg, 0.1),
+      );
     },
   );
+
+  testWidgets(
+    'Municipal Report Review explains guest contact privacy and disables actions',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(428, 2600);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      _preserveMunicipalReportDirectory();
+
+      final guestReport = IncomingReportItem.fromApi({
+        'id': 'guest-report-internal',
+        'publicReference': 'CV-GUEST-001',
+        'title': 'Guest-submitted issue',
+        'description': 'Submitted without a registered account.',
+        'location': 'Community Road',
+        'category': 'Safety',
+        'status': 'SUBMITTED',
+        'createdAt': DateTime.now().toIso8601String(),
+        'citizen': {'fullName': 'Guest', 'phone': null, 'isGuest': true},
+        'reviewer': {
+          'publicId': 'MUN-TEST',
+          'fullName': 'Test Officer',
+          'phone': '+233500000000',
+        },
+        'reviewedByCurrentUser': true,
+      });
+      MunicipalReportDirectory.instance.reports.value = [guestReport];
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: const MunicipalReportReviewScreen(referenceId: 'CV-GUEST-001'),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Guest report — no contact number provided.'),
+        findsOneWidget,
+      );
+      expect(find.text('Phone unavailable'), findsNothing);
+
+      final iconButtons = tester.widgetList<IconButton>(
+        find.byType(IconButton),
+      );
+      final messageButton = iconButtons.firstWhere(
+        (button) => button.tooltip == 'Message Guest',
+      );
+      final callButton = iconButtons.firstWhere(
+        (button) => button.tooltip == 'Call Guest',
+      );
+      expect(messageButton.onPressed, isNull);
+      expect(callButton.onPressed, isNull);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('Municipal Report Review renders all confidence badge tiers', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(428, 2600);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    _preserveMunicipalReportDirectory();
+
+    for (final (score, tier) in [(39, 'Low'), (40, 'Moderate'), (70, 'High')]) {
+      final reference = 'CV-TIER-$score';
+      MunicipalReportDirectory.instance.reports.value = [
+        IncomingReportItem(
+          apiId: 'internal-$score',
+          referenceId: reference,
+          title: 'Confidence tier report',
+          description: 'Tier boundary verification',
+          locationLabel: 'Boundary Road',
+          category: ReportCategory.infrastructure,
+          status: ReportStatus.submitted,
+          timeAgo: 'Just now',
+          reviewerPublicId: 'MUN-TEST',
+          reviewedByCurrentUser: true,
+          citizenName: 'Test Citizen',
+          citizenPhone: '+233500000000',
+          citizenLowTrust: score == 39,
+          confidence: ReportConfidence(
+            score: score,
+            seconderContribution: 0,
+            seconderCount: 0,
+          ),
+        ),
+      ];
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: MunicipalReportReviewScreen(
+            key: ValueKey(reference),
+            referenceId: reference,
+          ),
+        ),
+      );
+      await tester.pump();
+
+      expect(find.text('$tier confidence · $score/95'), findsOneWidget);
+      if (score == 39) {
+        expect(find.text('Low-trust account'), findsOneWidget);
+      }
+      expect(tester.takeException(), isNull);
+    }
+  });
 
   testWidgets(
     'Municipal Report Review No-Evidence shows the inline empty state',
@@ -508,6 +669,26 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    expect(find.text('High'), findsOneWidget);
+    expect(
+      find.text('75/95 confidence signal · 2 community confirmations'),
+      findsOneWidget,
+    );
+    final checklistHeading = find.text('Verification Checklist');
+    final checklist = find
+        .ancestor(of: checklistHeading, matching: find.byType(Container))
+        .last;
+    final summary = _sectionCard('Severe Pothole on Main St.');
+    expect(
+      tester.getTopLeft(checklist).dy - tester.getBottomLeft(summary).dy,
+      closeTo(AppSpacing.lg, 0.1),
+    );
+    expect(
+      tester.getTopLeft(find.text('Rejection category')).dy -
+          tester.getBottomLeft(checklist).dy,
+      closeTo(AppSpacing.lg, 0.1),
+    );
+
     Widget verifyButton() => tester.widget<FilledButton>(
       find.ancestor(
         of: find.text('Verify Report'),
@@ -532,7 +713,7 @@ void main() {
   });
 
   testWidgets(
-    'Municipal Verification quick-reason chip fills the rejection reason '
+    'Municipal Verification category selection preserves the free-text explanation '
     'field',
     (WidgetTester tester) async {
       tester.view.physicalSize = const Size(428, 2600);
@@ -552,7 +733,8 @@ void main() {
       await tester.pumpAndSettle();
 
       final field = tester.widget<TextField>(find.byType(TextField));
-      expect(field.controller!.text, 'Duplicate Report');
+      expect(field.controller!.text, isEmpty);
+      expect(find.text('Rejection category'), findsOneWidget);
     },
   );
 
@@ -576,7 +758,9 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(
-      find.text('Add a reason before rejecting this report.'),
+      find.text(
+        'Choose a rejection category and add a reason before rejecting this report.',
+      ),
       findsOneWidget,
     );
     expect(find.text('Reject this report?'), findsNothing);
@@ -599,6 +783,8 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      await tester.tap(find.text('False Report'));
+      await tester.pump();
       await tester.enterText(find.byType(TextField), 'Not a real pothole.');
       await tester.tap(find.text('Reject Report'));
       await tester.pumpAndSettle();
@@ -662,9 +848,29 @@ void main() {
       expect(find.text('Unit Bravo'), findsOneWidget);
       expect(find.text('Unit Charlie'), findsOneWidget);
       expect(find.text('Unit Delta'), findsOneWidget);
+      final summary = _sectionCard('Severe Pothole on Main St.');
+      expect(
+        tester.getTopLeft(summary).dy -
+            tester
+                .getBottomLeft(find.byKey(const ValueKey('expanded_header')))
+                .dy,
+        closeTo(AppSpacing.sm, 1),
+      );
+      expect(
+        tester.getTopLeft(_sectionCard('Unit Alpha')).dy -
+            tester.getBottomLeft(summary).dy,
+        closeTo(AppSpacing.lg, 0.1),
+      );
+      expect(
+        tester.getTopLeft(_sectionCard('Unit Bravo')).dy -
+            tester.getBottomLeft(_sectionCard('Unit Alpha')).dy,
+        closeTo(AppSpacing.sm, 0.1),
+      );
       // Unit Alpha is pre-selected, matching every approved reference frame.
       expect(
-        find.text('Unit Alpha is now assigned to this report.'),
+        find.text(
+          'Selected team: Unit Alpha. Confirm below to assign this report.',
+        ),
         findsOneWidget,
       );
     },
@@ -688,9 +894,13 @@ void main() {
       await tester.pumpAndSettle();
 
       // 'Available' also appears as the availability badge on Alpha/Bravo's
-      // team cards further down — the filter chip is the first match, since
-      // the filter row renders above the team list.
-      await tester.tap(find.text('Available').first);
+      // team cards too. Scope the tap to the search/filter header.
+      await tester.tap(
+        find.descendant(
+          of: find.byType(SearchFilterHeader),
+          matching: find.text('Available'),
+        ),
+      );
       await tester.pumpAndSettle();
 
       expect(find.text('Unit Alpha'), findsOneWidget);
@@ -717,7 +927,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.enterText(find.byType(TextField), 'Bravo');
+    await _applyFocusedQuery(tester, 'Search teams...', 'Bravo');
     await tester.pumpAndSettle();
 
     expect(find.text('Unit Alpha'), findsNothing);
@@ -745,13 +955,13 @@ void main() {
 
       await tester.tap(find.text('Unit Bravo'));
       await tester.pumpAndSettle();
-      expect(find.textContaining('Unit Bravo is now assigned'), findsOneWidget);
+      expect(find.textContaining('Selected team: Unit Bravo.'), findsOneWidget);
 
       // Unit Delta is off-duty — tapping it must not change the selection.
       await tester.tap(find.text('Unit Delta'));
       await tester.pumpAndSettle();
-      expect(find.textContaining('Unit Bravo is now assigned'), findsOneWidget);
-      expect(find.textContaining('Unit Delta is now assigned'), findsNothing);
+      expect(find.textContaining('Selected team: Unit Bravo.'), findsOneWidget);
+      expect(find.textContaining('Selected team: Unit Delta.'), findsNothing);
     },
   );
 
@@ -781,6 +991,9 @@ void main() {
       );
       await tester.pumpAndSettle(const Duration(milliseconds: 600));
 
+      expect(find.text('Assign this report?'), findsOneWidget);
+      await tester.tap(find.text('Assign Team').last);
+      await tester.pumpAndSettle();
       expect(find.text('Team Assigned'), findsOneWidget);
       expect(
         find.text('Unit Alpha is now assigned to this report.'),
@@ -915,9 +1128,13 @@ void main() {
       await tester.pumpAndSettle();
 
       // 'In Progress' also appears as the status badge on matching report
-      // cards further down — the filter chip is the first match, since the
-      // filter row renders above the report list.
-      await tester.tap(find.text('In Progress').first);
+      // cards too. Scope the tap to the search/filter header.
+      await tester.tap(
+        find.descendant(
+          of: find.byType(SearchFilterHeader),
+          matching: find.text('In Progress'),
+        ),
+      );
       await tester.pumpAndSettle();
 
       expect(find.text('Severe Pothole on Main St.'), findsOneWidget);
@@ -944,7 +1161,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.enterText(find.byType(TextField), 'Cedar');
+    await _applyFocusedQuery(tester, 'Search report ID or street...', 'Cedar');
     await tester.pumpAndSettle();
 
     expect(find.text('Water Leak Near Curb'), findsOneWidget);
@@ -1100,25 +1317,30 @@ void main() {
       expect(find.text('65%'), findsOneWidget);
       expect(find.text('Unit Alpha'), findsOneWidget);
 
-      final markResolved = tester.widget<FilledButton>(
-        find.ancestor(
-          of: find.text('Mark Resolved'),
-          matching: find.byType(FilledButton),
-        ),
+      expect(find.text('Mark Resolved'), findsNothing);
+      expect(find.text('No photos attached'), findsOneWidget);
+      final evidence = _sectionCard('Report Evidence');
+      final guidance = find.textContaining('Officers review it here');
+      final update = find.textContaining('Applying cold-mix asphalt').first;
+      expect(
+        tester.getTopLeft(evidence).dy -
+            tester.getBottomLeft(_sectionCard('Main St. Pothole Repair')).dy,
+        closeTo(AppSpacing.lg, 0.1),
       );
-      expect(markResolved.onPressed, isNotNull);
+      expect(
+        tester.getTopLeft(guidance).dy - tester.getBottomLeft(evidence).dy,
+        closeTo(AppSpacing.lg, 0.1),
+      );
+      expect(
+        tester.getTopLeft(update).dy - tester.getBottomLeft(guidance).dy,
+        closeTo(AppSpacing.sm, 0.1),
+      );
     },
   );
 
   testWidgets(
-    'Municipal Report Progress Missing Evidence disables Mark Resolved '
-    'until a photo is added',
-    (WidgetTester tester) async {
-      tester.view.physicalSize = const Size(428, 2600);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
-
+    'Municipal monitoring cannot upload crew evidence or close in-progress work',
+    (tester) async {
       await tester.pumpWidget(
         MaterialApp(
           theme: AppTheme.light,
@@ -1128,32 +1350,14 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-
-      expect(find.text('Evidence Required'), findsOneWidget);
-      expect(find.text('0 Photos'), findsOneWidget);
-      final disabled = tester.widget<FilledButton>(
-        find.ancestor(
-          of: find.text('Mark Resolved (Upload Required)'),
-          matching: find.byType(FilledButton),
-        ),
-      );
-      expect(disabled.onPressed, isNull);
-
-      await tester.tap(find.text('Add Photo'));
-      await tester.pumpAndSettle();
-
-      expect(find.text('Mark Resolved'), findsOneWidget);
-      final enabled = tester.widget<FilledButton>(
-        find.ancestor(
-          of: find.text('Mark Resolved'),
-          matching: find.byType(FilledButton),
-        ),
-      );
-      expect(enabled.onPressed, isNotNull);
+      expect(find.text('Upload Evidence'), findsNothing);
+      expect(find.text('Add Photo'), findsNothing);
+      expect(find.text('Mark Resolved'), findsNothing);
+      expect(find.text('Approve & Close'), findsNothing);
     },
   );
 
-  testWidgets('Municipal Report Progress Mark Resolved reaches the resolved '
+  testWidgets('Municipal Report Progress approved outcome renders the resolved '
       'confirmation with the correct case summary', (
     WidgetTester tester,
   ) async {
@@ -1165,18 +1369,12 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         theme: AppTheme.light,
-        home: const MunicipalReportProgressScreen(),
+        home: const MunicipalReportProgressScreen(
+          initialState: MunicipalReportProgressViewState.success,
+        ),
       ),
     );
     await tester.pumpAndSettle();
-
-    await tester.tap(
-      find.ancestor(
-        of: find.text('Mark Resolved'),
-        matching: find.byType(FilledButton),
-      ),
-    );
-    await tester.pumpAndSettle(const Duration(milliseconds: 600));
 
     expect(find.text('Report Resolved Successfully'), findsOneWidget);
     // Regression check: the approved frame's case-recap card showed an
@@ -1215,13 +1413,8 @@ void main() {
       expect(find.text('Sync Pending'), findsOneWidget);
       expect(find.text('Recent Activity'), findsOneWidget);
 
-      final markResolved = tester.widget<FilledButton>(
-        find.ancestor(
-          of: find.text('Mark Resolved'),
-          matching: find.byType(FilledButton),
-        ),
-      );
-      expect(markResolved.onPressed, isNotNull);
+      expect(find.text('Mark Resolved'), findsNothing);
+      expect(find.text('Approve & Close'), findsNothing);
     },
   );
 
@@ -1310,7 +1503,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.enterText(find.byType(TextField), 'Elm');
+    await _applyFocusedQuery(tester, 'Search closed reports...', 'Elm');
     await tester.pumpAndSettle();
 
     expect(find.text('Pothole Cluster — Elm Rd'), findsOneWidget);
@@ -1428,11 +1621,16 @@ void main() {
       expect(find.text('Resolution Timeline'), findsOneWidget);
       expect(find.text('Share Summary'), findsOneWidget);
       expect(find.text('Archive Report'), findsOneWidget);
+      expect(
+        tester.getTopLeft(_sectionCard('Resolution Timeline')).dy -
+            tester.getBottomLeft(_sectionCard('Verified Evidence')).dy,
+        closeTo(AppSpacing.lg, 0.1),
+      );
     },
   );
 
   testWidgets(
-    'Municipal Inbox search field collapses on scroll-down and reappears on scroll-up',
+    'Municipal Inbox keeps search reachable through short-list scrolling',
     (WidgetTester tester) async {
       // A realistic phone height (not the extra-tall size used elsewhere to
       // avoid clipping) so the list actually overflows and can be scrolled.
@@ -1445,10 +1643,7 @@ void main() {
         MaterialApp(theme: AppTheme.light, home: const MunicipalInboxScreen()),
       );
       await tester.pumpAndSettle();
-
-      // The header's own box shrinks to heightFactor 0 when collapsed; a
-      // descendant like TextField keeps its natural layout size regardless
-      // (Align doesn't constrain its child), so measure the keyed wrapper.
+      // Search always stays reachable; short lists retain the full header.
       final headerFinder = find.byKey(const ValueKey('collapsible_header'));
       final expandedHeight = tester.getSize(headerFinder).height;
       expect(expandedHeight, greaterThan(0));
@@ -1459,7 +1654,10 @@ void main() {
       await tester.drag(listFinder, const Offset(0, -400));
       await tester.pumpAndSettle();
 
-      expect(tester.getSize(headerFinder).height, lessThan(1));
+      // Short fixtures may deliberately remain expanded. Search must always
+      // remain reachable; overflowing fixtures use the compact rail.
+      expect(tester.getSize(headerFinder).height, greaterThan(0));
+      expect(find.byType(SearchTriggerField), findsOneWidget);
 
       await tester.drag(listFinder, const Offset(0, 400));
       await tester.pumpAndSettle();
@@ -1472,7 +1670,7 @@ void main() {
   );
 
   testWidgets(
-    'Municipal Active Reports search field collapses on scroll-down and reappears on scroll-up',
+    'Municipal Active Reports keeps search reachable through short-list scrolling',
     (WidgetTester tester) async {
       tester.view.physicalSize = const Size(428, 900);
       tester.view.devicePixelRatio = 1.0;
@@ -1494,7 +1692,10 @@ void main() {
       await tester.drag(listFinder, const Offset(0, -400));
       await tester.pumpAndSettle();
 
-      expect(tester.getSize(headerFinder).height, lessThan(1));
+      // Short fixtures may deliberately remain expanded. Search must always
+      // remain reachable; overflowing fixtures use the compact rail.
+      expect(tester.getSize(headerFinder).height, greaterThan(0));
+      expect(find.byType(SearchTriggerField), findsOneWidget);
 
       await tester.drag(listFinder, const Offset(0, 400));
       await tester.pumpAndSettle();
@@ -1506,49 +1707,49 @@ void main() {
     },
   );
 
-  testWidgets(
-    'Municipal Resolved Reports search field collapses on scroll-down and '
-    'reappears on scroll-up, while the stats row scrolls as ordinary '
-    'content',
-    (WidgetTester tester) async {
-      tester.view.physicalSize = const Size(428, 900);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
+  testWidgets('Municipal Resolved Reports keeps search reachable while '
+      'the stats row scrolls as ordinary '
+      'content', (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(428, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
 
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.light,
-          home: const MunicipalResolvedReportsScreen(),
-        ),
-      );
-      await tester.pumpAndSettle();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        home: const MunicipalResolvedReportsScreen(),
+      ),
+    );
+    await tester.pumpAndSettle();
 
-      final headerFinder = find.byKey(const ValueKey('collapsible_header'));
-      final searchExpandedHeight = tester.getSize(headerFinder).height;
-      expect(searchExpandedHeight, greaterThan(0));
-      // The stats row is regular scrolling content now, not collapsible
-      // chrome — it's always in the tree regardless of header state.
-      // ("Resolved" also labels each card's own status badge, hence
-      // findsWidgets rather than findsOneWidget.)
-      expect(find.text('Resolved'), findsWidgets);
+    final headerFinder = find.byKey(const ValueKey('collapsible_header'));
+    final searchExpandedHeight = tester.getSize(headerFinder).height;
+    expect(searchExpandedHeight, greaterThan(0));
+    // The stats row is regular scrolling content now, not collapsible
+    // chrome — it's always in the tree regardless of header state.
+    // ("Resolved" also labels each card's own status badge, hence
+    // findsWidgets rather than findsOneWidget.)
+    expect(find.text('Resolved'), findsWidgets);
 
-      final listFinder = find.byType(ListView).last;
-      await tester.drag(listFinder, const Offset(0, -400));
-      await tester.pumpAndSettle();
+    final listFinder = find.byType(ListView).last;
+    await tester.drag(listFinder, const Offset(0, -400));
+    await tester.pumpAndSettle();
 
-      expect(tester.getSize(headerFinder).height, lessThan(1));
-      expect(find.text('Resolved'), findsWidgets);
+    // Short fixtures may deliberately remain expanded. Search must always
+    // remain reachable; overflowing fixtures use the compact rail.
+    expect(tester.getSize(headerFinder).height, greaterThan(0));
+    expect(find.byType(SearchTriggerField), findsOneWidget);
+    expect(find.text('Resolved'), findsWidgets);
 
-      await tester.drag(listFinder, const Offset(0, 400));
-      await tester.pumpAndSettle();
+    await tester.drag(listFinder, const Offset(0, 400));
+    await tester.pumpAndSettle();
 
-      expect(
-        tester.getSize(headerFinder).height,
-        greaterThan(searchExpandedHeight / 2),
-      );
-    },
-  );
+    expect(
+      tester.getSize(headerFinder).height,
+      greaterThan(searchExpandedHeight / 2),
+    );
+  });
 
   testWidgets('CollapsibleListHeader: header reveals immediately on any upward '
       'scroll, not just once the list is back at the top', (
@@ -1650,7 +1851,7 @@ void main() {
   );
 
   testWidgets(
-    'Municipal Dashboard header profile avatar opens Municipal Profile',
+    'Municipal Dashboard header account menu opens Municipal Profile',
     (WidgetTester tester) async {
       tester.view.physicalSize = const Size(428, 2600);
       tester.view.devicePixelRatio = 1.0;
@@ -1668,7 +1869,9 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      await tester.tap(find.byIcon(AppIcons.profile));
+      await tester.tap(find.byTooltip('Account options'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(PopupMenuItem<String>, 'Profile'));
       await tester.pumpAndSettle();
 
       expect(profileTapped, isTrue);
@@ -1715,16 +1918,28 @@ void main() {
     expect(find.text('Verified Official'), findsOneWidget);
     expect(find.text('alex.johnston@city.gov'), findsNothing);
     expect(find.text('+233 24 555 0142'), findsOneWidget);
+    // Officer ID, Assembly and Region scope live in the Account group.
+    expect(find.text('Account'), findsOneWidget);
+    expect(find.text('Officer ID'), findsOneWidget);
+    expect(find.text('MUN-000002'), findsOneWidget);
     expect(find.text('Springfield District'), findsOneWidget);
     expect(find.text('Greater Accra'), findsOneWidget);
-    expect(find.text('Change Password'), findsOneWidget);
+    expect(find.text('Change password'), findsOneWidget);
+    // One standalone Log out row; no Session/Security/About headings.
+    expect(find.text('Log out'), findsOneWidget);
+    expect(find.text('Session'), findsNothing);
+    expect(find.text('Security'), findsNothing);
+    expect(find.text('About'), findsNothing);
     expect(find.text('Two-Factor Authentication'), findsNothing);
     expect(find.text('Login Sessions'), findsNothing);
 
-    // System Preferences: theme control + disabled Language row.
-    expect(find.text('System Preferences'), findsOneWidget);
+    // Preferences: theme menu, haptics, and an inert Language row that
+    // implies no localization value.
+    expect(find.text('Preferences'), findsOneWidget);
+    expect(find.text('Theme'), findsOneWidget);
+    expect(find.text('Haptic feedback'), findsOneWidget);
     expect(find.text('Language'), findsOneWidget);
-    expect(find.text('English'), findsOneWidget);
+    expect(find.text('English'), findsNothing);
     expect(find.text('Coming Soon'), findsOneWidget);
   });
 
@@ -1745,7 +1960,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Change Password'));
+    await tester.tap(find.text('Change password'));
     await tester.pumpAndSettle();
 
     expect(tapped, isTrue);
@@ -1770,17 +1985,16 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Email/Phone are locked (admin-set, not self-editable — see
-      // [_ProfileEditForm]'s own doc comment), so Full Name is the only
-      // field left that can fail validation.
-      expect(find.text('Edit Profile'), findsOneWidget);
-      expect(find.text('Full name is required'), findsOneWidget);
+      // Phone, Assembly and Region are administrator-set, so Full Name is
+      // the only field that can fail validation — previewed in the sheet.
+      expect(find.text('Edit profile'), findsOneWidget);
+      expect(find.text('Full name is required.'), findsOneWidget);
     },
   );
 
   testWidgets(
-    'Municipal Profile kebab menu Edit Profile opens the edit form with '
-    'current values',
+    'Municipal Profile avatar pencil opens the name-only editor with the '
+    'current name',
     (WidgetTester tester) async {
       tester.view.physicalSize = const Size(428, 2600);
       tester.view.devicePixelRatio = 1.0;
@@ -1795,25 +2009,30 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      await tester.tap(find.byIcon(AppIcons.more));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Edit Profile'));
+      await tester.tap(find.byTooltip('Edit profile'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Edit Profile'), findsOneWidget);
-      expect(find.text('Personal Information'), findsOneWidget);
-      // Matches both the header's name display and the Full Name field's
-      // current value.
-      expect(find.text('Alex Johnston'), findsNWidgets(2));
-      expect(find.text('alex.johnston@city.gov'), findsNothing);
-      expect(find.text('+233 24 555 0142'), findsOneWidget);
-      // Department is shown but locked, not part of the editable form.
-      expect(find.text('Set by your administrator'), findsOneWidget);
+      expect(find.text('Edit profile'), findsOneWidget);
+      final sheet = find.byType(BottomSheet);
+      expect(
+        find.descendant(of: sheet, matching: find.byType(TextField)),
+        findsOneWidget,
+      );
+      expect(find.widgetWithText(TextField, 'Alex Johnston'), findsOneWidget);
+      // Administrator-controlled fields never appear in the editor.
+      expect(
+        find.descendant(of: sheet, matching: find.text('+233 24 555 0142')),
+        findsNothing,
+      );
+      expect(
+        find.descendant(of: sheet, matching: find.text('Springfield District')),
+        findsNothing,
+      );
     },
   );
 
   testWidgets(
-    'Municipal Profile kebab menu offers only Edit Profile and Log Out',
+    'Municipal Profile has a single edit entry and no duplicate menu',
     (WidgetTester tester) async {
       tester.view.physicalSize = const Size(428, 2600);
       tester.view.devicePixelRatio = 1.0;
@@ -1828,12 +2047,11 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      await tester.tap(find.byIcon(AppIcons.more));
-      await tester.pumpAndSettle();
-
-      expect(find.text('Edit Profile'), findsOneWidget);
+      expect(find.byType(ProfileEditButton), findsOneWidget);
+      expect(find.byIcon(AppIcons.more), findsNothing);
       expect(find.text('Settings'), findsNothing);
-      expect(find.text('Log Out'), findsOneWidget);
+      // Log out remains a single, dedicated action.
+      expect(find.text('Log out'), findsOneWidget);
     },
   );
 
@@ -1855,9 +2073,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      await tester.tap(find.byIcon(AppIcons.more));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Log Out'));
+      await tester.tap(find.text('Log out'));
       await tester.pumpAndSettle();
 
       expect(find.text('Log out?'), findsOneWidget);
@@ -1869,13 +2085,10 @@ void main() {
       expect(loggedOut, isFalse);
       expect(find.text('Log out?'), findsNothing);
 
-      // Confirming via the dialog's own button (shares the trigger item's
-      // label, hence .last) does log out.
-      await tester.tap(find.byIcon(AppIcons.more));
+      // Confirming via the dialog's destructive button does log out.
+      await tester.tap(find.text('Log out'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Log Out'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Log Out').last);
       await tester.pumpAndSettle();
 
       expect(loggedOut, isTrue);
@@ -1883,7 +2096,7 @@ void main() {
   );
 
   testWidgets('Municipal Profile Save fails validation on an empty Full Name, '
-      'without leaving the edit form', (WidgetTester tester) async {
+      'without leaving the editor', (WidgetTester tester) async {
     tester.view.physicalSize = const Size(428, 2600);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
@@ -1902,13 +2115,12 @@ void main() {
     await tester.enterText(find.byType(TextField).first, '');
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Save Changes'));
+    await tester.tap(find.text('Save changes'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Full name is required'), findsOneWidget);
-    // Still editing — a failed save must not silently drop the user back
-    // to the read-only view.
-    expect(find.text('Personal Information'), findsOneWidget);
+    expect(find.text('Full name is required.'), findsOneWidget);
+    // Still editing — a failed save must not silently close the editor.
+    expect(find.text('Edit profile'), findsOneWidget);
   });
 
   testWidgets(
@@ -1920,11 +2132,16 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
 
+      String? savedName;
       await tester.pumpWidget(
         MaterialApp(
           theme: AppTheme.light,
-          home: const MunicipalProfileScreen(
+          home: MunicipalProfileScreen(
             initialState: MunicipalProfileViewState.editing,
+            onSaveProfile: (name) async {
+              savedName = name;
+              return true;
+            },
           ),
         ),
       );
@@ -1933,11 +2150,13 @@ void main() {
       await tester.enterText(find.byType(TextField).first, 'Jordan Reyes');
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Save Changes'));
+      await tester.tap(find.text('Save changes'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 500));
       await tester.pumpAndSettle();
 
+      expect(savedName, 'Jordan Reyes');
+      expect(find.text('Edit profile'), findsNothing);
       expect(find.text('Profile saved successfully'), findsOneWidget);
       expect(find.text('Municipal Profile'), findsOneWidget);
       expect(find.text('Jordan Reyes'), findsOneWidget);
@@ -1947,6 +2166,44 @@ void main() {
       // at the end of the test.
       await tester.pump(const Duration(seconds: 3));
       await tester.pumpAndSettle();
+      expect(find.text('Profile saved successfully'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'Municipal Profile save failure keeps the editor open with the entered '
+    'name and no success banner',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(428, 2600);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: MunicipalProfileScreen(
+            initialState: MunicipalProfileViewState.editing,
+            onSaveProfile: (_) async => false,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.byType(TextField).first, 'Jordan Reyes');
+      await tester.tap(find.text('Save changes'));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('could not confirm'), findsOneWidget);
+      expect(find.text('Edit profile'), findsOneWidget);
+      expect(find.widgetWithText(TextField, 'Jordan Reyes'), findsOneWidget);
+      expect(find.text('Profile saved successfully'), findsNothing);
+
+      // Cancel afterwards leaves the saved record untouched.
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(find.text('Alex Johnston'), findsOneWidget);
+      expect(find.text('Jordan Reyes'), findsNothing);
     },
   );
 
@@ -1975,6 +2232,7 @@ void main() {
       await tester.tap(find.text('Cancel'));
       await tester.pumpAndSettle();
 
+      expect(find.text('Edit profile'), findsNothing);
       expect(find.text('Municipal Profile'), findsOneWidget);
       expect(find.text('Alex Johnston'), findsOneWidget);
       expect(find.text('Someone Else'), findsNothing);

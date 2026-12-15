@@ -1,11 +1,14 @@
+import 'package:civic_voice/core/theme/app_map_style.dart';
 import 'package:flutter/material.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../widgets/civic_glass_card.dart';
+import '../widgets/location_picker_chrome.dart';
 import '../controllers/location_picker_controller.dart';
 import '../models/location.dart';
 import '../services/location_service.dart';
+import 'package:civic_voice/core/widgets/press_scale.dart';
 
 class LocationPickerScreen extends StatefulWidget {
   const LocationPickerScreen({super.key, this.initialLocation});
@@ -57,18 +60,26 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
     return Scaffold(
       body: Stack(
         children: [
-          GoogleMap(
-            initialCameraPosition: _controller.initialCameraPosition,
-            onMapCreated: _controller.attachMap,
-            onCameraMove: _controller.onCameraMove,
-            onCameraIdle: _controller.onCameraIdle,
-            myLocationEnabled: true,
-            myLocationButtonEnabled: false,
-            zoomControlsEnabled: false,
-            compassEnabled: false,
-            mapToolbarEnabled: false,
-            buildingsEnabled: true,
-            trafficEnabled: false,
+          Listener(
+            onPointerMove: (_) {
+              FocusScope.of(context).unfocus();
+              _controller.beginMapGesture();
+            },
+            child: GoogleMap(
+              style: AppMapStyle.of(context),
+              initialCameraPosition: _controller.initialCameraPosition,
+              onMapCreated: _controller.attachMap,
+              onCameraMove: _controller.onCameraMove,
+              onCameraMoveStarted: _controller.onCameraMoveStarted,
+              onCameraIdle: _controller.onCameraIdle,
+              myLocationEnabled: true,
+              myLocationButtonEnabled: false,
+              zoomControlsEnabled: false,
+              compassEnabled: false,
+              mapToolbarEnabled: false,
+              buildingsEnabled: true,
+              trafficEnabled: false,
+            ),
           ),
           const _CenterPin(),
           Positioned(
@@ -90,13 +101,6 @@ class _LocationPickerScreenState extends State<LocationPickerScreen> {
               onPressed: _controller.useCurrentLocation,
             ),
           ),
-          if (_controller.resolvingAddress || _controller.initializing)
-            Positioned(
-              top: MediaQuery.paddingOf(context).top + 88,
-              left: 0,
-              right: 0,
-              child: const Center(child: _LoadingPill()),
-            ),
           Positioned(
             left: AppSpacing.md,
             right: AppSpacing.md,
@@ -173,24 +177,19 @@ class _SearchPanel extends StatelessWidget {
         elevation: AppElevation.level3,
         shadowColor: theme.colorScheme.shadow.withValues(alpha: 0.16),
         borderRadius: AppRadius.allXl,
+        clipBehavior: Clip.antiAlias,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            TextField(
+            LocationPickerSearchField(
               controller: controller,
               onChanged: picker.search,
-              textInputAction: TextInputAction.search,
-              decoration: const InputDecoration(
-                hintText: 'Search for a location',
-                prefixIcon: Icon(AppIcons.search),
-                border: InputBorder.none,
-                contentPadding: EdgeInsets.symmetric(
-                  horizontal: AppSpacing.md,
-                  vertical: AppSpacing.md,
-                ),
-              ),
+              searching: picker.searching,
             ),
-            if (picker.searching) const LinearProgressIndicator(minHeight: 2),
+            if (picker.resolvingAddress || picker.initializing)
+              LocationPickerBusyStatus(
+                message: picker.statusMessage ?? 'Loading, please wait...',
+              ),
             if (picker.suggestions.isNotEmpty)
               ConstrainedBox(
                 constraints: const BoxConstraints(maxHeight: 260),
@@ -288,13 +287,11 @@ class _SelectedLocationCard extends StatelessWidget {
           const SizedBox(height: AppSpacing.sm),
           SizedBox(
             width: double.infinity,
-            child: FilledButton.icon(
-              onPressed: location == null || picker.resolvingAddress
-                  ? null
-                  : onConfirm,
+            child: PressScale(child: FilledButton.icon(
+              onPressed: picker.canConfirm ? onConfirm : null,
               icon: const Icon(AppIcons.chevronRight),
               label: const Text('Confirm Location'),
-            ),
+            )),
           ),
         ],
       ),
@@ -330,7 +327,11 @@ class _InfoChip extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: AppIconSize.sm, color: AppColors.primary),
+          Icon(
+            icon,
+            size: AppIconSize.sm,
+            color: AppSemanticColors.of(context).actionText,
+          ),
           const SizedBox(width: AppSpacing.xs),
           ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 210),
@@ -360,15 +361,15 @@ class _CenterPin extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               Material(
-                color: AppColors.primary,
+                color: AppSemanticColors.of(context).actionFill,
                 elevation: AppElevation.level3,
                 shadowColor: AppColors.primary.withValues(alpha: 0.32),
                 shape: const CircleBorder(),
-                child: const SizedBox.square(
+                child: SizedBox.square(
                   dimension: 52,
                   child: Icon(
                     AppIcons.pinned,
-                    color: Colors.white,
+                    color: AppSemanticColors.of(context).onAction,
                     size: AppIconSize.lg,
                   ),
                 ),
@@ -377,7 +378,7 @@ class _CenterPin extends StatelessWidget {
                 width: 4,
                 height: 28,
                 decoration: BoxDecoration(
-                  color: AppColors.primary,
+                  color: AppSemanticColors.of(context).actionFill,
                   borderRadius: AppRadius.allXs,
                 ),
               ),
@@ -400,6 +401,7 @@ class _CurrentLocationButton extends StatelessWidget {
       icon: AppIcons.myLocation,
       tooltip: 'Use Current Location',
       onPressed: onPressed,
+      emphasize: true,
     );
   }
 }
@@ -409,55 +411,36 @@ class _RoundIconButton extends StatelessWidget {
     required this.icon,
     required this.tooltip,
     required this.onPressed,
+    this.emphasize = false,
   });
 
   final IconData icon;
   final String tooltip;
   final VoidCallback onPressed;
+  final bool emphasize;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final semantic = AppSemanticColors.of(context);
 
     return Tooltip(
       message: tooltip,
       child: Material(
-        color: theme.colorScheme.surface.withValues(alpha: 0.96),
+        color: emphasize
+            ? semantic.actionFill
+            : theme.colorScheme.surface.withValues(alpha: 0.96),
         elevation: AppElevation.level3,
         shadowColor: theme.colorScheme.shadow.withValues(alpha: 0.16),
-        shape: const CircleBorder(),
-        child: IconButton(onPressed: onPressed, icon: Icon(icon)),
-      ),
-    );
-  }
-}
-
-class _LoadingPill extends StatelessWidget {
-  const _LoadingPill();
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-
-    return Material(
-      color: theme.colorScheme.surface.withValues(alpha: 0.96),
-      elevation: AppElevation.level2,
-      borderRadius: AppRadius.allXl,
-      child: const Padding(
-        padding: EdgeInsets.symmetric(
-          horizontal: AppSpacing.md,
-          vertical: AppSpacing.sm,
+        shape: CircleBorder(
+          side: emphasize
+              ? BorderSide(color: semantic.onAction, width: 2)
+              : BorderSide.none,
         ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            SizedBox.square(
-              dimension: 16,
-              child: CircularProgressIndicator(strokeWidth: 2),
-            ),
-            SizedBox(width: AppSpacing.sm),
-            Text('Finding address...'),
-          ],
+        child: IconButton(
+          onPressed: onPressed,
+          color: emphasize ? semantic.onAction : null,
+          icon: Icon(icon),
         ),
       ),
     );
@@ -485,7 +468,7 @@ class _StatusBanner extends StatelessWidget {
           const SizedBox(width: AppSpacing.sm),
           Expanded(child: Text(message)),
           if (actionLabel != null)
-            TextButton(onPressed: onAction, child: Text(actionLabel!)),
+            PressScale(child: TextButton(onPressed: onAction, child: Text(actionLabel!))),
         ],
       ),
     );

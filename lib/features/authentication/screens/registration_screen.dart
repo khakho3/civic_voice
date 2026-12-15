@@ -1,7 +1,10 @@
+import 'package:civic_voice/widgets/validation_attention.dart';
 import 'package:flutter/material.dart';
 
 import 'package:civic_voice/core/theme/app_theme.dart';
 import 'package:civic_voice/features/authentication/widgets/auth_presentation.dart';
+import 'package:civic_voice/widgets/busy_indicator.dart';
+import 'package:civic_voice/core/widgets/press_scale.dart';
 
 /// Approved states for AUTH-004 Registration Screen.
 enum RegistrationViewState {
@@ -22,12 +25,14 @@ class RegistrationScreen extends StatefulWidget {
   const RegistrationScreen({
     super.key,
     this.state = RegistrationViewState.ready,
+    this.errorMessage,
     this.onBack,
     this.onCreateAccount,
     this.onLogin,
   });
 
   final RegistrationViewState state;
+  final String? errorMessage;
   final VoidCallback? onBack;
   final void Function(String fullName, String phone, String password)?
   onCreateAccount;
@@ -39,6 +44,7 @@ class RegistrationScreen extends StatefulWidget {
 
 class _RegistrationScreenState extends State<RegistrationScreen> {
   final _formKey = GlobalKey<FormState>();
+  final _statusPanelKey = GlobalKey();
 
   final _fullNameController = TextEditingController();
   final _phoneController = TextEditingController();
@@ -68,13 +74,67 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
   bool get _showWeakPassword =>
       widget.state == RegistrationViewState.weakPassword;
 
-  bool get _showStatusPanel =>
-      widget.state == RegistrationViewState.phoneAlreadyRegistered ||
-      widget.state == RegistrationViewState.passwordMismatch ||
-      widget.state == RegistrationViewState.offline ||
-      widget.state == RegistrationViewState.weakPassword ||
-      widget.state == RegistrationViewState.success ||
-      widget.state == RegistrationViewState.error;
+  bool get _showStatusPanel => _hasStatusPanel(widget.state);
+
+  static bool _hasStatusPanel(RegistrationViewState state) =>
+      state == RegistrationViewState.phoneAlreadyRegistered ||
+      state == RegistrationViewState.passwordMismatch ||
+      state == RegistrationViewState.offline ||
+      state == RegistrationViewState.weakPassword ||
+      state == RegistrationViewState.success ||
+      state == RegistrationViewState.error;
+
+  @override
+  void initState() {
+    super.initState();
+    if (_showStatusPanel) {
+      _scheduleStatusPanelReveal();
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant RegistrationScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final statusPanelAppeared =
+        !_hasStatusPanel(oldWidget.state) && _showStatusPanel;
+    final statusStateChanged =
+        _showStatusPanel && oldWidget.state != widget.state;
+    final errorMessageChanged =
+        widget.state == RegistrationViewState.error &&
+        oldWidget.errorMessage != widget.errorMessage;
+
+    if (statusPanelAppeared || statusStateChanged || errorMessageChanged) {
+      _scheduleStatusPanelReveal();
+    }
+  }
+
+  void _scheduleStatusPanelReveal() {
+    final scheduledState = widget.state;
+    final scheduledErrorMessage = widget.errorMessage;
+
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted ||
+          widget.state != scheduledState ||
+          (scheduledState == RegistrationViewState.error &&
+              widget.errorMessage != scheduledErrorMessage)) {
+        return;
+      }
+
+      final statusPanelContext = _statusPanelKey.currentContext;
+      if (statusPanelContext == null) {
+        return;
+      }
+
+      // ensureVisible's default leading-edge alignment keeps the alert above
+      // the overlaid keyboard while the scroll view's inset padding supplies
+      // enough trailing extent to reach it.
+      await Scrollable.ensureVisible(
+        statusPanelContext,
+        duration: AppMotion.duration(context, AppMotionDuration.moderate),
+        curve: AppMotionCurve.standard,
+      );
+    });
+  }
 
   @override
   void dispose() {
@@ -90,7 +150,7 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
       return;
     }
 
-    final formIsValid = _formKey.currentState?.validate() ?? false;
+    final formIsValid = ValidationAttention.validate(_formKey);
 
     if (!_acceptedPolicy) {
       setState(() {});
@@ -110,6 +170,10 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
     await showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
+        // Opaque, not the theme's glass default — this is a long,
+        // multi-paragraph scrollable policy, exactly the "long-form
+        // content" §19.10 prohibits glass on.
+        backgroundColor: Theme.of(context).colorScheme.surface,
         title: const Text('Privacy & Data Use'),
         content: const SingleChildScrollView(
           child: Text(
@@ -120,10 +184,10 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
           ),
         ),
         actions: [
-          TextButton(
+          PressScale(child: TextButton(
             onPressed: () => Navigator.of(context).pop(),
             child: const Text('Close'),
-          ),
+          )),
         ],
       ),
     );
@@ -132,274 +196,267 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final semantic = theme.extension<AppSemanticColors>()!;
 
-    return Scaffold(
-      body: AuthScreenLayout(
-        onBack: widget.onBack,
-        title: 'Create Account',
-        supportingText:
-            'Create your Citizen account to report and track civic issues.',
-        form: Form(
-          key: _formKey,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const _FieldLabel(text: 'Full Name'),
+    return AuthScreenLayout(
+      onBack: widget.onBack,
+      title: 'Create Account',
+      supportingText:
+          'Create your Citizen account to report and track civic issues.',
+      showIllustrationHero: true,
+      form: Form(
+        key: _formKey,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const _FieldLabel(text: 'Full Name'),
 
-              const SizedBox(height: AppSpacing.sm),
+            const SizedBox(height: AppSpacing.sm),
 
-              TextFormField(
-                controller: _fullNameController,
-                enabled: !_isDisabled,
-                textCapitalization: TextCapitalization.words,
-                textInputAction: TextInputAction.next,
-                autofillHints: const [AutofillHints.name],
-                decoration: authInputDecoration(
-                  context,
-                  hintText: 'John Doe',
-                  prefixIcon: AppIcons.profile,
-                  errorText: _showValidationErrors
-                      ? 'Full name is required.'
-                      : null,
-                ),
-                validator: (value) {
-                  if (value == null || value.trim().isEmpty) {
-                    return 'Please enter your full name.';
-                  }
-
-                  return null;
-                },
+            TextFormField(
+              controller: _fullNameController,
+              enabled: !_isDisabled,
+              textCapitalization: TextCapitalization.words,
+              textInputAction: TextInputAction.next,
+              autofillHints: const [AutofillHints.name],
+              decoration: authInputDecoration(
+                context,
+                hintText: 'Genny Amadapah',
+                prefixIcon: AppIcons.profile,
+                errorText: _showValidationErrors
+                    ? 'Full name is required.'
+                    : null,
               ),
+              validator: (value) {
+                if (value == null || value.trim().isEmpty) {
+                  return 'Please enter your full name.';
+                }
 
-              const SizedBox(height: AppSpacing.md),
+                return null;
+              },
+            ),
 
-              const _FieldLabel(text: 'Phone Number'),
+            const SizedBox(height: AppSpacing.md),
 
-              const SizedBox(height: AppSpacing.sm),
+            const _FieldLabel(text: 'Phone Number'),
 
-              TextFormField(
-                controller: _phoneController,
-                enabled: !_isDisabled,
-                keyboardType: TextInputType.phone,
-                textInputAction: TextInputAction.next,
-                autofillHints: const [AutofillHints.telephoneNumber],
-                decoration: authInputDecoration(
-                  context,
-                  hintText: '024 000 0000',
-                  prefixIcon: AppIcons.phone,
-                  errorText: _phoneErrorText,
-                ),
-                validator: (value) {
-                  if (value == null || value.trim().isEmpty) {
-                    return 'Please enter your phone number.';
-                  }
+            const SizedBox(height: AppSpacing.sm),
 
-                  return null;
-                },
+            TextFormField(
+              controller: _phoneController,
+              enabled: !_isDisabled,
+              keyboardType: TextInputType.phone,
+              textInputAction: TextInputAction.next,
+              autofillHints: const [AutofillHints.telephoneNumber],
+              decoration: authInputDecoration(
+                context,
+                hintText: '024 000 0000',
+                prefixIcon: AppIcons.phone,
+                errorText: _phoneErrorText,
               ),
+              validator: (value) {
+                if (value == null || value.trim().isEmpty) {
+                  return 'Please enter your phone number.';
+                }
 
-              const SizedBox(height: AppSpacing.md),
+                return null;
+              },
+            ),
 
-              const _FieldLabel(text: 'Password'),
+            const SizedBox(height: AppSpacing.md),
 
-              const SizedBox(height: AppSpacing.sm),
+            const _FieldLabel(text: 'Password'),
 
-              TextFormField(
-                controller: _passwordController,
-                enabled: !_isDisabled,
-                obscureText: _hidePassword,
-                textInputAction: TextInputAction.next,
-                autofillHints: const [AutofillHints.newPassword],
-                decoration: authInputDecoration(
-                  context,
-                  hintText: 'Enter your password',
-                  prefixIcon: AppIcons.password,
-                  errorText: _passwordErrorText,
-                  suffixIcon: IconButton(
-                    onPressed: _isDisabled
-                        ? null
-                        : () {
-                            setState(() {
-                              _hidePassword = !_hidePassword;
-                            });
-                          },
-                    tooltip: _hidePassword ? 'Show password' : 'Hide password',
-                    icon: Icon(
-                      _hidePassword
-                          ? AppIcons.visibilityOn
-                          : AppIcons.visibilityOff,
-                    ),
+            const SizedBox(height: AppSpacing.sm),
+
+            TextFormField(
+              controller: _passwordController,
+              enabled: !_isDisabled,
+              obscureText: _hidePassword,
+              textInputAction: TextInputAction.next,
+              autofillHints: const [AutofillHints.newPassword],
+              decoration: authInputDecoration(
+                context,
+                hintText: 'Enter your password',
+                prefixIcon: AppIcons.password,
+                errorText: _passwordErrorText,
+                suffixIcon: IconButton(
+                  onPressed: _isDisabled
+                      ? null
+                      : () {
+                          setState(() {
+                            _hidePassword = !_hidePassword;
+                          });
+                        },
+                  tooltip: _hidePassword ? 'Show password' : 'Hide password',
+                  icon: Icon(
+                    _hidePassword
+                        ? AppIcons.visibilityOn
+                        : AppIcons.visibilityOff,
                   ),
                 ),
-                validator: (value) {
-                  if (value == null || value.isEmpty) {
-                    return 'Please enter a password.';
-                  }
-
-                  if (value.length < 8) {
-                    return 'Password must contain at least 8 characters.';
-                  }
-
-                  return null;
-                },
               ),
+              validator: (value) {
+                if (value == null || value.isEmpty) {
+                  return 'Please enter a password.';
+                }
 
-              const SizedBox(height: AppSpacing.md),
+                if (value.length < 8) {
+                  return 'Password must contain at least 8 characters.';
+                }
 
-              const _FieldLabel(text: 'Confirm Password'),
+                return null;
+              },
+            ),
 
-              const SizedBox(height: AppSpacing.sm),
+            const SizedBox(height: AppSpacing.md),
 
-              TextFormField(
-                controller: _confirmPasswordController,
-                enabled: !_isDisabled,
-                obscureText: _hideConfirmPassword,
-                textInputAction: TextInputAction.done,
-                autofillHints: const [AutofillHints.newPassword],
-                onFieldSubmitted: (_) => _submitForm(),
-                decoration: authInputDecoration(
-                  context,
-                  hintText: 'Confirm your password',
-                  prefixIcon: AppIcons.password,
-                  errorText: _confirmPasswordErrorText,
-                  suffixIcon: IconButton(
-                    onPressed: _isDisabled
-                        ? null
-                        : () {
-                            setState(() {
-                              _hideConfirmPassword = !_hideConfirmPassword;
-                            });
-                          },
-                    tooltip: _hideConfirmPassword
-                        ? 'Show password'
-                        : 'Hide password',
-                    icon: Icon(
-                      _hideConfirmPassword
-                          ? AppIcons.visibilityOn
-                          : AppIcons.visibilityOff,
-                    ),
+            const _FieldLabel(text: 'Confirm Password'),
+
+            const SizedBox(height: AppSpacing.sm),
+
+            TextFormField(
+              controller: _confirmPasswordController,
+              enabled: !_isDisabled,
+              obscureText: _hideConfirmPassword,
+              textInputAction: TextInputAction.done,
+              autofillHints: const [AutofillHints.newPassword],
+              onFieldSubmitted: (_) => _submitForm(),
+              decoration: authInputDecoration(
+                context,
+                hintText: 'Confirm your password',
+                prefixIcon: AppIcons.password,
+                errorText: _confirmPasswordErrorText,
+                suffixIcon: IconButton(
+                  onPressed: _isDisabled
+                      ? null
+                      : () {
+                          setState(() {
+                            _hideConfirmPassword = !_hideConfirmPassword;
+                          });
+                        },
+                  tooltip: _hideConfirmPassword
+                      ? 'Show password'
+                      : 'Hide password',
+                  icon: Icon(
+                    _hideConfirmPassword
+                        ? AppIcons.visibilityOn
+                        : AppIcons.visibilityOff,
                   ),
                 ),
-                validator: (value) {
-                  if (value == null || value.isEmpty) {
-                    return 'Please confirm your password.';
-                  }
-
-                  if (value != _passwordController.text) {
-                    return 'Passwords do not match.';
-                  }
-
-                  return null;
-                },
               ),
+              validator: (value) {
+                if (value == null || value.isEmpty) {
+                  return 'Please confirm your password.';
+                }
 
-              const SizedBox(height: AppSpacing.md),
+                if (value != _passwordController.text) {
+                  return 'Passwords do not match.';
+                }
 
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(AppSpacing.sm),
-                decoration: BoxDecoration(
-                  color: theme.colorScheme.surface,
-                  border: Border.all(color: theme.colorScheme.outline),
-                  borderRadius: AppComponentRadius.card,
-                ),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Checkbox(
-                      value: _acceptedPolicy,
-                      onChanged: _isDisabled
-                          ? null
-                          : (value) {
-                              setState(() {
-                                _acceptedPolicy = value ?? false;
-                              });
-                            },
-                    ),
+                return null;
+              },
+            ),
 
-                    const SizedBox(width: AppSpacing.xs),
+            const SizedBox(height: AppSpacing.md),
 
-                    Expanded(
-                      child: Padding(
-                        padding: const EdgeInsets.only(top: AppSpacing.sm),
-                        child: Wrap(
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          children: [
-                            Text(
-                              'I agree to the ',
-                              style: theme.textTheme.bodySmall,
+            Container(
+              key: const ValueKey('registration-policy-acknowledgement'),
+              width: double.infinity,
+              padding: const EdgeInsets.all(AppSpacing.sm),
+              decoration: BoxDecoration(
+                border: Border.all(color: semantic.glassBorder),
+                borderRadius: AppComponentRadius.card,
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Checkbox(
+                    value: _acceptedPolicy,
+                    onChanged: _isDisabled
+                        ? null
+                        : (value) {
+                            setState(() {
+                              _acceptedPolicy = value ?? false;
+                            });
+                          },
+                  ),
+
+                  const SizedBox(width: AppSpacing.xs),
+
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: AppSpacing.sm),
+                      child: Wrap(
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Text(
+                            'I agree to the ',
+                            style: theme.textTheme.bodySmall,
+                          ),
+                          PressScale(child: TextButton(
+                            onPressed: _isDisabled ? null : _showPrivacyPolicy,
+                            style: TextButton.styleFrom(
+                              padding: EdgeInsets.zero,
+                              minimumSize: Size.zero,
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                             ),
-                            TextButton(
-                              onPressed: _isDisabled
-                                  ? null
-                                  : _showPrivacyPolicy,
-                              style: TextButton.styleFrom(
-                                padding: EdgeInsets.zero,
-                                minimumSize: Size.zero,
-                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                              ),
-                              child: const Text('Privacy & Data Use Policy'),
-                            ),
-                            Text('.', style: theme.textTheme.bodySmall),
-                          ],
-                        ),
+                            child: const Text('Privacy & Data Use Policy'),
+                          )),
+                          Text('.', style: theme.textTheme.bodySmall),
+                        ],
                       ),
                     ),
-                  ],
-                ),
-              ),
-
-              if (!_acceptedPolicy && _showValidationErrors) ...[
-                const SizedBox(height: AppSpacing.xs),
-                Text(
-                  'You must accept the policy to continue.',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.error,
                   ),
-                ),
-              ],
-
-              const SizedBox(height: AppSpacing.lg),
-
-              SizedBox(
-                width: double.infinity,
-                child: FilledButton(
-                  onPressed: _isDisabled || !_acceptedPolicy
-                      ? null
-                      : _submitForm,
-                  child: _isLoading
-                      ? const SizedBox(
-                          width: AppIconSize.md,
-                          height: AppIconSize.md,
-                          child: CircularProgressIndicator(
-                            strokeWidth: AppSpacing.xs / 2,
-                          ),
-                        )
-                      : const Text('Create Account'),
-                ),
+                ],
               ),
+            ),
 
-              if (_showStatusPanel) ...[
-                const SizedBox(height: AppSpacing.md),
-                _RegistrationStatusPanel(state: widget.state),
-              ],
-            ],
-          ),
-        ),
-        footer: Center(
-          child: Wrap(
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
+            if (!_acceptedPolicy && _showValidationErrors) ...[
+              const SizedBox(height: AppSpacing.xs),
               Text(
-                'Already have an account?',
-                style: theme.textTheme.bodySmall,
-              ),
-              TextButton(
-                onPressed: _isDisabled ? null : widget.onLogin,
-                child: const Text('Login'),
+                'You must accept the policy to continue.',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.error,
+                ),
               ),
             ],
-          ),
+
+            const SizedBox(height: AppSpacing.lg),
+
+            SizedBox(
+              width: double.infinity,
+              child: PressScale(child: FilledButton(
+                onPressed: _isDisabled || !_acceptedPolicy ? null : _submitForm,
+                child: BusyLabel(
+                  busy: _isLoading,
+                  busyLabel: 'Creating account',
+                  child: const Text('Create Account'),
+                ),
+              )),
+            ),
+
+            if (_showStatusPanel) ...[
+              const SizedBox(height: AppSpacing.md),
+              _RegistrationStatusPanel(
+                key: _statusPanelKey,
+                state: widget.state,
+                errorMessage: widget.errorMessage,
+              ),
+            ],
+          ],
+        ),
+      ),
+      footer: Center(
+        child: Wrap(
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Text('Already have an account?', style: theme.textTheme.bodySmall),
+            PressScale(child: TextButton(
+              onPressed: _isDisabled ? null : widget.onLogin,
+              child: const Text('Login'),
+            )),
+          ],
         ),
       ),
     );
@@ -449,15 +506,20 @@ class _FieldLabel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Text(text, style: Theme.of(context).textTheme.labelMedium);
+    return AuthFieldLabel(text, compact: true);
   }
 }
 
 /// Status panel displayed below the Create Account button.
 class _RegistrationStatusPanel extends StatelessWidget {
-  const _RegistrationStatusPanel({required this.state});
+  const _RegistrationStatusPanel({
+    super.key,
+    required this.state,
+    required this.errorMessage,
+  });
 
   final RegistrationViewState state;
+  final String? errorMessage;
 
   @override
   Widget build(BuildContext context) {
@@ -508,7 +570,7 @@ class _RegistrationStatusPanel extends StatelessWidget {
 
       case RegistrationViewState.error:
         title = 'Registration Error';
-        message = 'Something went wrong. Please try again.';
+        message = errorMessage ?? 'Something went wrong. Please try again.';
         icon = AppIcons.error;
         statusColor = semanticColors.error;
 
