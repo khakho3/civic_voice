@@ -121,6 +121,68 @@ void main() {
     },
   );
   testWidgets(
+    'tracking offers edit and delete only while the report is Submitted',
+    (tester) async {
+      final directory = ReportCrudService.instance;
+      final previous = directory.reports.value;
+      addTearDown(() => directory.reports.value = previous);
+      CivicReport report(String id, ReportStatus status) => CivicReport(
+        id: id,
+        referenceNumber: 'CV-$id',
+        title: 'Test gutter',
+        location: 'Test street',
+        timeLabel: 'Just now',
+        status: status,
+      );
+      directory.reports.value = [
+        report('new', ReportStatus.submitted),
+        report('review', ReportStatus.underReview),
+      ];
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: const ReportTrackingScreen(reportId: 'new'),
+        ),
+      );
+      expect(find.text('Change this report'), findsOneWidget);
+      tester
+          .widget<ButtonStyleButton>(
+            find.ancestor(
+              of: find.text('Edit report'),
+              matching: find.bySubtype<ButtonStyleButton>(),
+            ),
+          )
+          .onPressed!();
+      await tester.pump();
+      expect(find.byKey(const ValueKey('citizen-edit-title')), findsOneWidget);
+      await tester.enterText(
+        find.byKey(const ValueKey('citizen-edit-title')),
+        'ab',
+      );
+      tester
+          .widget<ButtonStyleButton>(
+            find.ancestor(
+              of: find.text('Save changes'),
+              matching: find.bySubtype<ButtonStyleButton>(),
+            ),
+          )
+          .onPressed!();
+      await tester.pump();
+      expect(find.text('Use a title of 3 to 120 characters.'), findsOneWidget);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: const ReportTrackingScreen(
+            key: ValueKey('review'),
+            reportId: 'review',
+          ),
+        ),
+      );
+      expect(find.text('Change this report'), findsNothing);
+    },
+  );
+  testWidgets(
     'tracking tells the citizen finished work was sent back and why',
     (tester) async {
       final directory = ReportCrudService.instance;
