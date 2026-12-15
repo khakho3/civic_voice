@@ -310,6 +310,7 @@ class _CitizenDashboardScreenState extends State<CitizenDashboardScreen>
 
     await showDialog<void>(
       context: context,
+      animationStyle: AppMotion.dialogAnimation(context),
       barrierDismissible: true,
       builder: (context) {
         return GlassDialogBackdrop(

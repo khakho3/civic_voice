@@ -30,6 +30,7 @@ class _NearbySecondingPreferenceRowState
   Future<void> _showHelp() async {
     await showDialog<void>(
       context: context,
+      animationStyle: AppMotion.dialogAnimation(context),
       builder: (context) => GlassDialogBackdrop(
         child: AlertDialog(
           title: const Text('Nearby Reports'),

@@ -22,6 +22,7 @@ class ProfileInfoButton extends StatelessWidget {
   Future<void> _showInfo(BuildContext context) async {
     await showDialog<void>(
       context: context,
+      animationStyle: AppMotion.dialogAnimation(context),
       builder: (context) => GlassDialogBackdrop(
         child: AlertDialog(
           title: Text(title),

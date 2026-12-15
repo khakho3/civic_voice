@@ -89,11 +89,26 @@ class _BannerCardState extends State<_BannerCard>
   Timer? _autoDismissTimer;
   bool _dismissing = false;
 
+  bool _started = false;
+
   @override
   void initState() {
     super.initState();
-    _controller.forward();
     _autoDismissTimer = Timer(const Duration(seconds: 4), _dismiss);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Reduced motion shows and hides the banner without the slide.
+    _controller.duration = AppMotion.duration(
+      context,
+      const Duration(milliseconds: 280),
+    );
+    if (!_started) {
+      _started = true;
+      _controller.forward();
+    }
   }
 
   Future<void> _dismiss() async {

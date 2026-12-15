@@ -169,6 +169,7 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
   Future<void> _showPrivacyPolicy() async {
     await showDialog<void>(
       context: context,
+      animationStyle: AppMotion.dialogAnimation(context),
       builder: (context) => AlertDialog(
         // Opaque, not the theme's glass default — this is a long,
         // multi-paragraph scrollable policy, exactly the "long-form
