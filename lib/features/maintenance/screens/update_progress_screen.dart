@@ -1,3 +1,5 @@
+import '../../../widgets/validation_attention.dart';
+import '../../../widgets/evidence_image_viewer.dart';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -5,12 +7,17 @@ import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:civic_voice/core/theme/app_theme.dart';
 
+import '../../../widgets/civic_bottom_sheet.dart';
 import '../../../widgets/confirm_dialog.dart';
 import '../../../widgets/detail_header.dart';
-import '../../../widgets/glass_card.dart';
-import '../../admin/services/admin_user_directory.dart';
+import '../../../widgets/glass_dialog_backdrop.dart';
+import '../../../widgets/busy_indicator.dart';
+import '../../../services/app_haptics.dart';
+import '../../../services/api_client.dart';
+import '../widgets/returned_work_notice.dart';
 import '../models/maintenance_task.dart';
 import '../services/maintenance_task_directory.dart';
+import 'package:civic_voice/core/widgets/press_scale.dart';
 
 /// MNT-004 — Update Task Progress.
 ///
@@ -45,10 +52,14 @@ class UpdateProgressScreen extends StatefulWidget {
 
 class _UpdateProgressScreenState extends State<UpdateProgressScreen> {
   final ImagePicker _imagePicker = ImagePicker();
-  late MaintenanceTaskStatus _selectedStatus =
+  final FocusNode _notesFocus = FocusNode();
+  final _evidenceAttention = GlobalKey();
+  bool _pickingPhoto = false;
+  late MaintenanceTaskStatus _baselineStatus =
       widget.task.status == MaintenanceTaskStatus.assigned
       ? MaintenanceTaskStatus.inProgress
       : widget.task.status;
+  late MaintenanceTaskStatus _selectedStatus = _baselineStatus;
   final TextEditingController _notesController = TextEditingController();
   String? _validationError;
   String? _evidenceError;
@@ -56,28 +67,70 @@ class _UpdateProgressScreenState extends State<UpdateProgressScreen> {
   bool _cameraPermissionExplained = false;
   bool _saved = false;
   bool _submitting = false;
+  bool _accessUnavailable = false;
+  bool _requiresRefresh = false;
+  bool _allowPop = false;
+  bool _confirmingExit = false;
+  bool get _hasUnsavedChanges =>
+      !_saved &&
+      (_selectedStatus != _baselineStatus ||
+          _notesController.text.isNotEmpty ||
+          _evidencePhotos.isNotEmpty);
+  MaintenanceTask get _task =>
+      MaintenanceTaskDirectory.instance.taskById(widget.task.id) ?? widget.task;
 
   static const int _minNotesLength = 10;
   static const int _requiredEvidencePhotos = 3;
 
   @override
   void dispose() {
+    _notesFocus.dispose();
     _notesController.dispose();
     super.dispose();
   }
 
   Future<void> _captureEvidencePhoto() async {
-    if (_evidencePhotos.length >= _requiredEvidencePhotos) return;
+    if (_submitting ||
+        _pickingPhoto ||
+        !_task.needsEvidence ||
+        _evidencePhotos.length >= _requiredEvidencePhotos) {
+      return;
+    }
+    final source = await showCivicBottomSheet<ImageSource>(
+      context: context,
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(AppIcons.camera),
+              title: const Text('Camera'),
+              onTap: () => Navigator.pop(context, ImageSource.camera),
+            ),
+            ListTile(
+              leading: const Icon(AppIcons.camera),
+              title: const Text('Gallery'),
+              onTap: () => Navigator.pop(context, ImageSource.gallery),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || source == null) return;
+    _pickingPhoto = true;
 
-    if (!_cameraPermissionExplained) {
+    if (source == ImageSource.camera && !_cameraPermissionExplained) {
       final allowed = await _confirmCameraUse();
-      if (!mounted || !allowed) return;
+      if (!mounted || !allowed) {
+        _pickingPhoto = false;
+        return;
+      }
       _cameraPermissionExplained = true;
     }
 
     try {
       final photo = await _imagePicker.pickImage(
-        source: ImageSource.camera,
+        source: source,
         imageQuality: 82,
         maxWidth: 1600,
       );
@@ -96,30 +149,35 @@ class _UpdateProgressScreenState extends State<UpdateProgressScreen> {
       if (!mounted) return;
       setState(() {
         _evidenceError =
-            'Camera permission is required to capture completion evidence.';
+            'Photo access is required to attach completion evidence.';
         _saved = false;
       });
+    } finally {
+      _pickingPhoto = false;
     }
   }
 
   Future<bool> _confirmCameraUse() async {
     final allowed = await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Allow camera access?'),
-        content: const Text(
-          'Civic Voice will open your phone camera so you can capture real-time completion evidence.',
+      animationStyle: AppMotion.dialogAnimation(context),
+      builder: (context) => GlassDialogBackdrop(
+        child: AlertDialog(
+          title: const Text('Allow camera access?'),
+          content: const Text(
+            'Civic Voice will open your phone camera so you can capture real-time completion evidence.',
+          ),
+          actions: [
+            PressScale(child: TextButton(
+              onPressed: () => Navigator.of(context).pop(false),
+              child: const Text('Not Now'),
+            )),
+            PressScale(child: FilledButton(
+              onPressed: () => Navigator.of(context).pop(true),
+              child: const Text('Allow Camera'),
+            )),
+          ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Not Now'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('Allow Camera'),
-          ),
-        ],
       ),
     );
     return allowed ?? false;
@@ -133,53 +191,65 @@ class _UpdateProgressScreenState extends State<UpdateProgressScreen> {
     });
   }
 
+  /// Surfaces a validation failure two ways at once: the inline error text
+  /// next to the field it's about (already there), plus a SnackBar, since
+  /// this form is long enough that a Save tap from the bottom (where the
+  /// button lives) can leave the inline error scrolled off-screen and
+  /// effectively invisible.
+  void _showValidationSnackBar(String message) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
+  }
+
   Future<void> _handleSave() async {
+    if (_submitting || _requiresRefresh || !_task.needsEvidence) return;
     final notes = _notesController.text.trim();
     if (_selectedStatus == MaintenanceTaskStatus.completed &&
         notes.length < _minNotesLength) {
+      final message =
+          'Completion notes are required. Describe the work completed in at least $_minNotesLength characters.';
       setState(() {
-        _validationError =
-            'Completion notes are required. Describe the work completed in at least $_minNotesLength characters.';
+        _validationError = message;
         _evidenceError = null;
         _saved = false;
       });
+      _showValidationSnackBar(message);
+      ValidationAttention.firstError(context);
       return;
     }
     if (_selectedStatus == MaintenanceTaskStatus.failed &&
         notes.length < _minNotesLength) {
+      const message = 'Describe the field issue in at least 10 characters.';
       setState(() {
-        _validationError = 'Failure note must explain why the task failed.';
+        _validationError = message;
         _evidenceError = null;
         _saved = false;
       });
-      return;
-    }
-
-    if (_selectedStatus == MaintenanceTaskStatus.completed &&
-        !MaintenanceTaskDirectory.instance.canSubmitEvidence(widget.task)) {
-      setState(() {
-        _validationError = null;
-        _evidenceError = _leadOnlyMessage(context);
-        _saved = false;
-      });
+      _showValidationSnackBar(message);
+      ValidationAttention.firstError(context);
       return;
     }
 
     if (_selectedStatus == MaintenanceTaskStatus.completed &&
         _evidencePhotos.length < _requiredEvidencePhotos) {
+      final message =
+          'Attach $_requiredEvidencePhotos photos to submit this for approval.';
       setState(() {
         _validationError = null;
-        _evidenceError =
-            'Attach $_requiredEvidencePhotos photos to mark this completed.';
+        _evidenceError = message;
         _saved = false;
       });
+      _showValidationSnackBar(message);
+      ValidationAttention.reveal(context, _evidenceAttention);
       return;
     }
 
+    AppHaptics.activate();
     setState(() => _submitting = true);
     try {
       await MaintenanceTaskDirectory.instance.updateTaskOnServer(
-        widget.task,
+        _task,
         status: _selectedStatus,
         notes: notes,
         evidencePhotoPaths: _evidencePhotos.map((photo) => photo.path).toList(),
@@ -189,48 +259,67 @@ class _UpdateProgressScreenState extends State<UpdateProgressScreen> {
         _validationError = null;
         _evidenceError = null;
         _saved = true;
+        _baselineStatus = _selectedStatus;
         _submitting = false;
       });
-    } catch (_) {
+    } catch (error) {
       if (!mounted) return;
       setState(() {
-        _validationError = 'Could not save this update. Please try again.';
+        _requiresRefresh = error is! FormatException;
+        _accessUnavailable =
+            error is ApiException && [401, 403, 404].contains(error.statusCode);
+        _validationError = error is FormatException
+            ? error.message
+            : _accessUnavailable
+            ? 'This task is no longer available to your account. Return to Tasks.'
+            : 'The update could not be confirmed. Refresh the task before retrying.';
         _saved = false;
         _submitting = false;
       });
       return;
     }
     if (_selectedStatus == MaintenanceTaskStatus.completed) {
-      Future.delayed(const Duration(milliseconds: 600), () {
-        if (mounted) widget.onTaskCompleted?.call(widget.task.id);
-      });
+      widget.onTaskCompleted?.call(widget.task.id);
+    } else if (_selectedStatus == MaintenanceTaskStatus.inProgress) {
+      await _handleBack();
     }
   }
 
-  /// The team's lead-only gate exists so a task doesn't get marked
-  /// Completed twice over by different members submitting separately —
-  /// see [MaintenanceTaskDirectory.canSubmitEvidence] for the full rule
-  /// (falls back to "anyone" once no lead is set).
-  String _leadOnlyMessage(BuildContext context) {
-    final team = MaintenanceTaskDirectory.instance.teamForTask(widget.task);
-    final leadName = team?.leadUserId == null
-        ? null
-        : AdminUserDirectory.instance.userById(team!.leadUserId!)?.name;
-    return leadName == null
-        ? 'Only your team lead can submit completion evidence for this task.'
-        : 'Only $leadName can submit completion evidence for this task.';
+  Future<void> _refreshTask() async {
+    if (_submitting) return;
+    setState(() => _submitting = true);
+    try {
+      await MaintenanceTaskDirectory.instance.refresh();
+      if (!mounted) return;
+      setState(() {
+        _accessUnavailable =
+            MaintenanceTaskDirectory.instance.taskById(widget.task.id) == null;
+        _requiresRefresh = false;
+        _validationError = _accessUnavailable
+            ? 'This task is no longer available to your account. Return to Tasks.'
+            : null;
+        _submitting = false;
+      });
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _submitting = false;
+          _validationError =
+              'Could not refresh this task. Check your connection and try again.';
+        });
+      }
+    }
   }
 
   Future<void> _handleDiscard() async {
-    final hasContent =
-        _notesController.text.trim().isNotEmpty || _evidencePhotos.isNotEmpty;
-    if (hasContent) {
+    if (_submitting) return;
+    if (_hasUnsavedChanges) {
       final confirmed = await showConfirmDialog(
         context,
         title: 'Discard draft?',
         message:
-            'Your work notes and any captured evidence photos for this '
-            'update will be lost.',
+            'Your status selection, work notes and captured evidence photos '
+            'for this update will be lost.',
         confirmLabel: 'Discard',
         destructive: true,
       );
@@ -238,6 +327,7 @@ class _UpdateProgressScreenState extends State<UpdateProgressScreen> {
     }
     if (!mounted) return;
     setState(() {
+      _selectedStatus = _baselineStatus;
       _notesController.clear();
       _validationError = null;
       _evidenceError = null;
@@ -246,67 +336,123 @@ class _UpdateProgressScreenState extends State<UpdateProgressScreen> {
     });
   }
 
+  Future<void> _handleBack() async {
+    if (_submitting || _confirmingExit) return;
+    if (_hasUnsavedChanges) {
+      _confirmingExit = true;
+      final confirmed = await showConfirmDialog(
+        context,
+        title: 'Discard draft?',
+        message:
+            'Your status selection, work notes and captured evidence photos for this update will be lost.',
+        confirmLabel: 'Discard',
+        destructive: true,
+      );
+      _confirmingExit = false;
+      if (!mounted || !confirmed) return;
+    }
+    if (!mounted) return;
+    setState(() => _allowPop = true);
+    await WidgetsBinding.instance.endOfFrame;
+    if (!mounted) return;
+    try {
+      if (widget.onBack != null) {
+        widget.onBack!();
+      } else {
+        await Navigator.of(context).maybePop();
+      }
+    } finally {
+      // A host callback may keep this route open. Permission applies only
+      // to this navigation attempt, not to later edits or Back presses.
+      if (mounted) setState(() => _allowPop = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    final task = widget.task;
+    final task = _task;
     final readOnly =
         task.status == MaintenanceTaskStatus.completed ||
-        task.status == MaintenanceTaskStatus.failed;
-    final canSubmitEvidence = MaintenanceTaskDirectory.instance
-        .canSubmitEvidence(task);
+        task.status == MaintenanceTaskStatus.failed ||
+        task.status == MaintenanceTaskStatus.pendingApproval ||
+        _accessUnavailable ||
+        _requiresRefresh;
 
-    return Scaffold(
-      body: Stack(
-        children: [
-          Positioned.fill(
-            child: _UpdateProgressForm(
-              task: task,
-              disabled: readOnly,
-              selectedStatus: _selectedStatus,
-              notesController: _notesController,
-              validationError: _validationError,
-              saved: _saved,
-              submitting: _submitting,
-              canSubmitEvidence: canSubmitEvidence,
-              leadOnlyMessage: _leadOnlyMessage(context),
-              onStatusChanged: readOnly
-                  ? null
-                  : (status) => setState(() {
-                      _selectedStatus = status;
-                      _validationError = null;
-                      _evidenceError = null;
-                      _saved = false;
-                    }),
-              onNotesChanged: readOnly
-                  ? null
-                  : (_) {
-                      if (_saved || _validationError != null) {
+    return PopScope(
+      canPop: !_submitting && (_allowPop || !_hasUnsavedChanges),
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _handleBack();
+      },
+      child: Scaffold(
+        body: Stack(
+          children: [
+            Positioned.fill(
+              child: _UpdateProgressForm(
+                evidenceAttention: _evidenceAttention,
+                task: task,
+                disabled: readOnly,
+                selectedStatus: _selectedStatus,
+                notesController: _notesController,
+                minNotesLength: _minNotesLength,
+                validationError: _validationError,
+                saved: _saved,
+                submitting: _submitting,
+                notesFocus: _notesFocus,
+                onRemoveEvidence: (index) {
+                  if (_submitting || readOnly) return;
+                  setState(() {
+                    _evidencePhotos.removeAt(index);
+                    _saved = false;
+                    _evidenceError = null;
+                  });
+                },
+                onStatusChanged: readOnly || _submitting
+                    ? null
+                    : (status) {
+                        AppHaptics.activate();
+                        setState(() {
+                          _selectedStatus = status;
+                          _validationError = null;
+                          _evidenceError = null;
+                          _saved = false;
+                        });
+                      },
+                onNotesChanged: readOnly || _submitting
+                    ? null
+                    : (_) {
                         setState(() {
                           _saved = false;
                           _validationError = null;
                           _evidenceError = null;
                         });
-                      }
-                    },
-              evidencePhotos: _evidencePhotos,
-              requiredEvidencePhotos: _requiredEvidencePhotos,
-              evidenceError: _evidenceError,
-              onAttachEvidence: readOnly || !canSubmitEvidence
-                  ? null
-                  : _captureEvidencePhoto,
-              onSave: readOnly ? null : _handleSave,
-              onDiscard: readOnly ? null : _handleDiscard,
+                      },
+                evidencePhotos: _evidencePhotos,
+                requiredEvidencePhotos: _requiredEvidencePhotos,
+                evidenceError: _evidenceError,
+                onAttachEvidence: readOnly || _submitting
+                    ? null
+                    : _captureEvidencePhoto,
+                onSave: readOnly ? null : _handleSave,
+                onRefresh: _refreshTask,
+                onDiscard: readOnly || _submitting ? null : _handleDiscard,
+              ),
             ),
-          ),
-          Align(
-            alignment: Alignment.topCenter,
-            child: DetailHeader(
-              title: 'Update Progress',
-              onBack: widget.onBack,
-              trailing: Chip(label: Text('#${task.id}')),
+            Align(
+              alignment: Alignment.topCenter,
+              child: DetailHeader(
+                title: 'Update Progress',
+                onBack: _handleBack,
+                trailing: Chip(
+                  label: Text(
+                    '#${task.id}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -314,37 +460,37 @@ class _UpdateProgressScreenState extends State<UpdateProgressScreen> {
 
 class _UpdateProgressForm extends StatelessWidget {
   const _UpdateProgressForm({
+    required this.evidenceAttention,
     required this.task,
     required this.disabled,
     required this.selectedStatus,
     required this.notesController,
+    required this.minNotesLength,
     required this.validationError,
     required this.evidencePhotos,
     required this.requiredEvidencePhotos,
     required this.evidenceError,
     required this.saved,
     required this.submitting,
-    required this.canSubmitEvidence,
-    required this.leadOnlyMessage,
+    required this.notesFocus,
+    required this.onRemoveEvidence,
     required this.onStatusChanged,
     required this.onNotesChanged,
     required this.onAttachEvidence,
     required this.onSave,
+    required this.onRefresh,
     required this.onDiscard,
   });
 
+  final GlobalKey evidenceAttention;
   final MaintenanceTask task;
   final bool disabled;
 
-  /// Whether the signed-in technician may submit completion evidence for
-  /// this task at all — false when the team has a lead and it isn't them.
-  final bool canSubmitEvidence;
-
-  /// Explains [canSubmitEvidence] being false, shown in place of the photo
-  /// capture grid rather than a silently-disabled one.
-  final String leadOnlyMessage;
+  final FocusNode notesFocus;
+  final ValueChanged<int> onRemoveEvidence;
   final MaintenanceTaskStatus selectedStatus;
   final TextEditingController notesController;
+  final int minNotesLength;
   final String? validationError;
   final List<XFile> evidencePhotos;
   final int requiredEvidencePhotos;
@@ -355,6 +501,7 @@ class _UpdateProgressForm extends StatelessWidget {
   final ValueChanged<String>? onNotesChanged;
   final VoidCallback? onAttachEvidence;
   final VoidCallback? onSave;
+  final VoidCallback onRefresh;
   final VoidCallback? onDiscard;
 
   @override
@@ -365,18 +512,32 @@ class _UpdateProgressForm extends StatelessWidget {
     final bottomInset = MediaQuery.paddingOf(context).bottom;
     final evidencePhotoCount = evidencePhotos.length;
 
-    return Opacity(
-      opacity: disabled ? 0.5 : 1.0,
-      child: IgnorePointer(
-        ignoring: disabled,
-        child: ListView(
-          padding: EdgeInsets.fromLTRB(
-            AppSpacing.md,
-            DetailHeader.topInset(context) + AppSpacing.md,
-            AppSpacing.md,
-            bottomInset + AppSpacing.xl,
-          ),
+    return ListView(
+      padding: EdgeInsets.fromLTRB(
+        AppSpacing.md,
+        DetailHeader.topInset(context) + AppSpacing.md,
+        AppSpacing.md,
+        bottomInset + AppSpacing.xl,
+      ),
+      children: [
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            if (task.fieldIssueNotes != null) ...[
+              Text('Previous field issue', style: textTheme.titleSmall),
+              Text(task.fieldIssueNotes!),
+              const SizedBox(height: AppSpacing.md),
+            ],
+            if (task.status == MaintenanceTaskStatus.pendingApproval) ...[
+              const Text(
+                'Submitted for approval. A municipal officer is confirming this work. This task is read-only until they respond.',
+              ),
+              const SizedBox(height: AppSpacing.md),
+            ],
+            if (task.sendBackReason?.trim().isNotEmpty == true) ...[
+              ReturnedWorkNotice(reason: task.sendBackReason!),
+              const SizedBox(height: AppSpacing.md),
+            ],
             if (saved) ...[
               _SavedBanner(semantic: semantic),
               const SizedBox(height: AppSpacing.md),
@@ -415,7 +576,7 @@ class _UpdateProgressForm extends StatelessWidget {
             ),
             const SizedBox(height: AppSpacing.sm),
             _StatusOption(
-              label: 'Failed',
+              label: 'Field issue',
               icon: AppIcons.statusRejected,
               color: semantic.error,
               selected: selectedStatus == MaintenanceTaskStatus.failed,
@@ -426,21 +587,23 @@ class _UpdateProgressForm extends StatelessWidget {
             const SizedBox(height: AppSpacing.lg),
             Text(
               selectedStatus == MaintenanceTaskStatus.failed
-                  ? 'Failure Note'
+                  ? 'Field Issue Note (required)'
                   : selectedStatus == MaintenanceTaskStatus.completed
-                  ? 'Completion Notes'
+                  ? 'Completion Notes (required)'
                   : 'Work Notes',
               style: textTheme.titleSmall,
             ),
             const SizedBox(height: AppSpacing.sm),
             TextField(
               controller: notesController,
+              focusNode: notesFocus,
               onChanged: onNotesChanged,
               maxLines: 4,
-              enabled: !disabled,
+              maxLength: 2000,
+              enabled: !disabled && !submitting,
               decoration: InputDecoration(
                 hintText: selectedStatus == MaintenanceTaskStatus.failed
-                    ? 'Explain why the task failed and what is needed next...'
+                    ? 'Describe the obstacle and what is needed next...'
                     : selectedStatus == MaintenanceTaskStatus.completed
                     ? 'Describe the work completed and the final outcome...'
                     : 'Describe current progress, encountered issues, or required parts...',
@@ -452,9 +615,7 @@ class _UpdateProgressForm extends StatelessWidget {
                 (selectedStatus == MaintenanceTaskStatus.failed ||
                     selectedStatus == MaintenanceTaskStatus.completed))
               Text(
-                selectedStatus == MaintenanceTaskStatus.failed
-                    ? 'Required for failed tasks — minimum 10 characters'
-                    : 'Required for completion — minimum 10 characters',
+                'Minimum $minNotesLength characters',
                 style: textTheme.bodySmall?.copyWith(
                   color: colorScheme.onSurfaceVariant,
                 ),
@@ -463,9 +624,7 @@ class _UpdateProgressForm extends StatelessWidget {
               const SizedBox(height: AppSpacing.lg),
               Text('Completion Photo Evidence', style: textTheme.titleSmall),
               const SizedBox(height: AppSpacing.xs),
-              if (!canSubmitEvidence)
-                _LeadOnlyNotice(message: leadOnlyMessage)
-              else ...[
+              ...[
                 Text(
                   '$evidencePhotoCount of $requiredEvidencePhotos photos attached',
                   style: textTheme.bodySmall?.copyWith(
@@ -479,6 +638,9 @@ class _UpdateProgressForm extends StatelessWidget {
                   children: [
                     for (var index = 0; index < requiredEvidencePhotos; index++)
                       _EvidencePhotoSlot(
+                        key: index == evidencePhotoCount
+                            ? evidenceAttention
+                            : null,
                         index: index,
                         photo: index < evidencePhotos.length
                             ? evidencePhotos[index]
@@ -487,7 +649,21 @@ class _UpdateProgressForm extends StatelessWidget {
                             disabled ||
                             index > evidencePhotoCount ||
                             evidencePhotoCount >= requiredEvidencePhotos,
-                        onTap: index == evidencePhotoCount
+                        onRemove:
+                            !disabled &&
+                                !submitting &&
+                                index < evidencePhotos.length
+                            ? () => onRemoveEvidence(index)
+                            : null,
+                        onTap: index < evidencePhotos.length
+                            ? () => EvidenceImageViewer.openGallery(
+                                context,
+                                evidencePhotos
+                                    .map((photo) => photo.path)
+                                    .toList(),
+                                initialIndex: index,
+                              )
+                            : index == evidencePhotoCount
                             ? onAttachEvidence
                             : null,
                       ),
@@ -498,62 +674,48 @@ class _UpdateProgressForm extends StatelessWidget {
                 const SizedBox(height: AppSpacing.xs),
                 Text(
                   evidenceError!,
-                  style: textTheme.bodySmall?.copyWith(color: semantic.error),
+                  style: textTheme.bodySmall?.copyWith(
+                    color: semantic.errorText,
+                  ),
                 ),
               ],
             ],
             const SizedBox(height: AppSpacing.xl),
             SizedBox(
               width: double.infinity,
-              child: FilledButton(
+              child: PressScale(child: FilledButton(
                 onPressed: submitting ? null : onSave,
-                child: Text(submitting ? 'Saving...' : 'Save Update'),
-              ),
+                child: BusyLabel(
+                  busy: submitting,
+                  busyLabel: selectedStatus == MaintenanceTaskStatus.completed
+                      ? 'Submitting for approval'
+                      : 'Saving update',
+                  child: Text(
+                    selectedStatus == MaintenanceTaskStatus.completed
+                        ? 'Submit for Approval'
+                        : 'Save Update',
+                  ),
+                ),
+              )),
             ),
+            if (validationError != null) ...[
+              const SizedBox(height: AppSpacing.sm),
+              PressScale(child: TextButton(
+                onPressed: submitting ? null : onRefresh,
+                child: const Text('Refresh task'),
+              )),
+            ],
             const SizedBox(height: AppSpacing.sm),
             SizedBox(
               width: double.infinity,
-              child: TextButton(
+              child: PressScale(child: TextButton(
                 onPressed: onDiscard,
                 child: const Text('Discard Draft'),
-              ),
+              )),
             ),
           ],
         ),
-      ),
-    );
-  }
-}
-
-class _LeadOnlyNotice extends StatelessWidget {
-  const _LeadOnlyNotice({required this.message});
-
-  final String message;
-
-  @override
-  Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    final textTheme = Theme.of(context).textTheme;
-    return GlassCard(
-      padding: const EdgeInsets.all(AppSpacing.sm),
-      child: Row(
-        children: [
-          Icon(
-            AppIcons.permissionDenied,
-            size: AppIconSize.md,
-            color: colorScheme.onSurfaceVariant,
-          ),
-          const SizedBox(width: AppSpacing.sm),
-          Expanded(
-            child: Text(
-              message,
-              style: textTheme.bodySmall?.copyWith(
-                color: colorScheme.onSurfaceVariant,
-              ),
-            ),
-          ),
-        ],
-      ),
+      ],
     );
   }
 }
@@ -584,7 +746,7 @@ class _SavedBanner extends StatelessWidget {
                   'Progress saved',
                   style: Theme.of(
                     context,
-                  ).textTheme.titleSmall?.copyWith(color: semantic.success),
+                  ).textTheme.titleSmall?.copyWith(color: semantic.successText),
                 ),
                 Text(
                   'Your status update and work notes were saved to this assigned task.',
@@ -658,13 +820,16 @@ class _StatusOption extends StatelessWidget {
 
 class _EvidencePhotoSlot extends StatelessWidget {
   const _EvidencePhotoSlot({
+    super.key,
     required this.index,
     required this.photo,
     required this.disabled,
     required this.onTap,
+    this.onRemove,
   });
 
   final int index;
+  final VoidCallback? onRemove;
   final XFile? photo;
   final bool disabled;
   final VoidCallback? onTap;
@@ -677,12 +842,16 @@ class _EvidencePhotoSlot extends StatelessWidget {
     final accent = attached ? semantic.success : colorScheme.onSurfaceVariant;
 
     return InkWell(
-      onTap: disabled ? null : onTap,
+      onTap: attached
+          ? onTap
+          : disabled
+          ? null
+          : onTap,
       borderRadius: AppComponentRadius.card,
       child: Container(
         clipBehavior: Clip.antiAlias,
-        width: 96,
-        height: 88,
+        width: 104,
+        height: 104,
         decoration: BoxDecoration(
           color: attached
               ? semantic.success.withValues(alpha: 0.08)
@@ -700,6 +869,7 @@ class _EvidencePhotoSlot extends StatelessWidget {
                 children: [
                   Image.file(
                     File(photo!.path),
+                    semanticLabel: 'Preview completion photo ${index + 1}',
                     fit: BoxFit.cover,
                     errorBuilder: (context, error, stackTrace) =>
                         _EvidenceSlotLabel(
@@ -709,19 +879,12 @@ class _EvidencePhotoSlot extends StatelessWidget {
                         ),
                   ),
                   Positioned(
-                    right: AppSpacing.xs,
-                    top: AppSpacing.xs,
-                    child: Container(
-                      padding: const EdgeInsets.all(AppSpacing.xs),
-                      decoration: BoxDecoration(
-                        color: semantic.success,
-                        borderRadius: AppRadius.allXs,
-                      ),
-                      child: Icon(
-                        AppIcons.success,
-                        size: AppIconSize.sm,
-                        color: colorScheme.onPrimary,
-                      ),
+                    right: 0,
+                    top: 0,
+                    child: IconButton.filled(
+                      tooltip: 'Remove photo ${index + 1}',
+                      onPressed: onRemove,
+                      icon: const Icon(AppIcons.close),
                     ),
                   ),
                 ],

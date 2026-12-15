@@ -1,3 +1,5 @@
+import '../../../widgets/validation_attention.dart';
+import 'package:civic_voice/core/theme/app_map_style.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -7,7 +9,7 @@ import 'package:google_maps_flutter/google_maps_flutter.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../../../models/region.dart';
-import '../../../models/ghana_assemblies_data.dart';
+import '../services/report_jurisdiction.dart';
 import '../../../models/report_category.dart';
 import '../../../services/app_cache_service.dart';
 import '../widgets/civic_glass_card.dart';
@@ -17,21 +19,42 @@ import '../models/location.dart';
 import '../services/location_service.dart';
 import '../services/report_category_classifier.dart';
 import '../widgets/civic_app_chrome.dart';
-import 'citizen_alerts_screen.dart';
-import 'citizen_profile_screen.dart';
-import 'citizen_reports_screen.dart';
 import 'location_picker_screen.dart';
 import 'photo_upload_screen.dart';
+import 'review_report_screen.dart';
+import 'citizen_tab_routes.dart';
+import '../services/report_submission_store.dart';
+import '../services/report_duplicates_service.dart';
+import '../services/nearby_reports_service.dart';
+import '../widgets/report_duplicates_sheet.dart';
+import '../widgets/nearby_seconding_card.dart';
+import '../../../widgets/civic_bottom_sheet.dart';
+import '../../../widgets/busy_indicator.dart';
+import '../../../widgets/confirm_dialog.dart';
+import 'report_tracking_screen.dart';
+import 'package:civic_voice/core/widgets/press_scale.dart';
 
 class CreateReportScreen extends StatefulWidget {
   const CreateReportScreen({
     super.key,
     this.initialState = CreateReportViewState.ready,
+    this.returnToReports = false,
+    this.resumeAt,
+    this.duplicates,
+    this.confirmDuplicate,
   });
 
   static const String routeName = '/citizen/create-report';
 
   final CreateReportViewState initialState;
+
+  /// True only when My Reports remains directly below this authoring flow.
+  /// It lets Submitted return to that existing stateful route instead of
+  /// recreating it after a completed report.
+  final bool returnToReports;
+  final ReportDraftStep? resumeAt;
+  final ReportDuplicatesService? duplicates;
+  final Future<void> Function(NearbySecondingReport)? confirmDuplicate;
 
   @override
   State<CreateReportScreen> createState() => _CreateReportScreenState();
@@ -55,6 +78,19 @@ class _CreateReportScreenState extends State<CreateReportScreen>
   String? _locationError;
   int _locationLookupId = 0;
   Timer? _draftSaveTimer;
+  late final int _draftClearGeneration;
+  late final String? _owner;
+  late final int _session;
+  bool get _sameSession =>
+      _owner == AppCacheService.instance.activeAccountId &&
+      _session == AppCacheService.instance.sessionGeneration;
+  final _locationAttention = GlobalKey();
+  bool _checkingSubmission = true;
+  String? _recoveryError;
+  bool _continuing = false;
+  bool _discarding = false;
+  bool _checkingDuplicates = false;
+  int _draftRevision = 0;
 
   ReportCategory get _classifiedCategory => ReportCategoryClassifier.classify(
     title: _titleController.text,
@@ -71,7 +107,10 @@ class _CreateReportScreenState extends State<CreateReportScreen>
   @override
   void initState() {
     super.initState();
+    _owner = AppCacheService.instance.activeAccountId;
+    _session = AppCacheService.instance.sessionGeneration;
     _state = widget.initialState;
+    _draftClearGeneration = AppCacheService.instance.reportDraftClearGeneration;
     final cached = AppCacheService.instance.reportDraft;
     _titleController = TextEditingController(text: cached?.title ?? '');
     _descriptionController = TextEditingController(
@@ -85,6 +124,7 @@ class _CreateReportScreenState extends State<CreateReportScreen>
         locality: cached.community,
         administrativeArea: cached.region?.name ?? '',
         country: 'Ghana',
+        assembly: cached.assembly,
       );
       _locationAddress = cached.location;
       _locationCommunity = cached.community;
@@ -96,13 +136,65 @@ class _CreateReportScreenState extends State<CreateReportScreen>
       _state = CreateReportViewState.draft;
     }
     WidgetsBinding.instance.addObserver(this);
+    _checkSubmission();
+  }
+
+  Future<void> _checkSubmission() async {
+    try {
+      final pending = _owner == null
+          ? null
+          : await ReportSubmissionStore.instance.pending(_owner);
+      if (!mounted || !_sameSession) return;
+      if (pending != null) {
+        Navigator.of(context).pushReplacement(
+          MaterialPageRoute<void>(
+            settings: const RouteSettings(name: ReviewReportScreen.routeName),
+            builder: (_) => ReviewReportScreen.recover(
+              pending,
+              returnToReports: widget.returnToReports,
+            ),
+          ),
+        );
+        return;
+      }
+      setState(() => _checkingSubmission = false);
+      final draft = AppCacheService.instance.reportDraft;
+      if (widget.resumeAt != null &&
+          widget.resumeAt != ReportDraftStep.details &&
+          ModalRoute.of(context)?.isCurrent == true &&
+          draft != null &&
+          draft.title.trim().isNotEmpty &&
+          draft.latitude != null &&
+          draft.longitude != null) {
+        unawaited(
+          _openPhotos(
+            draft,
+            resumeReview: widget.resumeAt == ReportDraftStep.review,
+          ),
+        );
+      }
+    } catch (_) {
+      if (mounted && _sameSession) {
+        setState(() {
+          _checkingSubmission = false;
+          _recoveryError =
+              'A previous submission needs recovery. Check My Reports before creating another report.';
+        });
+      }
+    }
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _draftSaveTimer?.cancel();
-    unawaited(_saveDraft());
+    // A successful submission clears the persisted draft while this screen
+    // is still underneath Photos/Review. Do not let disposal resurrect those
+    // completed fields; ordinary unfinished navigation still flushes them.
+    if (AppCacheService.instance.reportDraftClearGeneration ==
+        _draftClearGeneration) {
+      unawaited(_saveDraft());
+    }
     _titleController.dispose();
     _descriptionController.dispose();
     super.dispose();
@@ -133,6 +225,7 @@ class _CreateReportScreenState extends State<CreateReportScreen>
     _locationPickerOpening = false;
 
     if (!mounted || location == null) return;
+    ++_locationLookupId; // Ignore an older GPS address lookup after map selection.
     setState(() {
       _selectedLocation = location;
       _state = CreateReportViewState.ready;
@@ -143,6 +236,7 @@ class _CreateReportScreenState extends State<CreateReportScreen>
       _locationRegion = Region.fromAdministrativeArea(
         location.administrativeArea,
       );
+      _locationAssembly = location.assembly;
       _locationLabel = location.formattedAddress;
       _locationError = null;
       _locationLoading = false;
@@ -282,29 +376,8 @@ class _CreateReportScreenState extends State<CreateReportScreen>
     return unique.isEmpty ? 'Nearby community' : unique.take(2).join(', ');
   }
 
-  String? _matchAssembly(geocoding.Placemark place, Region? region) {
-    if (region == null) return null;
-    String normalize(String value) => value
-        .toLowerCase()
-        .replaceAll(
-          RegExp(r'\b(metropolitan|municipal|district|assembly)\b'),
-          '',
-        )
-        .replaceAll(RegExp(r'[^a-z0-9]'), '');
-    final candidates = [
-      place.subAdministrativeArea,
-      place.locality,
-    ].map(_clean).where((value) => value.isNotEmpty).map(normalize).toList();
-    for (final assembly in ghanaAssemblies[region] ?? const []) {
-      final name = normalize(assembly.name);
-      if (candidates.any(
-        (candidate) => candidate.contains(name) || name.contains(candidate),
-      )) {
-        return assembly.name;
-      }
-    }
-    return null;
-  }
+  String? _matchAssembly(geocoding.Placemark place, Region? region) =>
+      reportAssemblyFor(region, [place.subAdministrativeArea, place.locality]);
 
   List<String> _dedupe(List<String> values) {
     final seen = <String>{};
@@ -328,8 +401,10 @@ class _CreateReportScreenState extends State<CreateReportScreen>
   }
 
   Future<void> _continueToPhotos() async {
+    if (_continuing || _checkingSubmission || _recoveryError != null) return;
     if (!_hasRequiredFields) {
       setState(() => _state = CreateReportViewState.validationError);
+      ValidationAttention.firstError(context);
       return;
     }
     if (_selectedLocation == null && _capturedPosition == null) {
@@ -338,31 +413,162 @@ class _CreateReportScreenState extends State<CreateReportScreen>
         _locationError = 'Choose a current GPS location before continuing.';
         _locationLabel = 'Tap to choose current GPS location.';
       });
+      ValidationAttention.reveal(context, _locationAttention);
       return;
     }
 
-    final selected = _selectedLocation;
-    await _saveDraft();
-    if (!mounted) return;
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => PhotoUploadScreen(
-          reportTitle: _titleController.text.trim(),
-          reportDescription: _descriptionController.text.trim(),
-          reportCategory: _classifiedCategory.label,
-          reportLocationLabel:
-              selected?.formattedAddress ?? _locationAddress ?? _locationLabel,
-          reportCommunity:
-              selected?.locality ??
-              selected?.administrativeArea ??
-              _locationCommunity,
-          reportLatitude: selected?.latitude ?? _capturedPosition!.latitude,
-          reportLongitude: selected?.longitude ?? _capturedPosition!.longitude,
-          reportRegion: _locationRegion,
-          reportAssembly: _locationAssembly,
+    setState(() {
+      _continuing = true;
+      _checkingDuplicates = true;
+    });
+    try {
+      final selected = _selectedLocation;
+      final revision = _draftRevision;
+      final draft = ReportDraft(
+        title: _titleController.text.trim(),
+        description: _descriptionController.text.trim(),
+        category: _classifiedCategory.label,
+        location:
+            selected?.formattedAddress ?? _locationAddress ?? _locationLabel,
+        community:
+            selected?.locality ??
+            selected?.administrativeArea ??
+            _locationCommunity ??
+            '',
+        latitude: selected?.latitude ?? _capturedPosition!.latitude,
+        longitude: selected?.longitude ?? _capturedPosition!.longitude,
+        region: _locationRegion,
+        assembly: _locationAssembly,
+        photoPaths:
+            AppCacheService.instance.reportDraft?.photoPaths ?? const [],
+        photoIsFromCamera:
+            AppCacheService.instance.reportDraft?.photoIsFromCamera ?? const [],
+      );
+      await AppCacheService.instance.saveReportDraft(draft);
+      List<ReportDuplicateCandidate> candidates = [];
+      try {
+        candidates = await (widget.duplicates ?? ReportDuplicatesService())
+            .suggest(draft);
+      } catch (_) {
+        // Advisory lookup cannot block reporting or discard the saved draft.
+        if (mounted && _sameSession && revision == _draftRevision) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text(
+                'Similar reports could not be checked. You can continue with your report.',
+              ),
+            ),
+          );
+        }
+      }
+      if (mounted) setState(() => _checkingDuplicates = false);
+      if (!mounted || !_sameSession) return;
+      if (revision != _draftRevision || _locationPickerOpening) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Report details changed. Continue again to check the updated issue.',
+            ),
+          ),
+        );
+        return;
+      }
+      if (candidates.isNotEmpty) {
+        final decision = await showCivicBottomSheet<DuplicateDecision>(
+          context: context,
+          isScrollControlled: true,
+          enableDrag: false,
+          builder: (_) => ReportDuplicatesSheet(
+            candidates: candidates,
+            confirm: widget.confirmDuplicate ?? NearbyReportsService().confirm,
+          ),
+        );
+        if (!mounted ||
+            !_sameSession ||
+            revision != _draftRevision ||
+            decision == null) {
+          return;
+        }
+        if (decision.choice == DuplicateChoice.ownReport) {
+          await Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) =>
+                  ReportTrackingScreen(reportId: decision.candidate!.report.id),
+            ),
+          );
+          return;
+        }
+        if (decision.choice == DuplicateChoice.seconded) {
+          await AppCacheService.instance.clearReportDraft(
+            expectedAccount: _owner,
+          );
+          if (!mounted || !_sameSession) return;
+          Navigator.of(context).pushAndRemoveUntil(
+            citizenReportsTabRoute(context),
+            (route) => route.isFirst,
+          );
+          return;
+        }
+      }
+      await _openPhotos(draft);
+    } finally {
+      if (mounted) {
+        setState(() {
+          _continuing = false;
+          _checkingDuplicates = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _openPhotos(ReportDraft draft, {bool resumeReview = false}) =>
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          settings: const RouteSettings(name: PhotoUploadScreen.routeName),
+          builder: (_) => PhotoUploadScreen(
+            reportTitle: draft.title,
+            reportDescription: draft.description,
+            reportCategory: draft.category,
+            reportLocationLabel: draft.location,
+            reportCommunity: draft.community,
+            reportLatitude: draft.latitude,
+            reportLongitude: draft.longitude,
+            reportRegion: draft.region,
+            reportAssembly: draft.assembly,
+            returnToReports: widget.returnToReports,
+            resumeReview: resumeReview,
+          ),
         ),
-      ),
-    );
+      );
+
+  Future<void> _discardDraft() async {
+    setState(() => _discarding = true);
+    try {
+      final confirmed = await showConfirmDialog(
+        context,
+        title: 'Discard this report draft?',
+        message: 'Your unsaved details and selected photos will be removed.',
+        confirmLabel: 'Discard',
+        destructive: true,
+      );
+      if (!confirmed || !mounted || !_sameSession) return;
+
+      _draftSaveTimer?.cancel();
+      await AppCacheService.instance.clearReportDraft(expectedAccount: _owner);
+      if (!mounted || !_sameSession) return;
+
+      final navigator = Navigator.of(context);
+      if (widget.returnToReports && navigator.canPop()) {
+        navigator.pop();
+      } else {
+        navigator.pushAndRemoveUntil(
+          citizenReportsTabRoute(context),
+          (route) => route.isFirst,
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _discarding = false);
+    }
   }
 
   void _handleFormChanged() {
@@ -378,6 +584,7 @@ class _CreateReportScreenState extends State<CreateReportScreen>
   }
 
   void _scheduleDraftSave() {
+    _draftRevision++;
     _draftSaveTimer?.cancel();
     _draftSaveTimer = Timer(const Duration(milliseconds: 350), () {
       unawaited(_saveDraft());
@@ -385,6 +592,13 @@ class _CreateReportScreenState extends State<CreateReportScreen>
   }
 
   Future<void> _saveDraft() {
+    if (!_sameSession ||
+        _checkingSubmission ||
+        _recoveryError != null ||
+        _draftClearGeneration !=
+            AppCacheService.instance.reportDraftClearGeneration) {
+      return Future.value();
+    }
     final selected = _selectedLocation;
     final current = AppCacheService.instance.reportDraft;
     return AppCacheService.instance.saveReportDraft(
@@ -404,6 +618,7 @@ class _CreateReportScreenState extends State<CreateReportScreen>
         region: _locationRegion,
         assembly: _locationAssembly,
         photoPaths: current?.photoPaths ?? const <String>[],
+        photoIsFromCamera: current?.photoIsFromCamera ?? const <bool>[],
       ),
     );
   }
@@ -418,7 +633,30 @@ class _CreateReportScreenState extends State<CreateReportScreen>
 
   @override
   Widget build(BuildContext context) {
-    final keyboardVisible = MediaQuery.viewInsetsOf(context).bottom > 0;
+    if (_checkingSubmission || _recoveryError != null) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Create Report')),
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: _checkingSubmission
+                ? const Text('Checking previous submission…')
+                : Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(_recoveryError!),
+                      PressScale(child: TextButton(
+                        onPressed: () => Navigator.of(
+                          context,
+                        ).pushReplacement(citizenReportsTabRoute(context)),
+                        child: const Text('My Reports'),
+                      )),
+                    ],
+                  ),
+          ),
+        ),
+      );
+    }
     return Scaffold(
       // CivicTopBar/CivicBottomNav are Align-positioned in a Stack, not real
       // Scaffold slots — the default (true) resize shrank the whole Stack
@@ -437,7 +675,11 @@ class _CreateReportScreenState extends State<CreateReportScreen>
                 final horizontalPadding = compact
                     ? AppSpacing.sm
                     : AppSpacing.md;
-                final chromeInset = civicContentPadding(context);
+                final chromeInset = civicContentPadding(context).copyWith(
+                  bottom:
+                      MediaQuery.paddingOf(context).bottom +
+                      MediaQuery.viewInsetsOf(context).bottom,
+                );
 
                 return ListView(
                   padding: EdgeInsets.fromLTRB(
@@ -447,66 +689,87 @@ class _CreateReportScreenState extends State<CreateReportScreen>
                     chromeInset.bottom + AppSpacing.lg,
                   ),
                   children: [
-                    _CreateReportBanner(state: _state),
-                    _ReportTextField(
-                      label: 'Issue Title',
-                      requiredField: true,
-                      controller: _titleController,
-                      hint: 'e.g. Broken streetlight on Main Road',
-                      hasError: _state == CreateReportViewState.validationError,
-                      onChanged: (_) => _handleFormChanged(),
-                    ),
-                    const SizedBox(height: AppSpacing.lg),
-                    _ReportTextField(
-                      label: 'Description',
-                      controller: _descriptionController,
-                      hint:
-                          'Describe the issue in as much detail as possible...',
-                      minHeight: 128,
-                      minLines: 4,
-                      onChanged: (_) => _handleFormChanged(),
-                    ),
-                    const SizedBox(height: AppSpacing.lg),
-                    _CategoryPreview(category: _classifiedCategory),
-                    const SizedBox(height: AppSpacing.lg),
-                    _LocationCard(
-                      state: _state,
-                      locationLabel: _locationLabel,
-                      loading: _locationLoading,
-                      onCaptureLocation: _openLocationPicker,
-                      onOpenLocationSettings: _openLocationSettings,
-                      onOpenAppSettings: _openAppSettings,
-                      onShowLocationError: _showLocationError,
-                      position: _capturedPosition,
-                      selectedLocation: _selectedLocation,
-                      error: _locationError,
-                      address: _locationAddress,
-                      community: _locationCommunity,
-                    ),
-                    const SizedBox(height: AppSpacing.lg),
-                    if (_isReady)
-                      const _InlineFeedback(
-                        icon: AppIcons.success,
-                        color: AppColors.success,
-                        message: 'Details are ready. Next, add photos.',
-                      ),
-                    if (_state == CreateReportViewState.validationError)
-                      const _InlineFeedback(
-                        icon: AppIcons.error,
-                        color: AppColors.error,
-                        message: 'Check required fields and try again.',
-                      ),
-                    const SizedBox(height: AppSpacing.lg),
-                    CivicGlassCard(
-                      borderRadius: AppRadius.allXl,
-                      child: SizedBox(
-                        width: double.infinity,
-                        child: FilledButton.icon(
-                          onPressed: _isDisabled ? null : _continueToPhotos,
-                          icon: const Icon(AppIcons.chevronRight),
-                          label: const Text('Continue to Photos'),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _CreateReportBanner(state: _state),
+                        _ReportTextField(
+                          label: 'Issue Title',
+                          requiredField: true,
+                          controller: _titleController,
+                          hint: 'e.g. Broken streetlight on Main Road',
+                          hasError:
+                              _state == CreateReportViewState.validationError,
+                          onChanged: (_) => _handleFormChanged(),
                         ),
-                      ),
+                        const SizedBox(height: AppSpacing.lg),
+                        _ReportTextField(
+                          label: 'Description',
+                          controller: _descriptionController,
+                          hint:
+                              'Describe the issue in as much detail as possible...',
+                          minHeight: 128,
+                          minLines: 4,
+                          onChanged: (_) => _handleFormChanged(),
+                        ),
+                        const SizedBox(height: AppSpacing.lg),
+                        _CategoryPreview(category: _classifiedCategory),
+                        const SizedBox(height: AppSpacing.lg),
+                        _LocationCard(
+                          key: _locationAttention,
+                          state: _state,
+                          locationLabel: _locationLabel,
+                          loading: _locationLoading,
+                          onCaptureLocation: _openLocationPicker,
+                          onOpenLocationSettings: _openLocationSettings,
+                          onOpenAppSettings: _openAppSettings,
+                          onShowLocationError: _showLocationError,
+                          position: _capturedPosition,
+                          selectedLocation: _selectedLocation,
+                          error: _locationError,
+                          address: _locationAddress,
+                          community: _locationCommunity,
+                        ),
+                        const SizedBox(height: AppSpacing.lg),
+                        if (_isReady)
+                          const _InlineFeedback(
+                            icon: AppIcons.success,
+                            color: AppColors.success,
+                            message: 'Details are ready. Next, add photos.',
+                          ),
+                        if (_state == CreateReportViewState.validationError)
+                          const _InlineFeedback(
+                            icon: AppIcons.error,
+                            color: AppColors.error,
+                            message: 'Check required fields and try again.',
+                          ),
+                        const SizedBox(height: AppSpacing.lg),
+                        CivicGlassCard(
+                          borderRadius: AppRadius.allXl,
+                          child: SizedBox(
+                            width: double.infinity,
+                            child: PressScale(child: FilledButton.icon(
+                              onPressed:
+                                  _isDisabled || _continuing || _discarding
+                                  ? null
+                                  : _continueToPhotos,
+                              icon: const Icon(AppIcons.chevronRight),
+                              label: BusyLabel(
+                                busy: _checkingDuplicates,
+                                busyLabel: 'Checking similar reports',
+                                child: const Text('Continue to Photos'),
+                              ),
+                            )),
+                          ),
+                        ),
+                        if (!_isDisabled && _recoveryError == null)
+                          PressScale(child: TextButton(
+                            onPressed: _continuing || _discarding
+                                ? null
+                                : _discardDraft,
+                            child: const Text('Discard draft'),
+                          )),
+                      ],
                     ),
                   ],
                 );
@@ -515,39 +778,17 @@ class _CreateReportScreenState extends State<CreateReportScreen>
           ),
           Align(
             alignment: Alignment.topCenter,
+            // No onBack — this is a bottom-nav destination (index 2), not a
+            // drill-down; tapping Home in the bottom nav below already does
+            // the exact same maybePop(), so a header back arrow here was
+            // pure redundancy, matching the same fix applied to every other
+            // primary tab in this module.
             child: CivicTopBar(
               title: 'Create Report',
               showNotifications: false,
               onBack: () => Navigator.of(context).maybePop(),
             ),
           ),
-          if (!keyboardVisible)
-            Align(
-              alignment: Alignment.bottomCenter,
-              child: CivicBottomNav(
-                selectedIndex: 2,
-                onDestinationSelected: (index) {
-                  if (index == 0) {
-                    Navigator.of(context).maybePop();
-                  } else if (index == 1) {
-                    Navigator.of(context).pushNamedAndRemoveUntil(
-                      CitizenReportsScreen.routeName,
-                      (route) => route.isFirst,
-                    );
-                  } else if (index == 3) {
-                    Navigator.of(context).pushNamedAndRemoveUntil(
-                      CitizenAlertsScreen.routeName,
-                      (route) => route.isFirst,
-                    );
-                  } else if (index == 4) {
-                    Navigator.of(context).pushNamedAndRemoveUntil(
-                      CitizenProfileScreen.routeName,
-                      (route) => route.isFirst,
-                    );
-                  }
-                },
-              ),
-            ),
         ],
       ),
     );
@@ -650,15 +891,21 @@ class _ReportTextField extends StatelessWidget {
             children: [
               TextSpan(text: label),
               if (requiredField)
-                const TextSpan(
+                TextSpan(
                   text: ' *',
-                  style: TextStyle(color: AppColors.error),
+                  style: TextStyle(
+                    color: AppSemanticColors.of(context).errorText,
+                  ),
                 ),
             ],
           ),
         ),
         const SizedBox(height: AppSpacing.sm),
         TextField(
+          scrollPadding: EdgeInsets.only(
+            top: civicContentPadding(context).top + AppSpacing.lg,
+            bottom: AppSpacing.lg,
+          ),
           controller: controller,
           minLines: minLines,
           maxLines: minLines == 1 ? 1 : 5,
@@ -680,9 +927,12 @@ class _ReportTextField extends StatelessWidget {
               borderRadius: AppRadius.allLg,
               borderSide: BorderSide(color: theme.colorScheme.outline),
             ),
-            focusedBorder: const OutlineInputBorder(
+            focusedBorder: OutlineInputBorder(
               borderRadius: AppRadius.allLg,
-              borderSide: BorderSide(color: AppColors.primary, width: 1.6),
+              borderSide: BorderSide(
+                color: AppSemanticColors.of(context).focus,
+                width: 1.6,
+              ),
             ),
             errorBorder: const OutlineInputBorder(
               borderRadius: AppRadius.allLg,
@@ -728,7 +978,7 @@ class _CategoryPreview extends StatelessWidget {
           child: Text(
             category.label,
             style: theme.textTheme.labelMedium?.copyWith(
-              color: AppColors.primary,
+              color: AppSemanticColors.of(context).actionText,
               fontWeight: AppFontWeight.bold,
             ),
           ),
@@ -751,6 +1001,7 @@ class _CategoryPreview extends StatelessWidget {
 
 class _LocationCard extends StatelessWidget {
   const _LocationCard({
+    super.key,
     required this.state,
     required this.locationLabel,
     required this.loading,
@@ -877,33 +1128,33 @@ class _LocationCard extends StatelessWidget {
               SizedBox(
                 width: double.infinity,
                 child: state == CreateReportViewState.gpsDisabled
-                    ? OutlinedButton.icon(
+                    ? PressScale(child: OutlinedButton.icon(
                         onPressed: loading ? null : onOpenLocationSettings,
                         icon: const Icon(AppIcons.settings),
                         label: const Text('Open Location Settings'),
-                      )
+                      ))
                     : state == CreateReportViewState.permissionDenied
-                    ? OutlinedButton.icon(
+                    ? PressScale(child: OutlinedButton.icon(
                         onPressed: loading ? null : onOpenAppSettings,
                         icon: const Icon(AppIcons.settings),
                         label: const Text('Open App Settings'),
-                      )
-                    : OutlinedButton.icon(
+                      ))
+                    : PressScale(child: OutlinedButton.icon(
                         onPressed: loading ? null : onCaptureLocation,
                         icon: const Icon(AppIcons.location),
                         label: Text(
                           hasLocation ? 'Refresh Location' : 'Capture Location',
                         ),
-                      ),
+                      )),
               ),
               if (error != null) ...[
                 const SizedBox(height: AppSpacing.xs),
                 Center(
-                  child: TextButton.icon(
+                  child: PressScale(child: TextButton.icon(
                     onPressed: onShowLocationError,
                     icon: const Icon(AppIcons.info),
                     label: const Text('Details'),
-                  ),
+                  )),
                 ),
               ],
               if (hasLocation) ...[
@@ -950,6 +1201,7 @@ class _LocationMapPreview extends StatelessWidget {
       fit: StackFit.expand,
       children: [
         GoogleMap(
+          style: AppMapStyle.of(context),
           key: ValueKey(
             '${target.latitude.toStringAsFixed(6)},'
             '${target.longitude.toStringAsFixed(6)}',
@@ -988,9 +1240,9 @@ class _LocationMapPreview extends StatelessWidget {
               ),
               child: Row(
                 children: [
-                  const Icon(
+                  Icon(
                     AppIcons.pinned,
-                    color: AppColors.primary,
+                    color: AppSemanticColors.of(context).actionText,
                     size: AppIconSize.sm,
                   ),
                   const SizedBox(width: AppSpacing.xs),
@@ -1035,7 +1287,11 @@ class _LocationMetaChip extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: AppIconSize.sm, color: AppColors.primary),
+          Icon(
+            icon,
+            size: AppIconSize.sm,
+            color: AppSemanticColors.of(context).actionText,
+          ),
           const SizedBox(width: AppSpacing.xs),
           ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 240),

@@ -1,13 +1,13 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_theme.dart';
+import '../../../widgets/pending_coverage_notice.dart';
 import '../widgets/civic_glass_card.dart';
 import '../widgets/civic_app_chrome.dart';
-import 'citizen_alerts_screen.dart';
-import 'citizen_profile_screen.dart';
-import 'citizen_reports_screen.dart';
+import 'citizen_tab_routes.dart';
 import 'create_report_screen.dart';
 import 'report_tracking_screen.dart';
+import 'package:civic_voice/core/widgets/press_scale.dart';
 
 class ReportSubmittedScreen extends StatefulWidget {
   const ReportSubmittedScreen({
@@ -18,6 +18,8 @@ class ReportSubmittedScreen extends StatefulWidget {
     this.reportCategory,
     this.reportLocationLabel,
     this.photoCount = 0,
+    this.hasMunicipalCoverage,
+    this.returnToReports = false,
   });
 
   static const String routeName = '/citizen/report-submitted';
@@ -28,19 +30,52 @@ class ReportSubmittedScreen extends StatefulWidget {
   final String? reportCategory;
   final String? reportLocationLabel;
   final int photoCount;
+  final bool? hasMunicipalCoverage;
+  final bool returnToReports;
 
   @override
   State<ReportSubmittedScreen> createState() => _ReportSubmittedScreenState();
 }
 
 class _ReportSubmittedScreenState extends State<ReportSubmittedScreen> {
+  void _returnToDashboard() {
+    Navigator.of(context).pushAndRemoveUntil(
+      citizenDashboardTabRoute(context),
+      (route) => false,
+    );
+  }
+
+  void _openReports() {
+    if (widget.returnToReports) {
+      Navigator.of(context).popUntil(
+        (route) => route.settings.name == '/citizen/reports',
+      );
+      return;
+    }
+    Navigator.of(context).pushAndRemoveUntil(
+      citizenReportsTabRoute(context),
+      (route) => route.isFirst,
+    );
+  }
+
+  void _submitAnother() {
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute<void>(
+        settings: const RouteSettings(name: CreateReportScreen.routeName),
+        builder: (_) =>
+            CreateReportScreen(returnToReports: widget.returnToReports),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final compact = MediaQuery.sizeOf(context).width < 360;
     final horizontalPadding = compact ? AppSpacing.sm : AppSpacing.md;
-    final referenceNumber = widget.referenceNumber?.trim().isNotEmpty ?? false
-        ? widget.referenceNumber!.trim()
-        : 'CV-2026-004582';
+    final referenceNumber = widget.referenceNumber?.trim();
+    final hasReference = referenceNumber?.isNotEmpty ?? false;
+    final hasConfirmedSubmission =
+        hasReference && (widget.reportId?.trim().isNotEmpty ?? false);
 
     final chromeInset = civicContentPadding(context);
     final keyboardVisible = MediaQuery.viewInsetsOf(context).bottom > 0;
@@ -60,39 +95,50 @@ class _ReportSubmittedScreenState extends State<ReportSubmittedScreen> {
                 chromeInset.bottom + AppSpacing.xl,
               ),
               children: [
-                const _SuccessIntro(),
+                if (hasConfirmedSubmission)
+                  const _SuccessIntro()
+                else
+                  const _SubmissionUnavailableIntro(),
                 const SizedBox(height: AppSpacing.xl),
-                _ReferenceCard(referenceNumber: referenceNumber),
+                _ReferenceCard(
+                  referenceNumber: hasReference ? referenceNumber : null,
+                ),
+                if (hasConfirmedSubmission &&
+                    (widget.hasMunicipalCoverage == false ||
+                    (widget.reportId != null &&
+                        widget.hasMunicipalCoverage == null))) ...[
+                  const SizedBox(height: AppSpacing.md),
+                  PendingCoverageNotice(
+                    coverageUnknown: widget.hasMunicipalCoverage == null,
+                  ),
+                ],
                 const SizedBox(height: AppSpacing.xl),
-                const _TimelineSection(),
-                const SizedBox(height: AppSpacing.xl),
-                const _NextInfoCard(),
+                if (hasConfirmedSubmission) const _NextInfoCard(),
                 const SizedBox(height: AppSpacing.lg),
                 _ActionCard(
-                  onTrack: () {
+                  onTrack: hasConfirmedSubmission ? () {
                     Navigator.of(context).pushReplacement(
                       MaterialPageRoute<void>(
                         builder: (_) => ReportTrackingScreen(
-                          reportId: widget.reportId ?? '',
+                          reportId: widget.reportId!,
                         ),
                       ),
                     );
-                  },
-                  onDashboard: () =>
-                      Navigator.of(context).popUntil((route) => route.isFirst),
-                  onAnother: () {
-                    Navigator.of(context).pushNamedAndRemoveUntil(
-                      CreateReportScreen.routeName,
-                      (route) => route.isFirst,
-                    );
-                  },
+                  } : null,
+                  onDashboard: _returnToDashboard,
+                  onAnother: _submitAnother,
                 ),
               ],
             ),
           ),
           Align(
             alignment: Alignment.topCenter,
-            child: CivicTopBar(title: 'Submitted', showNotifications: false),
+            child: CivicTopBar(
+              title: hasConfirmedSubmission
+                  ? 'Submitted'
+                  : 'Submission unavailable',
+              showNotifications: false,
+            ),
           ),
           if (!keyboardVisible)
             Align(
@@ -101,25 +147,19 @@ class _ReportSubmittedScreenState extends State<ReportSubmittedScreen> {
                 selectedIndex: 1,
                 onDestinationSelected: (index) {
                   if (index == 0) {
-                    Navigator.of(context).popUntil((route) => route.isFirst);
+                    _returnToDashboard();
                   } else if (index == 1) {
-                    Navigator.of(context).pushNamedAndRemoveUntil(
-                      CitizenReportsScreen.routeName,
-                      (route) => route.isFirst,
-                    );
+                    _openReports();
                   } else if (index == 2) {
-                    Navigator.of(context).pushNamedAndRemoveUntil(
-                      CreateReportScreen.routeName,
-                      (route) => route.isFirst,
-                    );
+                    _submitAnother();
                   } else if (index == 3) {
-                    Navigator.of(context).pushNamedAndRemoveUntil(
-                      CitizenAlertsScreen.routeName,
+                    Navigator.of(context).pushAndRemoveUntil(
+                      citizenAlertsTabRoute(context),
                       (route) => route.isFirst,
                     );
                   } else if (index == 4) {
-                    Navigator.of(context).pushNamedAndRemoveUntil(
-                      CitizenProfileScreen.routeName,
+                    Navigator.of(context).pushAndRemoveUntil(
+                      citizenProfileTabRoute(context),
                       (route) => route.isFirst,
                     );
                   }
@@ -159,13 +199,54 @@ class _SuccessIntro extends StatelessWidget {
           'Report Submitted\nSuccessfully',
           textAlign: TextAlign.center,
           style: theme.textTheme.headlineSmall?.copyWith(
-            color: AppColors.primary,
+            color: AppSemanticColors.of(context).actionText,
             fontWeight: AppFontWeight.bold,
           ),
         ),
         const SizedBox(height: AppSpacing.sm),
         Text(
-          'Your report has been received and forwarded to the appropriate authority. You will receive updates as your report progresses.',
+          'Your report is saved. You can track its recorded status in My Reports.',
+          textAlign: TextAlign.center,
+          style: theme.textTheme.bodyMedium,
+        ),
+      ],
+    );
+  }
+}
+
+class _SubmissionUnavailableIntro extends StatelessWidget {
+  const _SubmissionUnavailableIntro();
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Column(
+      children: [
+        Container(
+          width: 96,
+          height: 96,
+          decoration: BoxDecoration(
+            color: theme.colorScheme.surfaceContainerLow,
+            shape: BoxShape.circle,
+          ),
+          child: Icon(
+            AppIcons.info,
+            color: AppSemanticColors.of(context).actionText,
+            size: 52,
+          ),
+        ),
+        const SizedBox(height: AppSpacing.md),
+        Text(
+          'Submission confirmation unavailable',
+          textAlign: TextAlign.center,
+          style: theme.textTheme.headlineSmall?.copyWith(
+            color: AppSemanticColors.of(context).actionText,
+            fontWeight: AppFontWeight.bold,
+          ),
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        Text(
+          'A completed report was not supplied to this screen.',
           textAlign: TextAlign.center,
           style: theme.textTheme.bodyMedium,
         ),
@@ -177,7 +258,7 @@ class _SuccessIntro extends StatelessWidget {
 class _ReferenceCard extends StatelessWidget {
   const _ReferenceCard({required this.referenceNumber});
 
-  final String referenceNumber;
+  final String? referenceNumber;
 
   @override
   Widget build(BuildContext context) {
@@ -197,226 +278,13 @@ class _ReferenceCard extends StatelessWidget {
           ),
           const SizedBox(height: AppSpacing.xs),
           Text(
-            referenceNumber,
+            referenceNumber ?? 'Reference number unavailable',
             style: theme.textTheme.headlineSmall?.copyWith(
               fontWeight: AppFontWeight.bold,
             ),
           ),
-          const SizedBox(height: AppSpacing.md),
-          const _StatusPill(),
-          const SizedBox(height: AppSpacing.sm),
-          Text('Submitted just now', style: theme.textTheme.bodySmall),
-          const SizedBox(height: AppSpacing.lg),
-          const _EstimateBox(),
         ],
       ),
-    );
-  }
-}
-
-class _StatusPill extends StatelessWidget {
-  const _StatusPill();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.sm,
-        vertical: AppSpacing.xs,
-      ),
-      decoration: BoxDecoration(
-        color: AppColors.success.withValues(alpha: 0.12),
-        borderRadius: AppRadius.allXl,
-        border: Border.all(color: AppColors.success.withValues(alpha: 0.24)),
-      ),
-      child: Text(
-        'Submitted',
-        style: Theme.of(context).textTheme.labelMedium?.copyWith(
-          color: AppColors.success,
-          fontWeight: AppFontWeight.bold,
-        ),
-      ),
-    );
-  }
-}
-
-class _EstimateBox extends StatelessWidget {
-  const _EstimateBox();
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(AppSpacing.md),
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surfaceContainerLow,
-        borderRadius: AppRadius.allMd,
-      ),
-      child: Row(
-        children: [
-          const Icon(AppIcons.statusUnderReview, color: AppColors.primary),
-          const SizedBox(width: AppSpacing.sm),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('Review Estimate', style: theme.textTheme.bodyMedium),
-                Text(
-                  'Within 24-48 hours',
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    fontWeight: AppFontWeight.semiBold,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _TimelineSection extends StatelessWidget {
-  const _TimelineSection();
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
-          child: Text(
-            'Report Timeline',
-            style: theme.textTheme.titleLarge?.copyWith(
-              fontWeight: AppFontWeight.bold,
-            ),
-          ),
-        ),
-        const SizedBox(height: AppSpacing.lg),
-        const _TimelineStep(
-          status: _TimelineStatus.done,
-          title: 'Report Submitted',
-          subtitle: 'Completed just now',
-        ),
-        const _TimelineStep(
-          status: _TimelineStatus.current,
-          title: 'Under Review',
-          subtitle: 'Estimated: Pending initial validation',
-        ),
-        const _TimelineStep(
-          status: _TimelineStatus.future,
-          title: 'Team Assigned',
-        ),
-        const _TimelineStep(
-          status: _TimelineStatus.future,
-          title: 'Resolution in Progress',
-        ),
-        const _TimelineStep(status: _TimelineStatus.last, title: 'Resolved'),
-      ],
-    );
-  }
-}
-
-enum _TimelineStatus { done, current, future, last }
-
-class _TimelineStep extends StatelessWidget {
-  const _TimelineStep({
-    required this.status,
-    required this.title,
-    this.subtitle,
-  });
-
-  final _TimelineStatus status;
-  final String title;
-  final String? subtitle;
-
-  bool get _active =>
-      status == _TimelineStatus.done || status == _TimelineStatus.current;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final dotColor = switch (status) {
-      _TimelineStatus.done => AppColors.success,
-      _TimelineStatus.current => AppColors.warning,
-      _TimelineStatus.future ||
-      _TimelineStatus.last => theme.colorScheme.outline,
-    };
-
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Column(
-          children: [
-            Container(
-              width: 24,
-              height: 24,
-              decoration: BoxDecoration(
-                color: status == _TimelineStatus.done
-                    ? AppColors.success
-                    : theme.scaffoldBackgroundColor,
-                shape: BoxShape.circle,
-                border: status == _TimelineStatus.done
-                    ? null
-                    : Border.all(color: dotColor, width: 2),
-              ),
-              child: status == _TimelineStatus.done
-                  ? const Icon(AppIcons.success, color: Colors.white, size: 15)
-                  : Center(
-                      child: status == _TimelineStatus.current
-                          ? const Icon(
-                              AppIcons.statusUnderReview,
-                              color: AppColors.warning,
-                              size: 13,
-                            )
-                          : Container(
-                              width: 8,
-                              height: 8,
-                              decoration: BoxDecoration(
-                                color: theme.colorScheme.outline,
-                                shape: BoxShape.circle,
-                              ),
-                            ),
-                    ),
-            ),
-            if (status != _TimelineStatus.last)
-              Container(
-                width: 2,
-                height: 48,
-                color: status == _TimelineStatus.done
-                    ? AppColors.success
-                    : theme.colorScheme.outline,
-              ),
-          ],
-        ),
-        const SizedBox(width: AppSpacing.md),
-        Expanded(
-          child: Padding(
-            padding: const EdgeInsets.only(bottom: AppSpacing.xl),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    color: _active ? null : theme.colorScheme.secondary,
-                    fontWeight: _active
-                        ? AppFontWeight.bold
-                        : AppFontWeight.regular,
-                  ),
-                ),
-                if (subtitle != null)
-                  Text(subtitle!, style: theme.textTheme.bodySmall),
-              ],
-            ),
-          ),
-        ),
-      ],
     );
   }
 }
@@ -435,7 +303,10 @@ class _NextInfoCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              const Icon(AppIcons.info, color: AppColors.primary),
+              Icon(
+                AppIcons.info,
+                color: AppSemanticColors.of(context).actionText,
+              ),
               const SizedBox(width: AppSpacing.sm),
               Expanded(
                 child: Text(
@@ -475,10 +346,10 @@ class _BulletText extends StatelessWidget {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text(
+        Text(
           '*',
           style: TextStyle(
-            color: AppColors.primary,
+            color: AppSemanticColors.of(context).actionText,
             fontWeight: AppFontWeight.bold,
           ),
         ),
@@ -498,7 +369,7 @@ class _ActionCard extends StatelessWidget {
     required this.onAnother,
   });
 
-  final VoidCallback onTrack;
+  final VoidCallback? onTrack;
   final VoidCallback onDashboard;
   final VoidCallback onAnother;
 
@@ -509,19 +380,21 @@ class _ActionCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          FilledButton(
-            onPressed: onTrack,
-            child: const Text('Track My Report'),
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          OutlinedButton(
+          if (onTrack != null) ...[
+            PressScale(child: FilledButton(
+              onPressed: onTrack!,
+              child: const Text('Track My Report'),
+            )),
+            const SizedBox(height: AppSpacing.sm),
+          ],
+          PressScale(child: OutlinedButton(
             onPressed: onDashboard,
             child: const Text('Return to Dashboard'),
-          ),
-          TextButton(
+          )),
+          PressScale(child: TextButton(
             onPressed: onAnother,
             child: const Text('Submit Another Report'),
-          ),
+          )),
         ],
       ),
     );

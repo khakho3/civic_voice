@@ -1,15 +1,21 @@
 import 'package:flutter/material.dart';
 
+import '../../../widgets/civic_filter_chip.dart';
+import '../../../widgets/search_filter_list.dart';
+import '../../../widgets/focused_search.dart';
+
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/ghana_refresh_indicator.dart';
 import '../../../widgets/app_state_message.dart';
-import '../../../widgets/collapsible_list_header.dart';
 import '../../../widgets/confirm_dialog.dart';
 import '../../../widgets/glass_card.dart';
+import '../../../widgets/glass_fab.dart';
 import '../../../widgets/kebab_menu_button.dart';
 import '../models/admin_user_management_data.dart';
 import '../services/admin_session.dart';
 import '../services/admin_user_directory.dart';
 import '../widgets/admin_scaffold.dart';
+import 'package:civic_voice/core/widgets/press_scale.dart';
 
 /// ADM-002 — User Management.
 ///
@@ -19,7 +25,7 @@ import '../widgets/admin_scaffold.dart';
 /// filter+list screen, including the search+chip chrome staying visible and
 /// interactive across Default/Empty/No Results and disabled (not removed)
 /// for Offline/Error/Unauthorized. Loaded content is wrapped in
-/// [CollapsibleListHeader] so the chrome doesn't permanently eat vertical
+/// [SearchFilterList] so the chrome doesn't permanently eat vertical
 /// space above the list.
 ///
 /// Two export quirks, resolved by content rather than folder/file name:
@@ -53,6 +59,7 @@ import '../widgets/admin_scaffold.dart';
 /// both the "Admins" and "Staff" chip buckets.
 enum AdminUserManagementViewState {
   loading,
+  unavailable,
   loaded,
   empty,
   noResults,
@@ -119,6 +126,7 @@ class _AdminUserManagementScreenState extends State<AdminUserManagementScreen> {
   }
 
   Future<void> _retry() async {
+    if (!AdminUserDirectory.instance.canRefresh) return;
     setState(() => _state = AdminUserManagementViewState.loading);
     try {
       await AdminUserDirectory.instance.refresh();
@@ -128,6 +136,40 @@ class _AdminUserManagementScreenState extends State<AdminUserManagementScreen> {
     } catch (_) {
       if (mounted) setState(() => _state = AdminUserManagementViewState.error);
     }
+  }
+
+  /// Pull-to-refresh's silent counterpart to [_retry] — re-fetches without
+  /// dropping into the full-screen loading state, since
+  /// GhanaRefreshIndicator's own bar is already the loading affordance.
+  Future<void> _pullToRefresh() => AdminUserDirectory.instance.refresh();
+
+  AdminUserManagementViewState _directoryViewState(
+    AdminUserDirectoryState directoryState,
+  ) {
+    if (widget.initialState != AdminUserManagementViewState.loaded) {
+      return _state;
+    }
+    final directory = AdminUserDirectory.instance;
+    if (!directory.hasLiveSnapshot) {
+      return switch (directoryState) {
+        AdminUserDirectoryState.loading => AdminUserManagementViewState.loading,
+        AdminUserDirectoryState.failed => AdminUserManagementViewState.error,
+        AdminUserDirectoryState.loaded => AdminUserManagementViewState.unavailable,
+        AdminUserDirectoryState.unavailable =>
+          AdminUserManagementViewState.unavailable,
+      };
+    }
+    return switch (directoryState) {
+      AdminUserDirectoryState.loading || AdminUserDirectoryState.loaded =>
+        directory.users.value.isEmpty
+            ? AdminUserManagementViewState.empty
+            : AdminUserManagementViewState.loaded,
+      // Keep a previously confirmed list visible after a failed refresh.
+      AdminUserDirectoryState.failed => directory.users.value.isEmpty
+          ? AdminUserManagementViewState.empty
+          : AdminUserManagementViewState.loaded,
+      AdminUserDirectoryState.unavailable => AdminUserManagementViewState.unavailable,
+    };
   }
 
   void _clearFilters() {
@@ -140,7 +182,10 @@ class _AdminUserManagementScreenState extends State<AdminUserManagementScreen> {
   }
 
   Future<void> _toggleActive(AdminUserItem user) async {
-    if (!AdminSession.instance.canDeactivateUsers) return;
+    if (!AdminSession.instance.canDeactivateUsers ||
+        AdminUserDirectory.instance.isOwnAccount(user)) {
+      return;
+    }
     final deactivating = user.status != AdminUserStatus.inactive;
     if (deactivating) {
       final confirmed = await showConfirmDialog(
@@ -161,11 +206,25 @@ class _AdminUserManagementScreenState extends State<AdminUserManagementScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Could not update this account.')),
       );
+      return;
     }
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          deactivating
+              ? '${user.name} was deactivated.'
+              : '${user.name} was reactivated.',
+        ),
+      ),
+    );
   }
 
   Future<void> _deleteUser(AdminUserItem user) async {
-    if (!AdminSession.instance.isSuperAdmin) return;
+    if (!AdminSession.instance.isSuperAdmin ||
+        AdminUserDirectory.instance.isOwnAccount(user)) {
+      return;
+    }
     final confirmed = await showConfirmDialog(
       context,
       title: 'Delete this account permanently?',
@@ -184,19 +243,28 @@ class _AdminUserManagementScreenState extends State<AdminUserManagementScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Could not delete this account.')),
       );
+      return;
     }
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('${user.name}\'s account was deleted.')),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
+    return ValueListenableBuilder<AdminUserDirectoryState>(
+      valueListenable: AdminUserDirectory.instance.state,
+      builder: (context, directoryState, _) {
+        final viewState = _directoryViewState(directoryState);
     // Empty/No Results keep the chrome fixed (not collapsible) rather than
     // wrapping it in CollapsibleListHeader like Loaded does: their content
     // is a short, centered state card with nothing to scroll, so there's no
     // scroll gesture to drive a collapse in the first place. Offline/Error/
     // Unauthorized go a step further and disable the chrome entirely.
     final chromeEnabled =
-        _state == AdminUserManagementViewState.empty ||
-        _state == AdminUserManagementViewState.noResults;
+        viewState == AdminUserManagementViewState.empty ||
+        viewState == AdminUserManagementViewState.noResults;
 
     // The approved Default frame's own subtitle ("Manage citizen access and
     // administrative permissions.") is wrong on its own terms: citizens
@@ -225,41 +293,101 @@ class _AdminUserManagementScreenState extends State<AdminUserManagementScreen> {
       onOpenProfile: widget.onOpenProfile,
       body: Stack(
         children: [
-          Positioned.fill(child: _buildBody(context, chromeEnabled, subtitle)),
+          Positioned.fill(
+            child: _wrapWithRefresh(
+              context,
+              _buildBody(
+                context,
+                viewState,
+                chromeEnabled,
+                subtitle,
+                showStale: directoryState == AdminUserDirectoryState.failed &&
+                    AdminUserDirectory.instance.hasLiveSnapshot,
+              ),
+            ),
+          ),
           if (widget.onCreateUser != null)
             Positioned(
               right: AppSpacing.md,
               bottom:
                   AdminScaffold.contentPadding(context).bottom + AppSpacing.md,
-              child: FloatingActionButton(
-                heroTag: 'admin-create-user',
+              child: GlassFab(
                 tooltip: 'Add user',
                 onPressed: widget.onCreateUser,
-                child: const Icon(AppIcons.add),
+                icon: AppIcons.add,
               ),
             ),
         ],
       ),
+        );
+      },
     );
   }
 
-  Widget _buildBody(BuildContext context, bool chromeEnabled, String subtitle) {
-    return switch (_state) {
+  Widget _wrapWithRefresh(BuildContext context, Widget child) {
+    if (!AdminUserDirectory.instance.canRefresh) return child;
+    return GhanaRefreshIndicator(
+      onRefresh: _pullToRefresh,
+      // The header paints on top of this Positioned.fill (a later sibling in
+      // AdminScaffold's own Stack), so without this the pull indicator would
+      // grow in from behind it.
+      topOffset: AdminScaffold.contentPadding(context).top,
+      child: child,
+    );
+  }
+
+  Widget _buildBody(
+    BuildContext context,
+    AdminUserManagementViewState viewState,
+    bool chromeEnabled,
+    String subtitle, {
+    required bool showStale,
+  }) {
+    return switch (viewState) {
       AdminUserManagementViewState.loading => const _LoadingSkeleton(),
       AdminUserManagementViewState.loaded => Padding(
         padding: EdgeInsets.only(
           top: AdminScaffold.contentPadding(context).top,
         ),
-        child: CollapsibleListHeader(
-          header: _FilterChrome(
+        child: SearchFilterList.builder(
+          headerBuilder: (compact) => _FilterChrome(
+            compact: compact,
             subtitle: subtitle,
             controller: _searchController,
             filter: _filter,
             enabled: true,
             onQueryChanged: (q) => setState(() => _query = q),
             onFilterSelected: (f) => setState(() => _filter = f),
+            results: (term) => [
+              for (final item in AdminSession.instance.visibleUsers(
+                AdminUserDirectory.instance.users.value,
+              ))
+                if (_filter.matches(item) && item.matchesSearch(term))
+                  FocusedSearchResult(
+                    title: item.name,
+                    subtitle: item.userId,
+                    onSelected: widget.onOpenUserDetails == null
+                        ? null
+                        : () => widget.onOpenUserDetails!(item),
+                  ),
+            ],
           ),
-          child: ValueListenableBuilder<List<AdminUserItem>>(
+          child: Column(
+            children: [
+              if (showStale)
+                const Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    AppSpacing.md,
+                    0,
+                    AppSpacing.md,
+                    AppSpacing.sm,
+                  ),
+                  child: Text(
+                    'Showing previously confirmed user data. Refresh failed.',
+                  ),
+                ),
+              Expanded(
+                child: ValueListenableBuilder<List<AdminUserItem>>(
             valueListenable: AdminUserDirectory.instance.users,
             builder: (context, users, _) {
               return _UserList(
@@ -274,6 +402,9 @@ class _AdminUserManagementScreenState extends State<AdminUserManagementScreen> {
                 onOpenUserDetails: widget.onOpenUserDetails,
               );
             },
+                ),
+              ),
+            ],
           ),
         ),
       ),
@@ -293,7 +424,7 @@ class _AdminUserManagementScreenState extends State<AdminUserManagementScreen> {
                 : null,
           ),
           Expanded(
-            child: switch (_state) {
+            child: switch (viewState) {
               AdminUserManagementViewState.loading ||
               AdminUserManagementViewState.loaded => const SizedBox.shrink(),
               AdminUserManagementViewState.empty => Padding(
@@ -302,11 +433,28 @@ class _AdminUserManagementScreenState extends State<AdminUserManagementScreen> {
                   icon: AppIcons.team,
                   badgeColor: AppColors.primary,
                   title: 'No Users',
+                  message: showStale
+                      ? 'The last confirmed user list was empty. The latest '
+                            'refresh failed.'
+                      : 'Platform users will appear here once accounts '
+                            'are available.',
+                  primaryActionLabel: AdminUserDirectory.instance.canRefresh
+                      ? 'Refresh'
+                      : null,
+                  onPrimaryAction: AdminUserDirectory.instance.canRefresh
+                      ? _retry
+                      : null,
+                ),
+              ),
+              AdminUserManagementViewState.unavailable => const Padding(
+                padding: EdgeInsets.all(AppSpacing.md),
+                child: AppStateMessage(
+                  icon: AppIcons.warning,
+                  badgeColor: AppColors.warning,
+                  title: 'User data unavailable',
                   message:
-                      'Platform users will appear here once accounts '
-                      'are available.',
-                  primaryActionLabel: 'Refresh',
-                  onPrimaryAction: _retry,
+                      'User accounts will appear here when the authorized '
+                      'user service is available.',
                 ),
               ),
               AdminUserManagementViewState.noResults => Padding(
@@ -375,6 +523,8 @@ class _FilterChrome extends StatelessWidget {
     required this.controller,
     required this.filter,
     required this.enabled,
+    this.compact = false,
+    this.results = emptySearchResults,
     this.onQueryChanged,
     this.onFilterSelected,
   });
@@ -386,114 +536,40 @@ class _FilterChrome extends StatelessWidget {
   final ValueChanged<String>? onQueryChanged;
   final ValueChanged<AdminUserFilter>? onFilterSelected;
 
+  final bool compact;
+  final FocusedSearchResultsBuilder results;
   @override
-  Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-    final colorScheme = Theme.of(context).colorScheme;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        AppSpacing.md,
-        AppSpacing.md,
-        AppSpacing.md,
-        AppSpacing.sm,
+  Widget build(BuildContext context) => SearchFilterHeader(
+    screenKey: 'admin-users',
+    hintText: 'Search users',
+    query: controller.text,
+    enabled: enabled,
+    compact: compact,
+    results: results,
+    onQueryChanged: (value) {
+      controller.text = value;
+      onQueryChanged?.call(value);
+    },
+    intro: Text(subtitle, style: Theme.of(context).textTheme.bodyMedium),
+    filters: SizedBox(
+      height: 48,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        itemCount: AdminUserFilter.values.length,
+        separatorBuilder: (_, _) => const SizedBox(width: AppSpacing.xs),
+        itemBuilder: (context, index) {
+          final option = AdminUserFilter.values[index];
+          return CivicFilterChip(
+            label: option.label,
+            selected: option == filter,
+            onTap: enabled ? () => onFilterSelected?.call(option) : null,
+          );
+        },
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(subtitle, style: textTheme.bodyMedium),
-          const SizedBox(height: AppSpacing.md),
-          Material(
-            color: colorScheme.surfaceContainer,
-            borderRadius: AppComponentRadius.inputField,
-            child: TextField(
-              controller: controller,
-              enabled: enabled,
-              onChanged: onQueryChanged,
-              style: textTheme.bodyLarge,
-              decoration: InputDecoration(
-                hintText: 'Search users',
-                border: InputBorder.none,
-                prefixIcon: Icon(
-                  AppIcons.search,
-                  size: AppIconSize.md,
-                  color: colorScheme.onSurfaceVariant,
-                ),
-                suffixIcon: controller.text.isEmpty
-                    ? null
-                    : IconButton(
-                        icon: Icon(
-                          AppIcons.close,
-                          size: AppIconSize.md,
-                          color: colorScheme.onSurfaceVariant,
-                        ),
-                        onPressed: enabled
-                            ? () {
-                                controller.clear();
-                                onQueryChanged?.call('');
-                              }
-                            : null,
-                      ),
-                contentPadding: const EdgeInsets.symmetric(
-                  vertical: AppSpacing.sm,
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          SizedBox(
-            height: 40,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              itemCount: AdminUserFilter.values.length,
-              separatorBuilder: (_, _) => const SizedBox(width: AppSpacing.xs),
-              itemBuilder: (context, index) {
-                final option = AdminUserFilter.values[index];
-                return _FilterChip(
-                  label: option.label,
-                  selected: option == filter,
-                  onTap: enabled ? () => onFilterSelected?.call(option) : null,
-                );
-              },
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+    ),
+  );
 }
 
-class _FilterChip extends StatelessWidget {
-  const _FilterChip({required this.label, required this.selected, this.onTap});
-
-  final String label;
-  final bool selected;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    return Material(
-      color: selected ? AppColors.primary : colorScheme.surfaceContainer,
-      shape: const StadiumBorder(),
-      child: InkWell(
-        customBorder: const StadiumBorder(),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppSpacing.md,
-            vertical: AppSpacing.sm,
-          ),
-          child: Text(
-            label,
-            style: Theme.of(context).textTheme.labelLarge?.copyWith(
-              color: selected ? Colors.white : colorScheme.onSurfaceVariant,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
 
 // ---------------------------------------------------------------------------
 // User list
@@ -540,6 +616,9 @@ class _UserList extends StatelessWidget {
     final scopeIsEmpty = users.isEmpty;
 
     return ListView(
+      // Stays draggable even when a short/filtered list fits the viewport
+      // — otherwise pull-to-refresh silently wouldn't trigger.
+      physics: const AlwaysScrollableScrollPhysics(),
       padding: EdgeInsets.fromLTRB(
         AppSpacing.md,
         0,
@@ -559,7 +638,8 @@ class _UserList extends StatelessWidget {
                 user: user,
                 onToggleActive: () => onToggleActive(user),
                 onDelete: () => onDelete(user),
-                canDeactivate: canDeactivate,
+                canDeactivate: canDeactivate &&
+                    !AdminUserDirectory.instance.isOwnAccount(user),
                 canDelete:
                     canDelete &&
                     user.apiRecordId !=
@@ -645,7 +725,7 @@ class _InlineEmptyHint extends StatelessWidget {
             textAlign: TextAlign.center,
           ),
           const SizedBox(height: AppSpacing.xs),
-          TextButton(onPressed: onClear, child: const Text('Clear')),
+          PressScale(child: TextButton(onPressed: onClear, child: const Text('Clear'))),
         ],
       ),
     );
@@ -700,7 +780,7 @@ class _UserCard extends StatelessWidget {
                 child: Text(
                   user.initials,
                   style: textTheme.titleSmall?.copyWith(
-                    color: AppColors.primary,
+                    color: AppSemanticColors.of(context).actionText,
                   ),
                 ),
               ),

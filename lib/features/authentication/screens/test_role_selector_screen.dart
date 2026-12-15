@@ -7,6 +7,7 @@ import '../../../models/app_role.dart';
 import '../../../models/assembly.dart';
 import '../../../models/region.dart';
 import '../../../services/mock_auth_service.dart';
+import 'package:civic_voice/core/widgets/press_scale.dart';
 
 class TestRoleSelectorScreen extends StatefulWidget {
   const TestRoleSelectorScreen({
@@ -113,7 +114,7 @@ class _TestRoleSelectorScreenState extends State<TestRoleSelectorScreen> {
                     'Select Test Role',
                     textAlign: TextAlign.center,
                     style: theme.textTheme.headlineSmall?.copyWith(
-                      color: AppColors.primary,
+                      color: AppSemanticColors.of(context).actionText,
                       fontWeight: AppFontWeight.bold,
                     ),
                   ),
@@ -229,15 +230,15 @@ class _TestRoleSelectorScreenState extends State<TestRoleSelectorScreen> {
                     ),
                   ],
                   const SizedBox(height: AppSpacing.lg),
-                  FilledButton(
+                  PressScale(child: FilledButton(
                     onPressed: _saving ? null : _continue,
                     child: Text(_saving ? 'Saving...' : 'Continue'),
-                  ),
+                  )),
                   const SizedBox(height: AppSpacing.sm),
-                  TextButton(
+                  PressScale(child: TextButton(
                     onPressed: widget.onSkip,
                     child: const Text('Skip'),
-                  ),
+                  )),
                 ],
               ),
             ),
@@ -269,7 +270,11 @@ class _RoleOption extends StatelessWidget {
           children: [
             Radio<AppRole>(value: role),
             const SizedBox(width: AppSpacing.xs),
-            Icon(role.icon, color: AppColors.primary, size: AppIconSize.md),
+            Icon(
+              role.icon,
+              color: AppSemanticColors.of(context).actionText,
+              size: AppIconSize.md,
+            ),
             const SizedBox(width: AppSpacing.sm),
             Expanded(
               child: Text(
