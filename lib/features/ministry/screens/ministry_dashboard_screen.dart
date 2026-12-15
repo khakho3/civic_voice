@@ -9,6 +9,7 @@ import '../../../widgets/stat_tile.dart';
 import '../models/ministry_dashboard_data.dart';
 import '../models/municipal_performance_data.dart';
 import '../widgets/ministry_scaffold.dart';
+import 'package:civic_voice/core/widgets/press_scale.dart';
 
 /// MIN-001 — Ministry Dashboard.
 ///
@@ -238,10 +239,10 @@ class _ZeroDashboardContent extends StatelessWidget {
                 style: textTheme.bodyMedium,
               ),
               const SizedBox(height: AppSpacing.md),
-              TextButton(
+              PressScale(child: TextButton(
                 onPressed: onRefresh == null ? null : () => onRefresh!(),
                 child: const Text('Refresh'),
-              ),
+              )),
             ],
           ),
         ),
@@ -297,10 +298,10 @@ class _DashboardContent extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
               ),
             ),
-            TextButton(
+            PressScale(child: TextButton(
               onPressed: onViewAllMunicipalities,
               child: const Text('View All'),
-            ),
+            )),
           ],
         ),
         const SizedBox(height: AppSpacing.sm),

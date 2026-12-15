@@ -7,6 +7,7 @@ import '../widgets/civic_app_chrome.dart';
 import 'citizen_tab_routes.dart';
 import 'create_report_screen.dart';
 import 'report_tracking_screen.dart';
+import 'package:civic_voice/core/widgets/press_scale.dart';
 
 class ReportSubmittedScreen extends StatefulWidget {
   const ReportSubmittedScreen({
@@ -380,20 +381,20 @@ class _ActionCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (onTrack != null) ...[
-            FilledButton(
+            PressScale(child: FilledButton(
               onPressed: onTrack!,
               child: const Text('Track My Report'),
-            ),
+            )),
             const SizedBox(height: AppSpacing.sm),
           ],
-          OutlinedButton(
+          PressScale(child: OutlinedButton(
             onPressed: onDashboard,
             child: const Text('Return to Dashboard'),
-          ),
-          TextButton(
+          )),
+          PressScale(child: TextButton(
             onPressed: onAnother,
             child: const Text('Submit Another Report'),
-          ),
+          )),
         ],
       ),
     );

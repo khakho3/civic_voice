@@ -4,6 +4,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../services/app_cache_service.dart';
 import '../../../widgets/glass_dialog_backdrop.dart';
 import '../../../widgets/profile_preference_row.dart';
+import 'package:civic_voice/core/widgets/press_scale.dart';
 
 /// Citizen-only Nearby Reports preference (P03): leading location icon,
 /// switch, and an information dialog. It only controls whether the
@@ -36,10 +37,10 @@ class _NearbySecondingPreferenceRowState
             'Shows one nearby report you can help confirm when you open the dashboard. Your location is not tracked in the background.',
           ),
           actions: [
-            TextButton(
+            PressScale(child: TextButton(
               onPressed: () => Navigator.of(context).pop(),
               child: const Text('Close'),
-            ),
+            )),
           ],
         ),
       ),

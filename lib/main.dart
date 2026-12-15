@@ -124,6 +124,7 @@ import 'services/session_data_service.dart';
 import 'services/notification_directory.dart';
 import 'widgets/glass_dialog_backdrop.dart';
 import 'widgets/in_app_notification_banner.dart';
+import 'package:civic_voice/core/widgets/press_scale.dart';
 
 Future<void> main() async {
   final binding = WidgetsFlutterBinding.ensureInitialized();
@@ -399,14 +400,14 @@ Future<void> _offerNotificationPermissionAfterLogin(
                 : 'Allow notifications so CivicVoice can alert you about report updates and tasks even when the app is closed.',
           ),
           actions: [
-            TextButton(
+            PressScale(child: TextButton(
               onPressed: () => Navigator.of(context).pop(false),
               child: const Text('Not Now'),
-            ),
-            FilledButton(
+            )),
+            PressScale(child: FilledButton(
               onPressed: () => Navigator.of(context).pop(true),
               child: Text(blocked ? 'Open Settings' : 'Allow'),
-            ),
+            )),
           ],
         ),
       ),
@@ -2263,10 +2264,10 @@ Widget _missingRouteRecord(
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: AppSpacing.md),
-            FilledButton(
+            PressScale(child: FilledButton(
               onPressed: () => _replaceWith(context, returnRoute),
               child: const Text('Go back'),
-            ),
+            )),
           ],
         ),
       ),

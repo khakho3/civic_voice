@@ -8,6 +8,7 @@ import '../../../widgets/busy_indicator.dart';
 import '../../../widgets/confirm_dialog.dart';
 import '../services/report_duplicates_service.dart';
 import 'nearby_seconding_card.dart';
+import 'package:civic_voice/core/widgets/press_scale.dart';
 
 enum DuplicateChoice { different, seconded, ownReport }
 
@@ -102,7 +103,7 @@ class _ReportDuplicatesSheetState extends State<ReportDuplicatesSheet> {
                     Text(
                       '${item.status.label} · ${item.report.distanceMeters.round()} m from your issue pin',
                     ),
-                    TextButton(
+                    PressScale(child: TextButton(
                       onPressed: _busy
                           ? null
                           : () => setState(
@@ -115,7 +116,7 @@ class _ReportDuplicatesSheetState extends State<ReportDuplicatesSheet> {
                             ? 'Hide location'
                             : 'View location',
                       ),
-                    ),
+                    )),
                     if (_map == item.report.id)
                       SizedBox(
                         height: 180,
@@ -148,7 +149,7 @@ class _ReportDuplicatesSheetState extends State<ReportDuplicatesSheet> {
                         label: item.report.title,
                       ),
                     if (item.ownedByMe)
-                      TextButton(
+                      PressScale(child: TextButton(
                         onPressed: _busy
                             ? null
                             : () => Navigator.of(context).pop(
@@ -158,14 +159,14 @@ class _ReportDuplicatesSheetState extends State<ReportDuplicatesSheet> {
                                 ),
                               ),
                         child: const Text('View my existing report'),
-                      )
+                      ))
                     else if (item.canSecond)
-                      OutlinedButton(
+                      PressScale(child: OutlinedButton(
                         onPressed: _busy || _uncertain
                             ? null
                             : () => _second(item),
                         child: const Text('This is the same issue'),
-                      )
+                      ))
                     else
                       Text(
                         item.secondedByMe
@@ -177,7 +178,7 @@ class _ReportDuplicatesSheetState extends State<ReportDuplicatesSheet> {
               ),
             ),
           if (_error != null) Semantics(liveRegion: true, child: Text(_error!)),
-          FilledButton(
+          PressScale(child: FilledButton(
             onPressed: _busy
                 ? null
                 : () => Navigator.of(
@@ -188,11 +189,11 @@ class _ReportDuplicatesSheetState extends State<ReportDuplicatesSheet> {
               busyLabel: 'Checking confirmation',
               child: const Text('Report a different issue'),
             ),
-          ),
-          TextButton(
+          )),
+          PressScale(child: TextButton(
             onPressed: _busy ? null : () => Navigator.of(context).pop(),
             child: const Text('Back to my draft'),
-          ),
+          )),
         ],
       ),
     ),

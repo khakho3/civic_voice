@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:civic_voice/core/theme/app_theme.dart';
 import 'package:civic_voice/features/authentication/widgets/auth_presentation.dart';
 import 'package:civic_voice/widgets/busy_indicator.dart';
+import 'package:civic_voice/core/widgets/press_scale.dart';
 
 /// Approved states for AUTH-004 Registration Screen.
 enum RegistrationViewState {
@@ -183,10 +184,10 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
           ),
         ),
         actions: [
-          TextButton(
+          PressScale(child: TextButton(
             onPressed: () => Navigator.of(context).pop(),
             child: const Text('Close'),
-          ),
+          )),
         ],
       ),
     );
@@ -393,7 +394,7 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
                             'I agree to the ',
                             style: theme.textTheme.bodySmall,
                           ),
-                          TextButton(
+                          PressScale(child: TextButton(
                             onPressed: _isDisabled ? null : _showPrivacyPolicy,
                             style: TextButton.styleFrom(
                               padding: EdgeInsets.zero,
@@ -401,7 +402,7 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
                               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                             ),
                             child: const Text('Privacy & Data Use Policy'),
-                          ),
+                          )),
                           Text('.', style: theme.textTheme.bodySmall),
                         ],
                       ),
@@ -425,14 +426,14 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
 
             SizedBox(
               width: double.infinity,
-              child: FilledButton(
+              child: PressScale(child: FilledButton(
                 onPressed: _isDisabled || !_acceptedPolicy ? null : _submitForm,
                 child: BusyLabel(
                   busy: _isLoading,
                   busyLabel: 'Creating account',
                   child: const Text('Create Account'),
                 ),
-              ),
+              )),
             ),
 
             if (_showStatusPanel) ...[
@@ -451,10 +452,10 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             Text('Already have an account?', style: theme.textTheme.bodySmall),
-            TextButton(
+            PressScale(child: TextButton(
               onPressed: _isDisabled ? null : widget.onLogin,
               child: const Text('Login'),
-            ),
+            )),
           ],
         ),
       ),

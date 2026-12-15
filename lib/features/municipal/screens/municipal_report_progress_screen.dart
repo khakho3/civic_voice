@@ -20,6 +20,7 @@ import '../widgets/municipal_detail_header.dart';
 import '../widgets/municipal_evidence_gallery.dart';
 import '../widgets/officer_contact_row.dart';
 import '../../../widgets/status_badge.dart';
+import 'package:civic_voice/core/widgets/press_scale.dart';
 
 /// Municipal monitoring is read-only while the crew works. Submitted
 /// completion exposes evidence review, confirm-and-close, or a reasoned
@@ -345,10 +346,10 @@ class _MunicipalReportProgressScreenState
                       ),
                     ),
                   if (_actionError != null)
-                    TextButton(
+                    PressScale(child: TextButton(
                       onPressed: _submitting ? null : _retrySync,
                       child: const Text('Refresh report'),
-                    ),
+                    )),
                   if (showApproval && !_hasCompletionEvidence)
                     const Padding(
                       padding: EdgeInsets.all(AppSpacing.md),
@@ -366,7 +367,7 @@ class _MunicipalReportProgressScreenState
                           children: [
                             SizedBox(
                               width: double.infinity,
-                              child: FilledButton(
+                              child: PressScale(child: FilledButton(
                                 onPressed:
                                     _submitting ||
                                         _actionError != null ||
@@ -378,14 +379,14 @@ class _MunicipalReportProgressScreenState
                                   busyLabel: 'Saving completion decision',
                                   child: const Text('Approve & Close'),
                                 ),
-                              ),
+                              )),
                             ),
-                            TextButton(
+                            PressScale(child: TextButton(
                               onPressed: _submitting || _actionError != null
                                   ? null
                                   : _sendBack,
                               child: const Text('Send Back'),
-                            ),
+                            )),
                           ],
                         ),
                       ),
@@ -393,10 +394,10 @@ class _MunicipalReportProgressScreenState
                   if (!showApproval &&
                       !_sentBack &&
                       _state != MunicipalReportProgressViewState.success)
-                    TextButton(
+                    PressScale(child: TextButton(
                       onPressed: _scrollToTimeline,
                       child: const Text('View Timeline'),
-                    ),
+                    )),
                 ],
               ),
             ),
@@ -711,11 +712,11 @@ class _SyncPendingCard extends StatelessWidget {
             textAlign: TextAlign.center,
           ),
           const SizedBox(height: AppSpacing.sm),
-          OutlinedButton.icon(
+          PressScale(child: OutlinedButton.icon(
             onPressed: onRetry,
             icon: const Icon(AppIcons.refresh, size: AppIconSize.sm + 2),
             label: const Text('Retry Now'),
-          ),
+          )),
         ],
       ),
     );
@@ -939,18 +940,18 @@ class _SuccessBody extends StatelessWidget {
         const SizedBox(height: AppSpacing.lg),
         SizedBox(
           width: double.infinity,
-          child: FilledButton(
+          child: PressScale(child: FilledButton(
             onPressed: onReturnToActiveReports,
             child: const Text('Return to Active Reports'),
-          ),
+          )),
         ),
         const SizedBox(height: AppSpacing.sm),
         SizedBox(
           width: double.infinity,
-          child: OutlinedButton(
+          child: PressScale(child: OutlinedButton(
             onPressed: onShareSummary,
             child: const Text('Share Summary'),
-          ),
+          )),
         ),
         const SizedBox(height: AppSpacing.lg),
         _CaseSummaryCard(
@@ -1098,7 +1099,7 @@ class _SendBackFormState extends State<_SendBackForm> {
             ),
           ),
           const SizedBox(height: AppSpacing.md),
-          FilledButton(
+          PressScale(child: FilledButton(
             onPressed: () {
               final value = _reason.text.trim();
               if (value.isEmpty) {
@@ -1108,11 +1109,11 @@ class _SendBackFormState extends State<_SendBackForm> {
               Navigator.pop(context, value);
             },
             child: const Text('Return to Team'),
-          ),
-          TextButton(
+          )),
+          PressScale(child: TextButton(
             onPressed: () => Navigator.pop(context),
             child: const Text('Cancel'),
-          ),
+          )),
         ],
       ),
     ),

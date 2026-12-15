@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:civic_voice/core/theme/app_theme.dart';
 import 'package:civic_voice/features/authentication/widgets/auth_presentation.dart';
 import 'package:civic_voice/widgets/busy_indicator.dart';
+import 'package:civic_voice/core/widgets/press_scale.dart';
 
 enum OtpPurpose { registration, forgotPassword, changePassword }
 
@@ -254,18 +255,18 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
             const SizedBox(height: AppSpacing.md),
           SizedBox(
             width: double.infinity,
-            child: FilledButton(
+            child: PressScale(child: FilledButton(
               onPressed: _canVerify ? _verify : null,
               child: BusyLabel(
                 busy: _verifying,
                 busyLabel: 'Verifying code',
                 child: const Text('Verify Code'),
               ),
-            ),
+            )),
           ),
           const SizedBox(height: AppSpacing.sm),
           Center(
-            child: TextButton(
+            child: PressScale(child: TextButton(
               onPressed: _canResend ? _resend : null,
               child: Text(
                 _resending
@@ -274,7 +275,7 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
                     ? 'Resend Code'
                     : 'Resend code in ${_formatDuration(_resendCooldown)}',
               ),
-            ),
+            )),
           ),
         ],
       ),

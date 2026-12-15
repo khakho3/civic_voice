@@ -12,6 +12,7 @@ import '../models/maintenance_task.dart';
 import '../services/maintenance_task_directory.dart';
 import '../widgets/maintenance_scaffold.dart';
 import '../widgets/maintenance_assignment_notice.dart';
+import 'package:civic_voice/core/widgets/press_scale.dart';
 
 /// MNT-002 — Maintenance Team Assigned Tasks.
 class AssignedTasksScreen extends StatefulWidget {
@@ -562,10 +563,10 @@ class _TaskCard extends StatelessWidget {
                   ],
                 ),
               ),
-              OutlinedButton(
+              PressScale(child: OutlinedButton(
                 onPressed: onOpenDetails,
                 child: const Text('View'),
-              ),
+              )),
             ],
           ),
         ],

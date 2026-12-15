@@ -7,6 +7,7 @@ import '../../../widgets/status_badge.dart';
 import '../../../widgets/app_state_message.dart';
 import '../models/maintenance_task.dart';
 import '../services/maintenance_task_directory.dart';
+import 'package:civic_voice/core/widgets/press_scale.dart';
 
 /// MNT-006 — Task Completed.
 ///
@@ -229,11 +230,11 @@ class _TaskCompletedContent extends StatelessWidget {
           const SizedBox(height: AppSpacing.xl),
           SizedBox(
             width: double.infinity,
-            child: FilledButton.icon(
+            child: PressScale(child: FilledButton.icon(
               onPressed: onNavigateToDashboard,
               icon: const Icon(AppIcons.back),
               label: const Text('Back to Task Details'),
-            ),
+            )),
           ),
         ],
       ),

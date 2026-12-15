@@ -15,6 +15,7 @@ import '../../../widgets/text_filter_chips.dart';
 import '../widgets/municipal_scaffold.dart';
 import '../widgets/municipal_report_heading.dart';
 import '../../../widgets/app_state_message.dart';
+import 'package:civic_voice/core/widgets/press_scale.dart';
 
 /// MUN-006 — Active Reports.
 ///
@@ -434,7 +435,7 @@ class _ActiveReportsBody extends StatelessWidget {
                   style: textTheme.bodySmall,
                 ),
               ),
-              TextButton(onPressed: onSortTap, child: const Text('Sort')),
+              PressScale(child: TextButton(onPressed: onSortTap, child: const Text('Sort'))),
             ],
           ),
           if (reports.isEmpty)
@@ -554,12 +555,12 @@ class _ActiveReportCard extends StatelessWidget {
                 ),
               ),
               Flexible(
-                child: TextButton.icon(
+                child: PressScale(child: TextButton.icon(
                   onPressed: onTap,
                   label: const Text('View Details'),
                   icon: const Icon(AppIcons.chevronRight),
                   iconAlignment: IconAlignment.end,
-                ),
+                )),
               ),
             ],
           ),

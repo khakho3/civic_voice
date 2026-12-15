@@ -15,6 +15,7 @@ import '../models/civic_report.dart';
 import '../services/report_crud_service.dart';
 import '../widgets/civic_app_chrome.dart';
 import 'citizen_tab_routes.dart';
+import 'package:civic_voice/core/widgets/press_scale.dart';
 
 class ReportTrackingScreen extends StatelessWidget {
   const ReportTrackingScreen({super.key, required this.reportId});
@@ -938,10 +939,10 @@ class _MissingReportState extends StatelessWidget {
               const SizedBox(height: AppSpacing.lg),
               SizedBox(
                 width: double.infinity,
-                child: FilledButton(
+                child: PressScale(child: FilledButton(
                   onPressed: onReports,
                   child: const Text('Back to Reports'),
-                ),
+                )),
               ),
             ],
           ),

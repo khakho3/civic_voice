@@ -9,6 +9,7 @@ import '../../../widgets/async_action_button.dart';
 import '../../../core/widgets/ghana_refresh_indicator.dart';
 import 'civic_glass_card.dart';
 import 'nearby_seconding_card.dart';
+import 'package:civic_voice/core/widgets/press_scale.dart';
 
 /// Privacy-limited nearby summaries. Foreign reports never enter own tracking.
 class NearbyReportsSheet extends StatefulWidget {
@@ -163,12 +164,12 @@ class _NearbyReportsSheetState extends State<NearbyReportsSheet> {
                   ),
               ],
               if (!_loading && _error == null && selected != null) ...[
-                TextButton(
+                PressScale(child: TextButton(
                   onPressed: _confirming
                       ? null
                       : () => setState(() => _selected = null),
                   child: const Text('Back to nearby reports'),
-                ),
+                )),
                 Text(
                   selected.title,
                   style: Theme.of(context).textTheme.titleMedium,
@@ -215,7 +216,7 @@ class _NearbyReportsSheetState extends State<NearbyReportsSheet> {
                     label: "Confirm it's still there",
                     onPressed: _confirming ? null : _confirm,
                   ),
-                TextButton(
+                PressScale(child: TextButton(
                   onPressed: _confirming
                       ? null
                       : () => setState(() {
@@ -225,7 +226,7 @@ class _NearbyReportsSheetState extends State<NearbyReportsSheet> {
                           _selected = null;
                         }),
                   child: const Text('Not sure'),
-                ),
+                )),
               ],
               if (!_loading)
                 AsyncActionButton(

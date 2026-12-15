@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'busy_indicator.dart';
+import 'package:civic_voice/core/widgets/press_scale.dart';
 
 enum AsyncActionKind { filled, outlined, text }
 
@@ -49,21 +50,21 @@ class _AsyncActionButtonState extends State<AsyncActionButton> {
       child: Text(widget.label),
     );
     final button = switch (widget.kind) {
-      AsyncActionKind.filled => FilledButton(
+      AsyncActionKind.filled => PressScale(child: FilledButton(
         style: widget.style,
         onPressed: callback,
         child: label,
-      ),
-      AsyncActionKind.outlined => OutlinedButton(
+      )),
+      AsyncActionKind.outlined => PressScale(child: OutlinedButton(
         style: widget.style,
         onPressed: callback,
         child: label,
-      ),
-      AsyncActionKind.text => TextButton(
+      )),
+      AsyncActionKind.text => PressScale(child: TextButton(
         style: widget.style,
         onPressed: callback,
         child: label,
-      ),
+      )),
     };
     return Column(
       mainAxisSize: MainAxisSize.min,

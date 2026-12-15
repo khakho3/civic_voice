@@ -20,6 +20,7 @@ import '../services/admin_session.dart';
 import '../services/admin_user_directory.dart';
 import '../widgets/admin_scaffold.dart';
 import '../widgets/region_assembly_picker.dart';
+import 'package:civic_voice/core/widgets/press_scale.dart';
 
 /// ADM-003 — User Details.
 ///
@@ -688,28 +689,28 @@ class _DetailsForm extends StatelessWidget {
           if (onReload != null)
             Align(
               alignment: AlignmentDirectional.centerStart,
-              child: TextButton(
+              child: PressScale(child: TextButton(
                 onPressed: reloading ? null : onReload,
                 child: BusyLabel(
                   busy: reloading,
                   busyLabel: 'Reloading details',
                   child: const Text('Reload details'),
                 ),
-              ),
+              )),
             ),
         ],
         const SizedBox(height: AppSpacing.sm),
         Row(
           children: [
             Expanded(
-              child: OutlinedButton(
+              child: PressScale(child: OutlinedButton(
                 onPressed: saving ? null : onCancel,
                 child: const Text('Cancel'),
-              ),
+              )),
             ),
             const SizedBox(width: AppSpacing.sm),
             Expanded(
-              child: FilledButton(
+              child: PressScale(child: FilledButton(
                 onPressed:
                     saving ||
                         reloading ||
@@ -723,7 +724,7 @@ class _DetailsForm extends StatelessWidget {
                   busyLabel: 'Saving changes',
                   child: const Text('Save Changes'),
                 ),
-              ),
+              )),
             ),
           ],
         ),

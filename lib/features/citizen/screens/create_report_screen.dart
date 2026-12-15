@@ -32,6 +32,7 @@ import '../../../widgets/civic_bottom_sheet.dart';
 import '../../../widgets/busy_indicator.dart';
 import '../../../widgets/confirm_dialog.dart';
 import 'report_tracking_screen.dart';
+import 'package:civic_voice/core/widgets/press_scale.dart';
 
 class CreateReportScreen extends StatefulWidget {
   const CreateReportScreen({
@@ -644,12 +645,12 @@ class _CreateReportScreenState extends State<CreateReportScreen>
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Text(_recoveryError!),
-                      TextButton(
+                      PressScale(child: TextButton(
                         onPressed: () => Navigator.of(
                           context,
                         ).pushReplacement(citizenReportsTabRoute(context)),
                         child: const Text('My Reports'),
-                      ),
+                      )),
                     ],
                   ),
           ),
@@ -747,7 +748,7 @@ class _CreateReportScreenState extends State<CreateReportScreen>
                           borderRadius: AppRadius.allXl,
                           child: SizedBox(
                             width: double.infinity,
-                            child: FilledButton.icon(
+                            child: PressScale(child: FilledButton.icon(
                               onPressed:
                                   _isDisabled || _continuing || _discarding
                                   ? null
@@ -758,16 +759,16 @@ class _CreateReportScreenState extends State<CreateReportScreen>
                                 busyLabel: 'Checking similar reports',
                                 child: const Text('Continue to Photos'),
                               ),
-                            ),
+                            )),
                           ),
                         ),
                         if (!_isDisabled && _recoveryError == null)
-                          TextButton(
+                          PressScale(child: TextButton(
                             onPressed: _continuing || _discarding
                                 ? null
                                 : _discardDraft,
                             child: const Text('Discard draft'),
-                          ),
+                          )),
                       ],
                     ),
                   ],
@@ -1127,33 +1128,33 @@ class _LocationCard extends StatelessWidget {
               SizedBox(
                 width: double.infinity,
                 child: state == CreateReportViewState.gpsDisabled
-                    ? OutlinedButton.icon(
+                    ? PressScale(child: OutlinedButton.icon(
                         onPressed: loading ? null : onOpenLocationSettings,
                         icon: const Icon(AppIcons.settings),
                         label: const Text('Open Location Settings'),
-                      )
+                      ))
                     : state == CreateReportViewState.permissionDenied
-                    ? OutlinedButton.icon(
+                    ? PressScale(child: OutlinedButton.icon(
                         onPressed: loading ? null : onOpenAppSettings,
                         icon: const Icon(AppIcons.settings),
                         label: const Text('Open App Settings'),
-                      )
-                    : OutlinedButton.icon(
+                      ))
+                    : PressScale(child: OutlinedButton.icon(
                         onPressed: loading ? null : onCaptureLocation,
                         icon: const Icon(AppIcons.location),
                         label: Text(
                           hasLocation ? 'Refresh Location' : 'Capture Location',
                         ),
-                      ),
+                      )),
               ),
               if (error != null) ...[
                 const SizedBox(height: AppSpacing.xs),
                 Center(
-                  child: TextButton.icon(
+                  child: PressScale(child: TextButton.icon(
                     onPressed: onShowLocationError,
                     icon: const Icon(AppIcons.info),
                     label: const Text('Details'),
-                  ),
+                  )),
                 ),
               ],
               if (hasLocation) ...[

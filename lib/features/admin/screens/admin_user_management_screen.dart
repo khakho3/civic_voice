@@ -15,6 +15,7 @@ import '../models/admin_user_management_data.dart';
 import '../services/admin_session.dart';
 import '../services/admin_user_directory.dart';
 import '../widgets/admin_scaffold.dart';
+import 'package:civic_voice/core/widgets/press_scale.dart';
 
 /// ADM-002 — User Management.
 ///
@@ -724,7 +725,7 @@ class _InlineEmptyHint extends StatelessWidget {
             textAlign: TextAlign.center,
           ),
           const SizedBox(height: AppSpacing.xs),
-          TextButton(onPressed: onClear, child: const Text('Clear')),
+          PressScale(child: TextButton(onPressed: onClear, child: const Text('Clear'))),
         ],
       ),
     );

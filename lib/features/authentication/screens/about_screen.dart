@@ -4,6 +4,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../../../widgets/detail_header.dart';
+import 'package:civic_voice/core/widgets/press_scale.dart';
 
 typedef AboutLinkLauncher = Future<bool> Function(Uri uri);
 typedef PackageInfoLoader = Future<PackageInfo> Function();
@@ -147,7 +148,7 @@ class _AboutScreenState extends State<AboutScreen> {
                 for (final member in _team)
                   Align(
                     alignment: Alignment.centerLeft,
-                    child: TextButton(
+                    child: PressScale(child: TextButton(
                       onPressed: () => _openLink(member.uri),
                       style: TextButton.styleFrom(
                         padding: const EdgeInsets.symmetric(
@@ -162,7 +163,7 @@ class _AboutScreenState extends State<AboutScreen> {
                           decoration: TextDecoration.underline,
                         ),
                       ),
-                    ),
+                    )),
                   ),
                 const SizedBox(height: AppSpacing.xl),
                 Text('Acknowledgments', style: textTheme.titleLarge),

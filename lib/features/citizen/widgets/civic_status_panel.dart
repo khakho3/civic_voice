@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_theme.dart';
 import 'civic_glass_card.dart';
+import 'package:civic_voice/core/widgets/press_scale.dart';
 
 class CivicStatusPanel extends StatelessWidget {
   const CivicStatusPanel({
@@ -55,10 +56,10 @@ class CivicStatusPanel extends StatelessWidget {
             const SizedBox(height: AppSpacing.lg),
             SizedBox(
               width: double.infinity,
-              child: FilledButton(
+              child: PressScale(child: FilledButton(
                 onPressed: onAction,
                 child: Text(actionLabel!),
-              ),
+              )),
             ),
           ],
         ],

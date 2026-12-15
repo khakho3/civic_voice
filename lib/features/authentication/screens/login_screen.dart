@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:civic_voice/core/theme/app_theme.dart';
 import 'package:civic_voice/features/authentication/widgets/auth_presentation.dart';
 import 'package:civic_voice/widgets/busy_indicator.dart';
+import 'package:civic_voice/core/widgets/press_scale.dart';
 
 /// Approved states for AUTH-003 Login Screen.
 enum LoginViewState {
@@ -185,23 +186,23 @@ class _LoginScreenState extends State<LoginScreen> {
             ),
             Align(
               alignment: Alignment.centerRight,
-              child: TextButton(
+              child: PressScale(child: TextButton(
                 onPressed: _isDisabled ? null : widget.onForgotPassword,
                 style: TextButton.styleFrom(padding: EdgeInsets.zero),
                 child: const Text('Forgot Password?'),
-              ),
+              )),
             ),
             const SizedBox(height: AppSpacing.sm),
             SizedBox(
               width: double.infinity,
-              child: FilledButton(
+              child: PressScale(child: FilledButton(
                 onPressed: _isDisabled ? null : _submitForm,
                 child: BusyLabel(
                   busy: _isLoading,
                   busyLabel: 'Signing in',
                   child: const Text('Sign In'),
                 ),
-              ),
+              )),
             ),
             if (_shouldShowStatusPanel) ...[
               const SizedBox(height: AppSpacing.md),
@@ -215,10 +216,10 @@ class _LoginScreenState extends State<LoginScreen> {
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             Text("Don't have an account?", style: theme.textTheme.bodySmall),
-            TextButton(
+            PressScale(child: TextButton(
               onPressed: _isDisabled ? null : widget.onRegister,
               child: const Text('Register'),
-            ),
+            )),
           ],
         ),
       ),

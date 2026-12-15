@@ -20,6 +20,7 @@ import '../services/profile_crud_service.dart';
 import '../widgets/civic_app_chrome.dart';
 import '../widgets/nearby_seconding_preference_row.dart';
 import 'citizen_tab_routes.dart';
+import 'package:civic_voice/core/widgets/press_scale.dart';
 
 /// CIT-006 — Citizen Profile, on the shared grouped-list Profile system.
 ///
@@ -311,10 +312,10 @@ class _GuestAccountCallout extends StatelessWidget {
               ),
             ),
             const SizedBox(height: AppSpacing.md),
-            FilledButton(
+            PressScale(child: FilledButton(
               onPressed: onRegister,
               child: const Text('Create Account'),
-            ),
+            )),
           ],
         ),
       ),

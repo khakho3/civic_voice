@@ -22,6 +22,7 @@ import '../services/admin_maintenance_team_directory.dart';
 import '../services/admin_session.dart';
 import '../services/admin_user_directory.dart';
 import '../widgets/admin_scaffold.dart';
+import 'package:civic_voice/core/widgets/press_scale.dart';
 
 enum AdminMaintenanceTeamsViewState {
   loading,
@@ -551,14 +552,14 @@ class _AdminMaintenanceTeamFormScreenState
                         Row(
                           children: [
                             Expanded(
-                              child: OutlinedButton(
+                              child: PressScale(child: OutlinedButton(
                                 onPressed: _saving ? null : _cancel,
                                 child: const Text('Cancel'),
-                              ),
+                              )),
                             ),
                             const SizedBox(width: AppSpacing.sm),
                             Expanded(
-                              child: FilledButton(
+                              child: PressScale(child: FilledButton(
                                 onPressed: _saving ? null : _save,
                                 child: BusyLabel(
                                   busy: _saving,
@@ -567,7 +568,7 @@ class _AdminMaintenanceTeamFormScreenState
                                     _editing ? 'Save Changes' : 'Create Team',
                                   ),
                                 ),
-                              ),
+                              )),
                             ),
                           ],
                         ),
@@ -1536,7 +1537,7 @@ class _InlineEmptyHint extends StatelessWidget {
             textAlign: TextAlign.center,
           ),
           const SizedBox(height: AppSpacing.xs),
-          TextButton(onPressed: onClear, child: const Text('Clear')),
+          PressScale(child: TextButton(onPressed: onClear, child: const Text('Clear'))),
         ],
       ),
     );

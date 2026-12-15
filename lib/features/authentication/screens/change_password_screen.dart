@@ -8,6 +8,7 @@ import 'package:civic_voice/features/authentication/widgets/set_new_password_for
 import 'package:civic_voice/services/api_client.dart';
 import 'package:civic_voice/services/auth_failure_message.dart';
 import 'package:civic_voice/services/password_change_session.dart';
+import 'package:civic_voice/core/widgets/press_scale.dart';
 
 enum _ChangePasswordStep { phone, otp, password }
 
@@ -180,10 +181,10 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
             const SizedBox(height: AppSpacing.md),
             SizedBox(
               width: double.infinity,
-              child: FilledButton(
+              child: PressScale(child: FilledButton(
                 onPressed: _sending ? null : _sendCode,
                 child: Text(_sending ? 'Sending...' : 'Send Code'),
-              ),
+              )),
             ),
           ],
         ),

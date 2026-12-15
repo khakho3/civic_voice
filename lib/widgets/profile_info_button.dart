@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../core/theme/app_theme.dart';
 import 'glass_dialog_backdrop.dart';
+import 'package:civic_voice/core/widgets/press_scale.dart';
 
 /// A compact profile-section help action that keeps explanatory copy out of
 /// the main page while preserving it in the same glass dialog treatment used
@@ -59,10 +60,10 @@ class ProfileInfoButton extends StatelessWidget {
             ),
           ),
           actions: [
-            TextButton(
+            PressScale(child: TextButton(
               onPressed: () => Navigator.of(context).pop(),
               child: const Text('Close'),
-            ),
+            )),
           ],
         ),
       ),

@@ -16,6 +16,7 @@ import '../widgets/municipal_evidence_gallery.dart';
 import '../widgets/officer_contact_row.dart';
 import '../../../widgets/app_state_message.dart';
 import '../../../widgets/status_badge.dart';
+import 'package:civic_voice/core/widgets/press_scale.dart';
 
 /// MUN-003 — Report Review.
 ///
@@ -889,7 +890,7 @@ class _ActionBar extends StatelessWidget {
       ),
       child: Row(
         children: [
-          OutlinedButton.icon(
+          PressScale(child: OutlinedButton.icon(
             // Opens MUN-004 Verify/Reject Report to capture the decision
             // (and rejection reason, if any).
             onPressed: enabled ? onReject : null,
@@ -903,15 +904,15 @@ class _ActionBar extends StatelessWidget {
             ),
             icon: const Icon(AppIcons.close, size: AppIconSize.sm + 2),
             label: const Text('Reject'),
-          ),
+          )),
           const SizedBox(width: AppSpacing.sm),
           Expanded(
-            child: FilledButton.icon(
+            child: PressScale(child: FilledButton.icon(
               // Opens MUN-004 Verify/Reject Report to capture the decision.
               onPressed: enabled ? onVerify : null,
               icon: const Icon(AppIcons.success, size: AppIconSize.sm + 2),
               label: const Text('Verify Report'),
-            ),
+            )),
           ),
         ],
       ),

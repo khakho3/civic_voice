@@ -19,6 +19,7 @@ import '../services/admin_system_settings_directory.dart';
 import '../services/admin_user_directory.dart';
 import '../widgets/admin_scaffold.dart';
 import '../widgets/region_assembly_picker.dart';
+import 'package:civic_voice/core/widgets/press_scale.dart';
 
 typedef AdminCreateUserRequest =
     Future<Map<String, dynamic>> Function({
@@ -474,14 +475,14 @@ class _AdminCreateUserScreenState extends State<AdminCreateUserScreen> {
               Row(
                 children: [
                   Expanded(
-                    child: OutlinedButton(
+                    child: PressScale(child: OutlinedButton(
                       onPressed: _isSubmitting ? null : _handleCancel,
                       child: const Text('Cancel'),
-                    ),
+                    )),
                   ),
                   const SizedBox(width: AppSpacing.sm),
                   Expanded(
-                    child: FilledButton(
+                    child: PressScale(child: FilledButton(
                       onPressed: (creationDisabled || _isSubmitting)
                           ? null
                           : _submit,
@@ -490,7 +491,7 @@ class _AdminCreateUserScreenState extends State<AdminCreateUserScreen> {
                         busyLabel: 'Creating user',
                         child: const Text('Create User'),
                       ),
-                    ),
+                    )),
                   ),
                 ],
               ),

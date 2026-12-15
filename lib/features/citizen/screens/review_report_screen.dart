@@ -23,6 +23,7 @@ import '../widgets/civic_app_chrome.dart';
 import 'report_submitted_screen.dart';
 import 'citizen_tab_routes.dart';
 import '../services/report_submission_store.dart';
+import 'package:civic_voice/core/widgets/press_scale.dart';
 
 typedef ReportSubmitter =
     Future<CivicReport> Function(
@@ -684,7 +685,7 @@ class _SubmitCard extends StatelessWidget {
             style: theme.textTheme.bodyMedium,
           ),
           const SizedBox(height: AppSpacing.lg),
-          FilledButton(
+          PressScale(child: FilledButton(
             onPressed: submitting ? null : onSubmit,
             child: BusyLabel(
               busy: submitting,
@@ -698,12 +699,12 @@ class _SubmitCard extends StatelessWidget {
                 ],
               ),
             ),
-          ),
+          )),
           const SizedBox(height: AppSpacing.sm),
-          OutlinedButton(
+          PressScale(child: OutlinedButton(
             onPressed: submitting ? null : onBack,
             child: Text(pending ? 'My Reports' : 'Back to Photos'),
-          ),
+          )),
         ],
       ),
     );

@@ -12,6 +12,7 @@ import '../../../widgets/confirm_dialog.dart';
 import '../models/admin_system_settings_data.dart';
 import '../services/admin_system_settings_directory.dart';
 import '../widgets/admin_scaffold.dart';
+import 'package:civic_voice/core/widgets/press_scale.dart';
 
 /// ADM-007 — System Settings.
 ///
@@ -471,21 +472,21 @@ class _SettingsForm extends StatelessWidget {
             Row(
               children: [
                 Expanded(
-                  child: OutlinedButton(
+                  child: PressScale(child: OutlinedButton(
                     onPressed: isSaving ? null : onReset,
                     child: const Text('Reset Changes'),
-                  ),
+                  )),
                 ),
                 const SizedBox(width: AppSpacing.sm),
                 Expanded(
-                  child: FilledButton(
+                  child: PressScale(child: FilledButton(
                     onPressed: isSaving ? null : onSave,
                     child: BusyLabel(
                       busy: isSaving,
                       busyLabel: 'Saving settings',
                       child: const Text('Save Changes'),
                     ),
-                  ),
+                  )),
                 ),
               ],
             ),

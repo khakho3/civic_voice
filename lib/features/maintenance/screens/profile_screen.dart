@@ -21,6 +21,7 @@ import '../models/maintenance_profile.dart';
 import '../services/maintenance_session.dart';
 import '../widgets/maintenance_assignment_notice.dart';
 import '../widgets/maintenance_scaffold.dart';
+import 'package:civic_voice/core/widgets/press_scale.dart';
 
 /// MNT-007 — Maintenance Profile, on the shared grouped-list Profile system.
 ///
@@ -424,7 +425,7 @@ class _EmptyView extends StatelessWidget {
               ),
             ),
             const SizedBox(height: AppSpacing.lg),
-            FilledButton(onPressed: onRetry, child: const Text('Retry')),
+            PressScale(child: FilledButton(onPressed: onRetry, child: const Text('Retry'))),
           ],
         ),
       ),
@@ -460,14 +461,14 @@ class _ErrorView extends StatelessWidget {
               ),
             ),
             const SizedBox(height: AppSpacing.lg),
-            FilledButton(
+            PressScale(child: FilledButton(
               style: FilledButton.styleFrom(
                 backgroundColor: semantic.error,
                 foregroundColor: semantic.onError,
               ),
               onPressed: onRetry,
               child: const Text('Retry'),
-            ),
+            )),
           ],
         ),
       ),
@@ -504,11 +505,11 @@ class _OfflineView extends StatelessWidget {
               ),
             ),
             const SizedBox(height: AppSpacing.lg),
-            FilledButton(
+            PressScale(child: FilledButton(
               style: FilledButton.styleFrom(backgroundColor: semantic.warning),
               onPressed: onRetry,
               child: const Text('Retry'),
-            ),
+            )),
           ],
         ),
       ),
@@ -548,7 +549,7 @@ class _PermissionView extends StatelessWidget {
               ),
             ),
             const SizedBox(height: AppSpacing.lg),
-            FilledButton(onPressed: onRetry, child: const Text('Retry')),
+            PressScale(child: FilledButton(onPressed: onRetry, child: const Text('Retry'))),
           ],
         ),
       ),

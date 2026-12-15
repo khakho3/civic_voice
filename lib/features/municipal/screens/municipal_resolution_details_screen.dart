@@ -9,6 +9,7 @@ import '../../../core/theme/app_theme.dart';
 import '../models/resolved_report.dart';
 import '../../../widgets/glass_card.dart';
 import '../widgets/municipal_detail_header.dart';
+import 'package:civic_voice/core/widgets/press_scale.dart';
 
 /// MUN-008 — Resolution Details (drill-down from Resolved Reports).
 ///
@@ -555,22 +556,22 @@ class _ActionBar extends StatelessWidget {
         children: [
           SizedBox(
             width: double.infinity,
-            child: FilledButton.icon(
+            child: PressScale(child: FilledButton.icon(
               onPressed: () => _shareSummary(context),
               icon: const Icon(AppIcons.share, size: AppIconSize.sm + 2),
               label: const Text('Share Summary'),
-            ),
+            )),
           ),
           const SizedBox(height: AppSpacing.sm),
           SizedBox(
             width: double.infinity,
-            child: OutlinedButton(
+            child: PressScale(child: OutlinedButton(
               onPressed: null,
               child: const Tooltip(
                 message: 'Archiving is not available in this release.',
                 child: Text('Archive Report'),
               ),
-            ),
+            )),
           ),
         ],
       ),

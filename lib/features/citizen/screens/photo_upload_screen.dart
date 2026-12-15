@@ -15,6 +15,7 @@ import '../models/report_draft.dart';
 import '../models/photo_upload_view_state.dart';
 import '../widgets/civic_app_chrome.dart';
 import 'review_report_screen.dart';
+import 'package:civic_voice/core/widgets/press_scale.dart';
 
 class PhotoUploadScreen extends StatefulWidget {
   const PhotoUploadScreen({
@@ -502,19 +503,19 @@ class _UploadActions extends StatelessWidget {
     return Row(
       children: [
         Expanded(
-          child: FilledButton.icon(
+          child: PressScale(child: FilledButton.icon(
             onPressed: blocked ? null : onCamera,
             icon: const Icon(AppIcons.camera),
             label: Text(maxReached ? 'Max reached' : 'Take Photo'),
-          ),
+          )),
         ),
         const SizedBox(width: AppSpacing.md),
         Expanded(
-          child: OutlinedButton.icon(
+          child: PressScale(child: OutlinedButton.icon(
             onPressed: blocked ? null : onGallery,
             icon: const Icon(AppIcons.upload),
             label: Text(maxReached ? 'Max reached' : 'Gallery'),
-          ),
+          )),
         ),
       ],
     );
@@ -750,11 +751,11 @@ class _PhotoActionsCard extends StatelessWidget {
         children: [
           SizedBox(
             width: double.infinity,
-            child: FilledButton.icon(
+            child: PressScale(child: FilledButton.icon(
               onPressed: enabled ? onContinue : null,
               icon: const Icon(AppIcons.chevronRight),
               label: const Text('Continue'),
-            ),
+            )),
           ),
           const SizedBox(height: AppSpacing.sm),
           Text(
@@ -820,11 +821,11 @@ class _InlineState extends StatelessWidget {
                   const SizedBox(height: AppSpacing.sm),
                   Align(
                     alignment: Alignment.centerLeft,
-                    child: TextButton.icon(
+                    child: PressScale(child: TextButton.icon(
                       onPressed: onAction,
                       icon: const Icon(AppIcons.permissionDenied),
                       label: Text(actionLabel!),
-                    ),
+                    )),
                   ),
                 ],
               ],

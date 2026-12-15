@@ -10,6 +10,7 @@ import '../services/notification_inbox_directory.dart';
 import '../services/notification_navigation.dart';
 import 'notification_list_view.dart' show NotificationDeviceSettings;
 import 'confirm_dialog.dart';
+import 'package:civic_voice/core/widgets/press_scale.dart';
 
 /// All five live roles use the same verified inbox, independent of push permission.
 class NotificationInboxPanel extends StatefulWidget {
@@ -151,10 +152,10 @@ class _NotificationInboxPanelState extends State<NotificationInboxPanel>
                 icon: AppIcons.warning,
                 message: 'Could not load notifications. Please try again.',
               ),
-              TextButton(
+              PressScale(child: TextButton(
                 onPressed: busy ? null : () => _inbox.refresh(reset: true),
                 child: const Text('Retry'),
-              ),
+              )),
             ] else ...[
               if (page.rows.isNotEmpty)
                 Text(
@@ -170,7 +171,7 @@ class _NotificationInboxPanelState extends State<NotificationInboxPanel>
                 Wrap(
                   spacing: AppSpacing.sm,
                   children: [
-                    TextButton(
+                    PressScale(child: TextButton(
                       onPressed: blocked || page.rows.isEmpty
                           ? null
                           : () => _inbox.act(
@@ -178,14 +179,14 @@ class _NotificationInboxPanelState extends State<NotificationInboxPanel>
                               'read',
                             ),
                       child: const Text('Mark all read'),
-                    ),
-                    TextButton(
+                    )),
+                    PressScale(child: TextButton(
                       onPressed: blocked || page.rows.isEmpty
                           ? null
                           : () =>
                                 _clear(page.rows.map((row) => row.id).toList()),
                       child: const Text('Clear'),
-                    ),
+                    )),
                   ],
                 ),
               if (_inbox.error != null)
@@ -247,23 +248,23 @@ class _NotificationInboxPanelState extends State<NotificationInboxPanel>
               Wrap(
                 children: [
                   if (_inbox.canPrevious || _inbox.canNext)
-                    TextButton(
+                    PressScale(child: TextButton(
                       onPressed: blocked || !_inbox.canPrevious
                           ? null
                           : _inbox.previous,
                       child: const Text('Previous page'),
-                    ),
+                    )),
                   if (_inbox.canPrevious || _inbox.canNext)
-                    TextButton(
+                    PressScale(child: TextButton(
                       onPressed: blocked || !_inbox.canNext
                           ? null
                           : _inbox.next,
                       child: const Text('Next page'),
-                    ),
+                    )),
                   if (_inbox.uncertain ||
                       _inbox.error != null ||
                       _navigationError != null)
-                    TextButton(
+                    PressScale(child: TextButton(
                       onPressed: busy
                           ? null
                           : () {
@@ -271,7 +272,7 @@ class _NotificationInboxPanelState extends State<NotificationInboxPanel>
                               unawaited(_inbox.refresh());
                             },
                       child: const Text('Retry'),
-                    ),
+                    )),
                 ],
               ),
             ],
@@ -452,10 +453,10 @@ class _InboxCard extends StatelessWidget {
           ),
           Wrap(
             children: [
-              TextButton(
+              PressScale(child: TextButton(
                 onPressed: blocked ? null : onRead,
                 child: Text(item.read ? 'Mark unread' : 'Mark read'),
-              ),
+              )),
             ],
           ),
         ],

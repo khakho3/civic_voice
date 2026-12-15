@@ -16,6 +16,7 @@ import '../services/admin_user_directory.dart';
 import '../widgets/admin_scaffold.dart';
 import '../widgets/admin_api_status_badge.dart';
 import '../widgets/admin_dashboard_greeting.dart';
+import 'package:civic_voice/core/widgets/press_scale.dart';
 
 /// ADM-001 — Admin Dashboard.
 ///
@@ -502,10 +503,10 @@ class _LoadedContent extends StatelessWidget {
           style: textTheme.bodySmall,
         ),
         const SizedBox(height: AppSpacing.xs),
-        const OutlinedButton(
+        const PressScale(child: OutlinedButton(
           onPressed: null,
           child: Text('View alert events'),
-        ),
+        )),
         const SizedBox(height: AppSpacing.xl),
         Text('Management', style: textTheme.titleMedium),
         const SizedBox(height: AppSpacing.sm),

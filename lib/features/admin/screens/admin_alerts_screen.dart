@@ -14,6 +14,7 @@ import '../../../widgets/search_filter_list.dart';
 import '../models/admin_overview.dart';
 import '../services/admin_overview_directory.dart';
 import '../services/admin_resource.dart';
+import 'package:civic_voice/core/widgets/press_scale.dart';
 
 typedef AlertPageFactory =
     AdminResource<AdminAlertPage> Function(
@@ -367,17 +368,17 @@ class _AdminAlertsScreenState extends State<AdminAlertsScreen> {
                           child: Text('Loading more alerts…'),
                         ),
                       if (_moreError != null && page != null)
-                        TextButton(
+                        PressScale(child: TextButton(
                           onPressed: _more == null ? _loadMore : null,
                           child: Text(_moreError!),
-                        ),
+                        )),
                     ],
                   ),
                 ),
-                TextButton(
+                PressScale(child: TextButton(
                   onPressed: _source.loading ? null : _reload,
                   child: const Text('Refresh alerts'),
-                ),
+                )),
               ],
             ),
           ),
@@ -541,14 +542,14 @@ class _AdminAlertReviewScreenState extends State<AdminAlertReviewScreen> {
                       _geography(alert),
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
-                    TextButton(
+                    PressScale(child: TextButton(
                       onPressed: () => Navigator.of(context).push(
                         MaterialPageRoute<void>(
                           builder: (_) => _OriginalAlertEvent(alert: alert),
                         ),
                       ),
                       child: const Text('View original audit event'),
-                    ),
+                    )),
                   ],
                 ),
                 const SizedBox(height: 16),
@@ -629,12 +630,12 @@ class _AdminAlertReviewScreenState extends State<AdminAlertReviewScreen> {
                   ],
                 ),
               ],
-              TextButton(
+              PressScale(child: TextButton(
                 onPressed: _source.loading || _source.writing || _confirming
                     ? null
                     : _source.load,
                 child: const Text('Reload alert'),
-              ),
+              )),
             ],
           ),
         );
@@ -652,14 +653,14 @@ class _AdminAlertReviewScreenState extends State<AdminAlertReviewScreen> {
       child: Text(label),
     );
     return action == 'RESOLVE'
-        ? FilledButton(
+        ? PressScale(child: FilledButton(
             onPressed: enabled ? () => _review(action, state) : null,
             child: child,
-          )
-        : OutlinedButton(
+          ))
+        : PressScale(child: OutlinedButton(
             onPressed: enabled ? () => _review(action, state) : null,
             child: child,
-          );
+          ));
   }
 }
 

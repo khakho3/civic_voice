@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import '../core/theme/app_theme.dart';
 import '../core/theme/app_map_style.dart';
+import 'package:civic_voice/core/widgets/press_scale.dart';
 
 class ReportLocationMapScreen extends StatelessWidget {
   const ReportLocationMapScreen({
@@ -141,7 +142,7 @@ class ReportLocationPreviewAction extends StatelessWidget {
   final double? longitude;
   final String label;
   @override
-  Widget build(BuildContext context) => TextButton.icon(
+  Widget build(BuildContext context) => PressScale(child: TextButton.icon(
     onPressed: ReportLocationMapScreen.valid(latitude, longitude)
         ? () => ReportLocationMapScreen.open(
             context,
@@ -152,5 +153,5 @@ class ReportLocationPreviewAction extends StatelessWidget {
         : null,
     icon: const Icon(AppIcons.navigate),
     label: const Text('View Map'),
-  );
+  ));
 }

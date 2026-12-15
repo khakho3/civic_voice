@@ -12,6 +12,7 @@ import '../services/maintenance_task_directory.dart';
 import '../services/maintenance_session.dart';
 import '../widgets/maintenance_scaffold.dart';
 import '../widgets/maintenance_assignment_notice.dart';
+import 'package:civic_voice/core/widgets/press_scale.dart';
 
 /// MNT-001 — Maintenance Team Dashboard.
 class DashboardScreen extends StatefulWidget {
@@ -265,10 +266,10 @@ class _DashboardContent extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: AppSpacing.sm),
-                  TextButton(
+                  PressScale(child: TextButton(
                     onPressed: onViewAllTasks,
                     child: const Text('View All'),
-                  ),
+                  )),
                 ],
               ),
               if (unassigned)

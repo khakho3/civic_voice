@@ -8,6 +8,7 @@ import 'civic_bottom_sheet.dart';
 import 'busy_indicator.dart';
 import 'confirm_dialog.dart';
 import 'motion_feedback.dart';
+import 'package:civic_voice/core/widgets/press_scale.dart';
 
 /// Opens the shared, permission-scoped Profile editor (P02) and resolves to
 /// whether a save succeeded.
@@ -328,19 +329,19 @@ class _ProfileNameEditSheetState extends State<ProfileNameEditSheet> {
                 ),
               ),
               const SizedBox(height: AppSpacing.md),
-              FilledButton(
+              PressScale(child: FilledButton(
                 onPressed: _saving ? null : _save,
                 child: BusyLabel(
                   busy: _saving,
                   busyLabel: 'Saving changes',
                   child: const Text('Save changes'),
                 ),
-              ),
+              )),
               const SizedBox(height: AppSpacing.sm),
-              TextButton(
+              PressScale(child: TextButton(
                 onPressed: _saving ? null : _cancel,
                 child: const Text('Cancel'),
-              ),
+              )),
             ],
           ),
         ),

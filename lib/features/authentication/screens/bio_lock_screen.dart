@@ -5,6 +5,7 @@ import '../../../services/app_cache_service.dart';
 import '../../../services/biometric_auth_service.dart';
 import '../../../services/session_scope.dart';
 import '../widgets/auth_presentation.dart';
+import 'package:civic_voice/core/widgets/press_scale.dart';
 
 class BioLockScreen extends StatefulWidget {
   const BioLockScreen({
@@ -134,7 +135,7 @@ class _BioLockScreenState extends State<BioLockScreen> {
                             onRetry: _authenticate,
                           ),
                           const SizedBox(height: AppSpacing.lg),
-                          OutlinedButton.icon(
+                          PressScale(child: OutlinedButton.icon(
                             onPressed: () {
                               if (_scope.isCurrent) widget.onLogOut();
                             },
@@ -146,7 +147,7 @@ class _BioLockScreenState extends State<BioLockScreen> {
                             ),
                             icon: const Icon(AppIcons.logOut),
                             label: const Text('Log Out'),
-                          ),
+                          )),
                         ],
                       ),
                     ),
@@ -192,7 +193,7 @@ class _LockContent extends StatelessWidget {
             style: textTheme.bodyLarge,
           ),
           const SizedBox(height: AppSpacing.lg),
-          FilledButton(onPressed: onContinue, child: const Text('Continue')),
+          PressScale(child: FilledButton(onPressed: onContinue, child: const Text('Continue'))),
         ],
       ),
       _LockPhase.prompting => Column(
@@ -218,11 +219,11 @@ class _LockContent extends StatelessWidget {
             style: textTheme.bodyLarge,
           ),
           const SizedBox(height: AppSpacing.lg),
-          FilledButton.icon(
+          PressScale(child: FilledButton.icon(
             onPressed: onRetry,
             icon: const Icon(AppIcons.biometricLock),
             label: const Text('Verify Identity'),
-          ),
+          )),
         ],
       ),
     };

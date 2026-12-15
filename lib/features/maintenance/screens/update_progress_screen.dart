@@ -17,6 +17,7 @@ import '../../../services/api_client.dart';
 import '../widgets/returned_work_notice.dart';
 import '../models/maintenance_task.dart';
 import '../services/maintenance_task_directory.dart';
+import 'package:civic_voice/core/widgets/press_scale.dart';
 
 /// MNT-004 — Update Task Progress.
 ///
@@ -166,14 +167,14 @@ class _UpdateProgressScreenState extends State<UpdateProgressScreen> {
             'Civic Voice will open your phone camera so you can capture real-time completion evidence.',
           ),
           actions: [
-            TextButton(
+            PressScale(child: TextButton(
               onPressed: () => Navigator.of(context).pop(false),
               child: const Text('Not Now'),
-            ),
-            FilledButton(
+            )),
+            PressScale(child: FilledButton(
               onPressed: () => Navigator.of(context).pop(true),
               child: const Text('Allow Camera'),
-            ),
+            )),
           ],
         ),
       ),
@@ -681,7 +682,7 @@ class _UpdateProgressForm extends StatelessWidget {
             const SizedBox(height: AppSpacing.xl),
             SizedBox(
               width: double.infinity,
-              child: FilledButton(
+              child: PressScale(child: FilledButton(
                 onPressed: submitting ? null : onSave,
                 child: BusyLabel(
                   busy: submitting,
@@ -694,22 +695,22 @@ class _UpdateProgressForm extends StatelessWidget {
                         : 'Save Update',
                   ),
                 ),
-              ),
+              )),
             ),
             if (validationError != null) ...[
               const SizedBox(height: AppSpacing.sm),
-              TextButton(
+              PressScale(child: TextButton(
                 onPressed: submitting ? null : onRefresh,
                 child: const Text('Refresh task'),
-              ),
+              )),
             ],
             const SizedBox(height: AppSpacing.sm),
             SizedBox(
               width: double.infinity,
-              child: TextButton(
+              child: PressScale(child: TextButton(
                 onPressed: onDiscard,
                 child: const Text('Discard Draft'),
-              ),
+              )),
             ),
           ],
         ),

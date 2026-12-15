@@ -17,6 +17,7 @@ import '../models/maintenance_task.dart';
 import '../widgets/returned_work_notice.dart';
 import '../services/maintenance_task_directory.dart';
 import '../widgets/maintenance_task_access.dart';
+import 'package:civic_voice/core/widgets/press_scale.dart';
 
 /// MNT-003 — Maintenance Team Task Details.
 ///
@@ -229,11 +230,11 @@ class _TaskDetailsContent extends StatelessWidget {
           if (canUpdate)
             SizedBox(
               width: double.infinity,
-              child: FilledButton.icon(
+              child: PressScale(child: FilledButton.icon(
                 onPressed: onUpdateProgress,
                 icon: const Icon(AppIcons.edit),
                 label: const Text('Update Progress'),
-              ),
+              )),
             )
           else
             Container(
@@ -612,7 +613,7 @@ class _ProblemLocationMapState extends State<_ProblemLocationMap> {
                 Positioned(
                   right: AppSpacing.md,
                   bottom: AppSpacing.md,
-                  child: FilledButton.tonalIcon(
+                  child: PressScale(child: FilledButton.tonalIcon(
                     onPressed: () {
                       if (!ReportLocationMapScreen.valid(
                         task.latitude,
@@ -636,7 +637,7 @@ class _ProblemLocationMapState extends State<_ProblemLocationMap> {
                     },
                     icon: const Icon(AppIcons.navigate),
                     label: const Text('View Map'),
-                  ),
+                  )),
                 ),
               ],
             ),
@@ -680,11 +681,11 @@ class _ProblemLocationMapState extends State<_ProblemLocationMap> {
                 const SizedBox(height: AppSpacing.md),
                 SizedBox(
                   width: double.infinity,
-                  child: OutlinedButton.icon(
+                  child: PressScale(child: OutlinedButton.icon(
                     onPressed: () => _openInMaps(context),
                     icon: const Icon(AppIcons.navigate),
                     label: const Text('Open in Maps'),
-                  ),
+                  )),
                 ),
               ],
             ),

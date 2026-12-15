@@ -2,6 +2,7 @@ import '../widgets/auth_presentation.dart';
 import 'package:flutter/material.dart';
 
 import 'package:civic_voice/core/theme/app_theme.dart';
+import 'package:civic_voice/core/widgets/press_scale.dart';
 
 /// AUTH-002 — a concise introduction to CivicVoice's citizen journey.
 class WelcomeScreen extends StatefulWidget {
@@ -328,13 +329,13 @@ class _OnboardingSkip extends StatelessWidget {
               ignoring: !isVisible,
               child: ExcludeSemantics(
                 excluding: !isVisible,
-                child: TextButton(
+                child: PressScale(child: TextButton(
                   onPressed: onPressed,
                   style: TextButton.styleFrom(
                     foregroundColor: colorScheme.onSurfaceVariant,
                   ),
                   child: const Text('Skip'),
-                ),
+                )),
               ),
             ),
           ),
@@ -390,18 +391,18 @@ class _OnboardingActions extends StatelessWidget {
               switchInCurve: AppMotionCurve.standard,
               switchOutCurve: AppMotionCurve.standard,
               child: currentPage == 1
-                  ? TextButton(
+                  ? PressScale(child: TextButton(
                       key: const ValueKey('previous'),
                       onPressed: onPrevious,
                       child: const Text('Previous'),
-                    )
+                    ))
                   : const SizedBox.shrink(key: ValueKey('no-previous')),
             ),
           ),
           const SizedBox(height: AppSpacing.xs),
           SizedBox(
             width: double.infinity,
-            child: FilledButton(
+            child: PressScale(child: FilledButton(
               onPressed: _isFinalPage ? onGetStarted : onNext,
               child: AnimatedSwitcher(
                 duration: fade,
@@ -412,7 +413,7 @@ class _OnboardingActions extends StatelessWidget {
                   key: ValueKey(_isFinalPage),
                 ),
               ),
-            ),
+            )),
           ),
           // Final actions keep their space on every slide and fade in on
           // Resolve, so nothing below the primary button shifts either.
@@ -430,7 +431,7 @@ class _OnboardingActions extends StatelessWidget {
                     const SizedBox(height: AppSpacing.sm),
                     SizedBox(
                       width: double.infinity,
-                      child: TextButton(
+                      child: PressScale(child: TextButton(
                         onPressed: _isFinalPage ? onContinueAsGuest : null,
                         style: TextButton.styleFrom(
                           foregroundColor: colorScheme.onSurface,
@@ -439,12 +440,12 @@ class _OnboardingActions extends StatelessWidget {
                           ),
                         ),
                         child: const Text('Continue as Guest'),
-                      ),
+                      )),
                     ),
                     const SizedBox(height: AppSpacing.xs),
                     SizedBox(
                       width: double.infinity,
-                      child: TextButton(
+                      child: PressScale(child: TextButton(
                         onPressed: _isFinalPage ? onLogin : null,
                         style: TextButton.styleFrom(
                           foregroundColor: colorScheme.onSurfaceVariant,
@@ -467,7 +468,7 @@ class _OnboardingActions extends StatelessWidget {
                           ),
                           textAlign: TextAlign.center,
                         ),
-                      ),
+                      )),
                     ),
                   ],
                 ),

@@ -10,6 +10,7 @@ import '../../../core/widgets/ghana_refresh_indicator.dart';
 import '../widgets/municipal_scaffold.dart';
 import '../../../widgets/app_state_message.dart';
 import '../widgets/municipal_report_heading.dart';
+import 'package:civic_voice/core/widgets/press_scale.dart';
 
 /// MUN-001 — Municipal Dashboard.
 ///
@@ -502,7 +503,7 @@ class _RecentReportsSection extends StatelessWidget {
               child: Text('Recent Reports', style: textTheme.titleMedium),
             ),
             const SizedBox(width: AppSpacing.xs),
-            TextButton(onPressed: onViewAll, child: const Text('View all')),
+            PressScale(child: TextButton(onPressed: onViewAll, child: const Text('View all'))),
           ],
         ),
         const SizedBox(height: AppSpacing.sm),

@@ -9,6 +9,7 @@ import '../features/citizen/services/notification_permission_service.dart';
 import 'app_state_message.dart';
 import 'confirm_dialog.dart';
 import 'glass_card.dart';
+import 'package:civic_voice/core/widgets/press_scale.dart';
 
 /// Shared notification list content for every module's notification
 /// screen (Admin, Municipal, Maintenance, Ministry, and Citizen Alerts).
@@ -136,10 +137,10 @@ class _NotificationListViewState extends State<NotificationListView>
           if (widget.onClearAll != null && notifications.isNotEmpty) ...[
             Align(
               alignment: Alignment.centerRight,
-              child: TextButton(
+              child: PressScale(child: TextButton(
                 onPressed: _confirmClearAll,
                 child: const Text('Clear all'),
-              ),
+              )),
             ),
             const SizedBox(height: AppSpacing.xs),
           ],
