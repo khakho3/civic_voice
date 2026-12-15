@@ -1,14 +1,20 @@
 import 'package:flutter/material.dart';
 
+import '../../../widgets/civic_filter_chip.dart';
+
+import '../../../widgets/search_filter_list.dart';
+import '../../../widgets/focused_search.dart';
+
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/ghana_refresh_indicator.dart';
 import '../widgets/civic_glass_card.dart';
 import '../models/civic_report.dart';
 import '../services/report_crud_service.dart';
 import '../widgets/civic_app_chrome.dart';
-import 'citizen_alerts_screen.dart';
-import 'citizen_profile_screen.dart';
+import 'citizen_tab_routes.dart';
 import 'create_report_screen.dart';
 import 'report_tracking_screen.dart';
+import 'package:civic_voice/core/widgets/press_scale.dart';
 
 enum _ReportFilter {
   all('All'),
@@ -47,8 +53,13 @@ class _CitizenReportsScreenState extends State<CitizenReportsScreen> {
     super.dispose();
   }
 
-  List<CivicReport> _applyFilters(List<CivicReport> reports) {
-    final query = _searchController.text.trim().toLowerCase();
+  List<CivicReport> _applyFilters(
+    List<CivicReport> reports, {
+    String? queryOverride,
+  }) {
+    final query = (queryOverride ?? _searchController.text)
+        .trim()
+        .toLowerCase();
 
     return reports.where((report) {
       final matchesFilter = switch (_filter) {
@@ -77,22 +88,24 @@ class _CitizenReportsScreenState extends State<CitizenReportsScreen> {
   }
 
   void _openCreateReport() {
-    Navigator.of(context).pushNamedAndRemoveUntil(
-      CreateReportScreen.routeName,
-      (route) => route.isFirst,
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        settings: const RouteSettings(name: CreateReportScreen.routeName),
+        builder: (_) => const CreateReportScreen(returnToReports: true),
+      ),
     );
   }
 
   void _openAlerts() {
-    Navigator.of(context).pushNamedAndRemoveUntil(
-      CitizenAlertsScreen.routeName,
+    Navigator.of(context).pushAndRemoveUntil(
+      citizenAlertsTabRoute(context),
       (route) => route.isFirst,
     );
   }
 
   void _openProfile() {
-    Navigator.of(context).pushNamedAndRemoveUntil(
-      CitizenProfileScreen.routeName,
+    Navigator.of(context).pushAndRemoveUntil(
+      citizenProfileTabRoute(context),
       (route) => route.isFirst,
     );
   }
@@ -110,43 +123,83 @@ class _CitizenReportsScreenState extends State<CitizenReportsScreen> {
       body: Stack(
         children: [
           Positioned.fill(
-            child: ValueListenableBuilder<List<CivicReport>>(
-              valueListenable: ReportCrudService.instance.reports,
-              builder: (context, reports, _) {
-                final visibleReports = _applyFilters(reports);
-                final chromeInset = civicContentPadding(context);
+            child: GhanaRefreshIndicator(
+              onRefresh: ReportCrudService.instance.refresh,
+              // CivicTopBar paints on top of this Positioned.fill (a later
+              // sibling in the outer Stack), so without this the pull
+              // indicator would grow in from behind it, invisible until it
+              // grew past the header's own height.
+              topOffset: civicContentPadding(context).top,
+              child: ValueListenableBuilder<List<CivicReport>>(
+                valueListenable: ReportCrudService.instance.reports,
+                builder: (context, reports, _) {
+                  final visibleReports = _applyFilters(reports);
+                  final chromeInset = civicContentPadding(context);
 
-                return ListView(
-                  padding: EdgeInsets.fromLTRB(
-                    horizontalPadding,
-                    chromeInset.top + AppSpacing.xl,
-                    horizontalPadding,
-                    chromeInset.bottom + AppSpacing.xl,
-                  ),
-                  children: [
-                    const _ReportsIntro(),
-                    const SizedBox(height: AppSpacing.lg),
-                    _ReportsStatsRow(reports: reports),
-                    const SizedBox(height: AppSpacing.lg),
-                    _ReportsSearchField(controller: _searchController),
-                    const SizedBox(height: AppSpacing.md),
-                    _ReportFilterBar(
-                      selected: _filter,
-                      onSelected: (filter) => setState(() => _filter = filter),
+                  return Padding(
+                    padding: EdgeInsets.only(top: chromeInset.top),
+                    child: SearchFilterList(
+                      header: SearchFilterHeader(
+                        screenKey: 'citizen-reports',
+                        hintText: 'Search your reports',
+                        query: _searchController.text,
+                        onQueryChanged: (value) =>
+                            _searchController.text = value,
+                        results: (term) => [
+                          for (final item in _applyFilters(
+                            reports,
+                            queryOverride: term,
+                          ))
+                            FocusedSearchResult(
+                              title: item.title,
+                              subtitle: item.referenceNumber,
+                              onSelected: () => Navigator.of(context).push(
+                                MaterialPageRoute<void>(
+                                  builder: (_) =>
+                                      ReportTrackingScreen(reportId: item.id),
+                                ),
+                              ),
+                            ),
+                        ],
+                        filters: _ReportFilterBar(
+                          selected: _filter,
+                          onSelected: (filter) =>
+                              setState(() => _filter = filter),
+                        ),
+                      ),
+                      child: ListView(
+                        // Stays draggable even when a short list fits the
+                        // viewport — otherwise pull-to-refresh silently
+                        // wouldn't trigger whenever there are few reports.
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        padding: EdgeInsets.fromLTRB(
+                          horizontalPadding,
+                          AppSpacing.md,
+                          horizontalPadding,
+                          chromeInset.bottom + AppSpacing.xl,
+                        ),
+                        children: [
+                          const _ReportsIntro(),
+                          const SizedBox(height: AppSpacing.lg),
+                          _ReportsStatsRow(reports: reports),
+                          const SizedBox(height: AppSpacing.lg),
+                          if (reports.isEmpty)
+                            _ReportsEmptyState(
+                              onCreateReport: _openCreateReport,
+                            )
+                          else if (visibleReports.isEmpty)
+                            const _NoFilteredReports()
+                          else
+                            for (final report in visibleReports) ...[
+                              _ReportHistoryCard(report: report),
+                              const SizedBox(height: AppSpacing.md),
+                            ],
+                        ],
+                      ),
                     ),
-                    const SizedBox(height: AppSpacing.lg),
-                    if (reports.isEmpty)
-                      _ReportsEmptyState(onCreateReport: _openCreateReport)
-                    else if (visibleReports.isEmpty)
-                      const _NoFilteredReports()
-                    else
-                      for (final report in visibleReports) ...[
-                        _ReportHistoryCard(report: report),
-                        const SizedBox(height: AppSpacing.md),
-                      ],
-                  ],
-                );
-              },
+                  );
+                },
+              ),
             ),
           ),
           const Align(
@@ -177,35 +230,6 @@ class _CitizenReportsScreenState extends State<CitizenReportsScreen> {
   }
 }
 
-class _ReportsSearchField extends StatelessWidget {
-  const _ReportsSearchField({required this.controller});
-
-  final TextEditingController controller;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-
-    return TextField(
-      controller: controller,
-      textInputAction: TextInputAction.search,
-      style: theme.textTheme.bodySmall,
-      decoration: InputDecoration(
-        isDense: true,
-        prefixIcon: const Icon(AppIcons.search, size: AppIconSize.md),
-        hintText: 'Search your reports',
-        suffixIcon: controller.text.isEmpty
-            ? null
-            : IconButton(
-                tooltip: 'Clear search',
-                onPressed: controller.clear,
-                icon: const Icon(AppIcons.close),
-              ),
-      ),
-    );
-  }
-}
-
 class _ReportFilterBar extends StatelessWidget {
   const _ReportFilterBar({required this.selected, required this.onSelected});
 
@@ -214,35 +238,22 @@ class _ReportFilterBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: Row(
-        children: [
-          for (final filter in _ReportFilter.values) ...[
-            ChoiceChip(
-              selected: selected == filter,
-              onSelected: (_) => onSelected(filter),
-              label: Text(filter.label),
-              labelStyle: theme.textTheme.labelSmall?.copyWith(
-                color: selected == filter
-                    ? Colors.white
-                    : theme.colorScheme.secondary,
-                fontWeight: AppFontWeight.semiBold,
+    return SizedBox(
+      height: 48,
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          children: [
+            for (final filter in _ReportFilter.values) ...[
+              CivicFilterChip(
+                selected: selected == filter,
+                onTap: () => onSelected(filter),
+                label: filter.label,
               ),
-              showCheckmark: false,
-              selectedColor: AppColors.primary,
-              backgroundColor: theme.colorScheme.surfaceContainerLow,
-              side: BorderSide(
-                color: selected == filter
-                    ? AppColors.primary
-                    : theme.colorScheme.outlineVariant,
-              ),
-            ),
-            const SizedBox(width: AppSpacing.sm),
+              const SizedBox(width: AppSpacing.sm),
+            ],
           ],
-        ],
+        ),
       ),
     );
   }
@@ -253,81 +264,104 @@ class _ReportHistoryCard extends StatelessWidget {
 
   final CivicReport report;
 
+  void _openTracking(BuildContext context) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ReportTrackingScreen(reportId: report.id),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final statusColor = report.status.color;
+    final reference = report.referenceNumber.isEmpty
+        ? 'Reference pending'
+        : report.referenceNumber;
+    final semanticLabel =
+        'Open report ${report.title}. Location: ${report.location}. '
+        'Status: ${report.status.label}. '
+        'Progress: ${report.status.progressPercent}%. Reference: $reference.';
 
-    return CivicGlassCard(
-      borderRadius: AppRadius.allLg,
-      padding: const EdgeInsets.all(AppSpacing.md),
-      backgroundColor: theme.colorScheme.surfaceContainerLow,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: Column(
+    return Semantics(
+      key: ValueKey('report-history-card-${report.id}'),
+      container: true,
+      button: true,
+      label: semanticLabel,
+      hint: 'Opens report tracking',
+      onTap: () => _openTracking(context),
+      excludeSemantics: true,
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: AppRadius.allLg,
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          borderRadius: AppRadius.allLg,
+          onTap: () => _openTracking(context),
+          child: Ink(
+            decoration: BoxDecoration(
+              color: theme.colorScheme.surface,
+              borderRadius: AppRadius.allLg,
+              border: Border.all(color: theme.colorScheme.outlineVariant),
+            ),
+            padding: const EdgeInsets.all(AppSpacing.md),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      report.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: AppFontWeight.bold,
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            report.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.titleMedium?.copyWith(
+                              fontWeight: AppFontWeight.bold,
+                            ),
+                          ),
+                          const SizedBox(height: AppSpacing.xs),
+                          _ReportInfoLine(
+                            icon: AppIcons.location,
+                            label: report.location,
+                          ),
+                        ],
                       ),
                     ),
-                    const SizedBox(height: AppSpacing.xs),
-                    _ReportInfoLine(
-                      icon: AppIcons.location,
-                      label: report.location,
+                    _StatusPill(label: report.status.label, color: statusColor),
+                  ],
+                ),
+                const SizedBox(height: AppSpacing.md),
+                _ReportProgress(status: report.status),
+                const SizedBox(height: AppSpacing.md),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        reference,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: theme.colorScheme.secondary,
+                          fontWeight: AppFontWeight.semiBold,
+                        ),
+                      ),
+                    ),
+                    Icon(
+                      AppIcons.chevronRight,
+                      size: AppIconSize.md,
+                      color: theme.colorScheme.secondary,
                     ),
                   ],
                 ),
-              ),
-              _StatusPill(label: report.status.label, color: statusColor),
-            ],
+              ],
+            ),
           ),
-          const SizedBox(height: AppSpacing.md),
-          _ReportProgress(status: report.status),
-          const SizedBox(height: AppSpacing.md),
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  report.referenceNumber.isEmpty
-                      ? 'Reference pending'
-                      : report.referenceNumber,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: theme.colorScheme.secondary,
-                    fontWeight: AppFontWeight.semiBold,
-                  ),
-                ),
-              ),
-              FilledButton(
-                onPressed: () {
-                  Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => ReportTrackingScreen(reportId: report.id),
-                    ),
-                  );
-                },
-                style: FilledButton.styleFrom(
-                  minimumSize: const Size(104, 42),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpacing.md,
-                  ),
-                ),
-                child: const Text('View Report'),
-              ),
-            ],
-          ),
-        ],
+        ),
       ),
     );
   }
@@ -498,14 +532,7 @@ class _ReportProgress extends StatelessWidget {
   final ReportStatus status;
 
   double get _progress {
-    return switch (status) {
-      ReportStatus.submitted => 0.2,
-      ReportStatus.underReview => 0.4,
-      ReportStatus.assigned => 0.6,
-      ReportStatus.inProgress => 0.72,
-      ReportStatus.resolved => 1,
-      ReportStatus.rejected => 1,
-    };
+    return status.progressPercent / 100;
   }
 
   @override
@@ -571,9 +598,9 @@ class _ReportsEmptyState extends StatelessWidget {
               color: AppColors.primary.withValues(alpha: 0.1),
               shape: BoxShape.circle,
             ),
-            child: const Icon(
+            child: Icon(
               AppIcons.empty,
-              color: AppColors.primary,
+              color: AppSemanticColors.of(context).actionText,
               size: AppIconSize.lg,
             ),
           ),
@@ -588,10 +615,10 @@ class _ReportsEmptyState extends StatelessWidget {
           const SizedBox(height: AppSpacing.lg),
           SizedBox(
             width: double.infinity,
-            child: FilledButton(
+            child: PressScale(child: FilledButton(
               onPressed: onCreateReport,
               child: const Text('Create Report'),
-            ),
+            )),
           ),
         ],
       ),
@@ -609,7 +636,10 @@ class _NoFilteredReports extends StatelessWidget {
     return CivicGlassCard(
       child: Row(
         children: [
-          const Icon(AppIcons.search, color: AppColors.primary),
+          Icon(
+            AppIcons.search,
+            color: AppSemanticColors.of(context).actionText,
+          ),
           const SizedBox(width: AppSpacing.md),
           Expanded(
             child: Text(

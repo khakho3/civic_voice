@@ -1,11 +1,20 @@
+import '../../../widgets/validation_attention.dart';
 import 'package:flutter/material.dart';
+import '../../../widgets/busy_indicator.dart';
+
+import '../../../widgets/search_filter_list.dart';
+import '../../../widgets/focused_search.dart';
 
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/ghana_refresh_indicator.dart';
 import '../../../models/assembly.dart';
+import '../../../models/ghana_assemblies_data.dart';
 import '../../../models/region.dart';
+import '../../../widgets/app_dropdown_field.dart';
 import '../../../widgets/app_state_message.dart';
 import '../../../widgets/confirm_dialog.dart';
 import '../../../widgets/glass_card.dart';
+import '../../../widgets/glass_fab.dart';
 import '../../../widgets/kebab_menu_button.dart';
 import '../models/admin_maintenance_team_data.dart';
 import '../models/admin_user_management_data.dart';
@@ -13,7 +22,7 @@ import '../services/admin_maintenance_team_directory.dart';
 import '../services/admin_session.dart';
 import '../services/admin_user_directory.dart';
 import '../widgets/admin_scaffold.dart';
-import '../widgets/region_assembly_picker.dart';
+import 'package:civic_voice/core/widgets/press_scale.dart';
 
 enum AdminMaintenanceTeamsViewState {
   loading,
@@ -73,13 +82,14 @@ class _AdminMaintenanceTeamsScreenState
     super.dispose();
   }
 
-  void _retry() {
-    setState(() => _state = AdminMaintenanceTeamsViewState.loading);
-    Future.delayed(AppMotionDuration.moderate, () {
-      if (mounted) {
-        setState(() => _state = AdminMaintenanceTeamsViewState.loaded);
-      }
-    });
+  Future<void> _retry() async {
+    setState(() => _state = AdminMaintenanceTeamsViewState.loaded);
+    try {
+      await MaintenanceTeamDirectory.instance.refreshForAdmin();
+    } catch (_) {
+      // The directory keeps its previous confirmed data and exposes the
+      // failed/unavailable state to the loaded view below.
+    }
   }
 
   void _clearFilters() {
@@ -99,6 +109,7 @@ class _AdminMaintenanceTeamsScreenState
         _state == AdminMaintenanceTeamsViewState.noResults;
     return AdminScaffold(
       selectedTab: AdminTab.maintenance,
+      activeDrawerDestination: AdminDrawerDestination.maintenanceTeams,
       headerTitle: 'Maintenance Teams',
       onTabSelected: _handleTab,
       onOpenRoleManagement: widget.onNavigateToRoles,
@@ -114,11 +125,10 @@ class _AdminMaintenanceTeamsScreenState
               right: AppSpacing.md,
               bottom:
                   AdminScaffold.contentPadding(context).bottom + AppSpacing.md,
-              child: FloatingActionButton(
-                heroTag: 'admin-create-maintenance-team',
+              child: GlassFab(
                 tooltip: 'Create maintenance team',
                 onPressed: widget.onCreateTeam,
-                child: const Icon(AppIcons.add),
+                icon: AppIcons.add,
               ),
             ),
         ],
@@ -137,28 +147,58 @@ class _AdminMaintenanceTeamsScreenState
   Widget _buildBody(BuildContext context, bool chromeEnabled) {
     return switch (_state) {
       AdminMaintenanceTeamsViewState.loading => const _LoadingSkeleton(),
-      AdminMaintenanceTeamsViewState.loaded =>
-        ValueListenableBuilder<List<MaintenanceTeam>>(
-          valueListenable: MaintenanceTeamDirectory.instance.teams,
-          builder: (context, teams, _) {
-            return _TeamListView(
-              teams: AdminSession.instance.visibleTeams(teams),
-              query: _query,
-              region: _region,
-              assembly: _assembly,
-              searchController: _searchController,
-              onQueryChanged: (value) => setState(() => _query = value),
-              onRegionChanged: (region) => setState(() {
-                _region = region;
-                _assembly = null;
-              }),
-              onAssemblyChanged: (assembly) =>
-                  setState(() => _assembly = assembly),
-              onClearFilters: _clearFilters,
-              onOpenTeam: widget.onOpenTeamDetails,
-            );
-          },
+      AdminMaintenanceTeamsViewState.loaded => GhanaRefreshIndicator(
+        onRefresh: MaintenanceTeamDirectory.instance.refreshForAdmin,
+        // The header paints on top of this content (a later sibling in
+        // AdminScaffold's own Stack); _TeamListView's own top SizedBox
+        // pushes its content down but doesn't move where
+        // GhanaRefreshIndicator itself anchors its star/bar.
+        topOffset: AdminScaffold.contentPadding(context).top,
+        child: ValueListenableBuilder<MaintenanceTeamDirectoryState>(
+          valueListenable: MaintenanceTeamDirectory.instance.state,
+          builder: (context, directoryState, _) =>
+              ValueListenableBuilder<List<MaintenanceTeam>>(
+                valueListenable: MaintenanceTeamDirectory.instance.teams,
+                builder: (context, teams, _) {
+                  if (directoryState ==
+                          MaintenanceTeamDirectoryState.unavailable &&
+                      teams.isEmpty) {
+                    return _DirectoryUnavailableMessage(
+                      onRetry:
+                          MaintenanceTeamDirectory.instance.canRefreshForAdmin
+                          ? _retry
+                          : null,
+                    );
+                  }
+                  if (directoryState == MaintenanceTeamDirectoryState.loading &&
+                      teams.isEmpty) {
+                    return const _LoadingSkeleton();
+                  }
+                  return _TeamListView(
+                    teams: AdminSession.instance.visibleTeams(teams),
+                    query: _query,
+                    region: _region,
+                    assembly: _assembly,
+                    searchController: _searchController,
+                    staleDataMessage:
+                        directoryState == MaintenanceTeamDirectoryState.failed
+                        ? 'The latest team data could not be refreshed. '
+                              'Showing previously loaded records.'
+                        : null,
+                    onQueryChanged: (value) => setState(() => _query = value),
+                    onRegionChanged: (region) => setState(() {
+                      _region = region;
+                      _assembly = null;
+                    }),
+                    onAssemblyChanged: (assembly) =>
+                        setState(() => _assembly = assembly),
+                    onClearFilters: _clearFilters,
+                    onOpenTeam: widget.onOpenTeamDetails,
+                  );
+                },
+              ),
         ),
+      ),
       _ => Column(
         children: [
           SizedBox(height: AdminScaffold.contentPadding(context).top),
@@ -166,21 +206,29 @@ class _AdminMaintenanceTeamsScreenState
             controller: _searchController,
             enabled: chromeEnabled,
             query: _query,
-            region: _region,
-            assembly: _assembly,
             onQueryChanged: chromeEnabled
                 ? (value) => setState(() => _query = value)
                 : null,
-            onRegionChanged: chromeEnabled
-                ? (region) => setState(() {
-                    _region = region;
-                    _assembly = null;
-                  })
-                : null,
-            onAssemblyChanged: chromeEnabled
-                ? (assembly) => setState(() => _assembly = assembly)
-                : null,
           ),
+          if (chromeEnabled && AdminSession.instance.isSuperAdmin)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.md,
+                0,
+                AppSpacing.md,
+                AppSpacing.sm,
+              ),
+              child: _MaintenanceTeamsJurisdictionPicker(
+                region: _region,
+                assembly: _assembly,
+                onRegionChanged: (region) => setState(() {
+                  _region = region;
+                  _assembly = null;
+                }),
+                onAssemblyChanged: (assembly) =>
+                    setState(() => _assembly = assembly),
+              ),
+            ),
           Expanded(
             child: _StateMessage(
               state: _state,
@@ -237,7 +285,11 @@ class _AdminMaintenanceTeamFormScreenState
   late String? _leadUserId = widget.team?.leadUserId;
   String _memberQuery = '';
   String? _nameError;
+  String? _regionError;
   String? _assemblyError;
+  bool _saving = false;
+  bool _discardDialogOpen = false;
+  bool _closing = false;
 
   bool get _editing => widget.team != null;
 
@@ -259,38 +311,70 @@ class _AdminMaintenanceTeamFormScreenState
     if (original == null) {
       return _nameController.text.trim().isNotEmpty ||
           _assembly != null ||
-          _selectedMemberIds.isNotEmpty;
+          _selectedMemberIds.isNotEmpty ||
+          _leadUserId != null;
     }
     return _nameController.text.trim() != original.name ||
         _assembly?.name != original.assembly.name ||
         _assembly?.region != original.assembly.region ||
-        !_sameIds(_selectedMemberIds, original.memberUserIds);
+        !_sameIds(_selectedMemberIds, original.memberUserIds) ||
+        _leadUserId != original.leadUserId;
   }
 
   Future<void> _cancel() async {
+    if (_saving || _discardDialogOpen || _closing) return;
     if (_dirty) {
+      setState(() => _discardDialogOpen = true);
       final confirmed = await showConfirmDialog(
         context,
         title: 'Discard team changes?',
         message: 'The team details you entered will be lost.',
         confirmLabel: 'Discard',
+        cancelLabel: 'Keep Editing',
         destructive: true,
       );
-      if (!confirmed || !mounted) return;
+      if (!mounted) return;
+      setState(() => _discardDialogOpen = false);
+      if (!confirmed) return;
     }
-    widget.onClose?.call();
+    await _closeRoute();
+  }
+
+  /// Lets the route owner's existing `onClose` callback perform its one
+  /// deliberate pop after the dirty-form guard has accepted it.  Without this
+  /// short-lived state, a `maybePop` callback would be re-intercepted by the
+  /// [PopScope] below and could reopen the discard dialog.
+  Future<void> _closeRoute() async {
+    if (!mounted || _closing) return;
+    setState(() => _closing = true);
+    await WidgetsBinding.instance.endOfFrame;
+    if (!mounted) return;
+    final close = widget.onClose;
+    if (close != null) {
+      close();
+    } else {
+      Navigator.of(context).pop();
+    }
   }
 
   Future<void> _save() async {
     final name = _nameController.text.trim();
     final errors = <String, String>{};
     if (name.isEmpty) errors['name'] = 'Team name is required';
-    if (_assembly == null) errors['assembly'] = 'Select an assembly';
+    if (_assembly == null) {
+      errors[_region == null ? 'region' : 'assembly'] = _region == null
+          ? 'Select a region first'
+          : 'Select an assembly';
+    }
     setState(() {
       _nameError = errors['name'];
       _assemblyError = errors['assembly'];
+      _regionError = errors['region'];
     });
-    if (errors.isNotEmpty || _assembly == null) return;
+    if (errors.isNotEmpty || _assembly == null) {
+      ValidationAttention.firstError(context);
+      return;
+    }
 
     final confirmed = await showConfirmDialog(
       context,
@@ -302,6 +386,7 @@ class _AdminMaintenanceTeamFormScreenState
     );
     if (!confirmed || !mounted) return;
 
+    setState(() => _saving = true);
     try {
       if (_editing) {
         await MaintenanceTeamDirectory.instance.updateTeamOnServer(
@@ -322,150 +407,179 @@ class _AdminMaintenanceTeamFormScreenState
       }
     } catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(error.toString())),
-      );
+      setState(() => _saving = false);
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(error.toString())));
       return;
     }
-    widget.onClose?.call();
+    await _closeRoute();
   }
 
   @override
   Widget build(BuildContext context) {
     final session = AdminSession.instance;
     final locked = !session.isSuperAdmin;
-    return AdminScaffold(
-      selectedTab: AdminTab.maintenance,
-      headerTitle: _editing ? 'Edit Team' : 'Create Team',
-      onTabSelected: _handleTab,
-      onOpenRoleManagement: widget.onNavigateToRoles,
-      onOpenMaintenanceTeams: widget.onClose,
-      onOpenProfile: widget.onOpenProfile,
-      onNotificationsTap: widget.onNotificationsTap,
-      hideBottomNav: true,
-      body: ValueListenableBuilder<List<MaintenanceTeam>>(
-        valueListenable: MaintenanceTeamDirectory.instance.teams,
-        builder: (context, teams, _) {
-          final assignedElsewhere = <String>{
-            for (final team in teams)
-              if (team.teamId != widget.team?.teamId) ...team.memberUserIds,
-          };
-          return ValueListenableBuilder<List<AdminUserItem>>(
-            valueListenable: AdminUserDirectory.instance.users,
-            builder: (context, users, _) {
-              final eligible = _assembly == null
-                  ? const <AdminUserItem>[]
-                  : session
-                        .eligibleMaintenanceMembers(users, _assembly!)
-                        .where(
-                          (user) => !assignedElsewhere.contains(user.userId),
-                        )
-                        .where((user) => user.matchesSearch(_memberQuery))
-                        .toList();
-              return ListView(
-                padding: EdgeInsets.fromLTRB(
-                  AppSpacing.md,
-                  AdminScaffold.contentPadding(context).top + AppSpacing.md,
-                  AppSpacing.md,
-                  MediaQuery.paddingOf(context).bottom + AppSpacing.xl,
-                ),
-                children: [
-                  _Section(
-                    icon: AppIcons.maintenanceTeam,
-                    title: 'Team Details',
-                    child: Column(
-                      children: [
-                        _TextField(
-                          label: 'Team Name',
-                          controller: _nameController,
-                          errorText: _nameError,
-                          onChanged: (_) => setState(() => _nameError = null),
-                        ),
-                        const SizedBox(height: AppSpacing.sm),
-                        if (locked)
-                          _ReadOnlyField(
-                            label: 'Assembly',
-                            value: session.assembly?.fullName ?? 'Not assigned',
+    return PopScope(
+      // System Back is routed through the same guard as Cancel and the header
+      // Back affordance. [_closeRoute] enables the one intentional route pop
+      // only after the user accepts discarding changes.
+      canPop: _closing,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _cancel();
+      },
+      child: AdminScaffold(
+        selectedTab: AdminTab.maintenance,
+        activeDrawerDestination: AdminDrawerDestination.maintenanceTeams,
+        headerTitle: _editing ? 'Edit Team' : 'Create Team',
+        onTabSelected: _handleTab,
+        onOpenRoleManagement: widget.onNavigateToRoles,
+        onOpenMaintenanceTeams: _cancel,
+        onOpenProfile: widget.onOpenProfile,
+        onNotificationsTap: widget.onNotificationsTap,
+        onBack: _cancel,
+        hideBottomNav: true,
+        body: ValueListenableBuilder<List<MaintenanceTeam>>(
+          valueListenable: MaintenanceTeamDirectory.instance.teams,
+          builder: (context, teams, _) {
+            final assignedElsewhere = <String>{
+              for (final team in teams)
+                if (team.teamId != widget.team?.teamId) ...team.memberUserIds,
+            };
+            return ValueListenableBuilder<List<AdminUserItem>>(
+              valueListenable: AdminUserDirectory.instance.users,
+              builder: (context, users, _) {
+                final eligible = _assembly == null
+                    ? const <AdminUserItem>[]
+                    : session
+                          .eligibleMaintenanceMembers(users, _assembly!)
+                          .where(
+                            (user) => !assignedElsewhere.contains(user.userId),
                           )
-                        else
-                          RegionAssemblyPicker(
-                            region: _region,
-                            assembly: _assembly,
-                            assemblyErrorText: _assemblyError,
-                            onRegionChanged: (region) => setState(() {
-                              _region = region;
-                              _assembly = null;
-                              _selectedMemberIds = {};
-                              _assemblyError = null;
-                            }),
-                            onAssemblyChanged: (assembly) => setState(() {
-                              _assembly = assembly;
-                              _selectedMemberIds = {};
-                              _assemblyError = null;
-                            }),
+                          .where((user) => user.matchesSearch(_memberQuery))
+                          .toList();
+                return ListView(
+                  padding: EdgeInsets.fromLTRB(
+                    AppSpacing.md,
+                    AdminScaffold.contentPadding(context).top + AppSpacing.md,
+                    AppSpacing.md,
+                    MediaQuery.paddingOf(context).bottom + AppSpacing.xl,
+                  ),
+                  children: [
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _Section(
+                          icon: AppIcons.maintenanceTeam,
+                          title: 'Team Details',
+                          child: Column(
+                            children: [
+                              _TextField(
+                                label: 'Team Name',
+                                controller: _nameController,
+                                errorText: _nameError,
+                                onChanged: (_) =>
+                                    setState(() => _nameError = null),
+                              ),
+                              const SizedBox(height: AppSpacing.sm),
+                              if (locked)
+                                _ReadOnlyField(
+                                  label: 'Assembly',
+                                  value:
+                                      session.assembly?.fullName ??
+                                      'Not assigned',
+                                )
+                              else
+                                _MaintenanceTeamsJurisdictionPicker(
+                                  region: _region,
+                                  assembly: _assembly,
+                                  regionErrorText: _regionError,
+                                  assemblyErrorText: _assemblyError,
+                                  onRegionChanged: (region) => setState(() {
+                                    _region = region;
+                                    _assembly = null;
+                                    _selectedMemberIds = {};
+                                    _leadUserId = null;
+                                    _assemblyError = null;
+                                    _regionError = null;
+                                  }),
+                                  onAssemblyChanged: (assembly) => setState(() {
+                                    _assembly = assembly;
+                                    _selectedMemberIds = {};
+                                    _leadUserId = null;
+                                    _assemblyError = null;
+                                    _regionError = null;
+                                  }),
+                                ),
+                            ],
                           ),
+                        ),
+                        const SizedBox(height: AppSpacing.lg),
+                        _Section(
+                          icon: AppIcons.team,
+                          title: 'Members',
+                          child: _MemberPicker(
+                            controller: _memberSearchController,
+                            users: eligible,
+                            selectedIds: _selectedMemberIds,
+                            leadUserId: _leadUserId,
+                            queryEnabled: _assembly != null,
+                            onQueryChanged: (value) =>
+                                setState(() => _memberQuery = value),
+                            onToggle: (user) => setState(() {
+                              if (_selectedMemberIds.contains(user.userId)) {
+                                _selectedMemberIds.remove(user.userId);
+                                if (_leadUserId == user.userId) {
+                                  // First remaining member (Set is insertion-
+                                  // ordered) inherits the lead — a team a lead
+                                  // just left shouldn't silently have none.
+                                  _leadUserId = _selectedMemberIds.isEmpty
+                                      ? null
+                                      : _selectedMemberIds.first;
+                                }
+                              } else {
+                                _selectedMemberIds.add(user.userId);
+                                // First person ticked becomes lead by default;
+                                // reassign explicitly via the crown button.
+                                _leadUserId ??= user.userId;
+                              }
+                            }),
+                            onSetLead: (user) =>
+                                setState(() => _leadUserId = user.userId),
+                          ),
+                        ),
+                        const SizedBox(height: AppSpacing.lg),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: PressScale(child: OutlinedButton(
+                                onPressed: _saving ? null : _cancel,
+                                child: const Text('Cancel'),
+                              )),
+                            ),
+                            const SizedBox(width: AppSpacing.sm),
+                            Expanded(
+                              child: PressScale(child: FilledButton(
+                                onPressed: _saving ? null : _save,
+                                child: BusyLabel(
+                                  busy: _saving,
+                                  busyLabel: 'Saving team',
+                                  child: Text(
+                                    _editing ? 'Save Changes' : 'Create Team',
+                                  ),
+                                ),
+                              )),
+                            ),
+                          ],
+                        ),
                       ],
                     ),
-                  ),
-                  const SizedBox(height: AppSpacing.lg),
-                  _Section(
-                    icon: AppIcons.team,
-                    title: 'Members',
-                    child: _MemberPicker(
-                      controller: _memberSearchController,
-                      users: eligible,
-                      selectedIds: _selectedMemberIds,
-                      leadUserId: _leadUserId,
-                      queryEnabled: _assembly != null,
-                      onQueryChanged: (value) =>
-                          setState(() => _memberQuery = value),
-                      onToggle: (user) => setState(() {
-                        if (_selectedMemberIds.contains(user.userId)) {
-                          _selectedMemberIds.remove(user.userId);
-                          if (_leadUserId == user.userId) {
-                            // First remaining member (Set is insertion-
-                            // ordered) inherits the lead — a team a lead
-                            // just left shouldn't silently have none.
-                            _leadUserId = _selectedMemberIds.isEmpty
-                                ? null
-                                : _selectedMemberIds.first;
-                          }
-                        } else {
-                          _selectedMemberIds.add(user.userId);
-                          // First person ticked becomes lead by default;
-                          // reassign explicitly via the crown button.
-                          _leadUserId ??= user.userId;
-                        }
-                      }),
-                      onSetLead: (user) =>
-                          setState(() => _leadUserId = user.userId),
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.lg),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: OutlinedButton(
-                          onPressed: _cancel,
-                          child: const Text('Cancel'),
-                        ),
-                      ),
-                      const SizedBox(width: AppSpacing.sm),
-                      Expanded(
-                        child: FilledButton(
-                          onPressed: _save,
-                          child: Text(
-                            _editing ? 'Save Changes' : 'Create Team',
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              );
-            },
-          );
-        },
+                  ],
+                );
+              },
+            );
+          },
+        ),
       ),
     );
   }
@@ -557,6 +671,7 @@ class _TeamListView extends StatelessWidget {
     required this.onRegionChanged,
     required this.onAssemblyChanged,
     required this.onClearFilters,
+    this.staleDataMessage,
     this.onOpenTeam,
   });
 
@@ -569,6 +684,7 @@ class _TeamListView extends StatelessWidget {
   final ValueChanged<Region?> onRegionChanged;
   final ValueChanged<Assembly?> onAssemblyChanged;
   final VoidCallback onClearFilters;
+  final String? staleDataMessage;
   final ValueChanged<MaintenanceTeam>? onOpenTeam;
 
   @override
@@ -586,41 +702,72 @@ class _TeamListView extends StatelessWidget {
     return Column(
       children: [
         SizedBox(height: AdminScaffold.contentPadding(context).top),
-        _TeamsChrome(
-          controller: searchController,
-          enabled: true,
-          query: query,
-          region: region,
-          assembly: assembly,
-          onQueryChanged: onQueryChanged,
-          onRegionChanged: onRegionChanged,
-          onAssemblyChanged: onAssemblyChanged,
-        ),
         Expanded(
-          child: ListView(
-            padding: EdgeInsets.fromLTRB(
-              AppSpacing.md,
-              0,
-              AppSpacing.md,
-              bottomInset + AppSpacing.xl,
-            ),
-            children: [
-              if (teams.isEmpty)
-                const _NoTeamsInScopeHint()
-              else if (filtered.isEmpty)
-                _InlineEmptyHint(onClear: onClearFilters)
-              else
-                for (final team in filtered)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-                    child: _TeamCard(
-                      team: team,
-                      onTap: onOpenTeam == null
+          child: SearchFilterList.builder(
+            headerBuilder: (compact) => _TeamsChrome(
+              compact: compact,
+              controller: searchController,
+              enabled: true,
+              query: query,
+              onQueryChanged: onQueryChanged,
+              results: (term) => [
+                for (final team in teams)
+                  if (team.matchesSearch(term) &&
+                      (region == null || team.region == region) &&
+                      (assembly == null ||
+                          (team.assembly.name == assembly!.name &&
+                              team.assembly.region == assembly!.region)))
+                    FocusedSearchResult(
+                      title: team.name,
+                      subtitle: team.teamId,
+                      onSelected: onOpenTeam == null
                           ? null
                           : () => onOpenTeam!(team),
                     ),
+              ],
+            ),
+            child: ListView(
+              // Stays draggable even when a short/filtered list fits the
+              // viewport — otherwise pull-to-refresh silently wouldn't
+              // trigger.
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: EdgeInsets.fromLTRB(
+                AppSpacing.md,
+                0,
+                AppSpacing.md,
+                bottomInset + AppSpacing.xl,
+              ),
+              children: [
+                if (AdminSession.instance.isSuperAdmin) ...[
+                  _MaintenanceTeamsJurisdictionPicker(
+                    region: region,
+                    assembly: assembly,
+                    onRegionChanged: onRegionChanged,
+                    onAssemblyChanged: onAssemblyChanged,
                   ),
-            ],
+                  const SizedBox(height: AppSpacing.md),
+                ],
+                if (staleDataMessage != null) ...[
+                  _RefreshFailureHint(message: staleDataMessage!),
+                  const SizedBox(height: AppSpacing.md),
+                ],
+                if (teams.isEmpty)
+                  const _NoTeamsInScopeHint()
+                else if (filtered.isEmpty)
+                  _InlineEmptyHint(onClear: onClearFilters)
+                else
+                  for (final team in filtered)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                      child: _TeamCard(
+                        team: team,
+                        onTap: onOpenTeam == null
+                            ? null
+                            : () => onOpenTeam!(team),
+                      ),
+                    ),
+              ],
+            ),
           ),
         ),
       ],
@@ -633,73 +780,91 @@ class _TeamsChrome extends StatelessWidget {
     required this.controller,
     required this.enabled,
     required this.query,
-    required this.region,
-    required this.assembly,
     this.onQueryChanged,
-    this.onRegionChanged,
-    this.onAssemblyChanged,
+    this.compact = false,
+    this.results = emptySearchResults,
   });
-
   final TextEditingController controller;
   final bool enabled;
   final String query;
+  final ValueChanged<String>? onQueryChanged;
+  final bool compact;
+  final FocusedSearchResultsBuilder results;
+  @override
+  Widget build(BuildContext context) => SearchFilterHeader(
+    screenKey: 'admin-teams',
+    hintText: 'Search teams',
+    query: query,
+    enabled: enabled,
+    compact: compact,
+    results: results,
+    intro: Text(
+      'Create, edit, and assign maintenance crews by assembly.',
+      style: Theme.of(context).textTheme.bodyMedium,
+    ),
+    onQueryChanged: (value) {
+      controller.text = value;
+      onQueryChanged?.call(value);
+    },
+  );
+}
+
+/// This screen keeps the required Teams wording local so shared Create User
+/// and User Details picker behavior remains unchanged.
+class _MaintenanceTeamsJurisdictionPicker extends StatelessWidget {
+  const _MaintenanceTeamsJurisdictionPicker({
+    required this.region,
+    required this.assembly,
+    required this.onRegionChanged,
+    required this.onAssemblyChanged,
+    this.assemblyErrorText,
+    this.regionErrorText,
+  });
+
   final Region? region;
   final Assembly? assembly;
-  final ValueChanged<String>? onQueryChanged;
-  final ValueChanged<Region?>? onRegionChanged;
-  final ValueChanged<Assembly?>? onAssemblyChanged;
+  final ValueChanged<Region?> onRegionChanged;
+  final ValueChanged<Assembly?> onAssemblyChanged;
+  final String? regionErrorText;
+  final String? assemblyErrorText;
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        AppSpacing.md,
-        AppSpacing.md,
-        AppSpacing.md,
-        AppSpacing.sm,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'Create, edit, and assign maintenance crews by assembly.',
-            style: Theme.of(context).textTheme.bodyMedium,
-          ),
-          const SizedBox(height: AppSpacing.md),
-          TextField(
-            controller: controller,
-            enabled: enabled,
-            onChanged: onQueryChanged,
-            decoration: InputDecoration(
-              hintText: 'Search teams',
-              prefixIcon: const Icon(AppIcons.search),
-              suffixIcon: query.isEmpty
-                  ? null
-                  : IconButton(
-                      icon: const Icon(AppIcons.close),
-                      onPressed: enabled
-                          ? () {
-                              controller.clear();
-                              onQueryChanged?.call('');
-                            }
-                          : null,
-                    ),
-              filled: true,
-              fillColor: colorScheme.surfaceContainer,
-            ),
-          ),
-          if (AdminSession.instance.isSuperAdmin) ...[
-            const SizedBox(height: AppSpacing.sm),
-            RegionAssemblyPicker(
-              region: region,
-              assembly: assembly,
-              onRegionChanged: onRegionChanged ?? (_) {},
-              onAssemblyChanged: onAssemblyChanged ?? (_) {},
-            ),
+    final assemblyOptions = region == null
+        ? const <Assembly>[]
+        : ghanaAssemblies[region] ?? const <Assembly>[];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AppDropdownField<Region>(
+          label: 'Region',
+          hint: 'Select region',
+          value: region,
+          items: [
+            for (final option in Region.values)
+              AppDropdownItem(value: option, label: option.label),
           ],
-        ],
-      ),
+          errorText: regionErrorText,
+          onChanged: (selected) {
+            onRegionChanged(selected);
+            if (assembly != null && assembly!.region != selected) {
+              onAssemblyChanged(null);
+            }
+          },
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        AppDropdownField<Assembly>(
+          label: 'Assembly',
+          hint: region == null ? 'Select Region first' : 'Select assembly',
+          value: assemblyOptions.contains(assembly) ? assembly : null,
+          items: [
+            for (final option in assemblyOptions)
+              AppDropdownItem(value: option, label: option.fullName),
+          ],
+          errorText: assemblyErrorText,
+          onChanged: assemblyOptions.isEmpty ? null : onAssemblyChanged,
+        ),
+      ],
     );
   }
 }
@@ -721,10 +886,10 @@ class _TeamCard extends StatelessWidget {
           CircleAvatar(
             radius: AppIconSize.lg / 2,
             backgroundColor: AppColors.primary.withValues(alpha: 0.12),
-            child: const Icon(
+            child: Icon(
               AppIcons.maintenanceTeam,
               size: AppIconSize.md,
-              color: AppColors.primary,
+              color: AppSemanticColors.of(context).actionText,
             ),
           ),
           const SizedBox(width: AppSpacing.md),
@@ -787,120 +952,108 @@ class _TeamDetailsBody extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final users = AdminUserDirectory.instance.users.value;
-    final members = [
-      for (final memberId in team.memberUserIds)
-        for (final user in users)
-          if (user.userId == memberId) user,
-    ];
-    return AdminScaffold(
-      selectedTab: AdminTab.maintenance,
-      headerTitle: 'Team Details',
-      onTabSelected: (tab) {
-        if (tab == AdminTab.dashboard) onNavigateToDashboard?.call();
-        if (tab == AdminTab.users) onNavigateToUsers?.call();
-        if (tab == AdminTab.activity) onNavigateToActivity?.call();
-        if (tab == AdminTab.maintenance) onBackToTeams?.call();
-        if (tab == AdminTab.settings) onNavigateToSettings?.call();
-      },
-      onOpenRoleManagement: onNavigateToRoles,
-      onOpenMaintenanceTeams: onBackToTeams,
-      onOpenProfile: onOpenProfile,
-      onNotificationsTap: onNotificationsTap,
-      body: ListView(
-        padding: EdgeInsets.fromLTRB(
-          AppSpacing.md,
-          AdminScaffold.contentPadding(context).top + AppSpacing.md,
-          AppSpacing.md,
-          AdminScaffold.contentPadding(context).bottom + AppSpacing.xl,
-        ),
-        children: [
-          Row(
+    final userDirectory = AdminUserDirectory.instance;
+    return AnimatedBuilder(
+      animation: Listenable.merge([
+        userDirectory.users,
+        userDirectory.state,
+        userDirectory.loading,
+        userDirectory.error,
+      ]),
+      builder: (context, _) {
+        return AdminScaffold(
+          selectedTab: AdminTab.maintenance,
+          activeDrawerDestination: AdminDrawerDestination.maintenanceTeams,
+          headerTitle: 'Team Details',
+          onTabSelected: (tab) {
+            if (tab == AdminTab.dashboard) onNavigateToDashboard?.call();
+            if (tab == AdminTab.users) onNavigateToUsers?.call();
+            if (tab == AdminTab.activity) onNavigateToActivity?.call();
+            if (tab == AdminTab.maintenance) onBackToTeams?.call();
+            if (tab == AdminTab.settings) onNavigateToSettings?.call();
+          },
+          onOpenRoleManagement: onNavigateToRoles,
+          onOpenMaintenanceTeams: onBackToTeams,
+          onOpenProfile: onOpenProfile,
+          onNotificationsTap: onNotificationsTap,
+          onBack: onBackToTeams,
+          body: ListView(
+            padding: EdgeInsets.fromLTRB(
+              AppSpacing.md,
+              AdminScaffold.contentPadding(context).top + AppSpacing.md,
+              AppSpacing.md,
+              AdminScaffold.contentPadding(context).bottom + AppSpacing.xl,
+            ),
             children: [
-              IconButton(
-                onPressed: onBackToTeams,
-                icon: const Icon(AppIcons.back),
-                tooltip: 'Back to maintenance teams',
-              ),
-              const Spacer(),
-              KebabMenuButton<String>(
-                tooltip: 'Team actions',
-                onSelected: (action) async {
-                  if (action == 'edit') onEditTeam?.call(team);
-                  if (action == 'delete') {
-                    final confirmed = await showConfirmDialog(
-                      context,
-                      title: 'Delete team?',
-                      message:
-                          '${team.name} will be removed from maintenance team management.',
-                      confirmLabel: 'Delete',
-                      destructive: true,
-                    );
-                    if (!confirmed || !context.mounted) return;
-                    try {
-                      await MaintenanceTeamDirectory.instance
-                          .deleteTeamOnServer(team);
-                    } catch (error) {
-                      if (!context.mounted) return;
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(content: Text(error.toString())),
+              Align(
+                alignment: Alignment.centerRight,
+                child: KebabMenuButton<String>(
+                  tooltip: 'Team actions',
+                  onSelected: (action) async {
+                    if (action == 'edit') onEditTeam?.call(team);
+                    if (action == 'delete') {
+                      final confirmed = await showConfirmDialog(
+                        context,
+                        title: 'Delete team?',
+                        message:
+                            '${team.name} will be removed from maintenance team management.',
+                        confirmLabel: 'Delete',
+                        destructive: true,
                       );
-                      return;
+                      if (!confirmed || !context.mounted) return;
+                      try {
+                        await MaintenanceTeamDirectory.instance
+                            .deleteTeamOnServer(team);
+                      } catch (error) {
+                        if (!context.mounted) return;
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text(error.toString())),
+                        );
+                        return;
+                      }
+                      onBackToTeams?.call();
                     }
-                    onBackToTeams?.call();
-                  }
-                },
-                itemBuilder: (context) => const [
-                  PopupMenuItem(value: 'edit', child: Text('Edit Team')),
-                  PopupMenuItem(value: 'delete', child: Text('Delete Team')),
-                ],
+                  },
+                  itemBuilder: (context) => const [
+                    PopupMenuItem(value: 'edit', child: Text('Edit Team')),
+                    PopupMenuItem(value: 'delete', child: Text('Delete Team')),
+                  ],
+                ),
+              ),
+              _Section(
+                icon: AppIcons.maintenanceTeam,
+                title: team.name,
+                child: Column(
+                  children: [
+                    _ReadOnlyField(label: 'Team ID', value: team.teamId),
+                    const SizedBox(height: AppSpacing.sm),
+                    _ReadOnlyField(
+                      label: 'Assembly',
+                      value: team.assembly.fullName,
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                    _ReadOnlyField(label: 'Region', value: team.region.label),
+                  ],
+                ),
+              ),
+              const SizedBox(height: AppSpacing.lg),
+              _Section(
+                icon: AppIcons.team,
+                title: 'Members',
+                child: _TeamMemberDetails(
+                  team: team,
+                  users: userDirectory.users.value,
+                  state: userDirectory.state.value,
+                  loading: userDirectory.loading.value,
+                  hasLiveSnapshot: userDirectory.hasLiveSnapshot,
+                  onOpenUserDetails: onOpenUserDetails,
+                  onRemoveMember: (member) => _removeMember(context, member),
+                ),
               ),
             ],
           ),
-          _Section(
-            icon: AppIcons.maintenanceTeam,
-            title: team.name,
-            child: Column(
-              children: [
-                _ReadOnlyField(label: 'Team ID', value: team.teamId),
-                const SizedBox(height: AppSpacing.sm),
-                _ReadOnlyField(
-                  label: 'Assembly',
-                  value: team.assembly.fullName,
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                _ReadOnlyField(label: 'Region', value: team.region.label),
-              ],
-            ),
-          ),
-          const SizedBox(height: AppSpacing.lg),
-          _Section(
-            icon: AppIcons.team,
-            title: 'Members',
-            child: members.isEmpty
-                ? Text(
-                    'No maintenance staff have been added to this team yet.',
-                    style: Theme.of(context).textTheme.bodyMedium,
-                  )
-                : Column(
-                    children: [
-                      for (final member in members) ...[
-                        _MemberRow(
-                          user: member,
-                          isLead: member.userId == team.leadUserId,
-                          onTap: onOpenUserDetails == null
-                              ? null
-                              : () => onOpenUserDetails!(member),
-                          onRemove: () => _removeMember(context, member),
-                        ),
-                        if (member != members.last)
-                          const Divider(height: AppSpacing.lg),
-                      ],
-                    ],
-                  ),
-          ),
-        ],
-      ),
+        );
+      },
     );
   }
 
@@ -927,6 +1080,100 @@ class _TeamDetailsBody extends StatelessWidget {
         context,
       ).showSnackBar(SnackBar(content: Text(error.toString())));
     }
+  }
+}
+
+class _TeamMemberDetails extends StatelessWidget {
+  const _TeamMemberDetails({
+    required this.team,
+    required this.users,
+    required this.state,
+    required this.loading,
+    required this.hasLiveSnapshot,
+    this.onOpenUserDetails,
+    required this.onRemoveMember,
+  });
+
+  final MaintenanceTeam team;
+  final List<AdminUserItem> users;
+  final AdminUserDirectoryState state;
+  final bool loading;
+  final bool hasLiveSnapshot;
+  final ValueChanged<AdminUserItem>? onOpenUserDetails;
+  final ValueChanged<AdminUserItem> onRemoveMember;
+
+  @override
+  Widget build(BuildContext context) {
+    if (team.memberUserIds.isEmpty) {
+      return Text(
+        'No maintenance staff have been added to this team yet.',
+        style: Theme.of(context).textTheme.bodyMedium,
+      );
+    }
+
+    final usersById = {for (final user in users) user.userId: user};
+    final members = [
+      for (final memberId in team.memberUserIds)
+        if (usersById.containsKey(memberId)) usersById[memberId]!,
+    ];
+    final unresolvedIds = [
+      for (final memberId in team.memberUserIds)
+        if (!usersById.containsKey(memberId)) memberId,
+    ];
+    final confirmedSnapshot =
+        hasLiveSnapshot && state == AdminUserDirectoryState.loaded;
+    final staleSnapshot =
+        hasLiveSnapshot && state == AdminUserDirectoryState.failed;
+
+    if (!confirmedSnapshot && !staleSnapshot) {
+      final message = loading || state == AdminUserDirectoryState.loading
+          ? 'Loading member details for this team.'
+          : state == AdminUserDirectoryState.failed
+          ? 'Member details could not be loaded. This team has assigned '
+                'members, but their details are unavailable.'
+          : 'Member details are unavailable. This team has assigned members, '
+                'but their details cannot be shown yet.';
+      return Semantics(liveRegion: true, child: Text(message));
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (staleSnapshot) ...[
+          Semantics(
+            liveRegion: true,
+            child: Text(
+              'Member details may be out of date. Showing previously loaded '
+              'information.',
+            ),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+        ],
+        if (unresolvedIds.isNotEmpty) ...[
+          Semantics(
+            liveRegion: true,
+            child: Text(
+              'Some member details are unavailable. '
+              '${unresolvedIds.length} assigned '
+              'member${unresolvedIds.length == 1 ? '' : 's'} '
+              'could not be resolved.',
+            ),
+          ),
+          if (members.isNotEmpty) const SizedBox(height: AppSpacing.sm),
+        ],
+        for (final member in members) ...[
+          _MemberRow(
+            user: member,
+            isLead: member.userId == team.leadUserId,
+            onTap: onOpenUserDetails == null
+                ? null
+                : () => onOpenUserDetails!(member),
+            onRemove: () => onRemoveMember(member),
+          ),
+          if (member != members.last) const Divider(height: AppSpacing.lg),
+        ],
+      ],
+    );
   }
 }
 
@@ -960,15 +1207,19 @@ class _MemberPicker extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final semantic = Theme.of(context).extension<AppSemanticColors>()!;
     return Column(
       children: [
         TextField(
           controller: controller,
           enabled: queryEnabled,
           onChanged: onQueryChanged,
-          decoration: const InputDecoration(
+          // Glass — see MunicipalSearchField's doc comment.
+          decoration: InputDecoration(
+            filled: true,
+            fillColor: semantic.glassSurface,
             hintText: 'Search maintenance staff',
-            prefixIcon: Icon(AppIcons.search),
+            prefixIcon: const Icon(AppIcons.search),
           ),
         ),
         const SizedBox(height: AppSpacing.sm),
@@ -1064,9 +1315,9 @@ class _MemberRow extends StatelessWidget {
               backgroundColor: AppColors.primary.withValues(alpha: 0.12),
               child: Text(
                 user.initials,
-                style: Theme.of(
-                  context,
-                ).textTheme.labelSmall?.copyWith(color: AppColors.primary),
+                style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                  color: AppSemanticColors.of(context).actionText,
+                ),
               ),
             ),
             const SizedBox(width: AppSpacing.sm),
@@ -1180,6 +1431,53 @@ class _StateMessage extends StatelessWidget {
   }
 }
 
+class _DirectoryUnavailableMessage extends StatelessWidget {
+  const _DirectoryUnavailableMessage({this.onRetry});
+
+  final Future<void> Function()? onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: AdminScaffold.contentPadding(context),
+      child: AppStateMessage(
+        icon: AppIcons.warning,
+        badgeColor: AppColors.error,
+        title: 'Team data unavailable',
+        message: onRetry == null
+            ? 'Maintenance team records are unavailable until an authorized '
+                  'server connection is available.'
+            : 'Maintenance team records have not been loaded yet.',
+        primaryActionLabel: onRetry == null ? null : 'Refresh',
+        onPrimaryAction: onRetry,
+        primaryActionColor: AppColors.error,
+      ),
+    );
+  }
+}
+
+class _RefreshFailureHint extends StatelessWidget {
+  const _RefreshFailureHint({required this.message});
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      liveRegion: true,
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(AppSpacing.sm),
+        decoration: BoxDecoration(
+          color: AppColors.error.withValues(alpha: 0.08),
+          borderRadius: AppComponentRadius.card,
+        ),
+        child: Text(message, style: Theme.of(context).textTheme.bodySmall),
+      ),
+    );
+  }
+}
+
 class _NoTeamsInScopeHint extends StatelessWidget {
   const _NoTeamsInScopeHint();
 
@@ -1239,7 +1537,7 @@ class _InlineEmptyHint extends StatelessWidget {
             textAlign: TextAlign.center,
           ),
           const SizedBox(height: AppSpacing.xs),
-          TextButton(onPressed: onClear, child: const Text('Clear')),
+          PressScale(child: TextButton(onPressed: onClear, child: const Text('Clear'))),
         ],
       ),
     );
@@ -1271,6 +1569,7 @@ class _MissingTeamScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return AdminScaffold(
       selectedTab: AdminTab.maintenance,
+      activeDrawerDestination: AdminDrawerDestination.maintenanceTeams,
       headerTitle: 'Team Details',
       onTabSelected: (tab) {
         if (tab == AdminTab.dashboard) onNavigateToDashboard?.call();
@@ -1283,6 +1582,7 @@ class _MissingTeamScreen extends StatelessWidget {
       onOpenMaintenanceTeams: onBackToTeams,
       onOpenProfile: onOpenProfile,
       onNotificationsTap: onNotificationsTap,
+      onBack: onBackToTeams,
       body: Padding(
         padding: AdminScaffold.contentPadding(context),
         child: AppStateMessage(
@@ -1290,9 +1590,6 @@ class _MissingTeamScreen extends StatelessWidget {
           badgeColor: AppColors.error,
           title: 'Team not found',
           message: 'This maintenance team may have been deleted.',
-          primaryActionLabel: 'Back to Teams',
-          onPrimaryAction: onBackToTeams,
-          primaryActionColor: AppColors.error,
         ),
       ),
     );
@@ -1318,7 +1615,11 @@ class _Section extends StatelessWidget {
       children: [
         Row(
           children: [
-            Icon(icon, size: AppIconSize.sm, color: AppColors.primary),
+            Icon(
+              icon,
+              size: AppIconSize.sm,
+              color: AppSemanticColors.of(context).actionText,
+            ),
             const SizedBox(width: AppSpacing.xs),
             Expanded(
               child: Text(
@@ -1362,6 +1663,10 @@ class _TextField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return TextField(
+      scrollPadding: EdgeInsets.only(
+        top: AdminScaffold.contentPadding(context).top + AppSpacing.md,
+        bottom: AppSpacing.md,
+      ),
       controller: controller,
       onChanged: onChanged,
       decoration: InputDecoration(labelText: label, errorText: errorText),

@@ -1,7 +1,10 @@
+import 'package:civic_voice/widgets/validation_attention.dart';
 import 'package:flutter/material.dart';
 
 import 'package:civic_voice/core/theme/app_theme.dart';
 import 'package:civic_voice/features/authentication/widgets/auth_presentation.dart';
+import 'package:civic_voice/widgets/busy_indicator.dart';
+import 'package:civic_voice/core/widgets/press_scale.dart';
 
 /// Approved states for AUTH-005 Forgot Password Screen.
 enum ForgotPasswordViewState {
@@ -21,12 +24,14 @@ class ForgotPasswordScreen extends StatefulWidget {
   const ForgotPasswordScreen({
     super.key,
     this.state = ForgotPasswordViewState.ready,
+    this.errorMessage,
     this.onBack,
     this.onSendCode,
     this.onBackToLogin,
   });
 
   final ForgotPasswordViewState state;
+  final String? errorMessage;
   final VoidCallback? onBack;
   final ValueChanged<String>? onSendCode;
   final VoidCallback? onBackToLogin;
@@ -74,7 +79,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
       return;
     }
 
-    final isValid = _formKey.currentState?.validate() ?? false;
+    final isValid = ValidationAttention.validate(_formKey);
 
     if (isValid) {
       widget.onSendCode?.call(_phoneController.text.trim());
@@ -83,86 +88,76 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-
-    return Scaffold(
-      body: AuthScreenLayout(
-        onBack: widget.onBack,
-        title: 'Forgot Password',
-        supportingText:
-            'Enter your phone number and we will send a verification code.',
-        form: Form(
-          key: _formKey,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('Phone Number', style: theme.textTheme.labelMedium),
-              const SizedBox(height: AppSpacing.sm),
-              TextFormField(
-                controller: _phoneController,
-                enabled: !_isDisabled,
-                keyboardType: TextInputType.phone,
-                textInputAction: TextInputAction.done,
-                autofillHints: const [AutofillHints.telephoneNumber],
-                onFieldSubmitted: (_) => _submitForm(),
-                decoration: authInputDecoration(
-                  context,
-                  hintText: 'Enter your phone number',
-                  prefixIcon: AppIcons.phone,
-                  errorText: _phoneErrorText,
-                ),
-                validator: (value) {
-                  if (value == null || value.trim().isEmpty) {
-                    return 'Please enter your phone number.';
-                  }
-
-                  return null;
-                },
+    return AuthScreenLayout(
+      groupHeadingWithForm: true,
+      onBack: widget.onBack,
+      title: 'Forgot Password',
+      supportingText:
+          'Enter your phone number and we will send a verification code.',
+      useRecoveryGlass: true,
+      form: Form(
+        key: _formKey,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const AuthFieldLabel('Phone Number'),
+            const SizedBox(height: AppSpacing.sm),
+            TextFormField(
+              controller: _phoneController,
+              enabled: !_isDisabled,
+              keyboardType: TextInputType.phone,
+              textInputAction: TextInputAction.done,
+              autofillHints: const [AutofillHints.telephoneNumber],
+              onFieldSubmitted: (_) => _submitForm(),
+              decoration: authInputDecoration(
+                context,
+                hintText: 'Enter your phone number',
+                prefixIcon: AppIcons.phone,
+                errorText: _phoneErrorText,
               ),
+              validator: (value) {
+                if (value == null || value.trim().isEmpty) {
+                  return 'Please enter your phone number.';
+                }
+
+                return null;
+              },
+            ),
+            const SizedBox(height: AppSpacing.md),
+            SizedBox(
+              width: double.infinity,
+              child: PressScale(child: FilledButton(
+                onPressed: _isDisabled ? null : _submitForm,
+                child: BusyLabel(
+                  busy: _isLoading,
+                  busyLabel: 'Sending code',
+                  child: const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text('Send Code'),
+                      SizedBox(width: AppSpacing.sm),
+                      Icon(AppIcons.chevronRight, size: AppIconSize.md),
+                    ],
+                  ),
+                ),
+              )),
+            ),
+            if (_showStatusPanel) ...[
               const SizedBox(height: AppSpacing.md),
-              SizedBox(
-                width: double.infinity,
-                child: FilledButton(
-                  onPressed: _isDisabled ? null : _submitForm,
-                  child: _isLoading
-                      ? const Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            SizedBox(
-                              width: AppIconSize.md,
-                              height: AppIconSize.md,
-                              child: CircularProgressIndicator(
-                                strokeWidth: AppSpacing.xs / 2,
-                              ),
-                            ),
-                            SizedBox(width: AppSpacing.sm),
-                            Text('Sending...'),
-                          ],
-                        )
-                      : const Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text('Send Code'),
-                            SizedBox(width: AppSpacing.sm),
-                            Icon(AppIcons.chevronRight, size: AppIconSize.md),
-                          ],
-                        ),
-                ),
+              _ForgotPasswordStatusPanel(
+                state: widget.state,
+                errorMessage: widget.errorMessage,
               ),
-              if (_showStatusPanel) ...[
-                const SizedBox(height: AppSpacing.md),
-                _ForgotPasswordStatusPanel(state: widget.state),
-              ],
             ],
-          ),
+          ],
         ),
-        footer: Align(
-          alignment: Alignment.center,
-          child: TextButton(
-            onPressed: widget.onBackToLogin,
-            child: const Text('Back to Login'),
-          ),
-        ),
+      ),
+      footer: Align(
+        alignment: Alignment.center,
+        child: PressScale(child: TextButton(
+          onPressed: widget.onBackToLogin,
+          child: const Text('Back to Login'),
+        )),
       ),
     );
   }
@@ -182,9 +177,13 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
 
 /// Status panel displayed below the Send Code button.
 class _ForgotPasswordStatusPanel extends StatelessWidget {
-  const _ForgotPasswordStatusPanel({required this.state});
+  const _ForgotPasswordStatusPanel({
+    required this.state,
+    required this.errorMessage,
+  });
 
   final ForgotPasswordViewState state;
+  final String? errorMessage;
 
   @override
   Widget build(BuildContext context) {
@@ -213,7 +212,7 @@ class _ForgotPasswordStatusPanel extends StatelessWidget {
       statusColor = semanticColors.success;
     } else if (state == ForgotPasswordViewState.recoveryError) {
       title = 'Recovery Error';
-      message = 'Something went wrong. Please try again.';
+      message = errorMessage ?? 'Something went wrong. Please try again.';
       icon = AppIcons.error;
       statusColor = semanticColors.error;
     } else if (state == ForgotPasswordViewState.loading) {

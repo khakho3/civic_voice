@@ -1,17 +1,24 @@
 import 'package:flutter/material.dart';
 import 'package:civic_voice/core/theme/app_theme.dart';
 
+import '../../../core/widgets/ghana_refresh_indicator.dart';
+import '../../../utils/time_greeting.dart';
 import '../../../widgets/glass_card.dart';
+import '../../../widgets/dashboard_stat_card.dart';
+import '../../../widgets/async_action_button.dart';
 import '../../../widgets/status_badge.dart';
 import '../models/maintenance_task.dart';
 import '../services/maintenance_task_directory.dart';
 import '../services/maintenance_session.dart';
 import '../widgets/maintenance_scaffold.dart';
+import '../widgets/maintenance_assignment_notice.dart';
+import 'package:civic_voice/core/widgets/press_scale.dart';
 
 /// MNT-001 — Maintenance Team Dashboard.
 class DashboardScreen extends StatefulWidget {
   const DashboardScreen({
     super.key,
+    this.refreshTasks,
     this.onNavigateToTasks,
     this.onNavigateToProfile,
     this.onNotificationsTap,
@@ -30,56 +37,104 @@ class DashboardScreen extends StatefulWidget {
   /// regardless of which task was tapped.
   final ValueChanged<String>? onOpenTaskDetails;
 
+  /// Optional data source override for hosted previews and deterministic checks.
+  final Future<void> Function()? refreshTasks;
+
   @override
   State<DashboardScreen> createState() => _DashboardScreenState();
 }
 
 class _DashboardScreenState extends State<DashboardScreen> {
   AppScreenState _state = AppScreenState.success;
+  bool _manualRefresh = false;
 
   @override
   Widget build(BuildContext context) {
     return MaintenanceScaffold(
       selectedTab: MaintenanceTab.dashboard,
       onNotificationsTap: widget.onNotificationsTap,
-      onProfileTap: widget.onNavigateToProfile,
       onTabSelected: (tab) {
         if (tab == MaintenanceTab.tasks) widget.onNavigateToTasks?.call();
         if (tab == MaintenanceTab.profile) widget.onNavigateToProfile?.call();
       },
-      body: ValueListenableBuilder<List<MaintenanceTask>>(
-        valueListenable: MaintenanceTaskDirectory.instance.tasks,
-        builder: (context, tasks, _) => _buildBody(context, tasks),
+      body: GhanaRefreshIndicator(
+        onRefresh: _reload,
+        // The header paints on top of this body (a later sibling in
+        // MaintenanceScaffold's own Stack), so without this the pull
+        // indicator would grow in from behind it.
+        topOffset: MaintenanceScaffold.contentPadding(context).top,
+        child: ListenableBuilder(
+          listenable: Listenable.merge([
+            MaintenanceTaskDirectory.instance.tasks,
+            MaintenanceTaskDirectory.instance.loading,
+            MaintenanceTaskDirectory.instance.error,
+            MaintenanceTaskDirectory.instance.profile,
+          ]),
+          builder: (context, _) => _buildBody(
+            context,
+            MaintenanceTaskDirectory.instance.tasks.value,
+          ),
+        ),
       ),
     );
   }
 
+  Future<void> _reload() async {
+    if (_manualRefresh) return;
+    setState(() {
+      _manualRefresh = true;
+      if (MaintenanceTaskDirectory.instance.error.value != null) {
+        _state = AppScreenState.error;
+      }
+    });
+    try {
+      await (widget.refreshTasks ??
+          MaintenanceTaskDirectory.instance.refresh)();
+      if (mounted) setState(() => _state = AppScreenState.success);
+    } catch (_) {
+      if (mounted) setState(() => _state = AppScreenState.error);
+    } finally {
+      if (mounted) setState(() => _manualRefresh = false);
+    }
+  }
+
   Widget _buildBody(BuildContext context, List<MaintenanceTask> tasks) {
-    switch (_state) {
+    final loading = Padding(
+      padding: MaintenanceScaffold.contentPadding(context),
+      child: const GhanaLoadingIndicator(label: 'Loading dashboard…'),
+    );
+    if (MaintenanceTaskDirectory.instance.loading.value && !_manualRefresh) {
+      return loading;
+    }
+    if (MaintenanceTaskDirectory.instance.error.value != null) {
+      return _ErrorView(onRetry: _reload);
+    }
+    switch (MaintenanceTaskDirectory.instance.unassigned
+        ? AppScreenState.success
+        : _state) {
       case AppScreenState.loading:
-        return const _LoadingView();
+        return loading;
       case AppScreenState.empty:
-        return _EmptyView(
-          onRefresh: () => setState(() => _state = AppScreenState.success),
-        );
+        return _EmptyView(onRefresh: _reload);
       case AppScreenState.error:
-        return _ErrorView(
-          onRetry: () => setState(() => _state = AppScreenState.success),
-        );
+        return _ErrorView(onRetry: _reload);
       case AppScreenState.offline:
-        return _OfflineView(
-          onRetry: () => setState(() => _state = AppScreenState.success),
-        );
+        return _OfflineView(onRetry: _reload);
       case AppScreenState.permission:
         return const _PermissionView();
       case AppScreenState.disabled:
       case AppScreenState.success:
-        final dashboardData = _MaintenanceDashboardData.fromTasks(tasks);
+        final unassigned = MaintenanceTaskDirectory.instance.unassigned;
+        final dashboardData = _MaintenanceDashboardData.fromTasks(
+          unassigned ? [] : tasks,
+        );
         return _DashboardContent(
           data: dashboardData,
           disabled: _state == AppScreenState.disabled,
           onViewAllTasks: widget.onNavigateToTasks,
           onOpenTaskDetails: widget.onOpenTaskDetails,
+          unassigned: unassigned,
+          onRetry: _reload,
         );
     }
   }
@@ -91,12 +146,16 @@ class _DashboardContent extends StatelessWidget {
     required this.disabled,
     required this.onViewAllTasks,
     required this.onOpenTaskDetails,
+    required this.unassigned,
+    required this.onRetry,
   });
 
   final _MaintenanceDashboardData data;
   final bool disabled;
   final VoidCallback? onViewAllTasks;
   final ValueChanged<String>? onOpenTaskDetails;
+  final bool unassigned;
+  final Future<void> Function() onRetry;
 
   @override
   Widget build(BuildContext context) {
@@ -106,6 +165,9 @@ class _DashboardContent extends StatelessWidget {
     final chromeInset = MaintenanceScaffold.contentPadding(context);
 
     return SingleChildScrollView(
+      // Stays draggable even when the content fits the viewport — otherwise
+      // pull-to-refresh silently wouldn't trigger on a short task list.
+      physics: const AlwaysScrollableScrollPhysics(),
       padding: EdgeInsets.fromLTRB(
         AppSpacing.md,
         chromeInset.top + AppSpacing.md,
@@ -123,7 +185,7 @@ class _DashboardContent extends StatelessWidget {
                 children: [
                   Expanded(
                     child: Text(
-                      'Good Morning, '
+                      '${timeBasedGreeting()}, '
                       '${MaintenanceSession.instance.profile.value.firstName}',
                       style: textTheme.headlineSmall,
                       overflow: TextOverflow.ellipsis,
@@ -144,35 +206,45 @@ class _DashboardContent extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: AppSpacing.xl),
+              if (unassigned) ...[
+                MaintenanceAssignmentNotice(onRetry: onRetry),
+                const SizedBox(height: AppSpacing.md),
+              ],
               GridView(
                 shrinkWrap: true,
                 physics: const NeverScrollableScrollPhysics(),
-                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                   crossAxisCount: 2,
                   crossAxisSpacing: AppSpacing.sm,
                   mainAxisSpacing: AppSpacing.sm,
-                  mainAxisExtent: 132,
+                  mainAxisExtent:
+                      132 *
+                      (MediaQuery.textScalerOf(
+                                context,
+                              ).scale(AppFontSize.bodySmall) /
+                              AppFontSize.bodySmall)
+                          .clamp(1.0, double.infinity),
                 ),
                 children: [
-                  _StatCard(
+                  DashboardStatCard(
                     icon: AppIcons.task,
                     label: 'Assigned Tasks',
                     value: '${data.assignedCount}',
                     accentColor: colorScheme.primary,
                   ),
-                  _StatCard(
+                  DashboardStatCard(
                     icon: AppIcons.activityPulse,
                     label: 'Active Work',
                     value: '${data.activeCount}',
                     accentColor: semantic.statusInProgress,
                   ),
-                  _StatCard(
+                  DashboardStatCard(
                     icon: AppIcons.statusResolved,
                     label: 'Completed',
                     value: '${data.completedCount}',
                     accentColor: semantic.success,
                   ),
-                  _StatCard(
+                  DashboardStatCard(
                     icon: AppIcons.statusRejected,
                     label: 'Needs Rework',
                     value: '${data.failedCount}',
@@ -194,12 +266,17 @@ class _DashboardContent extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: AppSpacing.sm),
-                  TextButton(
+                  PressScale(child: TextButton(
                     onPressed: onViewAllTasks,
                     child: const Text('View All'),
-                  ),
+                  )),
                 ],
               ),
+              if (unassigned)
+                Text(
+                  'Assigned work will appear after you join a team.',
+                  style: textTheme.bodyMedium,
+                ),
               ...data.scheduledTasks.map(
                 (task) => Padding(
                   padding: const EdgeInsets.only(bottom: AppSpacing.sm),
@@ -219,59 +296,6 @@ class _DashboardContent extends StatelessWidget {
   }
 }
 
-class _StatCard extends StatelessWidget {
-  const _StatCard({
-    required this.icon,
-    required this.label,
-    required this.value,
-    required this.accentColor,
-  });
-
-  final IconData icon;
-  final String label;
-  final String value;
-  final Color accentColor;
-
-  @override
-  Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-    final colorScheme = Theme.of(context).colorScheme;
-
-    return GlassCard(
-      padding: const EdgeInsets.all(AppSpacing.sm),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            width: AppIconSize.lg,
-            height: AppIconSize.lg,
-            decoration: BoxDecoration(
-              color: accentColor.withValues(alpha: 0.12),
-              borderRadius: AppRadius.allSm,
-            ),
-            child: Icon(icon, size: AppIconSize.sm + 2, color: accentColor),
-          ),
-          const Spacer(),
-          Text(
-            value,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: textTheme.headlineSmall,
-          ),
-          Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: textTheme.bodySmall?.copyWith(
-              color: colorScheme.onSurfaceVariant,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 class _WeeklyCompletionCard extends StatelessWidget {
   const _WeeklyCompletionCard({required this.data});
 
@@ -281,17 +305,20 @@ class _WeeklyCompletionCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
-    final semantic = Theme.of(context).extension<AppSemanticColors>()!;
     final onPrimary = colorScheme.onPrimary;
 
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(AppSpacing.md),
       decoration: BoxDecoration(
-        gradient: LinearGradient(
+        // Same-hue depth, not two clashing colors — AppColors.primary
+        // fading to its own darker shade (primaryPressed), so this stays
+        // in the design system's existing brand palette rather than
+        // pulling in an unrelated accent.
+        gradient: const LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [colorScheme.primary, semantic.statusAssigned],
+          colors: [AppColors.primary, AppColors.primaryPressed],
         ),
         borderRadius: AppComponentRadius.card,
       ),
@@ -353,16 +380,6 @@ class _DiscoveryBars extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    final semantic = Theme.of(context).extension<AppSemanticColors>()!;
-    final barColors = [
-      semantic.success,
-      colorScheme.primaryContainer,
-      semantic.warning,
-      colorScheme.onPrimary,
-      semantic.statusInProgress,
-      semantic.success,
-      colorScheme.primaryContainer,
-    ];
 
     final maxBarHeight = height - AppSpacing.xxl;
     final maxCount = counts.fold<int>(
@@ -371,12 +388,21 @@ class _DiscoveryBars extends StatelessWidget {
     );
 
     return SizedBox(
-      height: height,
+      height:
+          height +
+          (MediaQuery.textScalerOf(context).scale(AppFontSize.bodySmall) -
+                      AppFontSize.bodySmall)
+                  .clamp(0.0, double.infinity) *
+              2,
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.end,
         children: List.generate(_labels.length, (index) {
           final count = index < counts.length ? counts[index] : 0;
           final normalized = count / maxCount;
+          // Single hue (onPrimary, readable against the card's own
+          // gradient) — full strength on the peak day(s), muted
+          // elsewhere, rather than a different color per bar.
+          final isPeak = count == maxCount && maxCount > 0;
           return Expanded(
             child: Column(
               mainAxisAlignment: MainAxisAlignment.end,
@@ -385,7 +411,9 @@ class _DiscoveryBars extends StatelessWidget {
                   width: AppSpacing.sm,
                   height: AppSpacing.xs + (normalized * maxBarHeight),
                   decoration: BoxDecoration(
-                    color: barColors[index],
+                    color: colorScheme.onPrimary.withValues(
+                      alpha: isPeak ? 1 : 0.45,
+                    ),
                     borderRadius: AppRadius.allXs,
                   ),
                 ),
@@ -417,58 +445,84 @@ class _TaskListTile extends StatelessWidget {
     final colorScheme = Theme.of(context).colorScheme;
     final brightness = Theme.of(context).brightness;
 
+    final badge = TintedBadge(
+      label: task.status.label,
+      color: task.status.color,
+      textColor: task.status.badgeTextColor(brightness),
+      maxLines: 2,
+    );
+    final taskInfo = Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        CircleAvatar(
+          backgroundColor: colorScheme.primaryContainer,
+          child: Icon(
+            AppIcons.location,
+            color: AppSemanticColors.of(context).actionText,
+          ),
+        ),
+        const SizedBox(width: AppSpacing.md),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                task.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: textTheme.titleSmall,
+              ),
+              Text(
+                task.locationLabel,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: textTheme.bodySmall?.copyWith(
+                  color: colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+
     return GlassCard(
       onTap: onTap,
-      child: Row(
-        children: [
-          CircleAvatar(
-            backgroundColor: colorScheme.primaryContainer,
-            child: Icon(AppIcons.location, color: colorScheme.primary),
-          ),
-          const SizedBox(width: AppSpacing.md),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final bodySize = MediaQuery.textScalerOf(
+            context,
+          ).scale(AppFontSize.body);
+          if (constraints.maxWidth < 20 * bodySize) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text(
-                  task.title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: textTheme.titleSmall,
-                ),
-                Text(
-                  task.locationLabel,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: textTheme.bodySmall?.copyWith(
-                    color: colorScheme.onSurfaceVariant,
-                  ),
-                ),
+                Align(alignment: AlignmentDirectional.topEnd, child: badge),
+                const SizedBox(height: AppSpacing.xs),
+                taskInfo,
               ],
-            ),
-          ),
-          const SizedBox(width: AppSpacing.sm),
-          TintedBadge(
-            label: task.status.label,
-            color: task.status.color,
-            textColor: task.status.badgeTextColor(brightness),
-          ),
-        ],
+            );
+          }
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(child: taskInfo),
+              const SizedBox(width: AppSpacing.sm),
+              ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: constraints.maxWidth / 2),
+                child: badge,
+              ),
+            ],
+          );
+        },
       ),
     );
   }
 }
 
-class _LoadingView extends StatelessWidget {
-  const _LoadingView();
-  @override
-  Widget build(BuildContext context) =>
-      const Center(child: CircularProgressIndicator());
-}
-
 class _EmptyView extends StatelessWidget {
   const _EmptyView({required this.onRefresh});
-  final VoidCallback onRefresh;
+  final Future<void> Function() onRefresh;
 
   @override
   Widget build(BuildContext context) {
@@ -498,7 +552,7 @@ class _EmptyView extends StatelessWidget {
               ),
             ),
             const SizedBox(height: AppSpacing.lg),
-            FilledButton(onPressed: onRefresh, child: const Text('Retry')),
+            AsyncActionButton(onPressed: onRefresh, label: 'Retry'),
           ],
         ),
       ),
@@ -508,7 +562,7 @@ class _EmptyView extends StatelessWidget {
 
 class _ErrorView extends StatelessWidget {
   const _ErrorView({required this.onRetry});
-  final VoidCallback onRetry;
+  final Future<void> Function() onRetry;
 
   @override
   Widget build(BuildContext context) {
@@ -534,10 +588,13 @@ class _ErrorView extends StatelessWidget {
               ),
             ),
             const SizedBox(height: AppSpacing.lg),
-            FilledButton(
-              style: FilledButton.styleFrom(backgroundColor: semantic.error),
+            AsyncActionButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: semantic.error,
+                foregroundColor: semantic.onError,
+              ),
               onPressed: onRetry,
-              child: const Text('Retry'),
+              label: 'Retry',
             ),
           ],
         ),
@@ -548,7 +605,7 @@ class _ErrorView extends StatelessWidget {
 
 class _OfflineView extends StatelessWidget {
   const _OfflineView({required this.onRetry});
-  final VoidCallback onRetry;
+  final Future<void> Function() onRetry;
 
   @override
   Widget build(BuildContext context) {
@@ -575,7 +632,7 @@ class _OfflineView extends StatelessWidget {
               ),
             ),
             const SizedBox(height: AppSpacing.lg),
-            FilledButton(onPressed: onRetry, child: const Text('Retry')),
+            AsyncActionButton(onPressed: onRetry, label: 'Retry'),
           ],
         ),
       ),
@@ -641,17 +698,6 @@ class _MaintenanceDashboardData {
       weeklyCompletionCounts.fold<int>(0, (total, count) => total + count);
 
   factory _MaintenanceDashboardData.fromTasks(List<MaintenanceTask> tasks) {
-    final weeklyCounts = List<int>.filled(7, 0);
-    for (final task in tasks) {
-      final weekday = task.completedWeekday;
-      if (task.status == MaintenanceTaskStatus.completed &&
-          weekday != null &&
-          weekday >= 0 &&
-          weekday < weeklyCounts.length) {
-        weeklyCounts[weekday] += 1;
-      }
-    }
-
     final scheduledTasks = tasks
         .where(
           (task) =>
@@ -676,9 +722,16 @@ class _MaintenanceDashboardData {
           .where((task) => task.status == MaintenanceTaskStatus.completed)
           .length,
       failedCount: tasks
-          .where((task) => task.status == MaintenanceTaskStatus.failed)
+          .where(
+            (task) =>
+                task.status == MaintenanceTaskStatus.failed ||
+                task.fieldIssueNotes != null,
+          )
           .length,
-      weeklyCompletionCounts: List<int>.unmodifiable(weeklyCounts),
+      weeklyCompletionCounts: maintenanceWeeklyCompletionCounts(
+        tasks,
+        now: DateTime.now(),
+      ),
       scheduledTasks: scheduledTasks,
     );
   }

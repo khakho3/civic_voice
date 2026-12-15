@@ -1,230 +1,120 @@
-import 'dart:io';
-
+import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:image_picker/image_picker.dart';
 
 import '../../../core/theme/app_theme.dart';
-import '../../../core/theme/theme_controller.dart';
-import '../../../services/api_client.dart';
-import '../../../widgets/coming_soon_badge.dart';
+import '../../../widgets/biometric_lock_preference_row.dart';
 import '../../../widgets/confirm_dialog.dart';
-import '../widgets/civic_glass_card.dart';
+import '../../../widgets/haptics_preference_row.dart';
+import '../../../widgets/language_preference_row.dart';
+import '../../../widgets/profile_action_row.dart';
+import '../../../widgets/profile_field_row.dart';
+import '../../../widgets/profile_header_card.dart';
+import '../../../widgets/profile_name_edit_sheet.dart';
+import '../../../widgets/profile_section.dart';
+import '../../../widgets/profile_session_section.dart';
+import '../../../widgets/profile_status_banner.dart';
+import '../../../widgets/theme_preference_row.dart';
+import '../../../widgets/trust_standing.dart';
 import '../models/citizen_profile.dart';
 import '../services/profile_crud_service.dart';
 import '../widgets/civic_app_chrome.dart';
-import 'citizen_alerts_screen.dart';
-import 'citizen_reports_screen.dart';
-import 'create_report_screen.dart';
+import '../widgets/nearby_seconding_preference_row.dart';
+import 'citizen_tab_routes.dart';
+import 'package:civic_voice/core/widgets/press_scale.dart';
 
-enum _PhotoSheetAction { camera, gallery, remove }
-
+/// CIT-006 — Citizen Profile, on the shared grouped-list Profile system.
+///
+/// Registered: identity hero with the avatar edit pencil (name-only sheet),
+/// reporting standing directly below when the server supplied one, phone,
+/// preferences, About, and Log out. Guest: an explicit Guest identity with
+/// no edit, phone or standing, a Create Account callout explaining that
+/// reports carry over, App Lock unavailable, and guest-accurate logout copy.
 class CitizenProfileScreen extends StatefulWidget {
-  const CitizenProfileScreen({super.key, this.onLogOut});
+  const CitizenProfileScreen({
+    super.key,
+    this.onAbout,
+    this.onRegister,
+    this.onLogOut,
+    this.standing,
+  });
 
   static const String routeName = '/citizen/profile';
 
-  /// Fired after the sign-out confirmation dialog is accepted. Nullable:
-  /// there's no real auth session to end yet.
+  final VoidCallback? onAbout;
+  final VoidCallback? onRegister;
+
+  /// Fired after the sign-out confirmation dialog is accepted.
   final VoidCallback? onLogOut;
+
+  /// Optional presentation override. Live routes read the account-bound
+  /// profile's server standing; guests always omit it.
+  final TrustStandingData? standing;
 
   @override
   State<CitizenProfileScreen> createState() => _CitizenProfileScreenState();
 }
 
-class _CitizenProfileScreenState extends State<CitizenProfileScreen> {
-  final TextEditingController _nameController = TextEditingController();
-  final TextEditingController _phoneController = TextEditingController();
-  final ImagePicker _imagePicker = ImagePicker();
+class _CitizenProfileScreenState extends State<CitizenProfileScreen>
+    with WidgetsBindingObserver {
   final ProfileCrudService _profileCrudService = ProfileCrudService.instance;
 
-  bool _isEditing = false;
-  bool _photoUpdating = false;
   bool _showSaveSuccess = false;
 
   @override
   void initState() {
     super.initState();
-    _syncControllers(_profileCrudService.profile.value);
-    _nameController.addListener(_refreshProfilePreview);
-    _profileCrudService.profile.addListener(_syncControllersFromCrud);
+    WidgetsBinding.instance.addObserver(this);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(_profileCrudService.refreshStanding());
+    });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      unawaited(_profileCrudService.refreshStanding());
+    }
   }
 
   @override
   void dispose() {
-    _profileCrudService.profile.removeListener(_syncControllersFromCrud);
-    _nameController.removeListener(_refreshProfilePreview);
-    _nameController.dispose();
-    _phoneController.dispose();
+    WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
 
-  void _refreshProfilePreview() {
-    if (mounted) setState(() {});
-  }
-
-  void _syncControllersFromCrud() {
-    if (_isEditing) return;
-    _syncControllers(_profileCrudService.profile.value);
-    if (mounted) setState(() {});
-  }
-
-  void _syncControllers(CitizenProfile profile) {
-    _nameController.text = profile.fullName;
-    _phoneController.text = profile.phone;
-  }
-
-  void _startEditing() {
-    setState(() => _isEditing = true);
-  }
-
-  void _cancelEditing() {
-    _syncControllers(_profileCrudService.profile.value);
-    setState(() => _isEditing = false);
-  }
-
-  Future<void> _saveProfile() async {
-    FocusManager.instance.primaryFocus?.unfocus();
-    await _profileCrudService.updateProfile(
-      _profileCrudService.profile.value.copyWith(
-        fullName: _nameController.text.trim(),
-      ),
+  Future<void> _startEditing(CitizenProfile profile) async {
+    final saved = await showProfileNameEditSheet(
+      context,
+      initialName: profile.fullName,
+      onSave: (name) async {
+        // Re-read at save time so a newer profile published while the sheet
+        // was open is not overwritten with stale fields.
+        final current = _profileCrudService.profile.value;
+        await _profileCrudService.updateProfile(
+          current.copyWith(fullName: name),
+        );
+        return true;
+      },
     );
-    if (!mounted) return;
-    setState(() {
-      _isEditing = false;
-      _showSaveSuccess = true;
-    });
-    Future.delayed(const Duration(seconds: 3), () {
+    if (!mounted || !saved) return;
+    setState(() => _showSaveSuccess = true);
+    Future<void>.delayed(const Duration(seconds: 3), () {
       if (mounted) setState(() => _showSaveSuccess = false);
     });
   }
 
-  Future<void> _confirmLogOut() async {
+  Future<void> _confirmLogOut(bool guest) async {
     final confirmed = await showConfirmDialog(
       context,
       title: 'Log out?',
-      message: "You'll need to continue as a guest or sign back in.",
+      message: guest
+          ? "You'll need to create an account or continue as a guest to "
+                'report and track issues again.'
+          : "You'll need to continue as a guest or sign back in.",
       confirmLabel: 'Log Out',
       destructive: true,
     );
     if (confirmed) widget.onLogOut?.call();
-  }
-
-  Future<void> _chooseProfilePhoto() async {
-    final action = await showModalBottomSheet<_PhotoSheetAction>(
-      context: context,
-      showDragHandle: true,
-      builder: (context) {
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpacing.md,
-              AppSpacing.sm,
-              AppSpacing.md,
-              AppSpacing.lg,
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  'Profile picture',
-                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    fontWeight: AppFontWeight.bold,
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.md),
-                FilledButton.icon(
-                  onPressed: () =>
-                      Navigator.of(context).pop(_PhotoSheetAction.camera),
-                  icon: const Icon(AppIcons.camera),
-                  label: const Text('Take Photo'),
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                OutlinedButton.icon(
-                  onPressed: () =>
-                      Navigator.of(context).pop(_PhotoSheetAction.gallery),
-                  icon: const Icon(AppIcons.upload),
-                  label: const Text('Choose from Gallery'),
-                ),
-                if (_profileCrudService.profile.value.photoPath != null) ...[
-                  const SizedBox(height: AppSpacing.sm),
-                  TextButton.icon(
-                    onPressed: () =>
-                        Navigator.of(context).pop(_PhotoSheetAction.remove),
-                    icon: const Icon(AppIcons.close, color: AppColors.error),
-                    label: const Text(
-                      'Remove Photo',
-                      style: TextStyle(color: AppColors.error),
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-        );
-      },
-    );
-
-    if (!mounted || action == null) return;
-
-    if (action == _PhotoSheetAction.remove) {
-      final confirmed = await showConfirmDialog(
-        context,
-        title: 'Remove profile photo?',
-        message: 'Your profile will show your initials instead.',
-        confirmLabel: 'Remove',
-        destructive: true,
-      );
-      if (!confirmed || !mounted) return;
-      await _profileCrudService.updateProfilePhoto(null);
-      return;
-    }
-
-    setState(() => _photoUpdating = true);
-    try {
-      final pickedPhoto = await _imagePicker.pickImage(
-        source: action == _PhotoSheetAction.camera
-            ? ImageSource.camera
-            : ImageSource.gallery,
-        imageQuality: 85,
-        maxWidth: 900,
-      );
-      if (!mounted || pickedPhoto == null) return;
-      await _profileCrudService.updateProfilePhoto(pickedPhoto.path);
-    } on ApiException catch (error) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(error.message)));
-    } catch (_) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not add profile picture.')),
-      );
-    } finally {
-      if (mounted) setState(() => _photoUpdating = false);
-    }
-  }
-
-  String get _displayName {
-    final value = _nameController.text.trim();
-    return value.isEmpty ? 'Citizen' : value;
-  }
-
-  String get _wardLabel {
-    return 'Verified citizen';
-  }
-
-  String get _initials {
-    final words = _displayName
-        .split(RegExp(r'\s+'))
-        .where((word) => word.isNotEmpty)
-        .toList();
-    if (words.isEmpty) return 'CV';
-    final first = words.first[0];
-    final second = words.length > 1 ? words.last[0] : '';
-    return '$first$second'.toUpperCase();
   }
 
   void _openDashboard(BuildContext context) {
@@ -232,117 +122,139 @@ class _CitizenProfileScreenState extends State<CitizenProfileScreen> {
   }
 
   void _openReports(BuildContext context) {
-    Navigator.of(context).pushNamedAndRemoveUntil(
-      CitizenReportsScreen.routeName,
+    Navigator.of(context).pushAndRemoveUntil(
+      citizenReportsTabRoute(context),
       (route) => route.isFirst,
     );
   }
 
   void _openCreateReport(BuildContext context) {
-    Navigator.of(context).pushNamedAndRemoveUntil(
-      CreateReportScreen.routeName,
+    Navigator.of(context).pushAndRemoveUntil(
+      citizenCreateReportTabRoute(context),
       (route) => route.isFirst,
     );
   }
 
   void _openAlerts(BuildContext context) {
-    Navigator.of(context).pushNamedAndRemoveUntil(
-      CitizenAlertsScreen.routeName,
+    Navigator.of(context).pushAndRemoveUntil(
+      citizenAlertsTabRoute(context),
       (route) => route.isFirst,
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final compact = MediaQuery.sizeOf(context).width < 360;
-    final horizontalPadding = compact ? AppSpacing.sm : AppSpacing.md;
     final keyboardVisible = MediaQuery.viewInsetsOf(context).bottom > 0;
-
     final chromeInset = civicContentPadding(context);
 
     return Scaffold(
-      // See create_report_screen.dart's build() for why this is false. This
-      // screen also has its own sticky edit Save/Cancel bar at the bottom of
-      // the content Column (not the nav) — the extra bottom padding below
-      // replaces the room resizeToAvoidBottomInset used to make for it.
       resizeToAvoidBottomInset: false,
       body: Stack(
         children: [
           Positioned.fill(
-            child: Padding(
-              padding: EdgeInsets.only(
-                bottom: MediaQuery.viewInsetsOf(context).bottom,
-              ),
-              child: Column(
-                children: [
-                  Expanded(
-                    child: ListView(
-                      padding: EdgeInsets.fromLTRB(
-                        horizontalPadding,
-                        chromeInset.top + AppSpacing.xl,
-                        horizontalPadding,
-                        _isEditing
-                            ? MediaQuery.paddingOf(context).bottom +
-                                  AppSpacing.xl
-                            : chromeInset.bottom + AppSpacing.xl,
+            child: ValueListenableBuilder<CitizenProfile>(
+              valueListenable: _profileCrudService.profile,
+              builder: (context, profile, _) {
+                final guest = profile.isGuest;
+                final standing = guest
+                    ? null
+                    : widget.standing ?? profile.trustRating;
+                return ListView(
+                  // One 16px inset each side and one 16px visible gap above
+                  // the bottom navigation.
+                  padding: EdgeInsets.fromLTRB(
+                    AppSpacing.md,
+                    chromeInset.top + AppSpacing.md,
+                    AppSpacing.md,
+                    chromeInset.bottom + AppSpacing.md,
+                  ),
+                  children: [
+                    if (_showSaveSuccess) ...[
+                      const ProfileStatusBanner(
+                        tone: ProfileBannerTone.success,
+                        title: 'Profile saved successfully',
                       ),
-                      children: [
-                        if (_showSaveSuccess) ...[
-                          const _SaveSuccessBanner(),
-                          const SizedBox(height: AppSpacing.md),
+                      const SizedBox(height: AppSpacing.md),
+                    ],
+                    ProfileHeaderCard(
+                      name: guest
+                          ? 'Guest'
+                          : (profile.fullName.isEmpty
+                                ? 'Citizen'
+                                : profile.fullName),
+                      subtitle: guest ? 'Browsing as guest' : null,
+                      pills: [guest ? 'Guest' : 'Verified citizen'],
+                      onEdit: guest ? null : () => _startEditing(profile),
+                    ),
+                    if (guest) ...[
+                      _GuestAccountCallout(onRegister: widget.onRegister),
+                      const SizedBox(height: AppSpacing.lg),
+                    ],
+                    if (standing != null) ...[
+                      ProfileSection(
+                        title: 'Your reporting standing',
+                        children: [
+                          Padding(
+                            padding: ProfileRowMetrics.padding.copyWith(
+                              top: AppSpacing.md,
+                              bottom: AppSpacing.md,
+                            ),
+                            child: TrustStanding(
+                              standing: standing,
+                              variant: TrustStandingVariant.detailed,
+                            ),
+                          ),
                         ],
-                        ValueListenableBuilder<CitizenProfile>(
-                          valueListenable: _profileCrudService.profile,
-                          builder: (context, profile, _) {
-                            return Column(
-                              children: [
-                                _ProfileIdentity(
-                                  displayName: _displayName,
-                                  subtitle: _wardLabel,
-                                  initials: _initials,
-                                  photoPath: profile.photoPath,
-                                  isEditing: _isEditing,
-                                  photoUpdating: _photoUpdating,
-                                  onChoosePhoto: _chooseProfilePhoto,
-                                  onEditProfile: _startEditing,
-                                ),
-                                const SizedBox(height: AppSpacing.xl),
-                                _PersonalInformationCard(
-                                  isEditing: _isEditing,
-                                  nameController: _nameController,
-                                  phoneController: _phoneController,
-                                ),
-                                const SizedBox(height: AppSpacing.lg),
-                                const _AppearanceCard(),
-                                if (!_isEditing) ...[
-                                  const SizedBox(height: AppSpacing.lg),
-                                  _LogOutCard(onLogOut: _confirmLogOut),
-                                ],
-                              ],
-                            );
-                          },
+                      ),
+                      const SizedBox(height: AppSpacing.lg),
+                    ],
+                    if (!guest) ...[
+                      ProfileSection(
+                        children: [
+                          ProfileFieldRow(
+                            label: 'Phone number',
+                            value: profile.phone.isEmpty
+                                ? 'Not provided'
+                                : profile.phone,
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: AppSpacing.lg),
+                    ],
+                    ProfileSection(
+                      title: 'Preferences',
+                      children: [
+                        const ThemePreferenceRow(),
+                        const HapticsPreferenceRow(),
+                        const LanguagePreferenceRow(),
+                        const NearbySecondingPreferenceRow(),
+                        BiometricLockPreferenceRow(guest: guest),
+                      ],
+                    ),
+                    const SizedBox(height: AppSpacing.lg),
+                    ProfileSection(
+                      children: [
+                        ProfileActionRow(
+                          icon: AppIcons.info,
+                          label: 'About CivicVoice',
+                          onTap: widget.onAbout,
                         ),
                       ],
                     ),
-                  ),
-                  if (_isEditing)
-                    _ProfileEditActionBar(
-                      onSave: _saveProfile,
-                      onCancel: _cancelEditing,
+                    ProfileSessionSection(
+                      onLogOut: () => _confirmLogOut(guest),
                     ),
-                ],
-              ),
+                  ],
+                );
+              },
             ),
           ),
-          Align(
+          const Align(
             alignment: Alignment.topCenter,
-            child: CivicTopBar(
-              title: _isEditing ? 'Edit Profile' : 'Profile',
-              showNotifications: false,
-              onBack: () => _openDashboard(context),
-            ),
+            // A bottom-nav destination (index 4), not a drill-down: no Back.
+            child: CivicTopBar(title: 'Profile', showNotifications: false),
           ),
-          if (!_isEditing && !keyboardVisible)
+          if (!keyboardVisible)
             Align(
               alignment: Alignment.bottomCenter,
               child: CivicBottomNav(
@@ -366,645 +278,46 @@ class _CitizenProfileScreenState extends State<CitizenProfileScreen> {
   }
 }
 
-class _ProfileEditActionBar extends StatelessWidget {
-  const _ProfileEditActionBar({required this.onSave, required this.onCancel});
+/// Guest-only Create Account callout: explains that this session's reports
+/// carry over to the new account and that standing starts counting.
+class _GuestAccountCallout extends StatelessWidget {
+  const _GuestAccountCallout({required this.onRegister});
 
-  final VoidCallback onSave;
-  final VoidCallback onCancel;
-
-  @override
-  Widget build(BuildContext context) {
-    final semantic = Theme.of(context).extension<AppSemanticColors>()!;
-
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: semantic.glassSurface,
-        border: Border(top: BorderSide(color: semantic.glassBorder)),
-      ),
-      child: SafeArea(
-        top: false,
-        child: Padding(
-          padding: const EdgeInsets.all(AppSpacing.md),
-          child: Column(
-            children: [
-              SizedBox(
-                width: double.infinity,
-                child: FilledButton(
-                  onPressed: onSave,
-                  child: const Text('Save Changes'),
-                ),
-              ),
-              const SizedBox(height: AppSpacing.sm),
-              SizedBox(
-                width: double.infinity,
-                child: OutlinedButton(
-                  onPressed: onCancel,
-                  child: const Text('Cancel'),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _ProfileIdentity extends StatelessWidget {
-  const _ProfileIdentity({
-    required this.displayName,
-    required this.subtitle,
-    required this.initials,
-    required this.photoPath,
-    required this.isEditing,
-    required this.photoUpdating,
-    required this.onChoosePhoto,
-    required this.onEditProfile,
-  });
-
-  final String displayName;
-  final String subtitle;
-  final String initials;
-  final String? photoPath;
-  final bool isEditing;
-  final bool photoUpdating;
-  final VoidCallback onChoosePhoto;
-  final VoidCallback onEditProfile;
+  final VoidCallback? onRegister;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-
-    return Column(
-      children: [
-        Stack(
-          clipBehavior: Clip.none,
+    final textTheme = Theme.of(context).textTheme;
+    final colorScheme = Theme.of(context).colorScheme;
+    return ProfileGroupTile(
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.md),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Container(
-              width: 88,
-              height: 88,
-              decoration: const BoxDecoration(
-                color: AppColors.primary,
-                shape: BoxShape.circle,
-              ),
-              alignment: Alignment.center,
-              clipBehavior: Clip.antiAlias,
-              child: photoPath == null
-                  ? Text(
-                      initials,
-                      style: theme.textTheme.headlineSmall?.copyWith(
-                        color: Colors.white,
-                        fontWeight: AppFontWeight.bold,
-                      ),
-                    )
-                  : photoPath!.startsWith('http')
-                  ? Image.network(
-                      photoPath!,
-                      width: 88,
-                      height: 88,
-                      fit: BoxFit.cover,
-                    )
-                  : Image.file(
-                      File(photoPath!),
-                      width: 88,
-                      height: 88,
-                      fit: BoxFit.cover,
-                    ),
-            ),
-            if (photoUpdating)
-              Container(
-                width: 88,
-                height: 88,
-                decoration: BoxDecoration(
-                  color: Colors.black.withValues(alpha: 0.4),
-                  shape: BoxShape.circle,
-                ),
-                alignment: Alignment.center,
-                child: const SizedBox.square(
-                  dimension: 28,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2.5,
-                    valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
-                  ),
-                ),
-              ),
-            Positioned(
-              right: 0,
-              bottom: 2,
-              child: Tooltip(
-                message: 'Change profile picture',
-                child: InkWell(
-                  customBorder: const CircleBorder(),
-                  onTap: photoUpdating ? null : onChoosePhoto,
-                  child: Container(
-                    width: 32,
-                    height: 32,
-                    decoration: BoxDecoration(
-                      color: AppColors.primary,
-                      shape: BoxShape.circle,
-                      border: Border.all(
-                        color: theme.scaffoldBackgroundColor,
-                        width: 3,
-                      ),
-                    ),
-                    child: const Icon(
-                      AppIcons.camera,
-                      color: Colors.white,
-                      size: AppIconSize.sm,
-                    ),
-                  ),
-                ),
+            Semantics(
+              header: true,
+              child: Text(
+                'Keep your reports with you',
+                style: textTheme.titleMedium,
               ),
             ),
+            const SizedBox(height: AppSpacing.xs),
+            Text(
+              'Create a free account so reports from this guest session stay '
+              'tied to you across devices — and so your reporting standing '
+              'starts counting.',
+              style: textTheme.bodyMedium?.copyWith(
+                color: colorScheme.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            PressScale(child: FilledButton(
+              onPressed: onRegister,
+              child: const Text('Create Account'),
+            )),
           ],
         ),
-        const SizedBox(height: AppSpacing.md),
-        Text(
-          displayName,
-          style: theme.textTheme.titleMedium?.copyWith(
-            fontWeight: AppFontWeight.bold,
-          ),
-        ),
-        const SizedBox(height: AppSpacing.xs),
-        Text(
-          subtitle,
-          style: theme.textTheme.bodySmall?.copyWith(
-            color: theme.colorScheme.secondary,
-          ),
-        ),
-        if (!isEditing) ...[
-          const SizedBox(height: AppSpacing.md),
-          LayoutBuilder(
-            builder: (context, constraints) {
-              final compact = constraints.maxWidth < 320;
-
-              return FilledButton(
-                onPressed: onEditProfile,
-                style: FilledButton.styleFrom(
-                  minimumSize: Size(compact ? 104 : 116, 42),
-                  padding: EdgeInsets.symmetric(
-                    horizontal: compact ? AppSpacing.md : AppSpacing.lg,
-                  ),
-                ),
-                child: const Text('Edit Profile'),
-              );
-            },
-          ),
-        ],
-      ],
-    );
-  }
-}
-
-class _PersonalInformationCard extends StatelessWidget {
-  const _PersonalInformationCard({
-    required this.isEditing,
-    required this.nameController,
-    required this.phoneController,
-  });
-
-  final bool isEditing;
-  final TextEditingController nameController;
-  final TextEditingController phoneController;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-
-    return CivicGlassCard(
-      borderRadius: AppRadius.allXl,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'Personal Information',
-            style: theme.textTheme.titleMedium?.copyWith(
-              fontWeight: AppFontWeight.bold,
-            ),
-          ),
-          const SizedBox(height: AppSpacing.md),
-          _ProfileInfoField(
-            icon: AppIcons.profile,
-            label: 'Full name',
-            controller: nameController,
-            isEditing: isEditing,
-          ),
-          const SizedBox(height: AppSpacing.md),
-          _ProfileInfoField(
-            icon: AppIcons.phone,
-            label: 'Phone',
-            controller: phoneController,
-            keyboardType: TextInputType.phone,
-            isEditing: false,
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _ProfileInfoField extends StatelessWidget {
-  const _ProfileInfoField({
-    required this.icon,
-    required this.label,
-    required this.controller,
-    required this.isEditing,
-    this.keyboardType,
-  });
-
-  final IconData icon;
-  final String label;
-  final TextEditingController controller;
-  final bool isEditing;
-  final TextInputType? keyboardType;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          label,
-          style: theme.textTheme.labelSmall?.copyWith(
-            fontWeight: AppFontWeight.bold,
-          ),
-        ),
-        const SizedBox(height: AppSpacing.xs),
-        Container(
-          width: double.infinity,
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppSpacing.md,
-            vertical: AppSpacing.md,
-          ),
-          decoration: BoxDecoration(
-            color: theme.colorScheme.surfaceContainerLow,
-            borderRadius: AppRadius.allXl,
-            border: Border.all(color: theme.colorScheme.outlineVariant),
-          ),
-          child: Row(
-            children: [
-              Icon(
-                icon,
-                size: AppIconSize.md,
-                color: theme.colorScheme.secondary,
-              ),
-              const SizedBox(width: AppSpacing.md),
-              Expanded(
-                child: isEditing
-                    ? TextField(
-                        controller: controller,
-                        keyboardType: keyboardType,
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          fontWeight: AppFontWeight.semiBold,
-                        ),
-                        decoration: const InputDecoration(
-                          isDense: true,
-                          border: InputBorder.none,
-                          enabledBorder: InputBorder.none,
-                          focusedBorder: InputBorder.none,
-                          contentPadding: EdgeInsets.zero,
-                        ),
-                      )
-                    : Text(
-                        controller.text,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          fontWeight: AppFontWeight.semiBold,
-                        ),
-                      ),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-// Retained temporarily for the future security-settings implementation.
-// ignore: unused_element
-class _SecurityCard extends StatelessWidget {
-  const _SecurityCard({
-    required this.twoStepEnabled,
-    required this.onTwoStepChanged,
-  });
-
-  final bool twoStepEnabled;
-  final ValueChanged<bool> onTwoStepChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-
-    return CivicGlassCard(
-      borderRadius: AppRadius.allXl,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'Security',
-            style: theme.textTheme.titleMedium?.copyWith(
-              fontWeight: AppFontWeight.bold,
-            ),
-          ),
-          const SizedBox(height: AppSpacing.md),
-          _SecurityRow(
-            icon: AppIcons.password,
-            title: 'Password',
-            subtitle: 'Last changed 28 days ago',
-            trailing: TextButton(onPressed: () {}, child: const Text('Manage')),
-          ),
-          const SizedBox(height: AppSpacing.md),
-          _SecurityRow(
-            icon: AppIcons.permissionDenied,
-            title: 'Two-step verification',
-            subtitle: 'Recommended for account safety',
-            trailing: Switch(
-              value: twoStepEnabled,
-              onChanged: onTwoStepChanged,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _SecurityRow extends StatelessWidget {
-  const _SecurityRow({
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-    required this.trailing,
-  });
-
-  final IconData icon;
-  final String title;
-  final String subtitle;
-  final Widget trailing;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final stacked = constraints.maxWidth < 315;
-
-        final leadingContent = Row(
-          children: [
-            Container(
-              width: AppIconSize.xl,
-              height: AppIconSize.xl,
-              decoration: BoxDecoration(
-                color: AppColors.primary.withValues(alpha: 0.1),
-                borderRadius: AppRadius.allLg,
-              ),
-              child: Icon(icon, color: AppColors.primary, size: AppIconSize.md),
-            ),
-            const SizedBox(width: AppSpacing.md),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      fontWeight: AppFontWeight.bold,
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.xs),
-                  Text(
-                    subtitle,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      color: theme.colorScheme.secondary,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        );
-
-        return Container(
-          padding: const EdgeInsets.all(AppSpacing.md),
-          decoration: BoxDecoration(
-            color: theme.colorScheme.surfaceContainerLow,
-            borderRadius: AppRadius.allLg,
-            border: Border.all(color: theme.colorScheme.outlineVariant),
-          ),
-          child: stacked
-              ? Column(
-                  children: [
-                    leadingContent,
-                    const SizedBox(height: AppSpacing.sm),
-                    Align(alignment: Alignment.centerRight, child: trailing),
-                  ],
-                )
-              : Row(
-                  children: [
-                    Expanded(child: leadingContent),
-                    const SizedBox(width: AppSpacing.sm),
-                    FittedBox(fit: BoxFit.scaleDown, child: trailing),
-                  ],
-                ),
-        );
-      },
-    );
-  }
-}
-
-class _AppearanceCard extends StatelessWidget {
-  const _AppearanceCard();
-
-  @override
-  Widget build(BuildContext context) {
-    return CivicGlassCard(
-      borderRadius: AppRadius.allXl,
-      child: ValueListenableBuilder<ThemeMode>(
-        valueListenable: ThemeController.mode,
-        builder: (context, mode, _) {
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Appearance',
-                style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                  fontWeight: AppFontWeight.bold,
-                ),
-              ),
-              const SizedBox(height: AppSpacing.md),
-              SizedBox(
-                width: double.infinity,
-                child: SegmentedButton<ThemeMode>(
-                  segments: const [
-                    ButtonSegment(
-                      value: ThemeMode.system,
-                      label: Text('System'),
-                      icon: Icon(AppIcons.settings),
-                    ),
-                    ButtonSegment(
-                      value: ThemeMode.light,
-                      label: Text('Light'),
-                      icon: Icon(AppIcons.sun),
-                    ),
-                    ButtonSegment(
-                      value: ThemeMode.dark,
-                      label: Text('Dark'),
-                      icon: Icon(AppIcons.moon),
-                    ),
-                  ],
-                  selected: {mode},
-                  onSelectionChanged: (selection) =>
-                      ThemeController.setThemeMode(selection.first),
-                ),
-              ),
-              const SizedBox(height: AppSpacing.md),
-              const Divider(height: 1),
-              const SizedBox(height: AppSpacing.md),
-              const _LanguageRow(),
-            ],
-          );
-        },
-      ),
-    );
-  }
-}
-
-/// No multi-language content exists anywhere in the app yet — genuinely
-/// inert (no control at all), matching every other module's "Language"
-/// row, just styled to Citizen's own icon-box shape rather than the shared
-/// Civic Glass profile widgets (this screen deliberately keeps its own
-/// design system — see the class doc comment on [CitizenProfileScreen]).
-class _LanguageRow extends StatelessWidget {
-  const _LanguageRow();
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Row(
-      children: [
-        Container(
-          width: AppIconSize.xl,
-          height: AppIconSize.xl,
-          decoration: BoxDecoration(
-            color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.1),
-            borderRadius: AppRadius.allLg,
-          ),
-          child: Icon(
-            AppIcons.language,
-            color: theme.colorScheme.onSurfaceVariant,
-          ),
-        ),
-        const SizedBox(width: AppSpacing.md),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Language',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  fontWeight: AppFontWeight.bold,
-                ),
-              ),
-              const SizedBox(height: AppSpacing.xs),
-              Text(
-                'English',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.labelSmall?.copyWith(
-                  color: theme.colorScheme.secondary,
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(width: AppSpacing.sm),
-        const ComingSoonBadge(),
-      ],
-    );
-  }
-}
-
-class _SaveSuccessBanner extends StatelessWidget {
-  const _SaveSuccessBanner();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.md,
-        vertical: AppSpacing.sm,
-      ),
-      decoration: BoxDecoration(
-        color: AppColors.success.withValues(alpha: 0.12),
-        borderRadius: AppRadius.allLg,
-      ),
-      child: Row(
-        children: [
-          const Icon(
-            AppIcons.success,
-            size: AppIconSize.sm,
-            color: AppColors.success,
-          ),
-          const SizedBox(width: AppSpacing.sm),
-          Expanded(
-            child: Text(
-              'Profile saved successfully',
-              style: Theme.of(
-                context,
-              ).textTheme.labelMedium?.copyWith(color: AppColors.success),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _LogOutCard extends StatelessWidget {
-  const _LogOutCard({required this.onLogOut});
-
-  final VoidCallback onLogOut;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-
-    return CivicGlassCard(
-      borderRadius: AppRadius.allXl,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'Session',
-            style: theme.textTheme.titleMedium?.copyWith(
-              fontWeight: AppFontWeight.bold,
-            ),
-          ),
-          const SizedBox(height: AppSpacing.md),
-          SizedBox(
-            width: double.infinity,
-            child: OutlinedButton(
-              onPressed: onLogOut,
-              style: OutlinedButton.styleFrom(
-                foregroundColor: AppColors.error,
-                side: BorderSide(color: AppColors.error.withValues(alpha: 0.4)),
-              ),
-              child: const Text('Log Out'),
-            ),
-          ),
-        ],
       ),
     );
   }

@@ -1,11 +1,16 @@
+import '../../../widgets/form_section_card.dart';
+import '../../../widgets/validation_attention.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+
+import '../../../widgets/busy_indicator.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../../../models/app_role.dart';
 import '../../../models/assembly.dart';
 import '../../../models/region.dart';
 import '../../../services/api_client.dart';
+import '../../../widgets/app_dropdown_field.dart';
 import '../../../widgets/confirm_dialog.dart';
 import '../models/admin_role_management_data.dart';
 import '../models/admin_user_management_data.dart';
@@ -14,6 +19,18 @@ import '../services/admin_system_settings_directory.dart';
 import '../services/admin_user_directory.dart';
 import '../widgets/admin_scaffold.dart';
 import '../widgets/region_assembly_picker.dart';
+import 'package:civic_voice/core/widgets/press_scale.dart';
+
+typedef AdminCreateUserRequest =
+    Future<Map<String, dynamic>> Function({
+      required String idToken,
+      required String fullName,
+      required String phone,
+      required String role,
+      String? adminTier,
+      String? region,
+      String? assembly,
+    });
 
 /// civic_voice_api's UserRole string for each provisionable [AppRole] —
 /// the inverse of main.dart's _appRoleForBackendRole. System
@@ -56,7 +73,7 @@ String _backendRoleFor(AppRole role) {
 /// just as jurisdiction-bound as the staff it manages.
 ///
 /// Creates for real against civic_voice_api (see [ApiClient.createStaffUser])
-/// — a real Firebase account, mirrored Postgres row, and a real WittyFlow
+/// — a real Firebase account, mirrored Postgres row, and a real Speso
 /// temp-password SMS. Also mirrors the new account into [AdminUserDirectory]
 /// so it shows back up in [AdminUserManagementScreen]'s list immediately,
 /// since there's no "list all users" backend endpoint yet — that list is
@@ -75,6 +92,8 @@ class AdminCreateUserScreen extends StatefulWidget {
     this.onOpenProfile,
     this.onNotificationsTap,
     this.onUserCreated,
+    this.idTokenProvider,
+    this.createUserRequest,
   });
 
   final VoidCallback? onNavigateToDashboard;
@@ -96,6 +115,10 @@ class AdminCreateUserScreen extends StatefulWidget {
   /// [AdminUserDirectory]. Nullable: nothing needs to react beyond the
   /// directory update yet.
   final ValueChanged<AdminUserItem>? onUserCreated;
+
+  /// Test seams retain the Firebase/API production path when omitted.
+  final Future<String?> Function()? idTokenProvider;
+  final AdminCreateUserRequest? createUserRequest;
 
   @override
   State<AdminCreateUserScreen> createState() => _AdminCreateUserScreenState();
@@ -131,11 +154,16 @@ class _AdminCreateUserScreenState extends State<AdminCreateUserScreen> {
     if (name.isEmpty) errors['name'] = 'Full name is required';
     if (phone.isEmpty) errors['phone'] = 'Phone number is required';
     if (needsAssembly && _assembly == null) {
-      errors['assembly'] = 'Select the assembly this account is scoped to';
+      errors[_region == null ? 'region' : 'assembly'] = _region == null
+          ? 'Select a region first'
+          : 'Select the assembly this account is scoped to';
     }
 
     setState(() => _fieldErrors = errors);
-    if (errors.isNotEmpty) return;
+    if (errors.isNotEmpty) {
+      ValidationAttention.firstError(context);
+      return;
+    }
 
     final confirmed = await showConfirmDialog(
       context,
@@ -148,13 +176,22 @@ class _AdminCreateUserScreenState extends State<AdminCreateUserScreen> {
     if (!confirmed || !mounted) return;
 
     setState(() => _isSubmitting = true);
+    final directory = AdminUserDirectory.instance;
+    final sessionGeneration = directory.sessionGeneration;
     String? creationWarning;
+    late AdminUserItem created;
     try {
-      final idToken = await FirebaseAuth.instance.currentUser?.getIdToken();
+      final idToken =
+          await (widget.idTokenProvider?.call() ??
+              FirebaseAuth.instance.currentUser?.getIdToken());
+      if (!directory.isSessionGenerationCurrent(sessionGeneration)) {
+        if (mounted) setState(() => _isSubmitting = false);
+        return;
+      }
       if (idToken == null) {
         throw Exception('Not signed in — sign in again and retry.');
       }
-      final response = await ApiClient.instance.createStaffUser(
+      final response = await _requestCreateUser(
         idToken: idToken,
         fullName: name,
         phone: phone,
@@ -167,11 +204,20 @@ class _AdminCreateUserScreenState extends State<AdminCreateUserScreen> {
             ? (session.isSuperAdmin ? _assembly : session.assembly)?.name
             : null,
       );
-      AdminUserDirectory.instance.upsertFromApi(
+      if (!directory.isSessionGenerationCurrent(sessionGeneration)) {
+        if (mounted) setState(() => _isSubmitting = false);
+        return;
+      }
+      created = directory.upsertFromApi(
         response['user'] as Map<String, dynamic>,
+        sessionGeneration: sessionGeneration,
       );
       creationWarning = response['warning'] as String?;
     } on ApiException catch (error) {
+      if (!directory.isSessionGenerationCurrent(sessionGeneration)) {
+        if (mounted) setState(() => _isSubmitting = false);
+        return;
+      }
       if (!mounted) return;
       setState(() => _isSubmitting = false);
       ScaffoldMessenger.of(
@@ -179,6 +225,10 @@ class _AdminCreateUserScreenState extends State<AdminCreateUserScreen> {
       ).showSnackBar(SnackBar(content: Text(error.message)));
       return;
     } catch (_) {
+      if (!directory.isSessionGenerationCurrent(sessionGeneration)) {
+        if (mounted) setState(() => _isSubmitting = false);
+        return;
+      }
       if (!mounted) return;
       setState(() => _isSubmitting = false);
       ScaffoldMessenger.of(context).showSnackBar(
@@ -189,7 +239,6 @@ class _AdminCreateUserScreenState extends State<AdminCreateUserScreen> {
     if (!mounted) return;
     setState(() => _isSubmitting = false);
 
-    final created = AdminUserDirectory.instance.users.value.first;
     widget.onUserCreated?.call(created);
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -203,6 +252,38 @@ class _AdminCreateUserScreenState extends State<AdminCreateUserScreen> {
       );
     }
     widget.onNavigateToUsers?.call();
+  }
+
+  Future<Map<String, dynamic>> _requestCreateUser({
+    required String idToken,
+    required String fullName,
+    required String phone,
+    required String role,
+    String? adminTier,
+    String? region,
+    String? assembly,
+  }) {
+    final request = widget.createUserRequest;
+    if (request != null) {
+      return request(
+        idToken: idToken,
+        fullName: fullName,
+        phone: phone,
+        role: role,
+        adminTier: adminTier,
+        region: region,
+        assembly: assembly,
+      );
+    }
+    return ApiClient.instance.createStaffUser(
+      idToken: idToken,
+      fullName: fullName,
+      phone: phone,
+      role: role,
+      adminTier: adminTier,
+      region: region,
+      assembly: assembly,
+    );
   }
 
   Future<void> _handleCancel() async {
@@ -262,133 +343,157 @@ class _AdminCreateUserScreenState extends State<AdminCreateUserScreen> {
           chromeInset.bottom + AppSpacing.xl,
         ),
         children: [
-          if (creationDisabled) ...[
-            const _AccountCreationFrozenBanner(),
-            const SizedBox(height: AppSpacing.lg),
-          ],
-          Opacity(
-            opacity: creationDisabled ? 0.5 : 1,
-            child: IgnorePointer(
-              ignoring: creationDisabled,
-              child: Column(
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // Same inline back affordance as every other Admin drill-down
+              // screen (e.g. Maintenance Team Details) — AdminScaffold's own
+              // header has no back-button slot, so each screen under it that
+              // isn't a bare tab root supplies its own.
+              Row(
                 children: [
-                  if (jurisdictionLocked)
-                    _Section(
-                      icon: AppIcons.shieldAlert,
-                      title: 'Your Jurisdiction',
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'You can only provision accounts within your '
-                            'own assembly.',
-                            style: Theme.of(context).textTheme.bodySmall,
-                          ),
-                          const SizedBox(height: AppSpacing.sm),
-                          _ReadOnlyField(
-                            label: 'Assembly',
-                            value: session.assembly?.fullName ?? 'Not assigned',
-                          ),
-                        ],
-                      ),
-                    ),
-                  if (jurisdictionLocked) const SizedBox(height: AppSpacing.lg),
-                  _Section(
-                    icon: AppIcons.profile,
-                    title: 'Account Details',
-                    child: Column(
-                      children: [
-                        _TextField(
-                          label: 'Full Name',
-                          controller: _nameController,
-                          errorText: _fieldErrors['name'],
-                          onChanged: (_) => setState(() => _fieldErrors = {}),
-                        ),
-                        const SizedBox(height: AppSpacing.sm),
-                        _TextField(
-                          label: 'Phone Number',
-                          controller: _phoneController,
-                          keyboardType: TextInputType.phone,
-                          errorText: _fieldErrors['phone'],
-                          onChanged: (_) => setState(() => _fieldErrors = {}),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.lg),
-                  _Section(
-                    icon: AppIcons.shield,
-                    title: 'Access',
-                    child: Column(
-                      children: [
-                        _LabeledDropdown<AppRole>(
-                          label: 'Role',
-                          value: _role,
-                          items: session.creatableRoles,
-                          itemLabel: (r) => r.label,
-                          onChanged: (role) => setState(() {
-                            _role = role;
-                            _fieldErrors = {};
-                          }),
-                        ),
-                        if (isAdmin) ...[
-                          const SizedBox(height: AppSpacing.sm),
-                          _LabeledDropdown<AdminTier>(
-                            label: 'Admin Tier',
-                            value: _tier,
-                            items: AdminTier.values,
-                            itemLabel: (t) => t.label,
-                            onChanged: (tier) => setState(() => _tier = tier),
-                          ),
-                        ],
-                        if (needsAssembly && !jurisdictionLocked) ...[
-                          const SizedBox(height: AppSpacing.sm),
-                          RegionAssemblyPicker(
-                            region: _region,
-                            assembly: _assembly,
-                            assemblyErrorText: _fieldErrors['assembly'],
-                            onRegionChanged: (region) => setState(() {
-                              _region = region;
-                              _fieldErrors = {};
-                            }),
-                            onAssemblyChanged: (assembly) => setState(() {
-                              _assembly = assembly;
-                              _fieldErrors = {};
-                            }),
-                          ),
-                        ],
-                      ],
-                    ),
+                  IconButton(
+                    onPressed: widget.onNavigateToUsers,
+                    icon: const Icon(AppIcons.back),
+                    tooltip: 'Back to user management',
                   ),
                 ],
               ),
-            ),
-          ),
-          const SizedBox(height: AppSpacing.lg),
-          Row(
-            children: [
-              Expanded(
-                child: OutlinedButton(
-                  onPressed: _isSubmitting ? null : _handleCancel,
-                  child: const Text('Cancel'),
+              if (creationDisabled) ...[
+                const _AccountCreationFrozenBanner(),
+                const SizedBox(height: AppSpacing.lg),
+              ],
+              Opacity(
+                opacity: creationDisabled ? 0.5 : 1,
+                child: IgnorePointer(
+                  ignoring: creationDisabled,
+                  child: Column(
+                    children: [
+                      if (jurisdictionLocked)
+                        _Section(
+                          title: 'Your Jurisdiction',
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'You can only provision accounts within your '
+                                'own assembly.',
+                                style: Theme.of(context).textTheme.bodySmall,
+                              ),
+                              const SizedBox(height: AppSpacing.sm),
+                              _ReadOnlyField(
+                                label: 'Assembly',
+                                value:
+                                    session.assembly?.fullName ??
+                                    'Not assigned',
+                              ),
+                            ],
+                          ),
+                        ),
+                      if (jurisdictionLocked)
+                        const SizedBox(height: AppSpacing.lg),
+                      _Section(
+                        title: 'Account Details',
+                        child: Column(
+                          children: [
+                            _TextField(
+                              label: 'Full Name',
+                              controller: _nameController,
+                              autofillHints: const [AutofillHints.name],
+                              textInputAction: TextInputAction.next,
+                              errorText: _fieldErrors['name'],
+                              onChanged: (_) =>
+                                  setState(() => _fieldErrors = {}),
+                            ),
+                            const SizedBox(height: AppSpacing.sm),
+                            _TextField(
+                              label: 'Phone Number',
+                              controller: _phoneController,
+                              keyboardType: TextInputType.phone,
+                              autofillHints: const [
+                                AutofillHints.telephoneNumber,
+                              ],
+                              textInputAction: TextInputAction.done,
+                              errorText: _fieldErrors['phone'],
+                              onChanged: (_) =>
+                                  setState(() => _fieldErrors = {}),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.lg),
+                      _Section(
+                        title: 'Access',
+                        child: Column(
+                          children: [
+                            _LabeledDropdown<AppRole>(
+                              label: 'Role',
+                              value: _role,
+                              items: session.creatableRoles,
+                              itemLabel: (r) => r.label,
+                              onChanged: (role) => setState(() {
+                                _role = role;
+                                _fieldErrors = {};
+                              }),
+                            ),
+                            if (isAdmin) ...[
+                              const SizedBox(height: AppSpacing.sm),
+                              _LabeledDropdown<AdminTier>(
+                                label: 'Admin Tier',
+                                value: _tier,
+                                items: AdminTier.values,
+                                itemLabel: (t) => t.label,
+                                onChanged: (tier) =>
+                                    setState(() => _tier = tier),
+                              ),
+                            ],
+                            if (needsAssembly && !jurisdictionLocked) ...[
+                              const SizedBox(height: AppSpacing.sm),
+                              RegionAssemblyPicker(
+                                region: _region,
+                                assembly: _assembly,
+                                regionErrorText: _fieldErrors['region'],
+                                assemblyErrorText: _fieldErrors['assembly'],
+                                onRegionChanged: (region) => setState(() {
+                                  _region = region;
+                                  _fieldErrors = {};
+                                }),
+                                onAssemblyChanged: (assembly) => setState(() {
+                                  _assembly = assembly;
+                                  _fieldErrors = {};
+                                }),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
-              const SizedBox(width: AppSpacing.sm),
-              Expanded(
-                child: FilledButton(
-                  onPressed: (creationDisabled || _isSubmitting)
-                      ? null
-                      : _submit,
-                  child: _isSubmitting
-                      ? const SizedBox(
-                          width: AppIconSize.md,
-                          height: AppIconSize.md,
-                          child: CircularProgressIndicator(
-                            strokeWidth: AppSpacing.xs / 2,
-                          ),
-                        )
-                      : const Text('Create User'),
-                ),
+              const SizedBox(height: AppSpacing.lg),
+              Row(
+                children: [
+                  Expanded(
+                    child: PressScale(child: OutlinedButton(
+                      onPressed: _isSubmitting ? null : _handleCancel,
+                      child: const Text('Cancel'),
+                    )),
+                  ),
+                  const SizedBox(width: AppSpacing.sm),
+                  Expanded(
+                    child: PressScale(child: FilledButton(
+                      onPressed: (creationDisabled || _isSubmitting)
+                          ? null
+                          : _submit,
+                      child: BusyLabel(
+                        busy: _isSubmitting,
+                        busyLabel: 'Creating user',
+                        child: const Text('Create User'),
+                      ),
+                    )),
+                  ),
+                ],
               ),
             ],
           ),
@@ -432,7 +537,7 @@ class _AccountCreationFrozenBanner extends StatelessWidget {
                 Text(
                   'Account creation is paused',
                   style: textTheme.titleSmall?.copyWith(
-                    color: AppColors.warning,
+                    color: AppSemanticColors.of(context).warningText,
                   ),
                 ),
                 Text(
@@ -450,57 +555,22 @@ class _AccountCreationFrozenBanner extends StatelessWidget {
 }
 
 class _Section extends StatelessWidget {
-  const _Section({
-    required this.icon,
-    required this.title,
-    required this.child,
-  });
+  const _Section({required this.title, required this.child});
 
-  final IconData icon;
   final String title;
   final Widget child;
 
   @override
-  Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-    final colorScheme = Theme.of(context).colorScheme;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Icon(icon, size: AppIconSize.sm, color: AppColors.primary),
-            const SizedBox(width: AppSpacing.xs),
-            Flexible(
-              child: Text(
-                title,
-                style: textTheme.titleMedium,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: AppSpacing.sm),
-        Container(
-          width: double.infinity,
-          padding: const EdgeInsets.all(AppSpacing.md),
-          decoration: BoxDecoration(
-            color: colorScheme.surface,
-            borderRadius: AppComponentRadius.card,
-            border: Border.all(color: colorScheme.outlineVariant),
-          ),
-          child: child,
-        ),
-      ],
-    );
-  }
+  Widget build(BuildContext context) =>
+      FormSectionCard(title: title, child: child);
 }
 
 class _TextField extends StatelessWidget {
   const _TextField({
     required this.label,
     required this.controller,
+    required this.autofillHints,
+    required this.textInputAction,
     this.keyboardType,
     this.errorText,
     this.onChanged,
@@ -508,6 +578,8 @@ class _TextField extends StatelessWidget {
 
   final String label;
   final TextEditingController controller;
+  final Iterable<String> autofillHints;
+  final TextInputAction textInputAction;
   final TextInputType? keyboardType;
   final String? errorText;
   final ValueChanged<String>? onChanged;
@@ -516,29 +588,48 @@ class _TextField extends StatelessWidget {
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
     final colorScheme = Theme.of(context).colorScheme;
+    final actionColor = AppSemanticColors.of(context).actionText;
+    final underline = UnderlineInputBorder(
+      borderSide: BorderSide(color: colorScheme.outline),
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(label, style: textTheme.bodySmall),
+        ExcludeSemantics(child: Text(label, style: textTheme.bodySmall)),
         const SizedBox(height: AppSpacing.xs),
-        TextField(
-          controller: controller,
-          keyboardType: keyboardType,
-          onChanged: onChanged,
-          style: textTheme.bodyLarge,
-          decoration: InputDecoration(
-            isDense: true,
-            filled: true,
-            fillColor: colorScheme.surfaceContainer,
-            border: OutlineInputBorder(
-              borderRadius: AppComponentRadius.inputField,
-              borderSide: BorderSide.none,
+        Semantics(
+          label: label,
+          textField: true,
+          child: TextField(
+            scrollPadding: EdgeInsets.only(
+              top: AdminScaffold.contentPadding(context).top + AppSpacing.md,
+              bottom: AppSpacing.md,
             ),
-            contentPadding: const EdgeInsets.symmetric(
-              horizontal: AppSpacing.md,
-              vertical: AppSpacing.sm,
+            controller: controller,
+            keyboardType: keyboardType,
+            textInputAction: textInputAction,
+            autofillHints: autofillHints,
+            onChanged: onChanged,
+            style: textTheme.bodyLarge,
+            decoration: InputDecoration(
+              isDense: true,
+              filled: false,
+              border: underline,
+              enabledBorder: underline,
+              focusedBorder: UnderlineInputBorder(
+                borderSide: BorderSide(color: actionColor, width: 2),
+              ),
+              errorBorder: UnderlineInputBorder(
+                borderSide: BorderSide(color: colorScheme.error),
+              ),
+              focusedErrorBorder: UnderlineInputBorder(
+                borderSide: BorderSide(color: colorScheme.error, width: 2),
+              ),
+              contentPadding: const EdgeInsets.symmetric(
+                vertical: AppSpacing.sm,
+              ),
+              errorText: errorText,
             ),
-            errorText: errorText,
           ),
         ),
       ],
@@ -563,43 +654,17 @@ class _LabeledDropdown<T> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-    final colorScheme = Theme.of(context).colorScheme;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(label, style: textTheme.bodySmall),
-        const SizedBox(height: AppSpacing.xs),
-        Material(
-          color: colorScheme.surfaceContainer,
-          borderRadius: AppComponentRadius.inputField,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
-            child: DropdownButtonHideUnderline(
-              child: DropdownButton<T>(
-                value: value,
-                isExpanded: true,
-                borderRadius: AppComponentRadius.inputField,
-                icon: Icon(
-                  AppIcons.chevronDown,
-                  size: AppIconSize.sm,
-                  color: colorScheme.onSurfaceVariant,
-                ),
-                style: textTheme.bodyLarge?.copyWith(
-                  color: colorScheme.onSurface,
-                ),
-                items: [
-                  for (final item in items)
-                    DropdownMenuItem(value: item, child: Text(itemLabel(item))),
-                ],
-                onChanged: (selected) {
-                  if (selected != null) onChanged(selected);
-                },
-              ),
-            ),
-          ),
-        ),
+    return AppDropdownField<T>(
+      label: label,
+      hint: '',
+      value: value,
+      items: [
+        for (final item in items)
+          AppDropdownItem(value: item, label: itemLabel(item)),
       ],
+      onChanged: (selected) {
+        if (selected != null) onChanged(selected);
+      },
     );
   }
 }
