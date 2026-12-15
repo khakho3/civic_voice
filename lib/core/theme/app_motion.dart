@@ -18,6 +18,13 @@ import 'package:flutter/material.dart';
 abstract final class AppMotionDuration {
   const AppMotionDuration._();
 
+  /// 80ms — a control shrinking under the finger (Figma "Button press
+  /// state — spec": press on pointer-down).
+  static const Duration pressIn = Duration(milliseconds: 80);
+
+  /// 150ms — a pressed control returning to rest on release.
+  static const Duration pressOut = Duration(milliseconds: 150);
+
   /// 100ms — micro-interactions (ripple, icon toggle).
   static const Duration fast = Duration(milliseconds: 100);
 
