@@ -6,6 +6,7 @@ import '../../../models/report_status.dart';
 import '../../../services/api_client.dart';
 import '../models/incoming_report.dart';
 import '../models/verification_data.dart';
+import '../../../services/report_rows.dart';
 
 /// The live, shared report list every Municipal screen reads from — the
 /// same "single source of truth" pattern as `AdminUserDirectory`/
@@ -55,7 +56,7 @@ class MunicipalReportDirectory {
           identity?.uid != FirebaseAuth.instance.currentUser?.uid) {
         return;
       }
-      reports.value = response.map(IncomingReportItem.fromApi).toList();
+      reports.value = parseReportRows(response, IncomingReportItem.fromApi);
       hasLiveSnapshot = true;
     } catch (exception) {
       if (revision == _sessionRevision && refresh == _refreshRevision) {

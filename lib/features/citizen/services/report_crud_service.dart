@@ -12,6 +12,7 @@ import '../../../services/api_client.dart';
 import '../../../models/region.dart';
 import 'report_submission_store.dart';
 import '../../../services/app_cache_service.dart';
+import '../../../services/report_rows.dart';
 
 export '../models/report_draft.dart';
 
@@ -63,7 +64,7 @@ class ReportCrudService implements ReportsRepository {
     if (identity != _account() || generation != _sessionGeneration) return;
     final raw = await ApiClient.instance.listReports(idToken: token);
     if (identity != _account() || generation != _sessionGeneration) return;
-    _publishReports(raw.map(_fromApi).toList());
+    _publishReports(parseReportRows(raw, _fromApi));
   }
 
   void clearSession() {
