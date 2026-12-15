@@ -1,7 +1,12 @@
+import 'package:firebase_core/firebase_core.dart';
+import '../models/app_role.dart';
+import 'notification_inbox_directory.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import '../utils/civic_date.dart';
 
 import '../core/theme/app_theme.dart';
 import '../features/admin/services/admin_user_directory.dart';
@@ -15,66 +20,141 @@ import '../features/maintenance/services/maintenance_session.dart';
 import '../models/notification_item.dart';
 import '../models/report_status.dart';
 
-/// The one shared, real "have I seen this" ledger every module's
-/// notifications read through. Content is never duplicated into a second
-/// list — each `for*()` method below computes notifications fresh from
-/// whichever real directory the event actually happened in
-/// (`MunicipalReportDirectory`, `MaintenanceTaskDirectory`, Citizen's
-/// `ReportCrudService`), so a notification can never disagree with the
-/// record it's about. Only read/unread state is genuinely new and
-/// session-persisted here, mirroring the `AdminUserDirectory`/
-/// `MaintenanceTeamDirectory`/`MunicipalReportDirectory` `ValueNotifier`
-/// pattern used everywhere else in this app.
+/// Compatibility adapter for existing badge consumers. Live accounts use the
+/// server inbox; local derived messages exist only in Firebase-free previews.
 class NotificationDirectory {
-  NotificationDirectory._();
+  NotificationDirectory._() {
+    NotificationInboxDirectory.instance.addListener(() {
+      if (Firebase.apps.isNotEmpty) readIds.value = {...readIds.value};
+    });
+  }
+
+  List<NotificationItem> _liveItems(AppRole role) {
+    final inbox = NotificationInboxDirectory.instance;
+    if (inbox.owner()?.role != role || inbox.status != InboxStatus.ready) {
+      return [];
+    }
+    return [
+      for (final row in inbox.page!.rows)
+        NotificationItem(
+          id: row.id,
+          type: NotificationType.inboxUpdate,
+          title: row.title,
+          message: row.body,
+          category: 'Update',
+          timeLabel: formatCivicTimestamp(row.createdAt),
+          icon: AppIcons.notifications,
+          color: AppColors.primary,
+          read: row.read,
+          referenceId: row.reportId,
+        ),
+    ];
+  }
 
   static final NotificationDirectory instance = NotificationDirectory._();
 
   final ValueNotifier<Set<String>> readIds = ValueNotifier(<String>{});
   static const _readIdsKey = 'notification_read_ids';
-  SharedPreferences? _preferences;
 
-  Future<void> initialize() async {
+  /// "Clear all" ledger — mirrors [readIds] exactly, but for dismissal
+  /// rather than read state. Notifications have no separate stored row to
+  /// delete (every `for*()` method computes them fresh from real report/
+  /// task/account state — see the class doc comment), so "clear" can't be
+  /// a real delete without risking the underlying record. Instead this
+  /// tracks which already-seen notification ids the user dismissed, and
+  /// every `for*()` result filters them out. Because ids encode status
+  /// (e.g. `citizen-report-<id>-<status>`), a later status change mints a
+  /// new id that isn't in this set, so a dismissed notification correctly
+  /// reappears once there's something genuinely new to say — clearing
+  /// never permanently silences a report/task/account going forward.
+  final ValueNotifier<Set<String>> dismissedIds = ValueNotifier(<String>{});
+  static const _dismissedIdsKey = 'notification_dismissed_ids';
+
+  SharedPreferences? _preferences;
+  String? _accountId;
+
+  String _storageKey(String base) =>
+      _accountId == null ? '${base}_signed_out' : '${base}_${_accountId!}';
+
+  Future<void> initialize({String? accountId = 'default'}) async {
     final preferences = await SharedPreferences.getInstance();
     _preferences = preferences;
-    readIds.value = (preferences.getStringList(_readIdsKey) ?? const <String>[])
-        .toSet();
+    await activateAccount(accountId);
+  }
+
+  Future<void> activateAccount(String? accountId) async {
+    NotificationInboxDirectory.instance.clearSession();
+    _accountId = accountId;
+    final preferences = _preferences ?? await SharedPreferences.getInstance();
+    _preferences = preferences;
+    readIds.value =
+        (preferences.getStringList(_storageKey(_readIdsKey)) ??
+                const <String>[])
+            .toSet();
+    dismissedIds.value =
+        (preferences.getStringList(_storageKey(_dismissedIdsKey)) ??
+                const <String>[])
+            .toSet();
+  }
+
+  void clearSession() {
+    NotificationInboxDirectory.instance.clearSession();
+    _accountId = null;
+    readIds.value = <String>{};
+    dismissedIds.value = <String>{};
   }
 
   bool isRead(String id) => readIds.value.contains(id);
 
   void markRead(String id) {
+    if (Firebase.apps.isNotEmpty) return;
     if (readIds.value.contains(id)) return;
     readIds.value = {...readIds.value, id};
-    _persistReadIds();
+    _persist(_readIdsKey, readIds.value);
   }
 
   void markAllRead(Iterable<String> ids) {
+    if (Firebase.apps.isNotEmpty) return;
     final updated = {...readIds.value, ...ids};
     if (updated.length == readIds.value.length) return;
     readIds.value = updated;
-    _persistReadIds();
+    _persist(_readIdsKey, readIds.value);
   }
 
-  void _persistReadIds() {
-    final values = readIds.value.toList()..sort();
+  bool isDismissed(String id) => dismissedIds.value.contains(id);
+
+  /// Dismisses every currently-visible notification in [ids] — "Clear
+  /// all". Pass the caller's own already-filtered id list (e.g.
+  /// `forCitizen().map((n) => n.id)`), never every id that's ever existed.
+  void clearAll(Iterable<String> ids) {
+    if (Firebase.apps.isNotEmpty) return;
+    final updated = {...dismissedIds.value, ...ids};
+    if (updated.length == dismissedIds.value.length) return;
+    dismissedIds.value = updated;
+    _persist(_dismissedIdsKey, dismissedIds.value);
+  }
+
+  void _persist(String key, Set<String> values) {
+    final sorted = values.toList()..sort();
+    final storageKey = _storageKey(key);
     final preferences = _preferences;
     if (preferences != null) {
-      unawaited(preferences.setStringList(_readIdsKey, values));
+      unawaited(preferences.setStringList(storageKey, sorted));
       return;
     }
     unawaited(
       SharedPreferences.getInstance().then((instance) {
         _preferences = instance;
-        instance.setStringList(_readIdsKey, values);
+        instance.setStringList(storageKey, sorted);
       }),
     );
   }
 
   /// The one signal every bell/tab dot badge reads — just handed a
   /// different, already-filtered `items` list per surface.
-  bool hasUnread(List<NotificationItem> items) =>
-      items.any((item) => !item.read);
+  bool hasUnread(List<NotificationItem> items) => Firebase.apps.isNotEmpty
+      ? NotificationInboxDirectory.instance.unreadCount > 0
+      : items.any((item) => !item.read);
 
   NotificationItem _build({
     required String id,
@@ -103,8 +183,9 @@ class NotificationDirectory {
 
   /// A citizen's own reports, mapped 1:1 by current status.
   List<NotificationItem> forCitizen() {
+    if (Firebase.apps.isNotEmpty) return _liveItems(AppRole.citizen);
     final reports = ReportCrudService.instance.reports.value;
-    return [
+    final items = [
       for (final report in reports)
         _build(
           id: 'citizen-report-${report.id}-${report.status.name}',
@@ -114,6 +195,8 @@ class NotificationDirectory {
               NotificationType.citizenReportUnderReview,
             ReportStatus.assigned => NotificationType.citizenReportAssigned,
             ReportStatus.inProgress => NotificationType.citizenReportInProgress,
+            ReportStatus.pendingApproval =>
+              NotificationType.citizenReportPendingApproval,
             ReportStatus.resolved => NotificationType.citizenReportResolved,
             ReportStatus.rejected => NotificationType.citizenReportRejected,
           },
@@ -122,28 +205,35 @@ class NotificationDirectory {
             ReportStatus.underReview => 'Report under review',
             ReportStatus.assigned => 'Report assigned',
             ReportStatus.inProgress => 'Report moved to In Progress',
+            ReportStatus.pendingApproval => 'Awaiting Confirmation',
             ReportStatus.resolved => 'Report resolved',
             ReportStatus.rejected => 'Report rejected',
           },
-          message: switch (report.status) {
-            ReportStatus.submitted =>
-              'Your report has been submitted and is waiting for review.',
-            ReportStatus.underReview =>
-              'Your report is being reviewed by the civic team.',
-            ReportStatus.assigned =>
-              'Your report was assigned to a maintenance team.',
-            ReportStatus.inProgress =>
-              'The maintenance team has started work on this report.',
-            ReportStatus.resolved =>
-              'The responsible team has marked this report as resolved.',
-            ReportStatus.rejected =>
-              report.rejectionReason?.trim().isNotEmpty == true
-                  ? 'Reason: ${report.rejectionReason}'
-                  : 'Your report was reviewed and could not be accepted.',
-          },
+          message: [
+            '${report.referenceNumber}: ${report.title}',
+            switch (report.status) {
+              ReportStatus.submitted =>
+                'Your report has been submitted and is waiting for review.',
+              ReportStatus.underReview =>
+                'Your report is being reviewed by the civic team.',
+              ReportStatus.assigned =>
+                'Your report was assigned to a maintenance team.',
+              ReportStatus.inProgress =>
+                'The maintenance team has started work on this report.',
+              ReportStatus.pendingApproval =>
+                'Repair work is complete and awaiting municipal confirmation.',
+              ReportStatus.resolved =>
+                'The responsible team has marked this report as resolved.',
+              ReportStatus.rejected =>
+                report.rejectionReason?.trim().isNotEmpty == true
+                    ? 'Reason: ${report.rejectionReason}'
+                    : 'Your report was reviewed and could not be accepted.',
+            },
+          ].join('\n'),
           category: switch (report.status) {
             ReportStatus.submitted || ReportStatus.underReview => 'Report',
             ReportStatus.assigned || ReportStatus.inProgress => 'Status',
+            ReportStatus.pendingApproval => 'Confirmation',
             ReportStatus.resolved => 'Resolved',
             ReportStatus.rejected => 'Rejected',
           },
@@ -153,16 +243,18 @@ class NotificationDirectory {
           referenceId: report.id,
         ),
     ];
+    return items.where((item) => !isDismissed(item.id)).toList();
   }
 
   /// Reports newly submitted to Municipal's Inbox, awaiting triage — the
   /// same source `MunicipalReportDirectory` powers Inbox/Active/Dashboard.
   List<NotificationItem> forMunicipal() {
+    if (Firebase.apps.isNotEmpty) return _liveItems(AppRole.municipalOfficer);
     final officerId = MunicipalSession.instance.profile.value.employeeId;
     final reports = MunicipalReportDirectory.instance.reports.value.where(
       (r) => r.status == ReportStatus.submitted,
     );
-    return [
+    final items = [
       for (final report in reports)
         _build(
           id: 'municipal-$officerId-report-${report.referenceId}',
@@ -187,6 +279,19 @@ class NotificationDirectory {
             timeLabel: report.updatedLabel ?? 'Recently',
             icon: AppIcons.statusInProgress,
             color: ReportStatus.inProgress.color,
+            referenceId: report.referenceId,
+          )
+        else if (report.status == ReportStatus.pendingApproval)
+          _build(
+            id: 'municipal-$officerId-report-${report.referenceId}-pending',
+            type: NotificationType.municipalCompletionSubmitted,
+            title: 'Completion awaiting confirmation',
+            message:
+                '${report.teamName ?? 'The assigned team'} submitted ${report.referenceId} for your review.',
+            category: 'Confirmation',
+            timeLabel: report.updatedLabel ?? 'Time not recorded',
+            icon: AppIcons.verify,
+            color: AppColors.statusPendingApproval,
             referenceId: report.referenceId,
           )
         else if (report.status == ReportStatus.resolved)
@@ -216,13 +321,17 @@ class NotificationDirectory {
             referenceId: report.referenceId,
           ),
     ];
+    return items.where((item) => !isDismissed(item.id)).toList();
   }
 
   /// Live account events visible within the signed-in Admin's already scoped
   /// user directory. This is deliberately separate from the full audit log.
   List<NotificationItem> forAdmin() {
+    if (Firebase.apps.isNotEmpty) {
+      return _liveItems(AppRole.systemAdministrator);
+    }
     final users = AdminUserDirectory.instance.users.value;
-    return [
+    final items = [
       for (final user in users)
         if (user.status == AdminUserStatus.inactive)
           _build(
@@ -249,68 +358,102 @@ class NotificationDirectory {
             referenceId: user.userId,
           ),
     ];
+    return items.where((item) => !isDismissed(item.id)).toList();
   }
 
   /// Current task events for the signed-in technician's exact team.
   List<NotificationItem> forMaintenance() {
+    if (Firebase.apps.isNotEmpty) return _liveItems(AppRole.maintenanceTeam);
     final tasks = MaintenanceTaskDirectory.instance.tasks.value;
-    return [
+    final items = [
       for (final task in tasks)
-        _build(
-          id:
-              'maintenance-${MaintenanceSession.instance.profile.value.publicId}'
-              '-task-${task.id}-${task.status.name}',
-          type: switch (task.status) {
-            MaintenanceTaskStatus.assigned =>
-              NotificationType.maintenanceTaskAssigned,
-            MaintenanceTaskStatus.inProgress =>
-              NotificationType.maintenanceTaskInProgress,
-            MaintenanceTaskStatus.completed || MaintenanceTaskStatus.failed =>
-              NotificationType.maintenanceTaskCompleted,
-          },
-          title: switch (task.status) {
-            MaintenanceTaskStatus.assigned => 'New task assigned',
-            MaintenanceTaskStatus.inProgress => 'Team task in progress',
-            MaintenanceTaskStatus.completed => 'Team task completed',
-            MaintenanceTaskStatus.failed => 'Team task needs attention',
-          },
-          message: switch (task.status) {
-            MaintenanceTaskStatus.assigned =>
-              '${task.title} was assigned to your team.',
-            MaintenanceTaskStatus.inProgress =>
-              'Your team has started work on ${task.id}.',
-            MaintenanceTaskStatus.completed =>
-              '${task.id} was marked completed.',
-            MaintenanceTaskStatus.failed =>
-              '${task.id} could not be completed and needs attention.',
-          },
-          category: switch (task.status) {
-            MaintenanceTaskStatus.assigned => 'New',
-            MaintenanceTaskStatus.inProgress => 'Progress',
-            MaintenanceTaskStatus.completed => 'Completed',
-            MaintenanceTaskStatus.failed => 'Attention',
-          },
-          timeLabel: task.teamNote,
-          icon: switch (task.status) {
-            MaintenanceTaskStatus.assigned => AppIcons.statusAssigned,
-            MaintenanceTaskStatus.inProgress => AppIcons.statusInProgress,
-            MaintenanceTaskStatus.completed => AppIcons.statusResolved,
-            MaintenanceTaskStatus.failed => AppIcons.statusRejected,
-          },
-          color: task.status.color,
-          referenceId: task.id,
-        ),
+        if (task.status != MaintenanceTaskStatus.pendingApproval ||
+            (task.maintenanceContactPublicId != null &&
+                task.maintenanceContactPublicId !=
+                    MaintenanceSession.instance.profile.value.publicId &&
+                (MaintenanceTaskDirectory.instance
+                            .teamForTask(task)
+                            ?.leadUserId ??
+                        MaintenanceSession
+                            .instance
+                            .profile
+                            .value
+                            .teamLeadUserId) ==
+                    MaintenanceSession.instance.profile.value.publicId))
+          _build(
+            id:
+                'maintenance-${MaintenanceSession.instance.profile.value.publicId}'
+                '-task-${task.id}-${task.sendBackReason?.trim().isNotEmpty == true ? 'returned-${task.sendBackCount}' : task.status.name}',
+            type: task.sendBackReason?.trim().isNotEmpty == true
+                ? NotificationType.maintenanceCompletionReturned
+                : switch (task.status) {
+                    MaintenanceTaskStatus.assigned =>
+                      NotificationType.maintenanceTaskAssigned,
+                    MaintenanceTaskStatus.inProgress =>
+                      NotificationType.maintenanceTaskInProgress,
+                    MaintenanceTaskStatus.pendingApproval =>
+                      NotificationType.maintenanceCompletionSubmitted,
+                    MaintenanceTaskStatus.completed ||
+                    MaintenanceTaskStatus.failed =>
+                      NotificationType.maintenanceTaskCompleted,
+                  },
+            title: task.sendBackReason?.trim().isNotEmpty == true
+                ? 'Completion sent back'
+                : switch (task.status) {
+                    MaintenanceTaskStatus.assigned => 'New task assigned',
+                    MaintenanceTaskStatus.inProgress => 'Team task in progress',
+                    MaintenanceTaskStatus.pendingApproval =>
+                      'Completion submitted for approval',
+                    MaintenanceTaskStatus.completed => 'Team task completed',
+                    MaintenanceTaskStatus.failed => 'Team task needs attention',
+                  },
+            message: task.sendBackReason?.trim().isNotEmpty == true
+                ? '${task.id}: ${task.sendBackReason}'
+                : switch (task.status) {
+                    MaintenanceTaskStatus.assigned =>
+                      '${task.title} was assigned to your team.',
+                    MaintenanceTaskStatus.inProgress =>
+                      'Your team has started work on ${task.id}.',
+                    MaintenanceTaskStatus.pendingApproval =>
+                      '${task.maintenanceContactName ?? 'A team member'} submitted ${task.id} for municipal confirmation.',
+                    MaintenanceTaskStatus.completed =>
+                      '${task.id} was marked completed.',
+                    MaintenanceTaskStatus.failed =>
+                      '${task.id} could not be completed and needs attention.',
+                  },
+            category: switch (task.status) {
+              MaintenanceTaskStatus.assigned => 'New',
+              MaintenanceTaskStatus.inProgress => 'Progress',
+              MaintenanceTaskStatus.pendingApproval => 'Confirmation',
+              MaintenanceTaskStatus.completed => 'Completed',
+              MaintenanceTaskStatus.failed => 'Attention',
+            },
+            timeLabel: task.teamNote,
+            icon: switch (task.status) {
+              MaintenanceTaskStatus.assigned => AppIcons.statusAssigned,
+              MaintenanceTaskStatus.inProgress => AppIcons.statusInProgress,
+              MaintenanceTaskStatus.pendingApproval => AppIcons.verify,
+              MaintenanceTaskStatus.completed => AppIcons.statusResolved,
+              MaintenanceTaskStatus.failed => AppIcons.statusRejected,
+            },
+            color: task.sendBackReason?.trim().isNotEmpty == true
+                ? AppColors.warning
+                : task.status.color,
+            referenceId: task.id,
+          ),
     ];
+    return items.where((item) => !isDismissed(item.id)).toList();
   }
 
   /// Reports resolved anywhere in the country — Ministry's national
   /// oversight remit, so unlike Municipal this is deliberately not
   /// assembly-scoped.
   List<NotificationItem> forMinistry() {
+    if (Firebase.apps.isNotEmpty) return _liveItems(AppRole.ministrySupervisor);
     final reports = MunicipalReportDirectory.instance.reports.value.where(
       (r) => r.status == ReportStatus.resolved,
     );
-    return [
+    final items = [
       for (final report in reports)
         _build(
           id: 'ministry-report-${report.referenceId}',
@@ -324,5 +467,6 @@ class NotificationDirectory {
           referenceId: report.referenceId,
         ),
     ];
+    return items.where((item) => !isDismissed(item.id)).toList();
   }
 }
