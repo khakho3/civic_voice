@@ -585,6 +585,72 @@ void main() {
   });
 
   testWidgets(
+    'Municipal Report Review waits for Start review before claiming, like Web',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(428, 2600);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      _preserveMunicipalReportDirectory();
+
+      Map<String, dynamic> record(String reference, Object? reviewer) => {
+        'id': 'record-$reference',
+        'publicReference': reference,
+        'title': 'Blocked drain',
+        'description': 'Water is backing up on the road.',
+        'location': 'Community Road',
+        'category': 'Sanitation',
+        'status': reviewer == null ? 'SUBMITTED' : 'UNDER_REVIEW',
+        'createdAt': DateTime.now().toIso8601String(),
+        'citizen': {'fullName': 'Test Citizen', 'phone': '+233500000000'},
+        'reviewer': reviewer,
+        'reviewedByCurrentUser': false,
+      };
+      MunicipalReportDirectory.instance.reports.value = [
+        IncomingReportItem.fromApi(record('CV-OPEN-001', null)),
+        IncomingReportItem.fromApi(
+          record('CV-TAKEN-001', {
+            'publicId': 'MUN-OTHER',
+            'fullName': 'Ama Mensah',
+            'phone': '+233500000001',
+          }),
+        ),
+      ];
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: const MunicipalReportReviewScreen(referenceId: 'CV-OPEN-001'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Start review'), findsOneWidget);
+      expect(find.text('Verify Report'), findsNothing);
+      expect(find.textContaining('could not be started'), findsNothing);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: const MunicipalReportReviewScreen(
+            key: ValueKey('taken'),
+            referenceId: 'CV-TAKEN-001',
+            status: ReportStatus.underReview,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Start review'), findsNothing);
+      expect(
+        find.text(
+          'This review belongs to Ama Mensah. You can view its details.',
+        ),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
     'Municipal Report Review No-Evidence shows the inline empty state',
     (WidgetTester tester) async {
       tester.view.physicalSize = const Size(428, 2600);
