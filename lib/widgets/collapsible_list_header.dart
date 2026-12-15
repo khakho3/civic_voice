@@ -263,8 +263,14 @@ class _CollapsibleListHeaderState extends State<CollapsibleListHeader>
             _moveRail(delta);
           }
         }
-      } else if (delta < 0 && atTop) {
-        _moveRail(delta);
+      } else if (delta < 0 && atTop && _railOverlay.value > 0) {
+        // A jump back to the top keeps the list where the jump put it and
+        // eases the header open; a drag unfolds it with the finger.
+        if (jumped) {
+          _snapRail(0);
+        } else {
+          _moveRail(delta);
+        }
       }
     } else if (notification is OverscrollNotification &&
         notification.overscroll < 0 &&
