@@ -110,6 +110,10 @@ class ReportTrackingScreen extends StatelessWidget {
                     ],
                     const SizedBox(height: AppSpacing.md),
                     _CurrentStatusCard(report: report),
+                    if (_SentBackNotice.applies(report)) ...[
+                      const SizedBox(height: AppSpacing.md),
+                      _SentBackNotice(report: report),
+                    ],
                     const SizedBox(height: AppSpacing.md),
                     _TrackingProgress(report: report),
                     const SizedBox(height: AppSpacing.lg),
@@ -304,6 +308,63 @@ class _CurrentStatusCard extends StatelessWidget {
               valueColor: const AlwaysStoppedAnimation<Color>(
                 AppColors.primary,
               ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Tells the citizen that the officer returned the finished work to the
+/// crew, with the officer's reason, while the work is back in progress.
+/// Matches Web's "Sent back to the team" note. A send-back never changes
+/// the citizen's trust rating.
+class _SentBackNotice extends StatelessWidget {
+  const _SentBackNotice({required this.report});
+
+  final CivicReport report;
+
+  static bool applies(CivicReport report) =>
+      report.status == ReportStatus.inProgress &&
+      (report.sendBackReason?.trim().isNotEmpty ?? false);
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return CivicGlassCard(
+      borderRadius: AppRadius.allLg,
+      backgroundColor: AppColors.warning.withValues(alpha: 0.10),
+      padding: const EdgeInsets.all(AppSpacing.md),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Icon(AppIcons.warning, color: AppColors.warning),
+          const SizedBox(width: AppSpacing.md),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Sent back to the team',
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: AppFontWeight.bold,
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.xs),
+                Text(
+                  'The officer checked the finished work and asked the team '
+                  'to do more before closing this report.',
+                  style: theme.textTheme.bodySmall,
+                ),
+                const SizedBox(height: AppSpacing.xs),
+                Text(
+                  'Reason: ${report.sendBackReason!.trim()}',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.secondary,
+                  ),
+                ),
+              ],
             ),
           ),
         ],
