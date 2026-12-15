@@ -376,6 +376,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('How far along is the work?'), findsOneWidget);
     expect(find.text('Keep at 25%'), findsOneWidget);
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('maintenance-work-stage')),
+    );
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('maintenance-work-stage')));
     await tester.pumpAndSettle();
     expect(find.text('About halfway (50%)'), findsWidgets);

@@ -600,14 +600,6 @@ class _UpdateProgressForm extends StatelessWidget {
                   ? null
                   : () => onStatusChanged!(MaintenanceTaskStatus.failed),
             ),
-            if (selectedStatus == MaintenanceTaskStatus.inProgress) ...[
-              const SizedBox(height: AppSpacing.lg),
-              _WorkStagePicker(
-                current: task.progressPercent,
-                value: stage,
-                onChanged: onStageChanged,
-              ),
-            ],
             const SizedBox(height: AppSpacing.lg),
             Text(
               selectedStatus == MaintenanceTaskStatus.failed
@@ -644,6 +636,14 @@ class _UpdateProgressForm extends StatelessWidget {
                   color: colorScheme.onSurfaceVariant,
                 ),
               ),
+            if (selectedStatus == MaintenanceTaskStatus.inProgress) ...[
+              const SizedBox(height: AppSpacing.lg),
+              _WorkStagePicker(
+                current: task.progressPercent,
+                value: stage,
+                onChanged: onStageChanged,
+              ),
+            ],
             if (selectedStatus == MaintenanceTaskStatus.completed) ...[
               const SizedBox(height: AppSpacing.lg),
               Text('Completion Photo Evidence', style: textTheme.titleSmall),
