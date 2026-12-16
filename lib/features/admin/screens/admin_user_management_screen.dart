@@ -15,6 +15,7 @@ import '../models/admin_user_management_data.dart';
 import '../services/admin_session.dart';
 import '../services/admin_user_directory.dart';
 import '../widgets/admin_scaffold.dart';
+import '../widgets/admin_card_grid.dart';
 
 /// ADM-002 — User Management.
 ///
@@ -630,24 +631,28 @@ class _UserList extends StatelessWidget {
         else if (filtered.isEmpty)
           _InlineEmptyHint(onClear: onClearFilters)
         else
-          for (final user in filtered)
-            Padding(
-              padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-              child: _UserCard(
-                user: user,
-                onToggleActive: () => onToggleActive(user),
-                onDelete: () => onDelete(user),
-                canDeactivate: canDeactivate &&
-                    !AdminUserDirectory.instance.isOwnAccount(user),
-                canDelete:
-                    canDelete &&
-                    user.apiRecordId !=
-                        AdminUserDirectory.instance.currentApiUserId,
-                onOpenDetails: onOpenUserDetails == null
-                    ? null
-                    : () => onOpenUserDetails!(user),
-              ),
-            ),
+          AdminCardGrid(
+            children: [
+              for (final user in filtered)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                  child: _UserCard(
+                    user: user,
+                    onToggleActive: () => onToggleActive(user),
+                    onDelete: () => onDelete(user),
+                    canDeactivate: canDeactivate &&
+                        !AdminUserDirectory.instance.isOwnAccount(user),
+                    canDelete:
+                        canDelete &&
+                        user.apiRecordId !=
+                            AdminUserDirectory.instance.currentApiUserId,
+                    onOpenDetails: onOpenUserDetails == null
+                        ? null
+                        : () => onOpenUserDetails!(user),
+                  ),
+                ),
+            ],
+          ),
       ],
     );
   }
