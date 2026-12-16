@@ -15,12 +15,11 @@ const List<String> kSessionTimeoutOptions = [
 ///
 /// No [validationError] value — every field here is a switch or a
 /// closed-set dropdown, always populated, so there's nothing left that
-/// could ever actually fail validation. [failed] itself has no reachable
-/// trigger through normal interaction either — there's no backend here to
-/// actually fail a save against — so, like every other screen's
-/// `initialState` preview mechanism, it's only reachable via
-/// [AdminSystemSettingsScreen.initialSaveState] for building/testing the
-/// "Update Failed" copy.
+/// could ever actually fail validation. [failed] is reachable for real now
+/// (a network error, or the backend 403ing a non-Super-Admin session) —
+/// [AdminSystemSettingsScreen.initialSaveState] remains as a preview/test
+/// hook for the same "Update Failed" copy, same as every other screen's
+/// `initialState` mechanism, not the only way to reach it anymore.
 enum SystemSettingsSaveState { idle, saving, saved, failed }
 
 /// All the fields on ADM-007 System Settings.
@@ -68,6 +67,29 @@ class SystemSettingsData {
   /// [AdminSystemSettingsDirectory].
   final bool allowNewAccountCreation;
 
+  /// Builds only from a complete civic_voice_api GET/PATCH
+  /// /api/admin/settings response. The unsupported Coming Soon rows are
+  /// deliberately fixed, disabled presentation values; they are not settings
+  /// claimed to have been read from the server.
+  factory SystemSettingsData.fromApi(Map<String, dynamic> json) {
+    final sessionTimeout = json['sessionTimeout'];
+    final auditLogging = json['auditLogging'];
+    final allowNewAccountCreation = json['allowNewAccountCreation'];
+    if (sessionTimeout is! String ||
+        !kSessionTimeoutOptions.contains(sessionTimeout) ||
+        auditLogging is! bool ||
+        allowNewAccountCreation is! bool) {
+      throw const FormatException('System settings response is incomplete');
+    }
+    return SystemSettingsData(
+      maintenanceMode: false,
+      sessionTimeout: sessionTimeout,
+      auditLogging: auditLogging,
+      publicStatusPage: false,
+      allowNewAccountCreation: allowNewAccountCreation,
+    );
+  }
+
   SystemSettingsData copyWith({
     bool? maintenanceMode,
     String? sessionTimeout,
@@ -104,8 +126,8 @@ class SystemSettingsData {
   );
 }
 
-/// Placeholder content matching the approved ADM-007 design, used until a
-/// real settings service is wired up.
+/// Explicit sample fixture for isolated tests and previews. It is never a
+/// production directory fallback.
 SystemSettingsData mockSystemSettings() {
   return const SystemSettingsData(
     maintenanceMode: false,
