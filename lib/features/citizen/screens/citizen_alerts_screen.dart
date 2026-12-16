@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../../../services/notification_directory.dart';
+import '../../../services/notification_navigation.dart';
+import '../models/civic_report.dart';
 import '../../../widgets/notification_list_view.dart';
 import '../services/report_crud_service.dart';
 import '../widgets/civic_app_chrome.dart';
@@ -51,59 +53,7 @@ class CitizenAlertsScreen extends StatelessWidget {
       resizeToAvoidBottomInset: false,
       body: Stack(
         children: [
-          Positioned.fill(
-            child: AnimatedBuilder(
-              animation: Listenable.merge([
-                ReportCrudService.instance.reports,
-                NotificationDirectory.instance.readIds,
-                NotificationDirectory.instance.dismissedIds,
-              ]),
-              builder: (context, _) {
-                final notifications = NotificationDirectory.instance
-                    .forCitizen();
-                final chromeInset = civicContentPadding(context);
-
-                if (Firebase.apps.isNotEmpty) {
-                  return NotificationInboxPanel(
-                    role: AppRole.citizen,
-                    padding: EdgeInsets.fromLTRB(
-                      AppSpacing.md,
-                      chromeInset.top + AppSpacing.lg,
-                      AppSpacing.md,
-                      chromeInset.bottom + AppSpacing.lg,
-                    ),
-                  );
-                }
-                return NotificationListView(
-                  notifications: notifications,
-                  emptyTitle: 'No notifications yet',
-                  emptyMessage:
-                      'Report updates will appear here after you submit a '
-                      'report.',
-                  padding: EdgeInsets.fromLTRB(
-                    AppSpacing.md,
-                    chromeInset.top + AppSpacing.lg,
-                    AppSpacing.md,
-                    chromeInset.bottom + AppSpacing.lg,
-                  ),
-                  onTap: (notification) {
-                    Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => ReportTrackingScreen(
-                          reportId: notification.referenceId ?? '',
-                        ),
-                      ),
-                    );
-                  },
-                  onClearAll: () => NotificationDirectory.instance.clearAll(
-                    notifications.map((n) => n.id),
-                  ),
-                  onRefresh: ReportCrudService.instance.refresh,
-                  topOffset: chromeInset.top,
-                );
-              },
-            ),
-          ),
+          const Positioned.fill(child: _CitizenAlertsBody()),
           Align(
             alignment: Alignment.topCenter,
             // No onBack — this is a bottom-nav destination (index 3), not a
@@ -135,4 +85,145 @@ class CitizenAlertsScreen extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Content width at which a picked alert's report shows beside the list
+/// (2:3), as in the Figma Citizen Alerts desktop frame and web. Same
+/// threshold as the other Flutter split screens.
+@visibleForTesting
+const double citizenAlertsSplitWidth = 880;
+
+class _CitizenAlertsBody extends StatefulWidget {
+  const _CitizenAlertsBody();
+
+  @override
+  State<_CitizenAlertsBody> createState() => _CitizenAlertsBodyState();
+}
+
+class _CitizenAlertsBodyState extends State<_CitizenAlertsBody> {
+  String? _selectedReportId;
+
+  void _pushTracking(String reportId) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ReportTrackingScreen(reportId: reportId),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final wide = constraints.maxWidth >= citizenAlertsSplitWidth;
+      return AnimatedBuilder(
+        animation: Listenable.merge([
+          ReportCrudService.instance.reports,
+          NotificationDirectory.instance.readIds,
+          NotificationDirectory.instance.dismissedIds,
+        ]),
+        builder: (context, _) {
+          final notifications = NotificationDirectory.instance.forCitizen();
+          final chromeInset = civicContentPadding(context);
+          final listPadding = EdgeInsets.fromLTRB(
+            AppSpacing.md,
+            chromeInset.top + AppSpacing.lg,
+            AppSpacing.md,
+            chromeInset.bottom + AppSpacing.lg,
+          );
+          final live = Firebase.apps.isNotEmpty;
+
+          final Widget list = live
+              ? NotificationInboxPanel(
+                  role: AppRole.citizen,
+                  padding: listPadding,
+                  navigate: !wide
+                      ? null
+                      : (item) async {
+                          final id = item.reportId;
+                          if (id != null) {
+                            setState(() => _selectedReportId = id);
+                            return;
+                          }
+                          final navigator = Navigator.of(context);
+                          final destination = await resolveInboxNotification(
+                            item,
+                            AppRole.citizen,
+                          );
+                          if (!mounted) return;
+                          await navigator.pushNamed(
+                            destination.route,
+                            arguments: destination.arguments,
+                          );
+                        },
+                )
+              : NotificationListView(
+                  notifications: notifications,
+                  emptyTitle: 'No notifications yet',
+                  emptyMessage:
+                      'Report updates will appear here after you submit a '
+                      'report.',
+                  padding: listPadding,
+                  onTap: (notification) {
+                    final id = notification.referenceId ?? '';
+                    if (wide) {
+                      setState(() => _selectedReportId = id);
+                    } else {
+                      _pushTracking(id);
+                    }
+                  },
+                  onClearAll: () => NotificationDirectory.instance.clearAll(
+                    notifications.map((n) => n.id),
+                  ),
+                  onRefresh: ReportCrudService.instance.refresh,
+                  topOffset: chromeInset.top,
+                );
+          if (!wide) return list;
+
+          // Before a pick, the local list opens its newest alert; the live
+          // inbox waits for a tap because its items load on their own.
+          final selectedId =
+              _selectedReportId ??
+              (live || notifications.isEmpty
+                  ? null
+                  : notifications.first.referenceId);
+          CivicReport? report;
+          for (final item in ReportCrudService.instance.reports.value) {
+            if (item.id == selectedId) report = item;
+          }
+          final pane = report != null
+              ? ReportTrackingDetails(
+                  key: ValueKey('alerts-tracking-pane-${report.id}'),
+                  report: report,
+                  padding: EdgeInsets.fromLTRB(
+                    AppSpacing.md,
+                    chromeInset.top + AppSpacing.lg,
+                    AppSpacing.md,
+                    chromeInset.bottom + AppSpacing.lg,
+                  ),
+                )
+              : Padding(
+                  padding: EdgeInsets.only(top: chromeInset.top),
+                  child: Center(
+                    key: const ValueKey('alerts-tracking-pane-empty'),
+                    child: Text(
+                      selectedId == null
+                          ? 'Pick an update to see its report here.'
+                          : 'This report is no longer available.',
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        color: Theme.of(context).colorScheme.secondary,
+                      ),
+                    ),
+                  ),
+                );
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(flex: 2, child: list),
+              Expanded(flex: 3, child: pane),
+            ],
+          );
+        },
+      );
+    },
+  );
 }
