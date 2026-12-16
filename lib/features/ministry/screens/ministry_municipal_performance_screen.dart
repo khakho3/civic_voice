@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../widgets/civic_filter_chip.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../models/region.dart';
 import '../../../widgets/app_state_message.dart';
@@ -50,6 +51,7 @@ class MinistryMunicipalPerformanceScreen extends StatefulWidget {
     this.onNotificationsTap,
     this.onOpenMunicipality,
     this.data,
+    this.onRefresh,
   });
 
   final MinistryMunicipalPerformanceViewState initialState;
@@ -69,6 +71,7 @@ class MinistryMunicipalPerformanceScreen extends StatefulWidget {
   /// Regional Leaders row.
   final ValueChanged<RegionalLeaderItem>? onOpenMunicipality;
   final MunicipalPerformanceData? data;
+  final Future<void> Function()? onRefresh;
 
   @override
   State<MinistryMunicipalPerformanceScreen> createState() =>
@@ -78,24 +81,30 @@ class MinistryMunicipalPerformanceScreen extends StatefulWidget {
 class _MinistryMunicipalPerformanceScreenState
     extends State<MinistryMunicipalPerformanceScreen> {
   late MinistryMunicipalPerformanceViewState _state = widget.initialState;
-  MunicipalPerformanceData get _data =>
-      widget.data ?? MunicipalPerformanceData.mock();
   PerformanceFilter _filter = PerformanceFilter.all;
   EfficiencyMetric _metric = EfficiencyMetric.response;
 
-  /// Null means every region — the real narrowing dimension "plenty
-  /// charts" alone couldn't offer: with all 16 regions represented in
-  /// [MunicipalPerformanceData.mock] now, a Ministry Supervisor overseeing
-  /// the whole country can actually drill into one.
+  /// Null means every region.
   Region? _region;
 
-  void _retry() {
-    setState(() => _state = MinistryMunicipalPerformanceViewState.loading);
-    Future.delayed(const Duration(milliseconds: 500), () {
+  @override
+  void didUpdateWidget(covariant MinistryMunicipalPerformanceScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.initialState != widget.initialState) {
+      _state = widget.initialState;
+    }
+  }
+
+  Future<void> _retry() async {
+    final refresh = widget.onRefresh;
+    if (refresh == null) return;
+    try {
+      await refresh();
+    } catch (_) {
       if (mounted) {
-        setState(() => _state = MinistryMunicipalPerformanceViewState.loaded);
+        setState(() => _state = MinistryMunicipalPerformanceViewState.error);
       }
-    });
+    }
   }
 
   void _clearFilters() {
@@ -107,13 +116,9 @@ class _MinistryMunicipalPerformanceScreenState
   }
 
   Future<void> _pickRegion() async {
-    final selected = await pickRegion(context, current: _region);
-    // pickRegion returns null both for "picked All Regions" and
-    // "dismissed with no selection" — a second flag would be needed to
-    // tell those apart, but since re-picking "All Regions" is exactly the
-    // reset already in effect for a dismissed sheet, treating them the
-    // same has no observable difference here.
-    setState(() => _region = selected);
+    final selection = await pickRegion(context, current: _region);
+    if (!mounted || selection == null) return;
+    setState(() => _region = selection.region);
   }
 
   @override
@@ -124,14 +129,20 @@ class _MinistryMunicipalPerformanceScreenState
     // scroll gesture to drive a collapse in the first place. Offline/Error/
     // Unauthorized go a step further and disable the chrome entirely, same
     // as before.
+    final data = widget.data;
+    final viewState =
+        _state == MinistryMunicipalPerformanceViewState.loaded &&
+            (data == null || !data.hasReportData)
+        ? MinistryMunicipalPerformanceViewState.empty
+        : _state;
     final chromeEnabled =
-        _state == MinistryMunicipalPerformanceViewState.empty ||
-        _state == MinistryMunicipalPerformanceViewState.noResults;
+        viewState == MinistryMunicipalPerformanceViewState.empty ||
+        viewState == MinistryMunicipalPerformanceViewState.noResults;
 
     // The approved frames use a longer subtitle on Default than on every
     // other state (which share a terser "Aggregated municipality metrics
     // only.") — honored as written rather than picking one for every state.
-    final subtitle = _state == MinistryMunicipalPerformanceViewState.loaded
+    final subtitle = viewState == MinistryMunicipalPerformanceViewState.loaded
         ? 'Aggregated response and resolution metrics across '
               'municipalities.'
         : 'Aggregated municipality metrics only.';
@@ -145,31 +156,37 @@ class _MinistryMunicipalPerformanceScreenState
         if (tab == MinistryTab.analytics) widget.onNavigateToAnalytics?.call();
         if (tab == MinistryTab.reports) widget.onNavigateToReports?.call();
       },
-      body: switch (_state) {
+      body: switch (viewState) {
         MinistryMunicipalPerformanceViewState.loading =>
           const _LoadingSkeleton(),
         MinistryMunicipalPerformanceViewState.loaded => Padding(
           padding: EdgeInsets.only(
             top: MinistryScaffold.contentPadding(context).top,
           ),
-          child: CollapsibleListHeader(
-            header: _FilterChrome(
-              subtitle: subtitle,
-              filter: _filter,
-              region: _region,
-              enabled: true,
-              onFilterSelected: (f) => setState(() => _filter = f),
-              onRegionTap: _pickRegion,
-            ),
-            child: _PerformanceContent(
-              data: _data,
-              metric: _metric,
-              filter: _filter,
-              region: _region,
-              onMetricChanged: (m) => setState(() => _metric = m),
-              onClearFilters: _clearFilters,
-              onOpenMunicipality: widget.onOpenMunicipality,
-            ),
+          child: Column(
+            children: [
+              _FilterControls(
+                filter: _filter,
+                region: _region,
+                enabled: true,
+                onFilterSelected: (f) => setState(() => _filter = f),
+                onRegionTap: _pickRegion,
+              ),
+              Expanded(
+                child: CollapsibleListHeader(
+                  header: _ExplanatorySubtitle(subtitle: subtitle),
+                  child: _PerformanceContent(
+                    data: data!,
+                    metric: _metric,
+                    filter: _filter,
+                    region: _region,
+                    onMetricChanged: (m) => setState(() => _metric = m),
+                    onClearFilters: _clearFilters,
+                    onOpenMunicipality: widget.onOpenMunicipality,
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
         _ => Column(
@@ -186,76 +203,99 @@ class _MinistryMunicipalPerformanceScreenState
               onRegionTap: chromeEnabled ? _pickRegion : null,
             ),
             Expanded(
-              child: switch (_state) {
-                MinistryMunicipalPerformanceViewState.loading ||
-                MinistryMunicipalPerformanceViewState.loaded =>
-                  const SizedBox.shrink(),
-                MinistryMunicipalPerformanceViewState.empty => Padding(
-                  padding: const EdgeInsets.all(AppSpacing.md),
-                  child: AppStateMessage(
-                    icon: AppIcons.noDataFile,
-                    badgeColor: AppColors.primary,
-                    title: 'No Performance Data',
-                    message:
-                        'Municipality performance metrics will appear '
-                        'once aggregated reports are available.',
-                    primaryActionLabel: 'Refresh',
-                    onPrimaryAction: _retry,
+              child: Padding(
+                padding: EdgeInsets.only(
+                  bottom: MinistryScaffold.contentPadding(context).bottom,
+                ),
+                child: LayoutBuilder(
+                  builder: (context, constraints) => SingleChildScrollView(
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        minHeight: constraints.maxHeight,
+                      ),
+                      child: switch (viewState) {
+                        MinistryMunicipalPerformanceViewState.loading ||
+                        MinistryMunicipalPerformanceViewState.loaded =>
+                          const SizedBox.shrink(),
+                        MinistryMunicipalPerformanceViewState.empty => Padding(
+                          padding: const EdgeInsets.all(AppSpacing.md),
+                          child: AppStateMessage(
+                            icon: AppIcons.noDataFile,
+                            badgeColor: AppColors.primary,
+                            title: 'No Performance Data',
+                            message:
+                                'Municipality performance metrics will appear '
+                                'once aggregated reports are available.',
+                            primaryActionLabel: 'Refresh',
+                            onPrimaryAction: widget.onRefresh == null
+                                ? null
+                                : _retry,
+                          ),
+                        ),
+                        MinistryMunicipalPerformanceViewState.noResults =>
+                          Padding(
+                            padding: const EdgeInsets.all(AppSpacing.md),
+                            child: AppStateMessage(
+                              icon: AppIcons.noFilterMatch,
+                              badgeColor: AppColors.primary,
+                              title: 'No Results',
+                              message:
+                                  'No municipality performance records match the '
+                                  'selected filters.',
+                              primaryActionLabel: 'Clear Filters',
+                              onPrimaryAction: _clearFilters,
+                            ),
+                          ),
+                        MinistryMunicipalPerformanceViewState.offline =>
+                          Padding(
+                            padding: const EdgeInsets.all(AppSpacing.md),
+                            child: AppStateMessage(
+                              icon: AppIcons.offline,
+                              badgeColor: AppColors.error,
+                              title: 'You\'re offline',
+                              message:
+                                  'Check your connection and retry loading '
+                                  'performance metrics.',
+                              primaryActionLabel: 'Retry connection',
+                              onPrimaryAction: widget.onRefresh == null
+                                  ? null
+                                  : _retry,
+                              primaryActionColor: AppColors.error,
+                            ),
+                          ),
+                        MinistryMunicipalPerformanceViewState.error => Padding(
+                          padding: const EdgeInsets.all(AppSpacing.md),
+                          child: AppStateMessage(
+                            icon: AppIcons.warning,
+                            badgeColor: AppColors.error,
+                            title: 'Unable to Load Performance',
+                            message:
+                                'The performance service could not return '
+                                'aggregated metrics right now.',
+                            primaryActionLabel: 'Try again',
+                            onPrimaryAction: widget.onRefresh == null
+                                ? null
+                                : _retry,
+                            primaryActionColor: AppColors.error,
+                          ),
+                        ),
+                        MinistryMunicipalPerformanceViewState.unauthorized =>
+                          Padding(
+                            padding: const EdgeInsets.all(AppSpacing.md),
+                            child: const AppStateMessage(
+                              icon: AppIcons.permissionDenied,
+                              badgeColor: AppColors.error,
+                              title: 'Unauthorized Access',
+                              message:
+                                  'This read-only ministry performance screen '
+                                  'requires supervisor permissions.',
+                            ),
+                          ),
+                      },
+                    ),
                   ),
                 ),
-                MinistryMunicipalPerformanceViewState.noResults => Padding(
-                  padding: const EdgeInsets.all(AppSpacing.md),
-                  child: AppStateMessage(
-                    icon: AppIcons.noFilterMatch,
-                    badgeColor: AppColors.primary,
-                    title: 'No Results',
-                    message:
-                        'No municipality performance records match the '
-                        'selected filters.',
-                    primaryActionLabel: 'Clear Filters',
-                    onPrimaryAction: _clearFilters,
-                  ),
-                ),
-                MinistryMunicipalPerformanceViewState.offline => Padding(
-                  padding: const EdgeInsets.all(AppSpacing.md),
-                  child: AppStateMessage(
-                    icon: AppIcons.offline,
-                    badgeColor: AppColors.error,
-                    title: 'You\'re offline',
-                    message:
-                        'Check your connection and retry loading '
-                        'performance metrics.',
-                    primaryActionLabel: 'Retry connection',
-                    onPrimaryAction: _retry,
-                    primaryActionColor: AppColors.error,
-                  ),
-                ),
-                MinistryMunicipalPerformanceViewState.error => Padding(
-                  padding: const EdgeInsets.all(AppSpacing.md),
-                  child: AppStateMessage(
-                    icon: AppIcons.warning,
-                    badgeColor: AppColors.error,
-                    title: 'Unable to Load Performance',
-                    message:
-                        'The performance service could not return '
-                        'aggregated metrics right now.',
-                    primaryActionLabel: 'Try again',
-                    onPrimaryAction: _retry,
-                    primaryActionColor: AppColors.error,
-                  ),
-                ),
-                MinistryMunicipalPerformanceViewState.unauthorized => Padding(
-                  padding: const EdgeInsets.all(AppSpacing.md),
-                  child: const AppStateMessage(
-                    icon: AppIcons.permissionDenied,
-                    badgeColor: AppColors.error,
-                    title: 'Unauthorized Access',
-                    message:
-                        'This read-only ministry performance screen '
-                        'requires supervisor permissions.',
-                  ),
-                ),
-              },
+              ),
             ),
           ],
         ),
@@ -287,7 +327,29 @@ class _FilterChrome extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _ExplanatorySubtitle(subtitle: subtitle),
+        _FilterControls(
+          filter: filter,
+          region: region,
+          enabled: enabled,
+          onFilterSelected: onFilterSelected,
+          onRegionTap: onRegionTap,
+        ),
+      ],
+    );
+  }
+}
+
+class _ExplanatorySubtitle extends StatelessWidget {
+  const _ExplanatorySubtitle({required this.subtitle});
+
+  final String subtitle;
+
+  @override
+  Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(
         AppSpacing.md,
@@ -295,70 +357,59 @@ class _FilterChrome extends StatelessWidget {
         AppSpacing.md,
         AppSpacing.sm,
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(subtitle, style: textTheme.bodySmall),
-          const SizedBox(height: AppSpacing.sm),
-          SizedBox(
-            height: 40,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              // Region picker first — it's the primary narrowing dimension
-              // ("which of the 16 regions"), the scope chips after it just
-              // refine within whatever region is currently in effect.
-              itemCount: PerformanceFilter.values.length + 1,
-              separatorBuilder: (_, _) => const SizedBox(width: AppSpacing.xs),
-              itemBuilder: (context, index) {
-                if (index == 0) {
-                  return RegionPickerChip(
-                    label: region?.label ?? 'All Regions',
-                    active: region != null,
-                    onTap: onRegionTap,
-                  );
-                }
-                final option = PerformanceFilter.values[index - 1];
-                return _ScopeChip(
-                  label: option.label,
-                  selected: option == filter,
-                  onTap: enabled ? () => onFilterSelected?.call(option) : null,
-                );
-              },
-            ),
-          ),
-        ],
-      ),
+      child: Text(subtitle, style: Theme.of(context).textTheme.bodySmall),
     );
   }
 }
 
-class _ScopeChip extends StatelessWidget {
-  const _ScopeChip({required this.label, required this.selected, this.onTap});
+class _FilterControls extends StatelessWidget {
+  const _FilterControls({
+    required this.filter,
+    required this.region,
+    required this.enabled,
+    this.onFilterSelected,
+    this.onRegionTap,
+  });
 
-  final String label;
-  final bool selected;
-  final VoidCallback? onTap;
+  final PerformanceFilter filter;
+  final Region? region;
+  final bool enabled;
+  final ValueChanged<PerformanceFilter>? onFilterSelected;
+  final VoidCallback? onRegionTap;
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    return Material(
-      color: selected ? AppColors.primary : colorScheme.surfaceContainer,
-      shape: const StadiumBorder(),
-      child: InkWell(
-        customBorder: const StadiumBorder(),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppSpacing.md,
-            vertical: AppSpacing.sm,
-          ),
-          child: Text(
-            label,
-            style: Theme.of(context).textTheme.labelLarge?.copyWith(
-              color: selected ? Colors.white : colorScheme.onSurfaceVariant,
-            ),
-          ),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.md,
+        0,
+        AppSpacing.md,
+        AppSpacing.sm,
+      ),
+      child: SizedBox(
+        height: 48,
+        child: ListView.separated(
+          scrollDirection: Axis.horizontal,
+          // Region picker first — it's the primary narrowing dimension
+          // ("which of the 16 regions"), the scope chips after it just
+          // refine within whatever region is currently in effect.
+          itemCount: PerformanceFilter.values.length + 1,
+          separatorBuilder: (_, _) => const SizedBox(width: AppSpacing.xs),
+          itemBuilder: (context, index) {
+            if (index == 0) {
+              return RegionPickerChip(
+                label: region?.label ?? 'All Regions',
+                active: region != null,
+                onTap: onRegionTap,
+              );
+            }
+            final option = PerformanceFilter.values[index - 1];
+            return CivicFilterChip(
+              label: option.label,
+              selected: option == filter,
+              onTap: enabled ? () => onFilterSelected?.call(option) : null,
+            );
+          },
         ),
       ),
     );
@@ -415,136 +466,241 @@ class _PerformanceContent extends StatelessWidget {
             .toList(),
     };
 
-    return ListView(
-      padding: EdgeInsets.fromLTRB(
-        AppSpacing.md,
-        0,
-        AppSpacing.md,
-        chromeInset.bottom + AppSpacing.xl,
+    final leadersSection = <Widget>[
+      Row(
+        children: [
+          Expanded(
+            child: Text(
+              'Regional Leaders',
+              style: textTheme.titleMedium,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+          // The old "View all" here had nowhere real to go — there's no
+          // dedicated MIN-003 detail screen, and now that the region
+          // picker/scope chips above actually narrow this exact list,
+          // there's nothing left to "view all" of that isn't already
+          // shown. A count reads the current scope instead of implying
+          // a hidden destination that doesn't exist.
+          Text('${leaders.length} shown', style: textTheme.bodySmall),
+        ],
       ),
-      children: [
-        IntrinsicHeight(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Expanded(
-                child: _StatCard(
-                  icon: AppIcons.responseTime,
-                  tint: AppColors.primary,
-                  label: 'Avg Response',
-                  value: data.stats.avgResponseLabel,
-                ),
-              ),
-              const SizedBox(width: AppSpacing.sm),
-              Expanded(
-                child: _StatCard(
-                  icon: AppIcons.resolutionGauge,
-                  tint: AppColors.statusResolved,
-                  label: 'Resolution',
-                  value: '${data.stats.resolutionPercent}%',
-                ),
-              ),
-            ],
+      const SizedBox(height: AppSpacing.sm),
+      if (leaders.isEmpty)
+        _InlineEmptyHint(onClear: onClearFilters)
+      else
+        for (final (index, leader) in leaders.indexed) ...[
+          if (index > 0) const SizedBox(height: AppSpacing.sm),
+          _RegionalLeaderRow(
+            item: leader,
+            onTap: onOpenMunicipality == null
+                ? null
+                : () => onOpenMunicipality!(leader),
           ),
-        ),
-        const SizedBox(height: AppSpacing.sm),
-        IntrinsicHeight(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Expanded(
-                child: _StatCard(
-                  icon: AppIcons.achievement,
-                  tint: AppColors.statusAssigned,
-                  label: 'SLA Met',
-                  value: '${data.stats.slaMetPercent}%',
-                ),
-              ),
-              const SizedBox(width: AppSpacing.sm),
-              Expanded(
-                child: _StatCard(
-                  icon: AppIcons.warning,
-                  tint: AppColors.warning,
-                  label: 'Backlog',
-                  value: data.stats.backlogLabel,
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: AppSpacing.lg),
-        Row(
+        ],
+    ];
+    final trendSection = <Widget>[
+      Semantics(
+        header: true,
+        child: Text('Efficiency Trend', style: textTheme.titleMedium),
+      ),
+      const SizedBox(height: AppSpacing.sm),
+      GlassCard(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Expanded(
-              child: Text(
-                'Regional Leaders',
-                style: textTheme.titleMedium,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-            // The old "View all" here had nowhere real to go — there's no
-            // dedicated MIN-003 detail screen, and now that the region
-            // picker/scope chips above actually narrow this exact list,
-            // there's nothing left to "view all" of that isn't already
-            // shown. A count reads the current scope instead of implying
-            // a hidden destination that doesn't exist.
-            Text('${leaders.length} shown', style: textTheme.bodySmall),
-          ],
-        ),
-        const SizedBox(height: AppSpacing.sm),
-        if (leaders.isEmpty)
-          _InlineEmptyHint(onClear: onClearFilters)
-        else
-          for (final leader in leaders)
-            Padding(
-              padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-              child: _RegionalLeaderRow(
-                item: leader,
-                onTap: onOpenMunicipality == null
-                    ? null
-                    : () => onOpenMunicipality!(leader),
-              ),
-            ),
-        const SizedBox(height: AppSpacing.md),
-        GlassCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
+            IntrinsicHeight(
+              child: Row(
+                spacing: AppSpacing.sm,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Expanded(
-                    child: Text(
-                      'Efficiency Trend',
-                      style: textTheme.titleMedium,
+                  for (final option in EfficiencyMetric.values)
+                    Expanded(
+                      child: _MetricToggle(
+                        label: option.label,
+                        selected: option == metric,
+                        onTap: () => onMetricChanged(option),
+                      ),
                     ),
-                  ),
-                  for (final option in EfficiencyMetric.values) ...[
-                    _MetricToggle(
-                      label: option.label,
-                      selected: option == metric,
-                      onTap: () => onMetricChanged(option),
-                    ),
-                    if (option != EfficiencyMetric.values.last)
-                      const SizedBox(width: AppSpacing.sm),
-                  ],
                 ],
               ),
-              const SizedBox(height: AppSpacing.md),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            if (trendValues.any((value) => value > 0)) ...[
               SimpleBarChart(values: trendValues),
               const SizedBox(height: AppSpacing.sm),
+              Text(data.trendCaption, style: textTheme.bodySmall),
+            ] else
               Text(
-                data.trendCaption,
+                'No activity recorded in the last 7 days.',
                 style: textTheme.bodySmall,
-                textAlign: TextAlign.center,
+              ),
+          ],
+        ),
+      ),
+    ];
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final wide =
+            constraints.maxWidth - AppSpacing.md * 2 >=
+            ministryMunicipalitiesSplitWidth;
+        return ListView(
+          padding: EdgeInsets.fromLTRB(
+            AppSpacing.md,
+            0,
+            AppSpacing.md,
+            chromeInset.bottom + AppSpacing.xl,
+          ),
+          children: [
+            if (wide)
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: IntrinsicHeight(
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Expanded(
+                            child: _StatCard(
+                              icon: AppIcons.responseTime,
+                              tint: AppColors.primary,
+                              label: 'Avg Response',
+                              value: data.stats.avgResponseLabel,
+                            ),
+                          ),
+                          const SizedBox(width: AppSpacing.sm),
+                          Expanded(
+                            child: _StatCard(
+                              icon: AppIcons.resolutionGauge,
+                              tint: AppColors.statusResolved,
+                              label: 'Resolution',
+                              value: '${data.stats.resolutionPercent}%',
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.sm),
+                  Expanded(
+                    child: IntrinsicHeight(
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Expanded(
+                            child: _StatCard(
+                              icon: AppIcons.achievement,
+                              tint: AppColors.statusAssigned,
+                              label: 'SLA Met',
+                              value: '${data.stats.slaMetPercent}%',
+                            ),
+                          ),
+                          const SizedBox(width: AppSpacing.sm),
+                          Expanded(
+                            child: _StatCard(
+                              icon: AppIcons.warning,
+                              tint: AppColors.warning,
+                              label: 'Backlog',
+                              value: data.stats.backlogLabel,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              )
+            else ...[
+              IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(
+                      child: _StatCard(
+                        icon: AppIcons.responseTime,
+                        tint: AppColors.primary,
+                        label: 'Avg Response',
+                        value: data.stats.avgResponseLabel,
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.sm),
+                    Expanded(
+                      child: _StatCard(
+                        icon: AppIcons.resolutionGauge,
+                        tint: AppColors.statusResolved,
+                        label: 'Resolution',
+                        value: '${data.stats.resolutionPercent}%',
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(
+                      child: _StatCard(
+                        icon: AppIcons.achievement,
+                        tint: AppColors.statusAssigned,
+                        label: 'SLA Met',
+                        value: '${data.stats.slaMetPercent}%',
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.sm),
+                    Expanded(
+                      child: _StatCard(
+                        icon: AppIcons.warning,
+                        tint: AppColors.warning,
+                        label: 'Backlog',
+                        value: data.stats.backlogLabel,
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ],
-          ),
-        ),
-      ],
+            const SizedBox(height: AppSpacing.lg),
+            if (wide)
+              Row(
+                key: const ValueKey('ministry-municipalities-split'),
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    flex: 2,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: leadersSection,
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.lg),
+                  Expanded(
+                    flex: 3,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: trendSection,
+                    ),
+                  ),
+                ],
+              )
+            else ...[
+              ...leadersSection,
+              const SizedBox(height: AppSpacing.lg),
+              ...trendSection,
+            ],
+          ],
+        );
+      },
     );
   }
 }
+
+/// Content width at which Municipal Performance puts the four stats in one
+/// row and Regional Leaders beside the Efficiency Trend, matching web #51.
+const double ministryMunicipalitiesSplitWidth = 880;
 
 class _StatCard extends StatelessWidget {
   const _StatCard({
@@ -573,7 +729,11 @@ class _StatCard extends StatelessWidget {
               color: tint.withValues(alpha: 0.12),
               borderRadius: AppRadius.allSm,
             ),
-            child: Icon(icon, size: AppIconSize.sm + 2, color: tint),
+            child: Icon(
+              icon,
+              size: AppIconSize.sm + 2,
+              color: AppSemanticColors.of(context).foregroundFor(tint),
+            ),
           ),
           const SizedBox(height: AppSpacing.sm),
           Text(
@@ -653,33 +813,42 @@ class _MetricToggle extends StatelessWidget {
   const _MetricToggle({
     required this.label,
     required this.selected,
-    this.onTap,
+    required this.onTap,
   });
 
   final String label;
   final bool selected;
-  final VoidCallback? onTap;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
+    final semantic = AppSemanticColors.of(context);
+    return Semantics(
+      selected: selected,
+      child: Material(
+        color: selected
+            ? semantic.actionFill.withValues(alpha: 0.16)
+            : colorScheme.surfaceContainerHighest,
         borderRadius: AppRadius.allSm,
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppSpacing.xs,
-            vertical: 2,
-          ),
-          child: Text(
-            label,
-            style: Theme.of(context).textTheme.labelMedium?.copyWith(
-              color: selected
-                  ? AppColors.primary
-                  : colorScheme.onSurfaceVariant,
-              fontWeight: selected ? AppFontWeight.semiBold : null,
+        child: InkWell(
+          borderRadius: AppRadius.allSm,
+          onTap: onTap,
+          child: Container(
+            alignment: Alignment.center,
+            constraints: const BoxConstraints(
+              minHeight: AppDimensions.controlHeightStandard,
+            ),
+            padding: const EdgeInsets.all(AppSpacing.sm),
+            child: Text(
+              label,
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                color: selected
+                    ? semantic.actionText
+                    : colorScheme.onSurfaceVariant,
+                fontWeight: selected ? AppFontWeight.semiBold : null,
+              ),
             ),
           ),
         ),
@@ -788,14 +957,13 @@ class _LoadingSkeletonState extends State<_LoadingSkeleton>
         const SizedBox(height: AppSpacing.sm),
         block(height: 32),
         const SizedBox(height: AppSpacing.md),
-        Row(
+        Wrap(
+          spacing: AppSpacing.xs,
+          runSpacing: AppSpacing.xs,
           children: [
             block(width: 72, height: 32, radius: 20),
-            const SizedBox(width: AppSpacing.xs),
             block(width: 72, height: 32, radius: 20),
-            const SizedBox(width: AppSpacing.xs),
             block(width: 72, height: 32, radius: 20),
-            const SizedBox(width: AppSpacing.xs),
             block(width: 88, height: 32, radius: 20),
           ],
         ),
