@@ -13,6 +13,8 @@ import '../constants/app_dimensions.dart';
 import 'app_colors.dart';
 import 'app_elevation.dart';
 import 'app_icons.dart';
+import 'app_interaction.dart';
+import 'app_motion.dart';
 import 'app_radius.dart';
 import 'app_typography.dart';
 
@@ -29,15 +31,15 @@ abstract final class AppDarkTheme {
         seedColor: AppColors.primary,
         brightness: Brightness.dark,
       ).copyWith(
-        primary: AppColors.primary,
-        onPrimary: Colors.white,
+        primary: AppColors.primaryDark,
+        onPrimary: AppColors.onPrimary,
         // See AppLightTheme: no approved "Secondary Brand" color exists yet
         // (CL-001 pending). Secondary Text is reused as a neutral placeholder.
         secondary: AppColorsDark.secondaryText,
-        onSecondary: Colors.white,
+        onSecondary: AppColorsDark.primaryText,
         error: AppColors.error,
-        onError: Colors.white,
-        surface: const Color(0xFF111827),
+        onError: AppColors.onError,
+        surface: AppColorsDark.primarySurface,
         onSurface: AppColorsDark.primaryText,
         surfaceContainerLowest: AppColorsDark.canvas,
         surfaceContainerLow: AppColorsDark.secondarySurface,
@@ -60,16 +62,31 @@ abstract final class AppDarkTheme {
     scaffoldBackgroundColor: AppColorsDark.canvas,
     fontFamily: AppTypography.fontFamily,
     textTheme: _textTheme,
-    splashFactory: InkSparkle.splashFactory,
+    splashFactory: NoSplash.splashFactory,
+    pageTransitionsTheme: AppMotion.pageTransitionsTheme,
 
     extensions: const <ThemeExtension<dynamic>>[AppSemanticColors.dark],
+
+    iconButtonTheme: IconButtonThemeData(
+      style: ButtonStyle(
+        overlayColor: AppInteraction.overlay(_colorScheme.onSurfaceVariant),
+      ),
+    ),
+    segmentedButtonTheme: SegmentedButtonThemeData(
+      style: ButtonStyle(
+        overlayColor: AppInteraction.overlay(_colorScheme.onSurface),
+      ),
+    ),
+    switchTheme: SwitchThemeData(
+      overlayColor: AppInteraction.overlay(_colorScheme.onSurface),
+    ),
 
     iconTheme: const IconThemeData(
       color: AppColorsDark.primaryText,
       size: AppIconSize.standard,
     ),
     primaryIconTheme: const IconThemeData(
-      color: Colors.white,
+      color: AppColorsDark.primaryText,
       size: AppIconSize.standard,
     ),
 
@@ -97,7 +114,7 @@ abstract final class AppDarkTheme {
       color: AppColorsDark.primarySurface,
       surfaceTintColor: Colors.transparent,
       elevation: AppElevation.level1,
-      shadowColor: AppColorsDark.border,
+      shadowColor: Colors.black,
       shape: const RoundedRectangleBorder(
         borderRadius: AppComponentRadius.card,
       ),
@@ -110,16 +127,16 @@ abstract final class AppDarkTheme {
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       border: OutlineInputBorder(
         borderRadius: AppComponentRadius.inputField,
-        borderSide: const BorderSide(color: AppColorsDark.border),
+        borderSide: const BorderSide(color: AppColorsDark.controlBorder),
       ),
       enabledBorder: OutlineInputBorder(
         borderRadius: AppComponentRadius.inputField,
-        borderSide: const BorderSide(color: AppColorsDark.border),
+        borderSide: const BorderSide(color: AppColorsDark.controlBorder),
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: AppComponentRadius.inputField,
         borderSide: const BorderSide(
-          color: AppColors.primary,
+          color: AppColors.primaryDark,
           width: AppDimensions.borderWidthFocused,
         ),
       ),
@@ -135,16 +152,67 @@ abstract final class AppDarkTheme {
         ),
       ),
       labelStyle: _textTheme.bodyLarge,
+      floatingLabelStyle: WidgetStateTextStyle.resolveWith((states) {
+        if (states.contains(WidgetState.error)) {
+          return _textTheme.bodyLarge!.copyWith(color: AppColors.errorTextDark);
+        }
+        return _textTheme.bodyLarge!.copyWith(
+          color: states.contains(WidgetState.focused)
+              ? AppColors.primaryDark
+              : AppColorsDark.secondaryText,
+        );
+      }),
       hintStyle: _textTheme.bodyLarge?.copyWith(
         color: AppColorsDark.secondaryText,
       ),
-      errorStyle: _textTheme.bodySmall?.copyWith(color: AppColors.error),
+      // Error red #DC2626 is 3.59:1 on charcoal; error text uses the lighter
+      // readable variant.
+      errorStyle: _textTheme.bodySmall?.copyWith(
+        color: AppColors.errorTextDark,
+      ),
+    ),
+
+    progressIndicatorTheme: const ProgressIndicatorThemeData(
+      color: AppColors.primaryDark,
+    ),
+
+    textSelectionTheme: TextSelectionThemeData(
+      cursorColor: AppColors.primaryDark,
+      selectionColor: AppColors.primaryDark.withValues(alpha: 0.32),
+      selectionHandleColor: AppColors.primaryDark,
+    ),
+
+    radioTheme: RadioThemeData(
+      overlayColor: AppInteraction.overlay(_colorScheme.onSurface),
+      fillColor: WidgetStateProperty.resolveWith(
+        (states) => states.contains(WidgetState.selected)
+            ? AppColors.primaryDark
+            : AppColorsDark.secondaryText,
+      ),
+    ),
+
+    checkboxTheme: CheckboxThemeData(
+      overlayColor: AppInteraction.overlay(_colorScheme.onSurface),
+      side: const BorderSide(
+        color: AppColorsDark.secondaryText,
+        width: AppDimensions.borderWidthFocused,
+      ),
+      fillColor: WidgetStateProperty.resolveWith(
+        (states) => states.contains(WidgetState.selected)
+            ? AppColors.primaryDark
+            : Colors.transparent,
+      ),
+      checkColor: const WidgetStatePropertyAll(AppColors.onPrimary),
+    ),
+
+    listTileTheme: const ListTileThemeData(
+      selectedColor: AppColors.primaryDark,
     ),
 
     elevatedButtonTheme: ElevatedButtonThemeData(
       style: ElevatedButton.styleFrom(
-        backgroundColor: AppColors.primary,
-        foregroundColor: Colors.white,
+        backgroundColor: AppColors.primaryDark,
+        foregroundColor: AppColors.onPrimary,
         disabledBackgroundColor: AppColorsDark.border,
         disabledForegroundColor: AppColorsDark.secondaryText,
         minimumSize: const Size(64, AppDimensions.controlHeightStandard),
@@ -153,48 +221,52 @@ abstract final class AppDarkTheme {
         ),
         textStyle: _textTheme.labelLarge,
         elevation: AppElevation.level0,
-      ),
+      ).copyWith(overlayColor: AppInteraction.overlay(_colorScheme.onPrimary)),
     ),
 
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
-        backgroundColor: AppColors.primary,
-        foregroundColor: Colors.white,
+        backgroundColor: AppColors.primaryDark,
+        foregroundColor: AppColors.onPrimary,
         minimumSize: const Size(64, AppDimensions.controlHeightStandard),
         shape: const RoundedRectangleBorder(
           borderRadius: AppComponentRadius.button,
         ),
         textStyle: _textTheme.labelLarge,
-      ),
+      ).copyWith(overlayColor: AppInteraction.overlay(_colorScheme.onPrimary)),
     ),
 
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
-        foregroundColor: AppColors.primary,
+        foregroundColor: AppColors.primaryDark,
         disabledForegroundColor: AppColorsDark.secondaryText,
-        side: const BorderSide(color: AppColorsDark.border),
+        // Keep interactive outlined actions visibly gold against charcoal;
+        // structural card and divider outlines remain neutral.
+        side: const BorderSide(color: AppColors.primaryDark),
         minimumSize: const Size(64, AppDimensions.controlHeightStandard),
         shape: const RoundedRectangleBorder(
           borderRadius: AppComponentRadius.button,
         ),
         textStyle: _textTheme.labelLarge,
-      ),
+      ).copyWith(overlayColor: AppInteraction.overlay(_colorScheme.primary)),
     ),
 
     textButtonTheme: TextButtonThemeData(
       style: TextButton.styleFrom(
-        foregroundColor: AppColors.primary,
+        foregroundColor: AppColors.primaryDark,
         disabledForegroundColor: AppColorsDark.secondaryText,
         minimumSize: const Size(64, AppDimensions.controlHeightStandard),
         shape: const RoundedRectangleBorder(
           borderRadius: AppComponentRadius.button,
         ),
         textStyle: _textTheme.labelLarge,
-      ),
+      ).copyWith(overlayColor: AppInteraction.overlay(_colorScheme.primary)),
     ),
 
+    // See AppLightTheme for why these are glass (AppColorsDark.glassSurface)
+    // rather than the opaque primary surface.
     dialogTheme: DialogThemeData(
-      backgroundColor: AppColorsDark.primarySurface,
+      backgroundColor: AppColorsDark.glassSurface,
       surfaceTintColor: Colors.transparent,
       elevation: AppElevation.level2,
       shape: const RoundedRectangleBorder(
@@ -205,9 +277,9 @@ abstract final class AppDarkTheme {
     ),
 
     bottomSheetTheme: BottomSheetThemeData(
-      backgroundColor: AppColorsDark.primarySurface,
+      backgroundColor: AppColorsDark.glassSurface,
       surfaceTintColor: Colors.transparent,
-      modalBackgroundColor: AppColorsDark.primarySurface,
+      modalBackgroundColor: AppColorsDark.glassSurface,
       elevation: AppElevation.level2,
       modalElevation: AppElevation.level2,
       shape: const RoundedRectangleBorder(
@@ -218,6 +290,7 @@ abstract final class AppDarkTheme {
     ),
 
     navigationBarTheme: NavigationBarThemeData(
+      overlayColor: AppInteraction.overlay(_colorScheme.onSurface),
       backgroundColor: AppColorsDark.primarySurface,
       surfaceTintColor: Colors.transparent,
       // No filled indicator pill — active state is icon/label color+weight
@@ -229,14 +302,14 @@ abstract final class AppDarkTheme {
       labelTextStyle: WidgetStateProperty.resolveWith((states) {
         final selected = states.contains(WidgetState.selected);
         return _textTheme.labelMedium?.copyWith(
-          color: selected ? AppColors.primary : AppColorsDark.secondaryText,
+          color: selected ? AppColors.primaryDark : AppColorsDark.secondaryText,
           fontWeight: selected ? AppFontWeight.semiBold : AppFontWeight.medium,
         );
       }),
       iconTheme: WidgetStateProperty.resolveWith((states) {
         final selected = states.contains(WidgetState.selected);
         return IconThemeData(
-          color: selected ? AppColors.primary : AppColorsDark.secondaryText,
+          color: selected ? AppColors.primaryDark : AppColorsDark.secondaryText,
           size: AppIconSize.standard,
         );
       }),
@@ -245,11 +318,11 @@ abstract final class AppDarkTheme {
 
     chipTheme: ChipThemeData(
       backgroundColor: AppColorsDark.secondarySurface,
-      selectedColor: AppColors.primary.withValues(alpha: 0.24),
+      selectedColor: AppColors.primaryDark.withValues(alpha: 0.24),
       disabledColor: AppColorsDark.secondarySurface,
       labelStyle: _textTheme.labelMedium,
       secondaryLabelStyle: _textTheme.labelMedium?.copyWith(
-        color: AppColors.primary,
+        color: AppColors.primaryDark,
       ),
       side: const BorderSide(color: AppColorsDark.border),
       shape: const StadiumBorder(),
@@ -261,7 +334,9 @@ abstract final class AppDarkTheme {
       contentTextStyle: _textTheme.bodyMedium?.copyWith(
         color: AppColorsDark.primaryText,
       ),
-      actionTextColor: AppColors.primary,
+      actionTextColor: AppColors.primaryDark,
+      disabledActionTextColor: AppColorsDark.secondaryText,
+      closeIconColor: AppColorsDark.primaryText,
       behavior: SnackBarBehavior.floating,
       elevation: AppElevation.level2,
       shape: const RoundedRectangleBorder(
@@ -281,13 +356,13 @@ abstract final class AppDarkTheme {
 
     badgeTheme: const BadgeThemeData(
       backgroundColor: AppColors.error,
-      textColor: Colors.white,
+      textColor: AppColors.onError,
     ),
 
     dividerColor: AppColorsDark.border,
     disabledColor: AppColorsDark.secondaryText,
     hintColor: AppColorsDark.secondaryText,
-    highlightColor: AppColors.primary.withValues(alpha: 0.16),
-    focusColor: AppColors.primary.withValues(alpha: 0.20),
+    highlightColor: AppInteraction.pressedTint(_colorScheme.onSurface),
+    focusColor: AppColors.primaryDark.withValues(alpha: 0.20),
   );
 }

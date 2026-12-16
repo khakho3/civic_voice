@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../../utils/civic_date.dart';
+
 import '../../../core/theme/app_theme.dart';
 import '../../../services/api_client.dart';
 
@@ -22,6 +24,7 @@ import '../../../services/api_client.dart';
 enum MaintenanceTaskStatus {
   assigned('Assigned', AppColors.statusAssigned),
   inProgress('In Progress', AppColors.statusInProgress),
+  pendingApproval('Awaiting Confirmation', AppColors.statusPendingApproval),
   completed('Completed', AppColors.statusResolved),
   failed('Failed', AppColors.statusRejected);
 
@@ -40,6 +43,10 @@ enum MaintenanceTaskStatus {
         isDark ? const Color(0xFFC4B5FD) : const Color(0xFF7C3AED),
       MaintenanceTaskStatus.inProgress =>
         isDark ? const Color(0xFF7DD3FC) : const Color(0xFF0284C7),
+      MaintenanceTaskStatus.pendingApproval =>
+        isDark
+            ? AppColors.statusPendingApprovalTextDark
+            : AppColors.statusPendingApprovalTextLight,
       MaintenanceTaskStatus.completed => AppColors.statusResolved,
       MaintenanceTaskStatus.failed => AppColors.statusRejected,
     };
@@ -74,8 +81,18 @@ class MaintenanceTask {
     this.reportPhotoUrls = const [],
     this.resolutionPhotoUrls = const [],
     this.completionNotes,
+    this.progressNotes,
+    this.fieldIssueNotes,
     this.completedAtLabel,
     this.completedWeekday,
+    this.assignedAt,
+    this.startedAt,
+    this.completionSubmittedAt,
+    this.approvedAt,
+    this.sendBackReason,
+    this.sendBackCount = 0,
+    this.maintenanceContactPublicId,
+    this.maintenanceContactName,
   });
 
   final String id;
@@ -117,19 +134,31 @@ class MaintenanceTask {
   /// [MaintenanceTaskStatus.failed] — the work notes entered on Update
   /// Progress, read back verbatim on Task Completed.
   final String? completionNotes;
+  final String? progressNotes;
+
+  /// A recorded obstacle keeps the server task open and editable.
+  final String? fieldIssueNotes;
 
   /// Set alongside [completionNotes] — a display-ready timestamp label
   /// (mock data has no real clock to derive this from).
   final String? completedAtLabel;
 
-  /// 0 (Monday) through 6 (Sunday) — which bar of Dashboard's "Weekly
-  /// Completion" chart this task counts toward. Only meaningful once
-  /// [status] is [MaintenanceTaskStatus.completed].
+  /// Preview-only day index, from 0 (Monday) to 6 (Sunday). The live
+  /// dashboard derives the current week's counts from [approvedAt].
   final int? completedWeekday;
+  final DateTime? assignedAt;
+  final DateTime? startedAt;
+  final DateTime? completionSubmittedAt;
+  final DateTime? approvedAt;
+  final String? sendBackReason;
+  final int sendBackCount;
+  final String? maintenanceContactPublicId;
+  final String? maintenanceContactName;
 
   bool get needsEvidence =>
       status != MaintenanceTaskStatus.completed &&
-      status != MaintenanceTaskStatus.failed;
+      status != MaintenanceTaskStatus.failed &&
+      status != MaintenanceTaskStatus.pendingApproval;
 
   /// Whether this task's own fields mention [query] — used by Assigned
   /// Tasks' search field.
@@ -150,8 +179,13 @@ class MaintenanceTask {
   MaintenanceTask copyWith({
     MaintenanceTaskStatus? status,
     String? completionNotes,
+    String? progressNotes,
+    String? fieldIssueNotes,
     String? completedAtLabel,
     int? completedWeekday,
+    List<String>? resolutionPhotoUrls,
+    DateTime? completionSubmittedAt,
+    bool clearSendBack = false,
   }) {
     return MaintenanceTask(
       id: id,
@@ -170,18 +204,38 @@ class MaintenanceTask {
       teamName: teamName,
       reportPhotoCount: reportPhotoCount,
       reportPhotoUrls: reportPhotoUrls,
-      resolutionPhotoUrls: resolutionPhotoUrls,
+      resolutionPhotoUrls: resolutionPhotoUrls ?? this.resolutionPhotoUrls,
       completionNotes: completionNotes ?? this.completionNotes,
+      progressNotes: progressNotes ?? this.progressNotes,
+      fieldIssueNotes: fieldIssueNotes ?? this.fieldIssueNotes,
       completedAtLabel: completedAtLabel ?? this.completedAtLabel,
       completedWeekday: completedWeekday ?? this.completedWeekday,
+      assignedAt: assignedAt,
+      startedAt: startedAt,
+      completionSubmittedAt:
+          completionSubmittedAt ?? this.completionSubmittedAt,
+      approvedAt: approvedAt,
+      sendBackReason: clearSendBack ? null : sendBackReason,
+      sendBackCount: sendBackCount,
+      maintenanceContactPublicId: maintenanceContactPublicId,
+      maintenanceContactName: maintenanceContactName,
     );
   }
 
   factory MaintenanceTask.fromApi(Map<String, dynamic> json) {
     final status = json['status'] as String?;
+    if (![
+      'ASSIGNED',
+      'IN_PROGRESS',
+      'PENDING_APPROVAL',
+      'RESOLVED',
+    ].contains(status)) {
+      throw const FormatException('Unsupported maintenance status');
+    }
     final failed = (json['maintenanceFailureNotes'] as String?)?.trim();
     final createdAt = DateTime.tryParse(json['createdAt'] as String? ?? '');
     final updatedAt = DateTime.tryParse(json['updatedAt'] as String? ?? '');
+    final lastChangeAt = updatedAt ?? createdAt;
     final photos = (json['photoUrls'] as List? ?? const <dynamic>[])
         .whereType<String>()
         .map(ApiClient.assetUrl)
@@ -200,49 +254,88 @@ class MaintenanceTask {
       locationLabel: json['location'] as String? ?? 'Location unavailable',
       latitude: (json['latitude'] as num?)?.toDouble() ?? 0,
       longitude: (json['longitude'] as num?)?.toDouble() ?? 0,
-      status: failed?.isNotEmpty == true
-          ? MaintenanceTaskStatus.failed
-          : switch (status) {
-              'RESOLVED' => MaintenanceTaskStatus.completed,
-              'IN_PROGRESS' => MaintenanceTaskStatus.inProgress,
-              _ => MaintenanceTaskStatus.assigned,
-            },
-      eta: status == 'ASSIGNED' ? 'Awaiting dispatch' : 'Work underway',
+      status: switch (status) {
+        'RESOLVED' => MaintenanceTaskStatus.completed,
+        'IN_PROGRESS' => MaintenanceTaskStatus.inProgress,
+        'PENDING_APPROVAL' => MaintenanceTaskStatus.pendingApproval,
+        'ASSIGNED' => MaintenanceTaskStatus.assigned,
+        _ => throw const FormatException('Unsupported maintenance status'),
+      },
+      eta: switch (status) {
+        'ASSIGNED' => 'Awaiting dispatch',
+        'PENDING_APPROVAL' => 'Awaiting municipal confirmation',
+        'RESOLVED' => 'Completed',
+        _ => 'Work underway',
+      },
       distanceLabel: 'Open map for directions',
-      teamNote: _relativeTime(updatedAt ?? createdAt),
+      teamNote: lastChangeAt == null
+          ? 'Update time not recorded'
+          : 'Updated ${formatCivicTimestamp(lastChangeAt)}',
       teamId: json['assignedTeamId'] as String? ?? 'unassigned-team',
       teamName: json['assignedTeamName'] as String?,
       reportPhotoCount: photos.length,
       reportPhotoUrls: photos,
       resolutionPhotoUrls: resolutionPhotos,
-      completionNotes: failed?.isNotEmpty == true
-          ? failed
-          : json['resolutionNotes'] as String?,
-      completedAtLabel: updatedAt == null ? null : _dateLabel(updatedAt),
-      completedWeekday: status == 'RESOLVED'
-          ? (updatedAt ?? DateTime.now()).weekday - 1
-          : null,
+      completionNotes: json['resolutionNotes'] as String?,
+      progressNotes: (json['maintenanceProgressNotes'] as String?)?.trim(),
+      fieldIssueNotes: failed?.isNotEmpty == true ? failed : null,
+      completedAtLabel: status == 'PENDING_APPROVAL'
+          ? formatCivicTimestamp(
+              DateTime.tryParse(json['completionSubmittedAt'] as String? ?? ''),
+            )
+          : status == 'RESOLVED'
+          ? formatCivicTimestamp(
+              DateTime.tryParse(json['approvedAt'] as String? ?? ''),
+            )
+          : updatedAt == null
+          ? null
+          : formatCivicTimestamp(updatedAt),
+      assignedAt: DateTime.tryParse(json['assignedAt'] as String? ?? ''),
+      startedAt: DateTime.tryParse(json['startedAt'] as String? ?? ''),
+      completionSubmittedAt: DateTime.tryParse(
+        json['completionSubmittedAt'] as String? ?? '',
+      ),
+      approvedAt: DateTime.tryParse(json['approvedAt'] as String? ?? ''),
+      sendBackReason: json['sendBackReason'] as String?,
+      sendBackCount: (json['sendBackCount'] as num?)?.toInt() ?? 0,
+      maintenanceContactPublicId:
+          (json['maintenanceContact'] as Map<String, dynamic>?)?['publicId']
+              as String?,
+      maintenanceContactName:
+          (json['maintenanceContact'] as Map<String, dynamic>?)?['fullName']
+              as String?,
     );
   }
+}
 
-  static String _relativeTime(DateTime? value) {
-    if (value == null) return 'Recently updated';
-    final difference = DateTime.now().difference(value.toLocal());
-    if (difference.inMinutes < 1) return 'Updated just now';
-    if (difference.inHours < 1) {
-      return 'Updated ${difference.inMinutes} min ago';
+List<int> maintenanceWeeklyCompletionCounts(
+  Iterable<MaintenanceTask> tasks, {
+  required DateTime now,
+}) {
+  final today = now.toUtc();
+  final midnight = DateTime.utc(today.year, today.month, today.day);
+  final monday = midnight.subtract(
+    Duration(days: today.weekday - DateTime.monday),
+  );
+  final counts = List<int>.filled(7, 0);
+  for (final task in tasks) {
+    if (task.status != MaintenanceTaskStatus.completed) continue;
+    final approvedAt = task.approvedAt?.toUtc();
+    if (approvedAt != null) {
+      if (!approvedAt.isBefore(monday) && !approvedAt.isAfter(today)) {
+        counts[approvedAt.weekday - DateTime.monday] += 1;
+      }
+    } else {
+      final previewDay = task.completedWeekday;
+      if (task.apiId == null &&
+          previewDay != null &&
+          previewDay >= 0 &&
+          previewDay < counts.length) {
+        counts[previewDay] += 1;
+      }
     }
-    if (difference.inDays < 1) return 'Updated ${difference.inHours} hrs ago';
-    return 'Updated ${difference.inDays} days ago';
   }
-
-  static String _dateLabel(DateTime value) {
-    final local = value.toLocal();
-    return '${local.year}-${local.month.toString().padLeft(2, '0')}-'
-        '${local.day.toString().padLeft(2, '0')} '
-        '${local.hour.toString().padLeft(2, '0')}:'
-        '${local.minute.toString().padLeft(2, '0')}';
-  }
+  return List<int>.unmodifiable(counts);
 }
 
 /// Placeholder content matching the approved MNT-00x designs, used until the
@@ -260,8 +353,8 @@ List<MaintenanceTask> mockMaintenanceTasks() {
           'vehicles at night.',
       category: 'Street Lighting',
       locationLabel: '242 Main Avenue, Central District',
-      latitude: 6.5244,
-      longitude: 3.3792,
+      latitude: 6.6885,
+      longitude: -1.6244,
       status: MaintenanceTaskStatus.inProgress,
       eta: 'On site',
       distanceLabel: '1.2 km',
@@ -276,8 +369,8 @@ List<MaintenanceTask> mockMaintenanceTasks() {
           'Deep pothole spanning both lanes, drivers swerving to avoid it.',
       category: 'Road Repair',
       locationLabel: 'Elm Street & 4th Cross',
-      latitude: 6.5312,
-      longitude: 3.3689,
+      latitude: 6.6961,
+      longitude: -1.6172,
       status: MaintenanceTaskStatus.assigned,
       eta: 'Today 2:30 PM',
       distanceLabel: '3.8 km',
@@ -291,8 +384,8 @@ List<MaintenanceTask> mockMaintenanceTasks() {
       description: 'Shallow pothole reported near the downtown crossing.',
       category: 'Road Repair',
       locationLabel: '1242 Oak Street, Downtown',
-      latitude: 6.5201,
-      longitude: 3.3765,
+      latitude: 6.6801,
+      longitude: -1.6265,
       status: MaintenanceTaskStatus.assigned,
       eta: 'Tomorrow 9:00 AM',
       distanceLabel: '2.1 km',
@@ -306,8 +399,8 @@ List<MaintenanceTask> mockMaintenanceTasks() {
       description: 'Routine inspection and valve service for fire hydrant.',
       category: 'Utilities',
       locationLabel: 'West Park Perimeter',
-      latitude: 6.5178,
-      longitude: 3.3821,
+      latitude: 6.6878,
+      longitude: -1.6321,
       status: MaintenanceTaskStatus.completed,
       eta: 'Completed',
       distanceLabel: '0.9 km',
@@ -325,8 +418,8 @@ List<MaintenanceTask> mockMaintenanceTasks() {
       description: 'Second visit to confirm the earlier ballast repair held.',
       category: 'Street Lighting',
       locationLabel: 'Maple Ave & 5th Crossing',
-      latitude: 6.5299,
-      longitude: 3.3711,
+      latitude: 6.6999,
+      longitude: -1.6211,
       status: MaintenanceTaskStatus.completed,
       eta: 'Completed',
       distanceLabel: '1.6 km',
