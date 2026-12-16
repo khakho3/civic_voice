@@ -1,13 +1,15 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_theme.dart';
+import '../../../utils/time_greeting.dart';
 import '../models/dashboard_data.dart';
 import '../models/incoming_report.dart';
 import '../services/municipal_report_directory.dart';
 import '../../../widgets/glass_card.dart';
+import '../../../core/widgets/ghana_refresh_indicator.dart';
 import '../widgets/municipal_scaffold.dart';
 import '../../../widgets/app_state_message.dart';
-import '../../../widgets/status_badge.dart';
+import '../widgets/municipal_report_heading.dart';
 
 /// MUN-001 — Municipal Dashboard.
 ///
@@ -15,10 +17,7 @@ import '../../../widgets/status_badge.dart';
 /// Empty, Error, Offline, Permission — no Success/Disabled, since a
 /// read-only overview screen has no completable action to confirm.
 ///
-/// Loading and Empty keep the page shell in place (municipality selector,
-/// stats grid) and only swap the data-driven parts — they are not full-page
-/// replacements. Error/Offline/Permission genuinely have nothing to show, so
-/// those replace the whole body.
+/// The module shell stays in place while the dashboard data loads.
 enum MunicipalDashboardViewState {
   loading,
   loaded,
@@ -32,6 +31,7 @@ class MunicipalDashboardScreen extends StatefulWidget {
   const MunicipalDashboardScreen({
     super.key,
     this.initialState = MunicipalDashboardViewState.loaded,
+    this.data,
     this.onNavigateToInbox,
     this.onNavigateToActiveReports,
     this.onNavigateToResolvedReports,
@@ -44,6 +44,7 @@ class MunicipalDashboardScreen extends StatefulWidget {
   /// value to preview another approved state until this screen is wired to
   /// a live Cloud Firestore stream (Issue 03 dependency).
   final MunicipalDashboardViewState initialState;
+  final MunicipalDashboardData? data;
 
   /// Wired by the app shell so the bottom nav can actually switch screens
   /// now that both MUN-001 and MUN-002 exist.
@@ -76,16 +77,45 @@ class MunicipalDashboardScreen extends StatefulWidget {
 
 class _MunicipalDashboardScreenState extends State<MunicipalDashboardScreen> {
   late MunicipalDashboardViewState _state = widget.initialState;
-  MunicipalDashboardData _data = MunicipalDashboardData.mock();
+  late MunicipalDashboardData _data =
+      widget.data ?? MunicipalDashboardData.mock();
+
+  @override
+  void didUpdateWidget(covariant MunicipalDashboardScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.data != oldWidget.data ||
+        widget.initialState != oldWidget.initialState) {
+      _data = widget.data ?? _data;
+      _state = widget.initialState;
+    }
+  }
 
   Future<void> _retry() async {
-    setState(() => _state = MunicipalDashboardViewState.loading);
+    // Keep the retry view in place; its action owns busy feedback.
     try {
       await MunicipalReportDirectory.instance.refresh();
       if (mounted) {
         setState(() {
-          _data = MunicipalDashboardData.mock();
-          _state = MunicipalDashboardViewState.loaded;
+          _data = widget.data ?? MunicipalDashboardData.current();
+          _state = _data.recentReports.isEmpty
+              ? MunicipalDashboardViewState.empty
+              : MunicipalDashboardViewState.loaded;
+        });
+      }
+    } catch (_) {
+      if (mounted) setState(() => _state = MunicipalDashboardViewState.error);
+    }
+  }
+
+  Future<void> _pullRefresh() async {
+    try {
+      await MunicipalReportDirectory.instance.refresh();
+      if (mounted) {
+        setState(() {
+          _data = MunicipalDashboardData.current();
+          _state = _data.recentReports.isEmpty
+              ? MunicipalDashboardViewState.empty
+              : MunicipalDashboardViewState.loaded;
         });
       }
     } catch (_) {
@@ -108,87 +138,85 @@ class _MunicipalDashboardScreenState extends State<MunicipalDashboardScreen> {
           widget.onNavigateToResolvedReports?.call();
         }
       },
-      body: switch (_state) {
-        MunicipalDashboardViewState.loading => _DashboardContent(
-          data: _data,
-          loading: true,
-          empty: false,
-          onViewAllReports: widget.onNavigateToInbox,
-          onReportTap: widget.onReportTap,
-        ),
-        MunicipalDashboardViewState.loaded => _DashboardContent(
-          data: _data,
-          loading: false,
-          empty: false,
-          onViewAllReports: widget.onNavigateToInbox,
-          onReportTap: widget.onReportTap,
-        ),
-        MunicipalDashboardViewState.empty => _DashboardContent(
-          data: _data,
-          onViewAllReports: widget.onNavigateToInbox,
-          loading: false,
-          empty: true,
-          onReportTap: widget.onReportTap,
-        ),
-        MunicipalDashboardViewState.error => Padding(
-          padding: MunicipalScaffold.contentPadding(context),
-          child: AppStateMessage(
-            icon: AppIcons.warning,
-            badgeColor: AppColors.error,
-            title: 'Unable to load dashboard',
-            message: 'Refresh the dashboard or try again in a few minutes.',
-            primaryActionLabel: 'Try again',
-            onPrimaryAction: _retry,
-            primaryActionColor: AppColors.error,
-            bordered: true,
+      body: GhanaRefreshIndicator(
+        onRefresh: _pullRefresh,
+        topOffset: MunicipalScaffold.contentPadding(context).top,
+        child: switch (_state) {
+          MunicipalDashboardViewState.loading => Padding(
+            padding: MunicipalScaffold.contentPadding(context),
+            child: const GhanaLoadingIndicator(label: 'Loading dashboard…'),
           ),
-        ),
-        MunicipalDashboardViewState.offline => Padding(
-          padding: MunicipalScaffold.contentPadding(context),
-          child: AppStateMessage(
-            icon: AppIcons.offline,
-            badgeColor: AppColors.error,
-            title: 'You\'re offline',
-            message:
-                'Showing saved dashboard content until your connection returns.',
-            primaryActionLabel: 'Retry connection',
-            onPrimaryAction: _retry,
-            primaryActionColor: AppColors.error,
-            bordered: true,
+          MunicipalDashboardViewState.loaded => _DashboardContent(
+            data: _data,
+            empty: false,
+            onViewAllReports: widget.onNavigateToInbox,
+            onReportTap: widget.onReportTap,
           ),
-        ),
-        MunicipalDashboardViewState.permissionDenied => Padding(
-          padding: MunicipalScaffold.contentPadding(context),
-          child: AppStateMessage(
-            icon: AppIcons.permissionDenied,
-            badgeColor: AppColors.primary,
-            title: 'Access Restricted',
-            message:
-                'You currently do not have permission to view the Municipal '
-                'Dashboard for this district. Please request access from the '
-                'regional administrator.',
-            primaryActionLabel: 'Request Access',
-            // No access-request workflow is specified in Issue 03 —
-            // placeholder pending spec.
-            onPrimaryAction: () {},
-            secondaryActionLabel: 'Return to Home',
-            onSecondaryAction: () {},
-            bordered: true,
+          MunicipalDashboardViewState.empty => _DashboardContent(
+            data: _data,
+            onViewAllReports: widget.onNavigateToInbox,
+            empty: true,
+            onReportTap: widget.onReportTap,
           ),
-        ),
-      },
+          MunicipalDashboardViewState.error => Padding(
+            padding: MunicipalScaffold.contentPadding(context),
+            child: AppStateMessage(
+              icon: AppIcons.warning,
+              badgeColor: AppColors.error,
+              title: 'Unable to load dashboard',
+              message: 'Refresh the dashboard or try again in a few minutes.',
+              primaryActionLabel: 'Try again',
+              onPrimaryAction: _retry,
+              primaryActionColor: AppColors.error,
+              bordered: true,
+            ),
+          ),
+          MunicipalDashboardViewState.offline => Padding(
+            padding: MunicipalScaffold.contentPadding(context),
+            child: AppStateMessage(
+              icon: AppIcons.offline,
+              badgeColor: AppColors.error,
+              title: 'You\'re offline',
+              message:
+                  'Showing saved dashboard content until your connection returns.',
+              primaryActionLabel: 'Retry connection',
+              onPrimaryAction: _retry,
+              primaryActionColor: AppColors.error,
+              bordered: true,
+            ),
+          ),
+          MunicipalDashboardViewState.permissionDenied => Padding(
+            padding: MunicipalScaffold.contentPadding(context),
+            child: AppStateMessage(
+              icon: AppIcons.permissionDenied,
+              badgeColor: AppColors.primary,
+              title: 'Access Restricted',
+              message:
+                  'You currently do not have permission to view the Municipal '
+                  'Dashboard for this district. Please request access from the '
+                  'regional administrator.',
+              primaryActionLabel: 'Request Access',
+              // No access-request workflow is specified in Issue 03 —
+              // placeholder pending spec.
+              onPrimaryAction: null,
+              secondaryActionLabel: 'Return to Home',
+              onSecondaryAction: null,
+              bordered: true,
+            ),
+          ),
+        },
+      ),
     );
   }
 }
 
 // ---------------------------------------------------------------------------
-// Shared shell for Loading / Loaded / Empty
+// Shared content for Loaded / Empty
 // ---------------------------------------------------------------------------
 
 class _DashboardContent extends StatelessWidget {
   const _DashboardContent({
     required this.data,
-    required this.loading,
     required this.empty,
     this.onViewAllReports,
     this.onReportTap,
@@ -197,7 +225,6 @@ class _DashboardContent extends StatelessWidget {
   final MunicipalDashboardData data;
   final VoidCallback? onViewAllReports;
   final ValueChanged<IncomingReportItem>? onReportTap;
-  final bool loading;
   final bool empty;
 
   @override
@@ -205,6 +232,7 @@ class _DashboardContent extends StatelessWidget {
     final stats = empty ? MunicipalDashboardStats.zero : data.stats;
     final chromeInset = MunicipalScaffold.contentPadding(context);
     return ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
       padding: EdgeInsets.fromLTRB(
         AppSpacing.md,
         chromeInset.top + AppSpacing.md,
@@ -216,51 +244,82 @@ class _DashboardContent extends StatelessWidget {
           officerName: data.officerName,
           municipalityName: data.municipalityName,
         ),
-        if (loading) ...[
-          const SizedBox(height: AppSpacing.sm),
-          const _LoadingIndicatorRow(),
-        ],
-        const SizedBox(height: AppSpacing.xl),
-        _StatsGrid(stats: stats, isLoading: loading),
-        const SizedBox(height: AppSpacing.xl),
-        _RecentReportsCard(
-          reports: data.recentReports,
-          isLoading: loading,
-          isEmpty: empty,
-          onViewAll: onViewAllReports,
-          onReportTap: onReportTap,
-        ),
-        if (!loading && !empty) ...[
-          const SizedBox(height: AppSpacing.xl),
-          _AssignmentSummaryCard(items: data.assignmentSummary),
-        ],
-      ],
-    );
-  }
-}
-
-class _LoadingIndicatorRow extends StatelessWidget {
-  const _LoadingIndicatorRow();
-
-  @override
-  Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-    return Row(
-      children: [
-        SizedBox(
-          width: AppIconSize.sm,
-          height: AppIconSize.sm,
-          child: CircularProgressIndicator(
-            strokeWidth: 2,
-            color: Theme.of(context).colorScheme.onSurfaceVariant,
+        const SizedBox(height: AppSpacing.sm),
+        _MetricsPanel(stats: stats),
+        const SizedBox(height: AppSpacing.lg),
+        if (MunicipalReportDirectory.instance.reports.value.any(
+          (r) => r.status.name == 'pendingApproval',
+        )) ...[
+          GlassCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Awaiting Confirmation',
+                  style: Theme.of(context).textTheme.titleSmall,
+                ),
+                for (final report
+                    in MunicipalReportDirectory.instance.reports.value.where(
+                      (r) => r.status.name == 'pendingApproval',
+                    ))
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(report.title),
+                    subtitle: Text(report.referenceId),
+                    trailing: const Icon(AppIcons.chevronRight),
+                    onTap: onReportTap == null
+                        ? null
+                        : () => onReportTap!(report),
+                  ),
+              ],
+            ),
           ),
+          const SizedBox(height: AppSpacing.lg),
+        ],
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final recent = _RecentReportsSection(
+              reports: data.recentReports,
+              isEmpty: empty,
+              onViewAll: onViewAllReports,
+              onReportTap: onReportTap,
+            );
+            if (empty) return recent;
+            final summary = _AssignmentSummaryCard(
+              items: data.assignmentSummary,
+            );
+            // Figma Municipal / Dashboard desktop: recent reports and the
+            // team summary sit side by side (2:1) on wide screens.
+            if (constraints.maxWidth >= municipalDashboardSplitWidth) {
+              return Row(
+                key: const ValueKey('municipal-dashboard-split'),
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(flex: 2, child: recent),
+                  const SizedBox(width: AppSpacing.lg),
+                  Expanded(child: summary),
+                ],
+              );
+            }
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                recent,
+                const SizedBox(height: AppSpacing.lg),
+                summary,
+              ],
+            );
+          },
         ),
-        const SizedBox(width: AppSpacing.sm),
-        Text('Loading dashboard data', style: textTheme.bodySmall),
       ],
     );
   }
 }
+
+/// Content width at which the dashboard puts recent reports and the team
+/// summary side by side.
+@visibleForTesting
+const double municipalDashboardSplitWidth = 880;
 
 class _DashboardGreeting extends StatelessWidget {
   const _DashboardGreeting({
@@ -280,7 +339,7 @@ class _DashboardGreeting extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          'Good Morning, $officerName',
+          '${timeBasedGreeting()}, $officerName',
           style: compact ? textTheme.headlineSmall : textTheme.headlineMedium,
         ),
         const SizedBox(height: AppSpacing.xs),
@@ -315,127 +374,147 @@ class _DashboardGreeting extends StatelessWidget {
   }
 }
 
-class _StatsGrid extends StatelessWidget {
-  const _StatsGrid({required this.stats, required this.isLoading});
+class _MetricsPanel extends StatelessWidget {
+  const _MetricsPanel({required this.stats});
 
   final MunicipalDashboardStats stats;
-  final bool isLoading;
 
   @override
   Widget build(BuildContext context) {
+    final semantic = AppSemanticColors.of(context);
+    final metrics = [
+      _Metric(
+        label: 'New Reports',
+        value: stats.newReports,
+        accent: Theme.of(context).colorScheme.primary,
+        icon: AppIcons.report,
+      ),
+      _Metric(
+        label: 'Under Review',
+        value: stats.underReview,
+        accent: semantic.statusUnderReview,
+        icon: AppIcons.statusUnderReview,
+      ),
+      _Metric(
+        label: 'Assigned',
+        value: stats.assigned,
+        accent: semantic.statusAssigned,
+        icon: AppIcons.statusAssigned,
+      ),
+      _Metric(
+        label: 'Resolved',
+        value: stats.resolved,
+        accent: semantic.success,
+        icon: AppIcons.statusResolved,
+      ),
+    ];
     return LayoutBuilder(
       builder: (context, constraints) {
-        final isTablet = constraints.maxWidth >= 720;
-        final isNarrow = constraints.maxWidth < 360;
-        return GridView.count(
-          crossAxisCount: isTablet ? 4 : 2,
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          mainAxisSpacing: AppSpacing.sm,
-          crossAxisSpacing: AppSpacing.sm,
-          mainAxisExtent: isNarrow ? 144 : 132,
-          children: [
-            _StatCard(
-              label: 'New Reports',
-              value: stats.newReports,
-              icon: AppIcons.report,
-              isLoading: isLoading,
+        final textScale =
+            (MediaQuery.textScalerOf(context).scale(AppFontSize.bodySmall) /
+                    AppFontSize.bodySmall)
+                .clamp(1.0, double.infinity);
+        final availableWidth = constraints.maxWidth / textScale;
+        final columns = switch (availableWidth) {
+          >= 720 => 4,
+          >= 272 => 2,
+          _ => 1,
+        };
+        final divider = BorderSide(
+          color: semantic.glassBorder.withValues(
+            alpha: semantic.glassBorder.a * 0.6,
+          ),
+          width: AppDimensions.borderWidthThin,
+        );
+        return GlassCard(
+          padding: EdgeInsets.zero,
+          child: Table(
+            border: TableBorder(
+              horizontalInside: divider,
+              verticalInside: divider,
             ),
-            _StatCard(
-              label: 'Under Review',
-              value: stats.underReview,
-              icon: AppIcons.statusUnderReview,
-              isLoading: isLoading,
-            ),
-            _StatCard(
-              label: 'Assigned',
-              value: stats.assigned,
-              icon: AppIcons.statusAssigned,
-              isLoading: isLoading,
-            ),
-            _StatCard(
-              label: 'Resolved',
-              value: stats.resolved,
-              icon: AppIcons.statusResolved,
-              isLoading: isLoading,
-            ),
-          ],
+            children: [
+              for (var index = 0; index < metrics.length; index += columns)
+                TableRow(children: metrics.sublist(index, index + columns)),
+            ],
+          ),
         );
       },
     );
   }
 }
 
-class _StatCard extends StatelessWidget {
-  const _StatCard({
+class _Metric extends StatelessWidget {
+  const _Metric({
     required this.label,
     required this.value,
+    required this.accent,
     required this.icon,
-    required this.isLoading,
   });
 
   final String label;
   final int value;
+  final Color accent;
   final IconData icon;
-  final bool isLoading;
 
   @override
   Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-    final semantic = Theme.of(context).extension<AppSemanticColors>()!;
-    return GlassCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Expanded(
-                child: isLoading
-                    ? const _ShimmerBlock(height: 14, widthFactor: 0.7)
-                    : Text(
-                        label,
-                        style: textTheme.bodySmall?.copyWith(
-                          fontWeight: AppFontWeight.medium,
-                        ),
-                      ),
-              ),
-              Container(
-                width: AppIconSize.lg,
-                height: AppIconSize.lg,
-                decoration: BoxDecoration(
-                  color: semantic.iconBadgeSurface,
-                  shape: BoxShape.circle,
+    final theme = Theme.of(context);
+    final tint = AppSemanticColors.of(context).foregroundFor(accent);
+    return Semantics(
+      container: true,
+      excludeSemantics: true,
+      label: '$label, $value',
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.md),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    '$value',
+                    style: theme.textTheme.headlineMedium?.copyWith(
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
                 ),
-                child: Icon(
-                  icon,
-                  size: AppIconSize.sm + 2,
-                  color: AppColors.primary,
+                const SizedBox(width: AppSpacing.sm),
+                Container(
+                  width: AppIconSize.lg,
+                  height: AppIconSize.lg,
+                  decoration: BoxDecoration(
+                    color: accent.withValues(alpha: 0.12),
+                    borderRadius: AppRadius.allSm,
+                  ),
+                  child: Icon(icon, size: AppIconSize.md, color: tint),
                 ),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            Text(
+              label,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
               ),
-            ],
-          ),
-          const Spacer(),
-          isLoading
-              ? const _ShimmerBlock(height: 28, widthFactor: 0.4)
-              : Text('$value', style: textTheme.headlineLarge),
-        ],
+            ),
+          ],
+        ),
       ),
     );
   }
 }
 
-class _RecentReportsCard extends StatelessWidget {
-  const _RecentReportsCard({
+class _RecentReportsSection extends StatelessWidget {
+  const _RecentReportsSection({
     required this.reports,
-    required this.isLoading,
     required this.isEmpty,
     this.onViewAll,
     this.onReportTap,
   });
 
   final List<IncomingReportItem> reports;
-  final bool isLoading;
   final bool isEmpty;
   final VoidCallback? onViewAll;
   final ValueChanged<IncomingReportItem>? onReportTap;
@@ -443,43 +522,38 @@ class _RecentReportsCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
-    return GlassCard(
-      padding: EdgeInsets.zero,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: const EdgeInsets.all(AppSpacing.md),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Expanded(
-                  child: Text(
-                    'Recent Reports',
-                    style: textTheme.titleMedium,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-                const SizedBox(width: AppSpacing.xs),
-                TextButton(onPressed: onViewAll, child: const Text('View all')),
-              ],
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Expanded(
+              child: Text('Recent Reports', style: textTheme.titleMedium),
             ),
-          ),
-          if (isLoading)
-            for (var i = 0; i < 4; i++)
-              _RecentReportRowSkeleton(isFirst: i == 0)
-          else if (isEmpty)
-            const _RecentReportsEmpty()
-          else
-            for (final report in reports)
-              _RecentReportRow(
-                report: report,
-                isFirst: report == reports.first,
-                onTap: onReportTap == null ? null : () => onReportTap!(report),
-              ),
-        ],
-      ),
+            const SizedBox(width: AppSpacing.xs),
+            TextButton(onPressed: onViewAll, child: const Text('View all')),
+          ],
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        GlassCard(
+          padding: EdgeInsets.zero,
+          child: isEmpty
+              ? const _RecentReportsEmpty()
+              : Column(
+                  children: [
+                    for (final report in reports)
+                      _RecentReportRow(
+                        report: report,
+                        isFirst: report == reports.first,
+                        onTap: onReportTap == null
+                            ? null
+                            : () => onReportTap!(report),
+                      ),
+                  ],
+                ),
+        ),
+      ],
     );
   }
 }
@@ -511,100 +585,21 @@ class _RecentReportRow extends StatelessWidget {
               ? null
               : Border(top: BorderSide(color: semantic.glassBorder)),
         ),
-        child: Row(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const _ReportRowIcon(),
-            const SizedBox(width: AppSpacing.md),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(
-                        child: Text(
-                          report.title,
-                          style: textTheme.titleSmall,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                      const SizedBox(width: AppSpacing.sm),
-                      ReportStatusBadge(status: report.status),
-                    ],
-                  ),
-                  const SizedBox(height: AppSpacing.xs),
-                  Text(
-                    '${report.category.label} · ${report.timeAgo} · ${report.referenceId}',
-                    style: textTheme.bodySmall,
-                  ),
-                ],
-              ),
+            MunicipalReportHeading(
+              title: report.title,
+              referenceId: report.referenceId,
+              status: report.status,
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            Text(
+              '${report.category.label} · ${report.timeAgo}',
+              style: textTheme.bodySmall,
             ),
           ],
         ),
-      ),
-    );
-  }
-}
-
-class _RecentReportRowSkeleton extends StatelessWidget {
-  const _RecentReportRowSkeleton({required this.isFirst});
-
-  final bool isFirst;
-
-  @override
-  Widget build(BuildContext context) {
-    final semantic = Theme.of(context).extension<AppSemanticColors>()!;
-    return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.md,
-        vertical: AppSpacing.md,
-      ),
-      decoration: BoxDecoration(
-        border: isFirst
-            ? null
-            : Border(top: BorderSide(color: semantic.glassBorder)),
-      ),
-      child: Row(
-        children: [
-          const _ReportRowIcon(),
-          const SizedBox(width: AppSpacing.md),
-          const Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _ShimmerBlock(height: 14, widthFactor: 0.7),
-                SizedBox(height: AppSpacing.sm),
-                _ShimmerBlock(height: 12, widthFactor: 0.45),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// The generic report-row leading icon — real in every state (loading
-/// included), matching the approved design.
-class _ReportRowIcon extends StatelessWidget {
-  const _ReportRowIcon();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: AppDimensions.controlHeightStandard,
-      height: AppDimensions.controlHeightStandard,
-      decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surfaceContainer,
-        borderRadius: AppComponentRadius.inputField,
-      ),
-      child: Icon(
-        AppIcons.report,
-        size: AppIconSize.md,
-        color: Theme.of(context).colorScheme.onSurfaceVariant,
       ),
     );
   }
@@ -631,10 +626,10 @@ class _RecentReportsEmpty extends StatelessWidget {
               color: semantic.iconBadgeSurface,
               shape: BoxShape.circle,
             ),
-            child: const Icon(
+            child: Icon(
               AppIcons.empty,
               size: AppIconSize.md,
-              color: AppColors.primary,
+              color: AppSemanticColors.of(context).actionText,
             ),
           ),
           const SizedBox(height: AppSpacing.md),
@@ -673,10 +668,12 @@ class _AssignmentSummaryCard extends StatelessWidget {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(
-                  item.teamName,
-                  style: textTheme.bodyMedium?.copyWith(
-                    fontWeight: AppFontWeight.medium,
+                Expanded(
+                  child: Text(
+                    item.teamName,
+                    style: textTheme.bodyMedium?.copyWith(
+                      fontWeight: AppFontWeight.medium,
+                    ),
                   ),
                 ),
                 Text(
@@ -698,66 +695,6 @@ class _AssignmentSummaryCard extends StatelessWidget {
             if (item != items.last) const SizedBox(height: AppSpacing.md),
           ],
         ],
-      ),
-    );
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Shimmer skeleton primitive — used by loading sub-states above (blank
-// screens are prohibited, §19.18).
-// ---------------------------------------------------------------------------
-
-class _ShimmerBlock extends StatefulWidget {
-  const _ShimmerBlock({required this.height, this.widthFactor = 1.0});
-
-  final double height;
-
-  /// Fraction of the available width the block should occupy (0.0–1.0).
-  final double widthFactor;
-
-  @override
-  State<_ShimmerBlock> createState() => _ShimmerBlockState();
-}
-
-class _ShimmerBlockState extends State<_ShimmerBlock>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 1000),
-  )..repeat(reverse: true);
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final base = Theme.of(context).colorScheme.surfaceContainer;
-    final highlight = Theme.of(context).colorScheme.surfaceContainerLow;
-    final reduceMotion =
-        MediaQuery.maybeOf(context)?.disableAnimations ?? false;
-
-    return FractionallySizedBox(
-      widthFactor: widget.widthFactor,
-      alignment: Alignment.centerLeft,
-      child: AnimatedBuilder(
-        animation: _controller,
-        builder: (context, _) {
-          return Container(
-            height: widget.height,
-            decoration: BoxDecoration(
-              color: Color.lerp(
-                base,
-                highlight,
-                reduceMotion ? 0.5 : _controller.value,
-              ),
-              borderRadius: AppRadius.allXs,
-            ),
-          );
-        },
       ),
     );
   }
