@@ -1,6 +1,13 @@
+import '../../../widgets/report_location_map_screen.dart';
+import '../../../widgets/evidence_image_viewer.dart';
+import 'package:civic_voice/core/theme/app_map_style.dart';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+
+import '../../../widgets/busy_indicator.dart';
+
+import 'package:geolocator/geolocator.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:image_picker/image_picker.dart';
 
@@ -8,15 +15,23 @@ import '../../../core/theme/app_theme.dart';
 import '../../../models/region.dart';
 import '../../../services/app_cache_service.dart';
 import '../../../services/api_client.dart';
+import '../models/civic_report.dart';
 import '../widgets/civic_glass_card.dart';
 import '../services/report_crud_service.dart';
+import '../services/location_service.dart';
 import '../widgets/civic_app_chrome.dart';
-import 'citizen_alerts_screen.dart';
-import 'citizen_profile_screen.dart';
-import 'citizen_reports_screen.dart';
 import 'report_submitted_screen.dart';
+import 'citizen_tab_routes.dart';
+import '../services/report_submission_store.dart';
 
-class ReviewReportScreen extends StatelessWidget {
+typedef ReportSubmitter =
+    Future<CivicReport> Function(
+      ReportDraft draft, {
+      double? submissionLatitude,
+      double? submissionLongitude,
+    });
+
+class ReviewReportScreen extends StatefulWidget {
   const ReviewReportScreen({
     super.key,
     this.reportTitle,
@@ -29,6 +44,11 @@ class ReviewReportScreen extends StatelessWidget {
     this.reportRegion,
     this.reportAssembly,
     this.photos = const [],
+    this.photoIsFromCamera = const [],
+    this.locationService = const LocationService(),
+    this.returnToReports = false,
+    this.submitReport,
+    this.recovering = false,
   });
 
   static const String routeName = '/citizen/review-report';
@@ -43,56 +63,186 @@ class ReviewReportScreen extends StatelessWidget {
   final Region? reportRegion;
   final String? reportAssembly;
   final List<XFile> photos;
+  final List<bool> photoIsFromCamera;
+  final LocationService locationService;
+  final bool returnToReports;
 
-  Future<void> _submit(BuildContext context) async {
+  /// A screen-local seam for deterministic UI tests. Production continues to
+  /// use [ReportCrudService.createReport].
+  final ReportSubmitter? submitReport;
+  final bool recovering;
+
+  factory ReviewReportScreen.recover(
+    ReportDraft draft, {
+    bool returnToReports = false,
+  }) => ReviewReportScreen(
+    reportTitle: draft.title,
+    reportDescription: draft.description,
+    reportCategory: draft.category,
+    reportLocationLabel: draft.location,
+    reportCommunity: draft.community,
+    reportLatitude: draft.latitude,
+    reportLongitude: draft.longitude,
+    reportRegion: draft.region,
+    reportAssembly: draft.assembly,
+    photos: draft.photoPaths.map(XFile.new).toList(),
+    photoIsFromCamera: draft.photoIsFromCamera,
+    recovering: true,
+    returnToReports: returnToReports,
+  );
+
+  @override
+  State<ReviewReportScreen> createState() => _ReviewReportScreenState();
+}
+
+class _ReviewReportScreenState extends State<ReviewReportScreen> {
+  Position? _submissionPosition;
+  double? _pinDistanceMeters;
+  bool _isSubmitting = false;
+  late bool _pending;
+  late final String? _owner;
+  late final int _session;
+  bool get _sameSession =>
+      _owner == AppCacheService.instance.activeAccountId &&
+      _session == AppCacheService.instance.sessionGeneration;
+
+  @override
+  void initState() {
+    super.initState();
+    _pending = widget.recovering;
+    _owner = AppCacheService.instance.activeAccountId;
+    _session = AppCacheService.instance.sessionGeneration;
+    _captureSubmissionPosition();
+  }
+
+  Future<void> _captureSubmissionPosition() async {
+    final result = await widget.locationService.requestCurrentPosition();
+    if (!mounted || result.position == null) return;
+    final position = result.position!;
+    final latitude = widget.reportLatitude;
+    final longitude = widget.reportLongitude;
+    setState(() {
+      _submissionPosition = position;
+      _pinDistanceMeters = latitude != null && longitude != null
+          ? Geolocator.distanceBetween(
+              latitude,
+              longitude,
+              position.latitude,
+              position.longitude,
+            )
+          : null;
+    });
+  }
+
+  Future<void> _submit() async {
+    if (_isSubmitting || !_sameSession) return;
+    setState(() => _isSubmitting = true);
+
     try {
-      final report = await ReportCrudService.instance.createReport(
-        ReportDraft(
-          title: reportTitle ?? '',
-          description: reportDescription ?? '',
-          category: reportCategory ?? '',
-          location: reportLocationLabel ?? '',
-          community: reportCommunity ?? '',
-          latitude: reportLatitude,
-          longitude: reportLongitude,
-          region: reportRegion,
-          assembly: reportAssembly,
-          photoPaths: [for (final photo in photos) photo.path],
-        ),
+      final draft = ReportDraft(
+        title: widget.reportTitle ?? '',
+        description: widget.reportDescription ?? '',
+        category: widget.reportCategory ?? '',
+        location: widget.reportLocationLabel ?? '',
+        community: widget.reportCommunity ?? '',
+        latitude: widget.reportLatitude,
+        longitude: widget.reportLongitude,
+        region: widget.reportRegion,
+        assembly: widget.reportAssembly,
+        photoPaths: [for (final photo in widget.photos) photo.path],
+        photoIsFromCamera: [
+          for (var index = 0; index < widget.photos.length; index++)
+            index < widget.photoIsFromCamera.length
+                ? widget.photoIsFromCamera[index]
+                : false,
+        ],
       );
-      await AppCacheService.instance.clearReportDraft();
-      if (!context.mounted) return;
+      final report =
+          await (widget.submitReport ??
+              ReportCrudService.instance.createReport)(
+            draft,
+            submissionLatitude: _submissionPosition?.latitude,
+            submissionLongitude: _submissionPosition?.longitude,
+          );
+      if (!mounted || !_sameSession) return;
+      // Production clears its exact owner's draft before acknowledging the
+      // durable receipt. Keep the injected test transport's success boundary.
+      if (widget.submitReport != null) {
+        await AppCacheService.instance.clearReportDraft(
+          expectedAccount: _owner,
+        );
+      }
+      if (!mounted || !_sameSession) return;
       Navigator.of(context).pushAndRemoveUntil(
         MaterialPageRoute<void>(
+          settings: const RouteSettings(name: ReportSubmittedScreen.routeName),
           builder: (_) => ReportSubmittedScreen(
             referenceNumber: report.referenceNumber,
             reportId: report.id,
-            reportTitle: reportTitle,
-            reportCategory: reportCategory,
-            reportLocationLabel: reportLocationLabel,
-            photoCount: photos.length,
+            reportTitle: widget.reportTitle,
+            reportCategory: widget.reportCategory,
+            reportLocationLabel: widget.reportLocationLabel,
+            photoCount: widget.photos.length,
+            hasMunicipalCoverage: report.hasMunicipalCoverage,
+            returnToReports: widget.returnToReports,
           ),
         ),
-        (route) => route.isFirst,
+        (route) => !_isAuthoringRoute(route),
       );
     } on ApiException catch (error) {
-      if (!context.mounted) return;
+      await _checkPending();
+      if (!mounted || !_sameSession) return;
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(SnackBar(content: Text(error.message)));
-    } catch (_) {
-      if (!context.mounted) return;
+    } catch (error) {
+      await _checkPending();
+      if (!mounted || !_sameSession) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
+        SnackBar(
           content: Text(
-            'Could not submit report. Check your connection and try again.',
+            error is FormatException
+                ? error.message
+                : 'Submission not confirmed. Check the same submission again.',
           ),
         ),
       );
+    } finally {
+      if (mounted) {
+        setState(() => _isSubmitting = false);
+      }
     }
   }
 
-  void _editPreviousStep(BuildContext context) {
+  Future<void> _checkPending() async {
+    if (widget.submitReport != null || _owner == null) return;
+    var pending = true;
+    try {
+      pending = await ReportSubmissionStore.instance.pending(_owner) != null;
+    } catch (_) {
+      // Invalid local recovery data must never silently become a new request.
+    }
+    if (mounted) setState(() => _pending = pending);
+  }
+
+  void _leaveRecovery() {
+    if (_isSubmitting) return;
+    Navigator.of(context).pushAndRemoveUntil(
+      citizenReportsTabRoute(context),
+      (route) => route.isFirst,
+    );
+  }
+
+  bool _isAuthoringRoute(Route<dynamic> route) {
+    final name = route.settings.name;
+    return name == '/citizen/create-report' ||
+        name == '/citizen/photo-upload' ||
+        name == ReviewReportScreen.routeName;
+  }
+
+  void _editPreviousStep() {
+    if (_isSubmitting) return;
+    if (_pending) return _leaveRecovery();
     Navigator.of(context).maybePop();
   }
 
@@ -101,85 +251,75 @@ class ReviewReportScreen extends StatelessWidget {
     final compact = MediaQuery.sizeOf(context).width < 360;
     final horizontalPadding = compact ? AppSpacing.sm : AppSpacing.md;
 
-    final chromeInset = civicContentPadding(context);
-    final keyboardVisible = MediaQuery.viewInsetsOf(context).bottom > 0;
+    final chromeInset = civicContentPadding(context).copyWith(
+      bottom:
+          MediaQuery.paddingOf(context).bottom +
+          MediaQuery.viewInsetsOf(context).bottom,
+    );
 
-    return Scaffold(
-      // See create_report_screen.dart's build() for why this is false and
-      // paired with the keyboardVisible-guarded nav below.
-      resizeToAvoidBottomInset: false,
-      body: Stack(
-        children: [
-          Positioned.fill(
-            child: ListView(
-              padding: EdgeInsets.fromLTRB(
-                horizontalPadding,
-                chromeInset.top + AppSpacing.xl,
-                horizontalPadding,
-                chromeInset.bottom + AppSpacing.xl,
+    return PopScope(
+      canPop: !_isSubmitting && !_pending,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _pending && !_isSubmitting) _leaveRecovery();
+      },
+      child: Scaffold(
+        // See create_report_screen.dart's build() for why this is false and
+        // paired with the keyboardVisible-guarded nav below.
+        resizeToAvoidBottomInset: false,
+        body: Stack(
+          children: [
+            Positioned.fill(
+              child: ListView(
+                padding: EdgeInsets.fromLTRB(
+                  horizontalPadding,
+                  chromeInset.top + AppSpacing.xl,
+                  horizontalPadding,
+                  chromeInset.bottom + AppSpacing.xl,
+                ),
+                children: [
+                  const _ReviewProgress(),
+                  const SizedBox(height: AppSpacing.xl),
+                  _ReportDetailsCard(
+                    title: widget.reportTitle,
+                    description: widget.reportDescription,
+                  ),
+                  const SizedBox(height: AppSpacing.lg),
+                  _CategoryCard(category: widget.reportCategory),
+                  const SizedBox(height: AppSpacing.lg),
+                  _LocationCard(
+                    locationLabel: widget.reportLocationLabel,
+                    community: widget.reportCommunity,
+                    latitude: widget.reportLatitude,
+                    longitude: widget.reportLongitude,
+                  ),
+                  if ((_pinDistanceMeters ?? 0) > 300) ...[
+                    const SizedBox(height: AppSpacing.sm),
+                    _LocationDiscrepancyBanner(
+                      distanceMeters: _pinDistanceMeters!,
+                    ),
+                  ],
+                  const SizedBox(height: AppSpacing.lg),
+                  _PhotosCard(photos: widget.photos),
+                  const SizedBox(height: AppSpacing.lg),
+                  _SubmitCard(
+                    onSubmit: _submit,
+                    onBack: _editPreviousStep,
+                    submitting: _isSubmitting,
+                    pending: _pending,
+                  ),
+                ],
               ),
-              children: [
-                const _ReviewProgress(),
-                const SizedBox(height: AppSpacing.xl),
-                _ReportDetailsCard(
-                  title: reportTitle,
-                  description: reportDescription,
-                ),
-                const SizedBox(height: AppSpacing.lg),
-                _CategoryCard(category: reportCategory),
-                const SizedBox(height: AppSpacing.lg),
-                _LocationCard(
-                  locationLabel: reportLocationLabel,
-                  community: reportCommunity,
-                  latitude: reportLatitude,
-                  longitude: reportLongitude,
-                ),
-                const SizedBox(height: AppSpacing.lg),
-                _PhotosCard(photos: photos),
-                const SizedBox(height: AppSpacing.lg),
-                _SubmitCard(
-                  onSubmit: () => _submit(context),
-                  onBack: () => _editPreviousStep(context),
-                ),
-              ],
             ),
-          ),
-          Align(
-            alignment: Alignment.topCenter,
-            child: CivicTopBar(
-              title: 'Review Report',
-              showNotifications: false,
-              onBack: () => Navigator.of(context).maybePop(),
-            ),
-          ),
-          if (!keyboardVisible)
             Align(
-              alignment: Alignment.bottomCenter,
-              child: CivicBottomNav(
-                selectedIndex: 2,
-                onDestinationSelected: (index) {
-                  if (index == 0) {
-                    Navigator.of(context).popUntil((route) => route.isFirst);
-                  } else if (index == 1) {
-                    Navigator.of(context).pushNamedAndRemoveUntil(
-                      CitizenReportsScreen.routeName,
-                      (route) => route.isFirst,
-                    );
-                  } else if (index == 3) {
-                    Navigator.of(context).pushNamedAndRemoveUntil(
-                      CitizenAlertsScreen.routeName,
-                      (route) => route.isFirst,
-                    );
-                  } else if (index == 4) {
-                    Navigator.of(context).pushNamedAndRemoveUntil(
-                      CitizenProfileScreen.routeName,
-                      (route) => route.isFirst,
-                    );
-                  }
-                },
+              alignment: Alignment.topCenter,
+              child: CivicTopBar(
+                title: 'Review Report',
+                showNotifications: false,
+                onBack: _editPreviousStep,
               ),
             ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -207,7 +347,7 @@ class _ReviewProgress extends StatelessWidget {
             Text(
               '85% complete',
               style: theme.textTheme.labelMedium?.copyWith(
-                color: AppColors.primary,
+                color: AppSemanticColors.of(context).actionText,
                 fontWeight: AppFontWeight.semiBold,
               ),
             ),
@@ -289,7 +429,7 @@ class _CategoryCard extends StatelessWidget {
         child: Text(
           cleanCategory.isEmpty ? 'Not detected' : cleanCategory,
           style: theme.textTheme.labelLarge?.copyWith(
-            color: AppColors.primary,
+            color: AppSemanticColors.of(context).actionText,
             fontWeight: AppFontWeight.bold,
           ),
         ),
@@ -338,7 +478,10 @@ class _LocationCard extends StatelessWidget {
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        const Icon(AppIcons.pinned, color: AppColors.primary),
+                        Icon(
+                          AppIcons.pinned,
+                          color: AppSemanticColors.of(context).actionText,
+                        ),
                         const SizedBox(height: AppSpacing.sm),
                         Text(
                           'Map preview appears after GPS capture',
@@ -349,6 +492,7 @@ class _LocationCard extends StatelessWidget {
                     ),
                   )
                 : GoogleMap(
+                    style: AppMapStyle.of(context),
                     initialCameraPosition: CameraPosition(
                       target: target,
                       zoom: 16,
@@ -376,6 +520,11 @@ class _LocationCard extends StatelessWidget {
             text: cleanLocation.isEmpty
                 ? 'Current GPS location selected'
                 : cleanLocation,
+          ),
+          ReportLocationPreviewAction(
+            latitude: latitude,
+            longitude: longitude,
+            label: cleanLocation,
           ),
           if (cleanCommunity.isNotEmpty) ...[
             const SizedBox(height: AppSpacing.sm),
@@ -423,24 +572,33 @@ class _PhotosCard extends StatelessWidget {
                   spacing: AppSpacing.sm,
                   runSpacing: AppSpacing.sm,
                   children: [
-                    for (final photo in photos)
+                    for (var index = 0; index < photos.length; index++)
                       SizedBox(
                         width: itemWidth,
                         child: AspectRatio(
                           aspectRatio: 1,
                           child: ClipRRect(
                             borderRadius: AppRadius.allLg,
-                            child: Image.file(
-                              File(photo.path),
-                              fit: BoxFit.cover,
-                              errorBuilder: (context, error, stackTrace) =>
-                                  ColoredBox(
-                                    color:
-                                        theme.colorScheme.surfaceContainerLow,
-                                    child: const Center(
-                                      child: Icon(AppIcons.imageUnavailable),
+                            child: InkWell(
+                              key: ValueKey('review-draft-photo-$index'),
+                              onTap: () => EvidenceImageViewer.openGallery(
+                                context,
+                                photos.map((photo) => photo.path).toList(),
+                                initialIndex: index,
+                              ),
+                              child: Image.file(
+                                File(photos[index].path),
+                                semanticLabel: 'Preview attached photo',
+                                fit: BoxFit.cover,
+                                errorBuilder: (context, error, stackTrace) =>
+                                    ColoredBox(
+                                      color:
+                                          theme.colorScheme.surfaceContainerLow,
+                                      child: const Center(
+                                        child: Icon(AppIcons.imageUnavailable),
+                                      ),
                                     ),
-                                  ),
+                              ),
                             ),
                           ),
                         ),
@@ -453,11 +611,53 @@ class _PhotosCard extends StatelessWidget {
   }
 }
 
+class _LocationDiscrepancyBanner extends StatelessWidget {
+  const _LocationDiscrepancyBanner({required this.distanceMeters});
+
+  final double distanceMeters;
+
+  @override
+  Widget build(BuildContext context) {
+    final roundedDistance = (distanceMeters / 10).round() * 10;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(AppSpacing.md),
+      decoration: BoxDecoration(
+        color: AppColors.warning.withValues(alpha: 0.1),
+        borderRadius: AppRadius.allLg,
+        border: Border.all(color: AppColors.warning.withValues(alpha: 0.28)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Icon(AppIcons.info, color: AppColors.warning),
+          const SizedBox(width: AppSpacing.sm),
+          Expanded(
+            child: Text(
+              'Your current location is ~${roundedDistance}m from the pinned '
+              'issue. That\'s okay if you\'re reporting something nearby — '
+              'just confirm the pin is accurate.',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _SubmitCard extends StatelessWidget {
-  const _SubmitCard({required this.onSubmit, required this.onBack});
+  const _SubmitCard({
+    required this.onSubmit,
+    required this.onBack,
+    required this.submitting,
+    required this.pending,
+  });
 
   final VoidCallback onSubmit;
   final VoidCallback onBack;
+  final bool submitting;
+  final bool pending;
 
   @override
   Widget build(BuildContext context) {
@@ -470,27 +670,39 @@ class _SubmitCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            'Ready to submit',
+            pending ? 'Check your submission' : 'Ready to submit',
             style: theme.textTheme.titleMedium?.copyWith(
-              color: AppColors.primary,
+              color: AppSemanticColors.of(context).actionText,
               fontWeight: AppFontWeight.bold,
             ),
           ),
           const SizedBox(height: AppSpacing.xs),
           Text(
-            'Your report will be sent to the civic team for review.',
+            pending
+                ? 'This report may already be saved. Check it again using the same details and photos. You can also check My Reports.'
+                : 'Your report will be sent to the civic team for review.',
             style: theme.textTheme.bodyMedium,
           ),
           const SizedBox(height: AppSpacing.lg),
-          FilledButton.icon(
-            onPressed: onSubmit,
-            icon: const Icon(AppIcons.statusSubmitted),
-            label: const Text('Submit Report'),
+          FilledButton(
+            onPressed: submitting ? null : onSubmit,
+            child: BusyLabel(
+              busy: submitting,
+              busyLabel: 'Submitting report',
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(AppIcons.statusSubmitted),
+                  const SizedBox(width: AppSpacing.sm),
+                  Text(pending ? 'Check submission again' : 'Submit Report'),
+                ],
+              ),
+            ),
           ),
           const SizedBox(height: AppSpacing.sm),
           OutlinedButton(
-            onPressed: onBack,
-            child: const Text('Back to Photos'),
+            onPressed: submitting ? null : onBack,
+            child: Text(pending ? 'My Reports' : 'Back to Photos'),
           ),
         ],
       ),
@@ -559,7 +771,7 @@ class _IconTile extends StatelessWidget {
         color: AppColors.primary.withValues(alpha: 0.1),
         borderRadius: AppRadius.allLg,
       ),
-      child: Icon(icon, color: AppColors.primary),
+      child: Icon(icon, color: AppSemanticColors.of(context).actionText),
     );
   }
 }
@@ -583,7 +795,7 @@ class _CountBadge extends StatelessWidget {
       child: Text(
         label,
         style: Theme.of(context).textTheme.labelMedium?.copyWith(
-          color: AppColors.primary,
+          color: AppSemanticColors.of(context).actionText,
           fontWeight: AppFontWeight.bold,
         ),
       ),
@@ -604,7 +816,11 @@ class _InfoLine extends StatelessWidget {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Icon(icon, color: AppColors.primary, size: AppIconSize.md),
+        Icon(
+          icon,
+          color: AppSemanticColors.of(context).actionText,
+          size: AppIconSize.md,
+        ),
         const SizedBox(width: AppSpacing.sm),
         Expanded(child: Text(text, style: theme.textTheme.bodyMedium)),
       ],
