@@ -3,15 +3,22 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/ghana_refresh_indicator.dart';
 import '../../../models/assembly.dart';
 import '../../../widgets/app_state_message.dart';
 import '../../../widgets/glass_card.dart';
+import '../../../widgets/stat_tile.dart';
 import '../models/admin_dashboard_data.dart';
-import '../models/admin_profile_data.dart';
 import '../models/admin_system_activity_data.dart';
 import '../services/admin_session.dart';
+import '../services/admin_system_activity_directory.dart';
 import '../services/admin_user_directory.dart';
 import '../widgets/admin_scaffold.dart';
+import '../widgets/admin_api_status_badge.dart';
+import '../widgets/admin_dashboard_greeting.dart';
+
+/// Content width at which the stats sit in one row and activity moves beside management.
+const double adminDashboardSplitWidth = 880;
 
 /// ADM-001 — Admin Dashboard.
 ///
@@ -67,6 +74,8 @@ class AdminDashboardScreen extends StatefulWidget {
     this.onNotificationsTap,
     this.healthStats,
     this.onRefreshHealth,
+    this.onRefresh,
+    this.data,
   });
 
   final AdminDashboardViewState initialState;
@@ -98,6 +107,8 @@ class AdminDashboardScreen extends StatefulWidget {
   final VoidCallback? onNotificationsTap;
   final SystemHealthStats? healthStats;
   final Future<void> Function()? onRefreshHealth;
+  final Future<void> Function()? onRefresh;
+  final AdminDashboardData? data;
 
   @override
   State<AdminDashboardScreen> createState() => _AdminDashboardScreenState();
@@ -105,7 +116,7 @@ class AdminDashboardScreen extends StatefulWidget {
 
 class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
   late AdminDashboardViewState _state = widget.initialState;
-  AdminDashboardData _data = AdminDashboardData.current();
+  late AdminDashboardData _data = widget.data ?? AdminDashboardData.current();
   Timer? _healthTimer;
 
   @override
@@ -128,9 +139,11 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
   }
 
   Future<void> _retry() async {
+    final refresh = widget.onRefresh;
+    if (refresh == null) return;
     setState(() => _state = AdminDashboardViewState.loading);
     try {
-      await AdminUserDirectory.instance.refresh();
+      await refresh();
       if (mounted) {
         setState(() {
           _data = AdminDashboardData.current();
@@ -140,6 +153,17 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     } catch (_) {
       if (mounted) setState(() => _state = AdminDashboardViewState.error);
     }
+  }
+
+  /// Pull-to-refresh's silent counterpart to [_retry] — re-fetches and
+  /// updates the dashboard in place without dropping into the full-screen
+  /// loading state, since GhanaRefreshIndicator's own bar is already the
+  /// loading affordance here.
+  Future<void> _pullToRefresh() async {
+    final refresh = widget.onRefresh;
+    if (refresh == null) return;
+    await refresh();
+    if (mounted) setState(() => _data = AdminDashboardData.current());
   }
 
   @override
@@ -158,21 +182,77 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
       onOpenRoleManagement: widget.onNavigateToRoles,
       onOpenMaintenanceTeams: widget.onNavigateToMaintenanceTeams,
       onOpenProfile: widget.onOpenProfile,
-      body: switch (_state) {
-        AdminDashboardViewState.loading => const _LoadingSkeleton(),
-        _ => _DashboardBody(
+      body: _dashboardBody(),
+    );
+  }
+
+  Widget _dashboardBody() {
+    if (_state == AdminDashboardViewState.loading) {
+      return const _LoadingSkeleton();
+    }
+
+    Widget buildBody(BuildContext context) {
+      final userDirectory = AdminUserDirectory.instance;
+      final activityDirectory = AdminSystemActivityDirectory.instance;
+      final usesDirectoryData =
+          widget.data == null && _state == AdminDashboardViewState.loaded;
+      final hasStaleData =
+          usesDirectoryData &&
+          ((userDirectory.hasLiveSnapshot &&
+                  userDirectory.state.value ==
+                      AdminUserDirectoryState.failed) ||
+              (activityDirectory.hasLiveSnapshot &&
+                  activityDirectory.state.value ==
+                      AdminSystemActivityDirectoryState.failed));
+      final isUpdating =
+          usesDirectoryData &&
+          (userDirectory.loading.value || activityDirectory.loading.value);
+
+      return _wrapWithRefresh(
+        _DashboardBody(
           state: _state,
-          data: _state == AdminDashboardViewState.loaded
-              ? AdminDashboardData.current()
-              : _data,
+          data: usesDirectoryData ? AdminDashboardData.current() : _data,
           onRetry: _retry,
           onNavigateToUsers: widget.onNavigateToUsers,
           onNavigateToRoles: widget.onNavigateToRoles,
           onNavigateToSettings: widget.onNavigateToSettings,
           onNavigateToActivity: widget.onNavigateToActivity,
           healthStats: widget.healthStats,
+          refreshEnabled: widget.onRefresh != null,
+          hasStaleData: hasStaleData,
+          isUpdating: isUpdating,
         ),
-      },
+      );
+    }
+
+    // The directories own the data and provenance.  Merging their existing
+    // notifiers lets this presentation layer recalculate its honest summary
+    // whenever a confirmed snapshot, loading state, or failure arrives,
+    // without registering listeners or issuing a refresh itself.
+    if (widget.data != null || _state != AdminDashboardViewState.loaded) {
+      return Builder(builder: buildBody);
+    }
+    return AnimatedBuilder(
+      animation: Listenable.merge([
+        AdminUserDirectory.instance.users,
+        AdminUserDirectory.instance.state,
+        AdminUserDirectory.instance.loading,
+        AdminUserDirectory.instance.error,
+        AdminSystemActivityDirectory.instance.items,
+        AdminSystemActivityDirectory.instance.state,
+        AdminSystemActivityDirectory.instance.loading,
+        AdminSystemActivityDirectory.instance.error,
+      ]),
+      builder: (context, _) => buildBody(context),
+    );
+  }
+
+  Widget _wrapWithRefresh(Widget child) {
+    if (widget.onRefresh == null) return child;
+    return GhanaRefreshIndicator(
+      onRefresh: _pullToRefresh,
+      topOffset: AdminScaffold.contentPadding(context).top,
+      child: child,
     );
   }
 }
@@ -191,6 +271,9 @@ class _DashboardBody extends StatelessWidget {
     this.onNavigateToSettings,
     this.onNavigateToActivity,
     this.healthStats,
+    required this.refreshEnabled,
+    required this.hasStaleData,
+    required this.isUpdating,
   });
 
   final AdminDashboardViewState state;
@@ -201,6 +284,9 @@ class _DashboardBody extends StatelessWidget {
   final VoidCallback? onNavigateToSettings;
   final VoidCallback? onNavigateToActivity;
   final SystemHealthStats? healthStats;
+  final bool refreshEnabled;
+  final bool hasStaleData;
+  final bool isUpdating;
 
   @override
   Widget build(BuildContext context) {
@@ -209,6 +295,9 @@ class _DashboardBody extends StatelessWidget {
     final loaded = state == AdminDashboardViewState.loaded;
 
     return ListView(
+      // Stays draggable even when the content fits the viewport —
+      // otherwise pull-to-refresh silently wouldn't trigger.
+      physics: const AlwaysScrollableScrollPhysics(),
       padding: EdgeInsets.fromLTRB(
         AppSpacing.md,
         chromeInset.top + AppSpacing.md,
@@ -227,8 +316,11 @@ class _DashboardBody extends StatelessWidget {
                         style: textTheme.headlineSmall,
                       ),
                     ),
-                    _ApiStatusBadge(
-                      stats: healthStats ?? mockSystemHealthStats(),
+                    AdminApiStatusBadge(
+                      stats: healthStats,
+                      sample: !AdminSystemActivityDirectory
+                          .instance
+                          .hasLiveHealthSnapshot,
                       onTap: onNavigateToActivity,
                     ),
                   ],
@@ -248,6 +340,8 @@ class _DashboardBody extends StatelessWidget {
             onNavigateToRoles: onNavigateToRoles,
             onNavigateToSettings: onNavigateToSettings,
             onNavigateToActivity: onNavigateToActivity,
+            hasStaleData: hasStaleData,
+            isUpdating: isUpdating,
           ),
           AdminDashboardViewState.offline => AppStateMessage(
             icon: AppIcons.offline,
@@ -257,7 +351,7 @@ class _DashboardBody extends StatelessWidget {
                 'Check your connection and retry loading administrator '
                 'dashboard data.',
             primaryActionLabel: 'Retry connection',
-            onPrimaryAction: onRetry,
+            onPrimaryAction: refreshEnabled ? onRetry : null,
             primaryActionColor: AppColors.error,
             bordered: true,
           ),
@@ -269,7 +363,7 @@ class _DashboardBody extends StatelessWidget {
                 'The administrative dashboard service could not return '
                 'system data right now.',
             primaryActionLabel: 'Retry',
-            onPrimaryAction: onRetry,
+            onPrimaryAction: refreshEnabled ? onRetry : null,
             primaryActionColor: AppColors.error,
             bordered: true,
           ),
@@ -288,94 +382,10 @@ class _DashboardBody extends StatelessWidget {
   }
 }
 
-class _ApiStatusBadge extends StatefulWidget {
-  const _ApiStatusBadge({required this.stats, this.onTap});
-
-  final SystemHealthStats stats;
-  final VoidCallback? onTap;
-
-  @override
-  State<_ApiStatusBadge> createState() => _ApiStatusBadgeState();
-}
-
-class _ApiStatusBadgeState extends State<_ApiStatusBadge>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 1400),
-  )..repeat(reverse: true);
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final online = widget.stats.apiOnline && widget.stats.databaseOnline;
-    final color = online ? AppColors.statusResolved : AppColors.error;
-    final reduceMotion =
-        MediaQuery.maybeOf(context)?.disableAnimations ?? false;
-    return Material(
-      color: color.withValues(alpha: 0.1),
-      shape: StadiumBorder(
-        side: BorderSide(color: color.withValues(alpha: 0.3)),
-      ),
-      child: InkWell(
-        customBorder: const StadiumBorder(),
-        onTap: widget.onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppSpacing.sm,
-            vertical: AppSpacing.xs,
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              AnimatedBuilder(
-                animation: _controller,
-                builder: (context, _) => Container(
-                  width: 8,
-                  height: 8,
-                  decoration: BoxDecoration(
-                    color: color,
-                    shape: BoxShape.circle,
-                    boxShadow: [
-                      BoxShadow(
-                        color: color.withValues(
-                          alpha: reduceMotion
-                              ? 0.25
-                              : 0.15 + (_controller.value * 0.35),
-                        ),
-                        blurRadius: reduceMotion
-                            ? 4
-                            : 4 + (_controller.value * 6),
-                        spreadRadius: reduceMotion ? 0 : _controller.value * 2,
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(width: AppSpacing.xs),
-              Text(
-                'API: ${online ? 'Online' : 'Offline'}',
-                style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                  color: color,
-                  fontWeight: AppFontWeight.semiBold,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 /// Assembly-scoped ("normal", non-Super) Admin sessions get the same
-/// "Good Morning" + jurisdiction treatment Municipal Officer's own Dashboard
-/// greeting already has — Super Admin keeps "Platform Overview" instead
+/// time-based greeting + jurisdiction treatment Municipal Officer's own
+/// Dashboard greeting already has — Super Admin keeps "Platform Overview"
+/// instead
 /// (see the switch above), since a national session has no single assembly
 /// to greet them with.
 class _AdminGreeting extends StatelessWidget {
@@ -385,44 +395,18 @@ class _AdminGreeting extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-    final colorScheme = Theme.of(context).colorScheme;
     final assembly = this.assembly;
     final name =
         (assembly == null
                 ? null
                 : AdminUserDirectory.instance.correspondentAdminFor(assembly))
             ?.name ??
-        mockAdminProfile().fullName;
+        AdminUserDirectory.instance.currentUser?.name ??
+        'Administrator';
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text('Good Morning, $name', style: textTheme.headlineSmall),
-        if (assembly != null) ...[
-          const SizedBox(height: AppSpacing.xs),
-          Row(
-            children: [
-              Icon(
-                AppIcons.municipality,
-                size: AppIconSize.sm,
-                color: colorScheme.onSurfaceVariant,
-              ),
-              const SizedBox(width: AppSpacing.xs),
-              Expanded(
-                child: Text(
-                  assembly.fullName,
-                  style: textTheme.bodyLarge?.copyWith(
-                    color: colorScheme.onSurfaceVariant,
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            ],
-          ),
-        ],
-      ],
+    return AdminDashboardGreeting(
+      fullName: name,
+      municipality: assembly?.fullName,
     );
   }
 }
@@ -438,6 +422,8 @@ class _LoadedContent extends StatelessWidget {
     this.onNavigateToRoles,
     this.onNavigateToSettings,
     this.onNavigateToActivity,
+    required this.hasStaleData,
+    required this.isUpdating,
   });
 
   final AdminDashboardData data;
@@ -445,212 +431,241 @@ class _LoadedContent extends StatelessWidget {
   final VoidCallback? onNavigateToRoles;
   final VoidCallback? onNavigateToSettings;
   final VoidCallback? onNavigateToActivity;
+  final bool hasStaleData;
+  final bool isUpdating;
 
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
     final stats = data.stats;
 
-    return Column(
+    final metrics = [
+      _DashboardMetric(
+        label: 'Total Users',
+        value: _formatCount(stats.totalUsers),
+      ),
+      _DashboardMetric(
+        label: 'Active Roles',
+        value: _formatCount(stats.activeRoles),
+      ),
+      _DashboardMetric(
+        label: 'Admin Actions (24h)',
+        value: _formatCount(stats.adminActions),
+      ),
+      _DashboardMetric(
+        label: 'Alert events',
+        value: _formatCount(stats.alertEvents),
+      ),
+    ];
+    Widget metricRow(List<Widget> items) => IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (var i = 0; i < items.length; i++) ...[
+            if (i > 0) const StatTileDivider(),
+            Expanded(child: items[i]),
+          ],
+        ],
+      ),
+    );
+    final management = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        IntrinsicHeight(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Expanded(
-                child: _StatCard(
-                  icon: AppIcons.team,
-                  tint: AppColors.primary,
-                  label: 'Total Users',
-                  value: _formatThousands(stats.totalUsers),
-                  delta: '+${stats.totalUsersChangePercent}%',
-                  deltaColor: AppColors.statusResolved,
-                ),
-              ),
-              const SizedBox(width: AppSpacing.sm),
-              Expanded(
-                child: _StatCard(
-                  icon: AppIcons.shield,
-                  tint: AppColors.statusResolved,
-                  label: 'Active Roles',
-                  value: '${stats.activeRoles}',
-                  delta: '+${stats.activeRolesChangePercent}%',
-                  deltaColor: AppColors.statusResolved,
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: AppSpacing.sm),
-        IntrinsicHeight(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Expanded(
-                child: _StatCard(
-                  icon: AppIcons.activityPulse,
-                  tint: AppColors.primary,
-                  label: 'Admin Actions',
-                  value: stats.adminActionsLabel,
-                  delta: '24h',
-                  deltaColor: Theme.of(context).colorScheme.onSurfaceVariant,
-                ),
-              ),
-              const SizedBox(width: AppSpacing.sm),
-              Expanded(
-                child: _StatCard(
-                  icon: AppIcons.warning,
-                  tint: AppColors.warning,
-                  label: 'Open Alerts',
-                  value: '${stats.openAlerts}',
-                  delta: 'Review',
-                  deltaColor: AppColors.warning,
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: AppSpacing.xl),
         Text('Management', style: textTheme.titleMedium),
         const SizedBox(height: AppSpacing.sm),
-        _ManagementRow(
-          icon: AppIcons.team,
-          title: 'User Management',
-          subtitle: 'Manage administrator and staff accounts',
-          onTap: onNavigateToUsers,
-        ),
-        // Role Management and System Settings are Super Admin-only — an
-        // assembly Admin has no tiers to review and no platform config to
-        // touch, so these rows are dropped for them rather than left as a
-        // tap-through to an Unauthorized screen.
-        if (AdminSession.instance.isSuperAdmin) ...[
-          const SizedBox(height: AppSpacing.sm),
-          _ManagementRow(
-            icon: AppIcons.roleManagement,
-            title: 'Role Management',
-            subtitle: 'Review privileges and access groups',
-            onTap: onNavigateToRoles,
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          _ManagementRow(
-            icon: AppIcons.settings,
-            title: 'System Settings',
-            subtitle: 'Governance-approved configuration',
-            onTap: onNavigateToSettings,
-          ),
-        ],
-        // This preview card's own content (AdminActivityItem, below) is
-        // static, platform-wide-sounding mock copy, not scoped to any one
-        // assembly — showing it to an assembly Admin would preview events
-        // that don't match what they'd actually see after tapping through
-        // to their own region-scoped System Activity feed. Kept Super
-        // Admin-only for that reason, not because the destination itself
-        // is gated anymore — see AdminSession.visibleActivity's own doc
-        // comment for how an assembly Admin's own feed now works.
-        const SizedBox(height: AppSpacing.xl),
+        // One grouped card with hairline dividers between rows — same
+        // pattern SettingsSection uses — rather than three stacked cards.
+        // ClipRRect here (GlassCard itself doesn't clip) keeps each row's
+        // InkWell ripple from square-cornering past the card's rounded
+        // edges on the first/last row.
         GlassCard(
-          onTap: onNavigateToActivity,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      'Activity Monitoring',
-                      style: textTheme.titleMedium,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
+          padding: EdgeInsets.zero,
+          child: ClipRRect(
+            borderRadius: AppComponentRadius.card,
+            child: Column(
+              children: [
+                _ManagementRow(
+                  icon: AppIcons.team,
+                  title: 'User Management',
+                  subtitle: 'Manage administrator and staff accounts',
+                  onTap: onNavigateToUsers,
+                ),
+                // Role Management and System Settings are Super Admin-only —
+                // an assembly Admin has no tiers to review and no platform
+                // config to touch, so these rows are dropped for them rather
+                // than left as a tap-through to an Unauthorized screen.
+                if (AdminSession.instance.isSuperAdmin) ...[
+                  const Divider(height: 1),
+                  _ManagementRow(
+                    icon: AppIcons.roleManagement,
+                    title: 'Role Management',
+                    subtitle: 'Review privileges and access groups',
+                    onTap: onNavigateToRoles,
                   ),
-                  Icon(
-                    AppIcons.activityLog,
-                    size: AppIconSize.md,
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  const Divider(height: 1),
+                  _ManagementRow(
+                    icon: AppIcons.settings,
+                    title: 'System Settings',
+                    subtitle: 'Governance-approved configuration',
+                    onTap: onNavigateToSettings,
                   ),
                 ],
-              ),
-              const SizedBox(height: AppSpacing.md),
-              for (var i = 0; i < data.activity.length; i++) ...[
-                _ActivityRow(index: i + 1, item: data.activity[i]),
-                if (i != data.activity.length - 1)
-                  const SizedBox(height: AppSpacing.md),
               ],
-            ],
+            ),
           ),
         ),
       ],
+    );
+    final activity = GlassCard(
+      onTap: onNavigateToActivity,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Activity Monitoring',
+                  style: textTheme.titleMedium,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              Icon(
+                AppIcons.activityLog,
+                size: AppIconSize.md,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.md),
+          if (!data.activityAvailable)
+            Text(
+              'Audit records are unavailable until an authorized live '
+              'snapshot is supplied.',
+              style: textTheme.bodySmall,
+            )
+          else if (data.activity.isEmpty)
+            Text(
+              'No authorized activity is available for this scope.',
+              style: textTheme.bodySmall,
+            )
+          else
+            for (var i = 0; i < data.activity.length; i++) ...[
+              _ActivityRow(index: i + 1, item: data.activity[i]),
+              if (i != data.activity.length - 1)
+                const SizedBox(height: AppSpacing.md),
+            ],
+        ],
+      ),
+    );
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final wide = constraints.maxWidth >= adminDashboardSplitWidth;
+        return Column(
+          key: wide ? const ValueKey('admin-dashboard-wide') : null,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (isUpdating || hasStaleData) ...[
+              Text(
+                isUpdating
+                    ? 'Updating authorized dashboard data.'
+                    : 'Some dashboard data may be stale after a failed refresh.',
+                style: textTheme.bodySmall?.copyWith(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: AppSpacing.sm),
+            ],
+            // Keep the four summaries as a quiet two-by-two group, using only
+            // vertical dividers. Values are deliberately text-only: no decorative
+            // stat icons or unsupported change deltas are shown.
+            GlassCard(
+              child: wide
+                  ? metricRow(metrics)
+                  : Column(
+                      children: [
+                        metricRow(metrics.sublist(0, 2)),
+                        const SizedBox(height: AppSpacing.sm),
+                        metricRow(metrics.sublist(2)),
+                      ],
+                    ),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            Text(
+              'Alert-event filtering is unavailable until the shared Activity '
+              'route handoff is approved.',
+              style: textTheme.bodySmall,
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            const OutlinedButton(
+              onPressed: null,
+              child: Text('View alert events'),
+            ),
+            const SizedBox(height: AppSpacing.xl),
+            if (wide)
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(flex: 3, child: management),
+                  const SizedBox(width: AppSpacing.lg),
+                  Expanded(flex: 2, child: activity),
+                ],
+              )
+            else ...[
+              management,
+              const SizedBox(height: AppSpacing.xl),
+              activity,
+            ],
+          ],
+        );
+      },
     );
   }
 
   /// Comma thousands-abbreviation (e.g. "12.4k") — matches the approved
   /// frame's lowercase "k" exactly (unlike Ministry Dashboard's own
   /// abbreviated stat, which uses an uppercase "K").
-  static String _formatThousands(int value) {
+  static String _formatCount(int? value) {
+    if (value == null) return 'Unavailable';
     if (value < 1000) return '$value';
     final thousands = value / 1000;
     return '${thousands.toStringAsFixed(1)}k';
   }
 }
 
-class _StatCard extends StatelessWidget {
-  const _StatCard({
-    required this.icon,
-    required this.tint,
-    required this.label,
-    required this.value,
-    required this.delta,
-    required this.deltaColor,
-  });
+class _DashboardMetric extends StatelessWidget {
+  const _DashboardMetric({required this.label, required this.value});
 
-  final IconData icon;
-  final Color tint;
   final String label;
   final String value;
-  final String delta;
-  final Color deltaColor;
 
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
-    return GlassCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Container(
-                width: AppIconSize.lg,
-                height: AppIconSize.lg,
-                decoration: BoxDecoration(
-                  color: tint.withValues(alpha: 0.12),
-                  borderRadius: AppRadius.allSm,
-                ),
-                child: Icon(icon, size: AppIconSize.sm + 2, color: tint),
-              ),
-              Text(
-                delta,
-                style: textTheme.labelMedium?.copyWith(color: deltaColor),
-              ),
-            ],
+    final colorScheme = Theme.of(context).colorScheme;
+    return Column(
+      key: ValueKey('admin-dashboard-metric-$label'),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          value,
+          style: textTheme.headlineSmall,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+        const SizedBox(height: 2),
+        Text(
+          label,
+          style: textTheme.bodySmall?.copyWith(
+            color: colorScheme.onSurfaceVariant,
           ),
-          const SizedBox(height: AppSpacing.sm),
-          Text(
-            label,
-            style: textTheme.bodySmall,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-          Text(
-            value,
-            style: textTheme.titleLarge,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-        ],
-      ),
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+        ),
+      ],
     );
   }
 }
@@ -672,45 +687,48 @@ class _ManagementRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
     final colorScheme = Theme.of(context).colorScheme;
-    return GlassCard(
+    // Plain row, not its own GlassCard — this sits inside one shared
+    // grouping card (see _LoadedContent) with hairline Dividers between
+    // rows, so an individual row needs its own tap ripple but not its own
+    // boundary/background.
+    return InkWell(
       onTap: onTap,
-      child: Row(
-        children: [
-          Container(
-            width: AppDimensions.controlHeightStandard,
-            height: AppDimensions.controlHeightStandard,
-            decoration: BoxDecoration(
-              color: AppColors.primary.withValues(alpha: 0.12),
-              borderRadius: AppRadius.allSm,
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.md),
+        child: Row(
+          children: [
+            Icon(
+              icon,
+              size: AppIconSize.lg,
+              color: AppSemanticColors.of(context).actionText,
             ),
-            child: Icon(icon, size: AppIconSize.md, color: AppColors.primary),
-          ),
-          const SizedBox(width: AppSpacing.md),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: textTheme.titleSmall,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                Text(
-                  subtitle,
-                  style: textTheme.bodySmall,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ],
+            const SizedBox(width: AppSpacing.md),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: textTheme.titleSmall,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  Text(
+                    subtitle,
+                    style: textTheme.bodySmall,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ],
+              ),
             ),
-          ),
-          Icon(
-            AppIcons.chevronRight,
-            size: AppIconSize.sm,
-            color: colorScheme.onSurfaceVariant,
-          ),
-        ],
+            Icon(
+              AppIcons.chevronRight,
+              size: AppIconSize.sm,
+              color: colorScheme.onSurfaceVariant,
+            ),
+          ],
+        ),
       ),
     );
   }
