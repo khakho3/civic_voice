@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:firebase_core/firebase_core.dart';
 
 import '../models/officer_profile.dart';
 
@@ -9,7 +10,17 @@ class MunicipalSession {
   static final MunicipalSession instance = MunicipalSession._();
 
   final ValueNotifier<OfficerProfile> profile = ValueNotifier(
-    OfficerProfile.mock(),
+    Firebase.apps.isEmpty
+        ? OfficerProfile.mock()
+        : const OfficerProfile(
+            name: '',
+            role: 'Municipal Officer',
+            employeeId: '',
+            verifiedOfficial: false,
+            phone: '',
+            department: '',
+            region: '',
+          ),
   );
 
   void setAuthenticatedUser({
@@ -18,7 +29,6 @@ class MunicipalSession {
     required String phone,
     required String region,
     required String assembly,
-    String? avatarUrl,
   }) {
     profile.value = OfficerProfile(
       name: fullName,
@@ -28,11 +38,22 @@ class MunicipalSession {
       phone: phone,
       department: assembly,
       region: region,
-      avatarUrl: avatarUrl,
     );
   }
 
   void updateName(String name) {
     profile.value = profile.value.copyWith(name: name);
+  }
+
+  void clearSession() {
+    profile.value = const OfficerProfile(
+      name: '',
+      role: 'Municipal Officer',
+      employeeId: '',
+      verifiedOfficial: false,
+      phone: '',
+      department: '',
+      region: '',
+    );
   }
 }
