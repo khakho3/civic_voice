@@ -1,20 +1,19 @@
+import '../../../widgets/report_location_map_screen.dart';
+import '../../../core/widgets/ghana_refresh_indicator.dart';
 import 'package:flutter/material.dart';
-import 'package:share_plus/share_plus.dart';
+import '../../../services/public_case_share.dart';
+import '../../../widgets/status_badge.dart';
+import '../../../widgets/evidence_image_viewer.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../models/resolved_report.dart';
-import '../../../models/report_status.dart';
 import '../../../widgets/glass_card.dart';
 import '../widgets/municipal_detail_header.dart';
 
 /// MUN-008 — Resolution Details (drill-down from Resolved Reports).
 ///
-/// Approved states show only Default — no separate Loading/Error/Offline
-/// frames like the other drill-down screens. A Loading skeleton is still
-/// included (§19.18 prohibits blank screens on navigation), but Error/
-/// Offline aren't invented: this is a read-only historical record, and if
-/// it fails to load the officer can just back out and reopen it from the
-/// list, which already has its own error/offline handling.
+/// Read-only outcome supplied by the scoped report list.
+/// Navigation loading uses the shared native Ghana indicator.
 enum MunicipalResolutionDetailsViewState { loading, loaded }
 
 class MunicipalResolutionDetailsScreen extends StatefulWidget {
@@ -47,11 +46,7 @@ class _MunicipalResolutionDetailsScreenState
     extends State<MunicipalResolutionDetailsScreen> {
   late final MunicipalResolutionDetailsViewState _state = widget.initialState;
 
-  // Placeholder content pending the Cloud Firestore-backed service (Issue 03
-  // dependency) — always the first mock report regardless of which list
-  // item was actually tapped, the same simplification every other
-  // list-to-detail flow in this module makes (e.g. Active Reports →
-  // Report Progress).
+  // Live navigation supplies the selected record; isolated previews use fixtures.
   late final ResolvedReportItem _data =
       widget.data ?? ResolvedReportItem.mock().first;
 
@@ -69,7 +64,7 @@ class _MunicipalResolutionDetailsScreenState
                   Expanded(
                     child: switch (_state) {
                       MunicipalResolutionDetailsViewState.loading =>
-                        const _LoadingSkeleton(),
+                        const GhanaLoadingIndicator(),
                       MunicipalResolutionDetailsViewState.loaded =>
                         _DetailsBody(data: _data),
                     },
@@ -116,15 +111,15 @@ class _DetailsBody extends StatelessWidget {
       ),
       children: [
         _SummaryCard(data: data),
-        const SizedBox(height: AppSpacing.md),
+        const SizedBox(height: AppSpacing.lg),
         _StatsRow(data: data),
-        const SizedBox(height: AppSpacing.md),
+        const SizedBox(height: AppSpacing.lg),
         _EvidenceCard(
           photoCount: data.evidencePhotoCount,
           photoUrls: data.evidencePhotoUrls,
           isRejected: data.isRejected,
         ),
-        const SizedBox(height: AppSpacing.md),
+        const SizedBox(height: AppSpacing.lg),
         _TimelineCard(data: data),
       ],
     );
@@ -152,7 +147,7 @@ class _SummaryCard extends StatelessWidget {
                   style: textTheme.labelSmall?.copyWith(letterSpacing: 0.96),
                 ),
               ),
-              _ClosedBadge(status: data.status),
+              ReportStatusBadge(status: data.status),
             ],
           ),
           const SizedBox(height: 2),
@@ -171,44 +166,18 @@ class _SummaryCard extends StatelessWidget {
               ),
             ],
           ),
+          if (ReportLocationMapScreen.valid(data.latitude, data.longitude))
+            ReportLocationPreviewAction(
+              latitude: data.latitude,
+              longitude: data.longitude,
+              label: data.title,
+            ),
           const SizedBox(height: AppSpacing.md),
           // Duration deliberately not repeated here — it's the first stat
           // in the row directly below this card.
           _LabeledValue(
             label: data.isRejected ? 'REJECTED ON' : 'RESOLVED ON',
             value: formatResolvedDate(data.resolvedDate),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _ClosedBadge extends StatelessWidget {
-  const _ClosedBadge({required this.status});
-
-  final ReportStatus status;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-      decoration: BoxDecoration(
-        color: status.color.withValues(alpha: 0.12),
-        border: Border.all(color: status.color.withValues(alpha: 0.24)),
-        borderRadius: AppRadius.allXl,
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(status.icon, size: AppIconSize.sm, color: status.color),
-          const SizedBox(width: 4),
-          Text(
-            status.label,
-            style: Theme.of(context).textTheme.labelSmall?.copyWith(
-              color: status.color,
-              fontWeight: AppFontWeight.semiBold,
-            ),
           ),
         ],
       ),
@@ -256,8 +225,11 @@ class _StatsRow extends StatelessWidget {
         Expanded(
           child: _MiniStat(
             icon: AppIcons.analytics,
-            label: 'SLA',
-            value: '${data.slaPercent}%',
+            label: data.isRejected ? 'REASON' : 'SLA',
+            value: data.isRejected
+                ? (data.rejectionCategory?.replaceAll('_', ' ').toLowerCase() ??
+                      'Not recorded')
+                : '${data.slaPercent}%',
           ),
         ),
         const SizedBox(width: AppSpacing.sm),
@@ -328,11 +300,13 @@ class _EvidenceCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              Text(
-                isRejected ? 'Submitted Evidence' : 'Verified Evidence',
-                style: textTheme.titleSmall,
+              Expanded(
+                child: Text(
+                  isRejected ? 'Submitted Evidence' : 'Verified Evidence',
+                  style: textTheme.titleSmall,
+                ),
               ),
-              const Spacer(),
+              const SizedBox(width: AppSpacing.sm),
               Text('$photoCount Photos', style: textTheme.bodySmall),
             ],
           ),
@@ -354,8 +328,17 @@ class _EvidenceCard extends StatelessWidget {
                 mainAxisSpacing: AppSpacing.sm,
               ),
               itemCount: photoUrls.length,
-              itemBuilder: (_, index) =>
-                  _VerifiedThumbnail(url: photoUrls[index]),
+              itemBuilder: (_, index) => _VerifiedThumbnail(
+                key: ValueKey('municipal-resolution-evidence-$index'),
+                url: photoUrls[index],
+                onTap: () => EvidenceImageViewer.openGallery(
+                  context,
+                  photoUrls,
+                  initialIndex: index,
+                ),
+                label: 'Open evidence photo ${index + 1}',
+                verified: !isRejected,
+              ),
             ),
         ],
       ),
@@ -364,54 +347,78 @@ class _EvidenceCard extends StatelessWidget {
 }
 
 class _VerifiedThumbnail extends StatelessWidget {
-  const _VerifiedThumbnail({required this.url});
+  const _VerifiedThumbnail({
+    super.key,
+    required this.url,
+    required this.onTap,
+    required this.label,
+    required this.verified,
+  });
 
   final String url;
+  final VoidCallback onTap;
+  final String label;
+  final bool verified;
 
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    return AspectRatio(
-      aspectRatio: 1,
-      child: Stack(
-        children: [
-          Positioned.fill(
-            child: ClipRRect(
-              borderRadius: AppComponentRadius.inputField,
-              child: Image.network(
-                url,
-                fit: BoxFit.cover,
-                errorBuilder: (_, _, _) => ColoredBox(
-                  color: colorScheme.surfaceContainer,
-                  child: Icon(
-                    AppIcons.imageUnavailable,
-                    size: AppIconSize.lg,
-                    color: colorScheme.onSurfaceVariant,
+    return Semantics(
+      button: true,
+      label: label,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: AppComponentRadius.inputField,
+        child: AspectRatio(
+          aspectRatio: 1,
+          child: Stack(
+            children: [
+              Positioned.fill(
+                child: ClipRRect(
+                  borderRadius: AppComponentRadius.inputField,
+                  child: Image.network(
+                    url,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, _, _) => ColoredBox(
+                      color: colorScheme.surfaceContainer,
+                      child: Icon(
+                        AppIcons.imageUnavailable,
+                        size: AppIconSize.lg,
+                        color: colorScheme.onSurfaceVariant,
+                      ),
+                    ),
                   ),
                 ),
               ),
-            ),
-          ),
-          Positioned(
-            left: 4,
-            bottom: 4,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-              decoration: BoxDecoration(
-                color: AppColors.success,
-                borderRadius: AppRadius.allXs,
-              ),
-              child: Text(
-                'VERIFIED',
-                style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                  color: Colors.white,
-                  fontWeight: AppFontWeight.semiBold,
-                  fontSize: 9,
+              if (verified)
+                Positioned(
+                  left: 4,
+                  bottom: 4,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 2,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppColors.success,
+                      borderRadius: AppRadius.allXs,
+                    ),
+                    child: Text(
+                      'VERIFIED',
+                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                        // White on green is 3.30:1 at caption size.
+                        color: AppSemanticColors.of(
+                          context,
+                        ).onFillFor(AppColors.success),
+                        fontWeight: AppFontWeight.semiBold,
+                        fontSize: 9,
+                      ),
+                    ),
+                  ),
                 ),
-              ),
-            ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }
@@ -441,12 +448,12 @@ class _TimelineCard extends StatelessWidget {
                 width: 22,
                 height: 22,
                 margin: const EdgeInsets.only(top: 2),
-                decoration: const BoxDecoration(
-                  color: AppColors.success,
+                decoration: BoxDecoration(
+                  color: data.status.color,
                   shape: BoxShape.circle,
                 ),
-                child: const Icon(
-                  AppIcons.success,
+                child: Icon(
+                  data.status.icon,
                   size: AppIconSize.sm,
                   color: Colors.white,
                 ),
@@ -456,13 +463,13 @@ class _TimelineCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
+                    Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      spacing: AppSpacing.sm,
                       children: [
-                        Expanded(
-                          child: Text(
-                            data.isRejected ? 'Rejected' : 'Resolved',
-                            style: textTheme.titleSmall,
-                          ),
+                        Text(
+                          data.isRejected ? 'Rejected' : 'Resolved',
+                          style: textTheme.titleSmall,
                         ),
                         Text(
                           '${formatResolvedDate(data.resolvedDate)} · '
@@ -484,79 +491,7 @@ class _TimelineCard extends StatelessWidget {
 }
 
 // ---------------------------------------------------------------------------
-// Loading skeleton
-// ---------------------------------------------------------------------------
-
-class _LoadingSkeleton extends StatefulWidget {
-  const _LoadingSkeleton();
-
-  @override
-  State<_LoadingSkeleton> createState() => _LoadingSkeletonState();
-}
-
-class _LoadingSkeletonState extends State<_LoadingSkeleton>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 1000),
-  )..repeat(reverse: true);
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final base = Theme.of(context).colorScheme.surfaceContainer;
-    final highlight = Theme.of(context).colorScheme.surfaceContainerLow;
-    final reduceMotion =
-        MediaQuery.maybeOf(context)?.disableAnimations ?? false;
-
-    Widget block({double height = 96}) {
-      return AnimatedBuilder(
-        animation: _controller,
-        builder: (context, _) {
-          return Container(
-            width: double.infinity,
-            height: height,
-            margin: const EdgeInsets.only(bottom: AppSpacing.md),
-            decoration: BoxDecoration(
-              color: Color.lerp(
-                base,
-                highlight,
-                reduceMotion ? 0.5 : _controller.value,
-              ),
-              borderRadius: AppRadius.allXs,
-            ),
-          );
-        },
-      );
-    }
-
-    return ListView(
-      padding: const EdgeInsets.all(AppSpacing.md),
-      children: [
-        block(height: 160),
-        Row(
-          children: [
-            Expanded(child: block(height: 72)),
-            const SizedBox(width: AppSpacing.sm),
-            Expanded(child: block(height: 72)),
-            const SizedBox(width: AppSpacing.sm),
-            Expanded(child: block(height: 72)),
-          ],
-        ),
-        block(height: 140),
-        block(height: 100),
-      ],
-    );
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Bottom action bar
+// Outcome actions
 // ---------------------------------------------------------------------------
 
 class _ActionBar extends StatelessWidget {
@@ -565,21 +500,47 @@ class _ActionBar extends StatelessWidget {
   final ResolvedReportItem data;
   final VoidCallback? onArchive;
 
-  Future<void> _shareSummary() {
-    return SharePlus.instance.share(
-      ShareParams(
-        text:
-            'Case ${data.referenceId} — ${data.title}\n'
-            'Location: ${data.locationLabel}\n'
-            '${data.isRejected ? 'Rejected' : 'Resolved'}: '
-            '${data.resolvedDate.toLocal().toString().split(' ').first} '
-            '(${data.durationDays} days, SLA ${data.slaPercent}%)\n\n'
-            '${data.resolutionNote}',
-        subject:
-            'CivicVoice case ${data.referenceId} — '
-            '${data.isRejected ? 'rejected' : 'resolved'}',
+  Future<void> _shareSummary(BuildContext context) async {
+    final outcome = await PublicCaseShare.share(
+      PublicCaseSummary(
+        reference: data.referenceId,
+        title: data.title,
+        status: data.status.name,
+        locality: data.locationLabel,
+        resolvedAt: data.resolvedDate,
       ),
     );
+    if (!context.mounted) return;
+    final message = PublicCaseShare.outcomeMessage(outcome);
+    if (message.isNotEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(message),
+          action: outcome == PublicShareOutcome.failed
+              ? SnackBarAction(
+                  label: 'Copy',
+                  onPressed: () async {
+                    final copied = await PublicCaseShare.copy(
+                      PublicCaseSummary(
+                        reference: data.referenceId,
+                        title: data.title,
+                        status: data.status.name,
+                        locality: data.locationLabel,
+                        resolvedAt: data.resolvedDate,
+                      ),
+                    );
+                    if (!context.mounted) return;
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(PublicCaseShare.outcomeMessage(copied)),
+                      ),
+                    );
+                  },
+                )
+              : null,
+        ),
+      );
+    }
   }
 
   @override
@@ -595,7 +556,7 @@ class _ActionBar extends StatelessWidget {
           SizedBox(
             width: double.infinity,
             child: FilledButton.icon(
-              onPressed: _shareSummary,
+              onPressed: () => _shareSummary(context),
               icon: const Icon(AppIcons.share, size: AppIconSize.sm + 2),
               label: const Text('Share Summary'),
             ),
@@ -604,8 +565,11 @@ class _ActionBar extends StatelessWidget {
           SizedBox(
             width: double.infinity,
             child: OutlinedButton(
-              onPressed: onArchive,
-              child: const Text('Archive Report'),
+              onPressed: null,
+              child: const Tooltip(
+                message: 'Archiving is not available in this release.',
+                child: Text('Archive Report'),
+              ),
             ),
           ),
         ],

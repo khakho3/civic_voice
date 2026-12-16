@@ -1,36 +1,55 @@
+import 'dart:math' as math;
+import 'dart:ui';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'package:civic_voice/core/theme/app_theme.dart';
 
+import 'growing_underline_border.dart';
+
 /// Restrained brand atmosphere shared by the input-heavy authentication flow.
 class AuthBackdrop extends StatelessWidget {
-  const AuthBackdrop({super.key, required this.child});
+  const AuthBackdrop({
+    super.key,
+    required this.child,
+    this.emphasizeRecoveryGlass = false,
+    this.onboarding = false,
+  });
 
   final Widget child;
+  final bool emphasizeRecoveryGlass;
+  final bool onboarding;
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     return ColoredBox(
-      color: colors.surface,
+      color: theme.scaffoldBackgroundColor,
       child: Stack(
         fit: StackFit.expand,
         children: [
           Positioned(
-            top: -AppSpacing.xxxxl,
+            key: emphasizeRecoveryGlass
+                ? const ValueKey('recovery-auth-back-ambient')
+                : null,
+            top: onboarding ? -AppSpacing.xxxxl * 2 : -AppSpacing.xxxxl,
             right: -AppSpacing.xxxxl,
             child: _AmbientOrb(
-              size: 192,
-              color: colors.primary.withValues(alpha: 0.1),
+              size: AppSpacing.xxxxl * 4,
+              color: colors.primary.withValues(alpha: onboarding ? .08 : .12),
             ),
           ),
           Positioned(
-            bottom: -AppSpacing.xxxxl,
+            key: emphasizeRecoveryGlass
+                ? const ValueKey('recovery-auth-form-ambient')
+                : null,
+            bottom: onboarding ? -AppSpacing.xxxxl * 2 : -AppSpacing.xxxxl,
             left: -AppSpacing.xxxxl,
             child: _AmbientOrb(
-              size: 160,
-              color: colors.primary.withValues(alpha: 0.06),
+              size: AppSpacing.xxxxl * 4,
+              color: colors.primary.withValues(alpha: onboarding ? .08 : .06),
             ),
           ),
           child,
@@ -49,12 +68,18 @@ class AuthScreenLayout extends StatelessWidget {
     required this.supportingText,
     required this.form,
     this.footer,
+    this.showIllustrationHero = false,
+    this.useRecoveryGlass = false,
+    this.groupHeadingWithForm = false,
   });
 
   final VoidCallback? onBack;
   final String title;
   final String supportingText;
   final Widget form;
+  final bool showIllustrationHero;
+  final bool useRecoveryGlass;
+  final bool groupHeadingWithForm;
 
   /// Omitted (rather than a `SizedBox.shrink()` placeholder) on screens
   /// with no "go to a different auth screen" link to offer — e.g.
@@ -62,54 +87,466 @@ class AuthScreenLayout extends StatelessWidget {
   /// rather than the public onboarding flow.
   final Widget? footer;
 
+  /// Width at which every auth screen shows the city photo on the left and
+  /// the form in a fixed column on the right, as on web desktop (64em).
+  static const double wideSplitWidth = 1024;
+
+  /// Width of the form column beside the photo on wide screens.
+  static const double wideFormColumnWidth = 480;
+
   @override
   Widget build(BuildContext context) {
-    return AuthBackdrop(
-      child: SafeArea(
-        child: LayoutBuilder(
-          builder: (context, constraints) => SingleChildScrollView(
-            padding: const EdgeInsets.all(AppSpacing.lg),
-            child: ConstrainedBox(
-              constraints: BoxConstraints(
-                minHeight: constraints.maxHeight - (AppSpacing.lg * 2),
-              ),
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(
-                    maxWidth: AppBreakpoints.standardMobile,
-                  ),
-                  child: IntrinsicHeight(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Align(
-                          alignment: Alignment.centerLeft,
-                          child: IconButton(
-                            onPressed: onBack,
-                            tooltip: 'Go back',
-                            icon: const Icon(AppIcons.back),
-                          ),
-                        ),
-                        const SizedBox(height: AppSpacing.sm),
-                        AuthBrandHeader(
+    return Scaffold(
+      resizeToAvoidBottomInset: false,
+      body: LayoutBuilder(
+        builder: (context, constraints) {
+          if (constraints.maxWidth < wideSplitWidth) return _phone();
+          return Row(
+            key: const ValueKey('auth-wide-split'),
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Expanded(child: AuthIllustrationHero()),
+              SizedBox(
+                width: wideFormColumnWidth,
+                child: AuthBackdrop(
+                  emphasizeRecoveryGlass: useRecoveryGlass,
+                  child: groupHeadingWithForm
+                      ? _GroupedAuthLayout(
+                          onBack: onBack,
                           title: title,
                           supportingText: supportingText,
+                          form: form,
+                          footer: footer,
+                          useRecoveryGlass: useRecoveryGlass,
+                        )
+                      : _StandardAuthLayout(
+                          onBack: onBack,
+                          title: title,
+                          supportingText: supportingText,
+                          form: form,
+                          footer: footer,
+                          useRecoveryGlass: useRecoveryGlass,
                         ),
-                        const SizedBox(height: AppSpacing.lg),
-                        AuthFormSurface(child: form),
-                        const Spacer(),
-                        if (footer != null) ...[
-                          const SizedBox(height: AppSpacing.lg),
-                          footer!,
-                        ],
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _phone() {
+    return showIllustrationHero
+        ? _IllustrationAuthLayout(
+            onBack: onBack,
+            title: title,
+            supportingText: supportingText,
+            form: form,
+            footer: footer,
+          )
+        : AuthBackdrop(
+            emphasizeRecoveryGlass: useRecoveryGlass,
+            child: groupHeadingWithForm
+                ? _GroupedAuthLayout(
+                    onBack: onBack,
+                    title: title,
+                    supportingText: supportingText,
+                    form: form,
+                    footer: footer,
+                    useRecoveryGlass: useRecoveryGlass,
+                  )
+                : _StandardAuthLayout(
+                    onBack: onBack,
+                    title: title,
+                    supportingText: supportingText,
+                    form: form,
+                    footer: footer,
+                    useRecoveryGlass: useRecoveryGlass,
+                  ),
+          );
+  }
+}
+
+class _StandardAuthLayout extends StatelessWidget {
+  const _StandardAuthLayout({
+    required this.onBack,
+    required this.title,
+    required this.supportingText,
+    required this.form,
+    required this.footer,
+    required this.useRecoveryGlass,
+  });
+
+  final VoidCallback? onBack;
+  final String title;
+  final String supportingText;
+  final Widget form;
+  final Widget? footer;
+  final bool useRecoveryGlass;
+
+  @override
+  Widget build(BuildContext context) {
+    return SafeArea(
+      child: LayoutBuilder(
+        builder: (context, constraints) => SingleChildScrollView(
+          padding: EdgeInsets.fromLTRB(
+            AppSpacing.lg,
+            AppSpacing.lg,
+            AppSpacing.lg,
+            AppSpacing.lg + MediaQuery.viewInsetsOf(context).bottom,
+          ),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              minHeight: constraints.maxHeight - (AppSpacing.lg * 2),
+            ),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(
+                  maxWidth: AppBreakpoints.standardMobile,
+                ),
+                child: IntrinsicHeight(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      // No Back control at all when the screen has none
+                      // (the forced first-login step), never a disabled one.
+                      if (onBack != null) ...[
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: AuthBackButton(onPressed: onBack!),
+                        ),
+                        const SizedBox(height: AppSpacing.sm),
                       ],
-                    ),
+                      AuthBrandHeader(
+                        title: title,
+                        supportingText: supportingText,
+                      ),
+                      const SizedBox(height: AppSpacing.lg),
+                      if (useRecoveryGlass)
+                        RecoveryAuthFormSurface(child: form)
+                      else
+                        AuthFormSurface(child: form),
+                      const Spacer(),
+                      if (footer != null) ...[
+                        const SizedBox(height: AppSpacing.lg),
+                        footer!,
+                      ],
+                    ],
                   ),
                 ),
               ),
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// Web's grouped task card: only the brand and Back control sit outside it.
+class _GroupedAuthLayout extends StatelessWidget {
+  const _GroupedAuthLayout({
+    required this.onBack,
+    required this.title,
+    required this.supportingText,
+    required this.form,
+    required this.footer,
+    required this.useRecoveryGlass,
+  });
+  final VoidCallback? onBack;
+  final String title, supportingText;
+  final Widget form;
+  final Widget? footer;
+  final bool useRecoveryGlass;
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final task = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          title,
+          textAlign: TextAlign.center,
+          style: theme.textTheme.headlineSmall?.copyWith(
+            fontWeight: AppFontWeight.bold,
+          ),
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        Text(
+          supportingText,
+          textAlign: TextAlign.center,
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+        const SizedBox(height: AppSpacing.lg),
+        form,
+        if (footer != null) ...[const SizedBox(height: AppSpacing.lg), footer!],
+      ],
+    );
+    return SafeArea(
+      child: Stack(
+        children: [
+          Positioned.fill(
+            child: LayoutBuilder(
+              builder: (context, constraints) => SingleChildScrollView(
+                padding: EdgeInsets.fromLTRB(
+                  AppSpacing.md,
+                  AppSpacing.xxxxl + AppSpacing.md,
+                  AppSpacing.md,
+                  AppSpacing.lg + MediaQuery.viewInsetsOf(context).bottom,
+                ),
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    minHeight: math.max(
+                      0,
+                      constraints.maxHeight -
+                          AppSpacing.xxxxl -
+                          AppSpacing.md -
+                          AppSpacing.lg -
+                          MediaQuery.viewInsetsOf(context).bottom,
+                    ),
+                  ),
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 384),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Semantics(
+                            label: 'CivicVoice',
+                            image: true,
+                            excludeSemantics: true,
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Image.asset(
+                                    AppAssets.logoApp,
+                                    width: 40,
+                                    height: 40,
+                                  ),
+                                  const SizedBox(width: AppSpacing.sm),
+                                  Text(
+                                    'CivicVoice',
+                                    style: theme.textTheme.headlineSmall
+                                        ?.copyWith(
+                                          fontWeight: AppFontWeight.bold,
+                                        ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: AppSpacing.lg),
+                          useRecoveryGlass
+                              ? RecoveryAuthFormSurface(child: task)
+                              : AuthFormSurface(
+                                  padding: const EdgeInsets.all(AppSpacing.xl),
+                                  child: task,
+                                ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          if (onBack != null)
+            Positioned(
+              top: AppSpacing.md,
+              left: AppSpacing.md,
+              child: AuthBackButton(onPressed: onBack!),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _IllustrationAuthLayout extends StatelessWidget {
+  const _IllustrationAuthLayout({
+    required this.onBack,
+    required this.title,
+    required this.supportingText,
+    required this.form,
+    required this.footer,
+  });
+
+  final VoidCallback? onBack;
+  final String title;
+  final String supportingText;
+  final Widget form;
+  final Widget? footer;
+
+  @override
+  Widget build(BuildContext context) {
+    final semantic = Theme.of(context).extension<AppSemanticColors>()!;
+    final mediaQuery = MediaQuery.of(context);
+    final backCallback = onBack;
+    final restingSheetTop = mediaQuery.size.height * 3 / 8;
+    final minimumSheetTop =
+        mediaQuery.padding.top +
+        AppDimensions.controlHeightStandard +
+        AppSpacing.xxl;
+    final sheetTop = math.min(
+      restingSheetTop,
+      math.max(minimumSheetTop, restingSheetTop - mediaQuery.viewInsets.bottom),
+    );
+
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.light,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          const AuthIllustrationHero(),
+          Positioned.fill(
+            child: Padding(
+              key: const ValueKey('auth-hero-sheet'),
+              padding: EdgeInsets.only(top: sheetTop),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  borderRadius: const BorderRadius.only(
+                    topLeft: Radius.circular(AppSpacing.xl),
+                    topRight: Radius.circular(AppSpacing.xl),
+                  ),
+                  boxShadow: [
+                    for (final shadow in AppShadow.level2)
+                      shadow.copyWith(offset: -shadow.offset),
+                  ],
+                ),
+                child: ClipRRect(
+                  borderRadius: const BorderRadius.only(
+                    topLeft: Radius.circular(AppSpacing.xl),
+                    topRight: Radius.circular(AppSpacing.xl),
+                  ),
+                  child: BackdropFilter(
+                    filter: ImageFilter.blur(
+                      sigmaX: AppGlassBlur.large,
+                      sigmaY: AppGlassBlur.large,
+                    ),
+                    child: ColoredBox(
+                      color: semantic.glassCardSurface,
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          LayoutBuilder(
+                            builder: (context, sheetConstraints) {
+                              final bottomInset =
+                                  MediaQuery.paddingOf(context).bottom +
+                                  MediaQuery.viewInsetsOf(context).bottom;
+                              final availableContentHeight =
+                                  sheetConstraints.maxHeight -
+                                  AppSpacing.xl -
+                                  AppSpacing.lg -
+                                  bottomInset;
+
+                              return SingleChildScrollView(
+                                padding: EdgeInsets.fromLTRB(
+                                  AppSpacing.lg,
+                                  AppSpacing.xl,
+                                  AppSpacing.lg,
+                                  AppSpacing.lg + bottomInset,
+                                ),
+                                child: Center(
+                                  child: ConstrainedBox(
+                                    constraints: const BoxConstraints(
+                                      maxWidth: AppBreakpoints.standardMobile,
+                                    ),
+                                    child: ConstrainedBox(
+                                      constraints: BoxConstraints(
+                                        minHeight: availableContentHeight < 0
+                                            ? 0
+                                            : availableContentHeight,
+                                      ),
+                                      child: IntrinsicHeight(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.stretch,
+                                          children: [
+                                            AuthBrandHeader(
+                                              title: title,
+                                              supportingText: supportingText,
+                                              showLogo: false,
+                                            ),
+                                            const SizedBox(
+                                              height: AppSpacing.lg,
+                                            ),
+                                            form,
+                                            if (footer != null) ...[
+                                              const Spacer(),
+                                              const SizedBox(
+                                                height: AppSpacing.lg,
+                                              ),
+                                              footer!,
+                                            ],
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                          Align(
+                            alignment: Alignment.topCenter,
+                            child: Divider(
+                              height: AppDimensions.borderWidthThin,
+                              thickness: AppDimensions.borderWidthThin,
+                              color: semantic.glassBorder,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          if (backCallback != null)
+            SafeArea(
+              bottom: false,
+              child: Align(
+                alignment: Alignment.topLeft,
+                child: Padding(
+                  padding: const EdgeInsets.all(AppSpacing.lg),
+                  child: AuthBackButton(
+                    onPressed: backCallback,
+                    variant: AuthBackVariant.hero,
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Full-screen CivicVoice illustration shown only on Login and Registration.
+class AuthIllustrationHero extends StatelessWidget {
+  const AuthIllustrationHero({super.key});
+
+  /// Left-biased landmark focal point for portrait crops. A centered square
+  /// crop cuts into the start of the Black Star Square sign on tall phones;
+  /// this keeps the landmark lettering and Ghana header deliberately framed.
+  static const Alignment focalAlignment = Alignment(-0.45, -1);
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      image: true,
+      label: 'CivicVoice community reporting illustration',
+      child: Image.asset(
+        AppAssets.authHero,
+        fit: BoxFit.cover,
+        alignment: focalAlignment,
+        excludeFromSemantics: true,
       ),
     );
   }
@@ -123,10 +560,16 @@ class _AmbientOrb extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => IgnorePointer(
-    child: Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+    child: ImageFiltered(
+      imageFilter: ImageFilter.blur(
+        sigmaX: AppGlassBlur.large,
+        sigmaY: AppGlassBlur.large,
+      ),
+      child: Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+      ),
     ),
   );
 }
@@ -137,10 +580,12 @@ class AuthBrandHeader extends StatelessWidget {
     super.key,
     required this.title,
     required this.supportingText,
+    this.showLogo = true,
   });
 
   final String title;
   final String supportingText;
+  final bool showLogo;
 
   @override
   Widget build(BuildContext context) {
@@ -149,33 +594,26 @@ class AuthBrandHeader extends StatelessWidget {
 
     return Column(
       children: [
-        Semantics(
-          image: true,
-          label: 'CivicVoice logo',
-          child: Container(
-            width: 76,
-            height: 76,
-            decoration: BoxDecoration(
-              borderRadius: AppRadius.allXl,
-              boxShadow: [
-                BoxShadow(
-                  color: colors.primary.withValues(alpha: 0.16),
-                  blurRadius: AppSpacing.lg,
-                  offset: const Offset(0, AppSpacing.sm),
-                ),
-              ],
-            ),
-            child: ClipRRect(
-              borderRadius: AppRadius.allXl,
-              child: Image.asset(
-                AppAssets.iconFlat,
-                fit: BoxFit.cover,
-                excludeFromSemantics: true,
-              ),
+        if (showLogo) ...[
+          Semantics(
+            image: true,
+            label: 'CivicVoice logo',
+            // AppAssets.logoApp, not iconFlat — iconFlat is the launcher
+            // icon's flat, opaque source (solid background baked in, meant
+            // for that one use), which looked like a boxed-in white square
+            // sitting inside this header. logoApp is the transparent mark
+            // every module's own header already uses, so this now matches
+            // that same clean, unboxed treatment instead of a one-off style.
+            child: Image.asset(
+              AppAssets.logoApp,
+              width: 76,
+              height: 76,
+              fit: BoxFit.contain,
+              excludeFromSemantics: true,
             ),
           ),
-        ),
-        const SizedBox(height: AppSpacing.md),
+          const SizedBox(height: AppSpacing.md),
+        ],
         Text(
           title,
           textAlign: TextAlign.center,
@@ -198,9 +636,14 @@ class AuthBrandHeader extends StatelessWidget {
 
 /// Opaque, legible form surface with Civic Glass border and elevation tokens.
 class AuthFormSurface extends StatelessWidget {
-  const AuthFormSurface({super.key, required this.child});
+  const AuthFormSurface({
+    super.key,
+    required this.child,
+    this.padding = const EdgeInsets.all(AppSpacing.md),
+  });
 
   final Widget child;
+  final EdgeInsets padding;
 
   @override
   Widget build(BuildContext context) {
@@ -209,14 +652,155 @@ class AuthFormSurface extends StatelessWidget {
 
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(AppSpacing.md),
+      padding: padding,
       decoration: BoxDecoration(
         color: theme.colorScheme.surface,
-        border: Border.all(color: semantic.glassBorder),
+        border: Border.all(
+          color: semantic.glassBorder.withValues(
+            alpha: semantic.glassBorder.a * 0.7,
+          ),
+        ),
         borderRadius: AppRadius.allXl,
-        boxShadow: AppShadow.level2,
+        boxShadow: AppShadow.level1,
       ),
       child: child,
+    );
+  }
+}
+
+/// Dense frosted form surface reserved for the compact recovery flow.
+///
+/// Forgot Password and OTP Verification carry one short, focused task each,
+/// so this treatment can retain full readability while visually relating
+/// them to the illustration-auth glass without adding that larger hero.
+class RecoveryAuthFormSurface extends StatelessWidget {
+  const RecoveryAuthFormSurface({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final semantic = Theme.of(context).extension<AppSemanticColors>()!;
+
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: AppRadius.allXl,
+        boxShadow: AppShadow.level1,
+      ),
+      child: ClipRRect(
+        borderRadius: AppRadius.allXl,
+        child: BackdropFilter(
+          filter: ImageFilter.blur(
+            sigmaX: AppGlassBlur.medium,
+            sigmaY: AppGlassBlur.medium,
+          ),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: semantic.glassCardSurface,
+              border: Border.all(
+                color: semantic.glassBorder,
+                width: AppDimensions.borderWidthThin,
+              ),
+              borderRadius: AppRadius.allXl,
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(AppSpacing.md),
+              child: child,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Which surface the shared auth Back sits on.
+enum AuthBackVariant {
+  /// Over the full-screen illustration (Login/Register): the denser card
+  /// glass with a strong blur, as visually accepted for the hero layout.
+  hero,
+
+  /// Over the auth backdrop (recovery, OTP, password screens): theme glass
+  /// with theme ink.
+  glass,
+}
+
+/// The one Back control every authentication screen shares (U01): a 48px
+/// circular glass button with a 24px glyph. Screens with no Back (the
+/// forced first-login password step) render nothing rather than a disabled
+/// control. Ordinary detail/Profile screens use plain Back, not this.
+class AuthBackButton extends StatelessWidget {
+  const AuthBackButton({
+    super.key,
+    required this.onPressed,
+    this.variant = AuthBackVariant.glass,
+  });
+
+  final VoidCallback onPressed;
+  final AuthBackVariant variant;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final semantic = AppSemanticColors.of(context);
+    final hero = variant == AuthBackVariant.hero;
+
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        boxShadow: AppShadow.level1,
+      ),
+      child: ClipOval(
+        child: BackdropFilter(
+          filter: ImageFilter.blur(
+            sigmaX: hero ? AppGlassBlur.large : AppGlassBlur.small,
+            sigmaY: hero ? AppGlassBlur.large : AppGlassBlur.small,
+          ),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: hero ? semantic.glassCardSurface : semantic.glassSurface,
+              shape: BoxShape.circle,
+              border: Border.all(
+                color: semantic.glassBorder,
+                width: AppDimensions.borderWidthThin,
+              ),
+            ),
+            child: IconButton(
+              onPressed: onPressed,
+              tooltip: 'Go back',
+              constraints: BoxConstraints.tight(AppDimensions.touchTarget),
+              style: IconButton.styleFrom(
+                foregroundColor: theme.colorScheme.onSurface,
+              ),
+              icon: const Icon(AppIcons.back, size: AppIconSize.standard),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Field label for authentication forms (U01): 12px medium on the
+/// Login/Register illustration sheet, 14px medium on the other auth
+/// screens, matching the web field labels.
+class AuthFieldLabel extends StatelessWidget {
+  const AuthFieldLabel(this.text, {super.key, this.compact = false});
+
+  final String text;
+
+  /// The 12px Login/Register size.
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    return Text(
+      text,
+      style: (compact ? textTheme.labelMedium : textTheme.bodySmall)?.copyWith(
+        fontWeight: AppFontWeight.medium,
+        color: Theme.of(context).colorScheme.onSurfaceVariant,
+      ),
     );
   }
 }
@@ -229,9 +813,48 @@ InputDecoration authInputDecoration(
   Widget? suffixIcon,
 }) {
   final colors = Theme.of(context).colorScheme;
-  final border = OutlineInputBorder(
-    borderRadius: AppComponentRadius.inputField,
+  final semantic = AppSemanticColors.of(context);
+
+  // A flatter treatment: no filled container at all — just the prefix
+  // icon and text sitting directly on the page — with
+  // GrowingUnderlineBorder's radius zeroed out so its stroke is a plain
+  // straight line instead of following a (now-nonexistent) rounded
+  // container edge. Rest state's own accent stroke stays invisible
+  // (growth: 0); a faint constant baseline (see baselineColor's own doc
+  // comment) is what actually gives the field a visible edge at rest now
+  // that there's no container doing that job. Focusing animates the
+  // accent growing in left-to-right over that baseline (growth: 0 -> 1)
+  // via InputBorder.lerp, same mechanism as before. An error shows the
+  // underline immediately at full width since that's persistent, not a
+  // momentary focus cue.
+  final baselineColor = colors.outlineVariant.withValues(alpha: 0.5);
+  final atRest = GrowingUnderlineBorder(
     borderSide: BorderSide(color: colors.outlineVariant),
+    growth: 0,
+    radius: Radius.zero,
+    baselineColor: baselineColor,
+  );
+  final focused = GrowingUnderlineBorder(
+    // Focus ink, not the gold fill (1.41:1 on the light sheet).
+    borderSide: BorderSide(
+      color: semantic.focus,
+      width: AppDimensions.borderWidthFocused,
+    ),
+    growth: 1,
+    radius: Radius.zero,
+    baselineColor: baselineColor,
+  );
+  final error = GrowingUnderlineBorder(
+    borderSide: BorderSide(color: colors.error),
+    growth: 1,
+    radius: Radius.zero,
+    baselineColor: baselineColor,
+  );
+  final focusedError = GrowingUnderlineBorder(
+    borderSide: BorderSide(color: colors.error, width: 2),
+    growth: 1,
+    radius: Radius.zero,
+    baselineColor: baselineColor,
   );
 
   return InputDecoration(
@@ -239,23 +862,13 @@ InputDecoration authInputDecoration(
     prefixIcon: Icon(prefixIcon, color: colors.onSurfaceVariant),
     suffixIcon: suffixIcon,
     errorText: errorText,
-    filled: true,
-    fillColor: colors.surfaceContainerHighest.withValues(alpha: 0.48),
-    border: border,
-    enabledBorder: border,
-    disabledBorder: border,
-    focusedBorder: OutlineInputBorder(
-      borderRadius: AppComponentRadius.inputField,
-      borderSide: BorderSide(color: colors.primary, width: 2),
-    ),
-    errorBorder: OutlineInputBorder(
-      borderRadius: AppComponentRadius.inputField,
-      borderSide: BorderSide(color: colors.error),
-    ),
-    focusedErrorBorder: OutlineInputBorder(
-      borderRadius: AppComponentRadius.inputField,
-      borderSide: BorderSide(color: colors.error, width: 2),
-    ),
+    filled: false,
+    border: atRest,
+    enabledBorder: atRest,
+    disabledBorder: atRest,
+    focusedBorder: focused,
+    errorBorder: error,
+    focusedErrorBorder: focusedError,
   );
 }
 

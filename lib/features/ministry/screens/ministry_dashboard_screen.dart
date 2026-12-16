@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/ghana_refresh_indicator.dart';
+import '../../../models/report_status.dart';
 import '../../../widgets/app_state_message.dart';
 import '../../../widgets/glass_card.dart';
+import '../../../widgets/stat_tile.dart';
 import '../models/ministry_dashboard_data.dart';
 import '../models/municipal_performance_data.dart';
 import '../widgets/ministry_scaffold.dart';
@@ -44,6 +47,7 @@ class MinistryDashboardScreen extends StatefulWidget {
     this.onNotificationsTap,
     this.onOpenMunicipality,
     this.data,
+    this.onRefresh,
   });
 
   /// Testing hook: defaults to the normal loaded view. Pass a different
@@ -73,6 +77,11 @@ class MinistryDashboardScreen extends StatefulWidget {
   final ValueChanged<RegionalLeaderItem>? onOpenMunicipality;
   final MinistryDashboardData? data;
 
+  /// Pull-to-refresh — omitted (falls back to a plain, non-refreshable
+  /// view) when there's no real backend session to refresh against, e.g.
+  /// tests/previews.
+  final Future<void> Function()? onRefresh;
+
   @override
   State<MinistryDashboardScreen> createState() =>
       _MinistryDashboardScreenState();
@@ -80,14 +89,35 @@ class MinistryDashboardScreen extends StatefulWidget {
 
 class _MinistryDashboardScreenState extends State<MinistryDashboardScreen> {
   late MinistryDashboardViewState _state = widget.initialState;
-  MinistryDashboardData get _data =>
-      widget.data ?? MinistryDashboardData.mock();
 
-  void _retry() {
-    setState(() => _state = MinistryDashboardViewState.loading);
-    Future.delayed(const Duration(milliseconds: 500), () {
-      if (mounted) setState(() => _state = MinistryDashboardViewState.loaded);
-    });
+  @override
+  void didUpdateWidget(covariant MinistryDashboardScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.initialState != widget.initialState) {
+      _state = widget.initialState;
+    }
+  }
+
+  Future<void> _requestRefresh() async {
+    // The directory owns success/error state. Keep failed retries retryable.
+    try {
+      await widget.onRefresh?.call();
+    } catch (_) {
+      // A failed refresh is already represented by directory provenance.
+    }
+  }
+
+  Widget _wrapWithRefresh(Widget child) {
+    final onRefresh = widget.onRefresh;
+    if (onRefresh == null) return child;
+    return GhanaRefreshIndicator(
+      onRefresh: _requestRefresh,
+      // The header paints on top of this content (a later sibling in
+      // MinistryScaffold's own Stack), so without this the pull indicator
+      // would grow in from behind it.
+      topOffset: MinistryScaffold.contentPadding(context).top,
+      child: child,
+    );
   }
 
   @override
@@ -103,25 +133,24 @@ class _MinistryDashboardScreenState extends State<MinistryDashboardScreen> {
         }
         if (tab == MinistryTab.reports) widget.onNavigateToReports?.call();
       },
-      body: switch (_state) {
+      body: switch (_state == MinistryDashboardViewState.loaded &&
+              widget.data == null
+          ? MinistryDashboardViewState.error
+          : _state) {
         MinistryDashboardViewState.loading => const _LoadingSkeleton(),
-        MinistryDashboardViewState.loaded => _DashboardContent(
-          data: _data,
-          onViewAllMunicipalities: widget.onNavigateToMunicipalities,
-          onOpenMunicipality: widget.onOpenMunicipality,
+        MinistryDashboardViewState.loaded => _wrapWithRefresh(
+          widget.data!.stats.totalReports == 0
+              ? _ZeroDashboardContent(
+                  onRefresh: widget.onRefresh == null ? null : _requestRefresh,
+                )
+              : _DashboardContent(
+                  data: widget.data!,
+                  onViewAllMunicipalities: widget.onNavigateToMunicipalities,
+                  onOpenMunicipality: widget.onOpenMunicipality,
+                ),
         ),
-        MinistryDashboardViewState.empty => Padding(
-          padding: MinistryScaffold.contentPadding(context),
-          child: AppStateMessage(
-            icon: AppIcons.report,
-            badgeColor: AppColors.primary,
-            title: 'No Analytics Available',
-            message:
-                'Aggregated ministry analytics will appear here once '
-                'reports are available.',
-            primaryActionLabel: 'Refresh',
-            onPrimaryAction: _retry,
-          ),
+        MinistryDashboardViewState.empty => _wrapWithRefresh(
+          _ZeroDashboardContent(onRefresh: widget.onRefresh),
         ),
         MinistryDashboardViewState.offline => Padding(
           padding: MinistryScaffold.contentPadding(context),
@@ -131,22 +160,31 @@ class _MinistryDashboardScreenState extends State<MinistryDashboardScreen> {
             title: 'You\'re offline',
             message: 'Check your connection and retry loading the dashboard.',
             primaryActionLabel: 'Retry connection',
-            onPrimaryAction: _retry,
+            onPrimaryAction: widget.onRefresh == null ? null : _requestRefresh,
             primaryActionColor: AppColors.error,
           ),
         ),
-        MinistryDashboardViewState.error => Padding(
-          padding: MinistryScaffold.contentPadding(context),
-          child: AppStateMessage(
-            icon: AppIcons.warning,
-            badgeColor: AppColors.error,
-            title: 'Unable to Load Dashboard',
-            message:
-                'The ministry dashboard service could not return '
-                'aggregated performance data right now.',
-            primaryActionLabel: 'Try again',
-            onPrimaryAction: _retry,
-            primaryActionColor: AppColors.error,
+        MinistryDashboardViewState.error => LayoutBuilder(
+          builder: (context, constraints) => SingleChildScrollView(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minHeight: constraints.maxHeight),
+              child: Padding(
+                padding: MinistryScaffold.contentPadding(context),
+                child: AppStateMessage(
+                  icon: AppIcons.warning,
+                  badgeColor: AppColors.error,
+                  title: 'Unable to Load Dashboard',
+                  message:
+                      'The ministry dashboard service could not return '
+                      'aggregated performance data right now.',
+                  primaryActionLabel: 'Try again',
+                  onPrimaryAction: widget.onRefresh == null
+                      ? null
+                      : _requestRefresh,
+                  primaryActionColor: AppColors.error,
+                ),
+              ),
+            ),
           ),
         ),
         MinistryDashboardViewState.unauthorized => Padding(
@@ -170,6 +208,56 @@ class _MinistryDashboardScreenState extends State<MinistryDashboardScreen> {
 // Loaded content
 // ---------------------------------------------------------------------------
 
+class _ZeroDashboardContent extends StatelessWidget {
+  const _ZeroDashboardContent({this.onRefresh});
+
+  final Future<void> Function()? onRefresh;
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    final chromeInset = MinistryScaffold.contentPadding(context);
+    return ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: EdgeInsets.fromLTRB(
+        AppSpacing.md,
+        chromeInset.top + AppSpacing.md,
+        AppSpacing.md,
+        chromeInset.bottom + AppSpacing.xl,
+      ),
+      children: [
+        Text('Ministry Supervisor', style: textTheme.bodySmall),
+        Text('National Dashboard', style: textTheme.headlineSmall),
+        const SizedBox(height: AppSpacing.xl),
+        _StatsGrid(stats: MinistryDashboardData.zero.stats),
+        const SizedBox(height: AppSpacing.xl),
+        GlassCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Welcome to the national dashboard',
+                style: textTheme.titleMedium,
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              Text(
+                'Reports and municipality performance will appear here once '
+                'scoped report data is available.',
+                style: textTheme.bodyMedium,
+              ),
+              const SizedBox(height: AppSpacing.md),
+              TextButton(
+                onPressed: onRefresh == null ? null : () => onRefresh!(),
+                child: const Text('Refresh'),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 class _DashboardContent extends StatelessWidget {
   const _DashboardContent({
     required this.data,
@@ -185,61 +273,105 @@ class _DashboardContent extends StatelessWidget {
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
     final chromeInset = MinistryScaffold.contentPadding(context);
-    return ListView(
-      padding: EdgeInsets.fromLTRB(
-        AppSpacing.md,
-        chromeInset.top + AppSpacing.md,
-        AppSpacing.md,
-        chromeInset.bottom + AppSpacing.xl,
-      ),
-      children: [
-        Text('Ministry Supervisor', style: textTheme.bodySmall),
-        Text('National Dashboard', style: textTheme.headlineSmall),
-        const SizedBox(height: AppSpacing.xl),
-        _StatsGrid(stats: data.stats),
-        const SizedBox(height: AppSpacing.xl),
-        _ReportStatisticsCard(reportStatistics: data.reportStatistics),
-        const SizedBox(height: AppSpacing.xl),
-        Text('Quick Insights', style: textTheme.titleMedium),
-        const SizedBox(height: AppSpacing.sm),
-        _QuickInsightsGrid(insights: data.insights),
-        const SizedBox(height: AppSpacing.xl),
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                'Municipality Performance',
-                style: textTheme.titleMedium,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final wide =
+            constraints.maxWidth - AppSpacing.md * 2 >= ministryHomeSplitWidth;
+        final overview = <Widget>[
+          _ReportStatisticsCard(reportStatistics: data.reportStatistics),
+          const SizedBox(height: AppSpacing.xl),
+          Text('Quick Insights', style: textTheme.titleMedium),
+          const SizedBox(height: AppSpacing.sm),
+          _QuickInsightsGrid(insights: data.insights),
+        ];
+        final municipalities = <Widget>[
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Municipality Performance',
+                  style: textTheme.titleMedium,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              TextButton(
+                onPressed: onViewAllMunicipalities,
+                child: const Text('View All'),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          for (final item in data.topMunicipalities)
+            Padding(
+              padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+              child: _MunicipalityRow(
+                item: item,
+                onTap: onOpenMunicipality == null
+                    ? null
+                    : () => onOpenMunicipality!(item),
               ),
             ),
-            TextButton(
-              onPressed: onViewAllMunicipalities,
-              child: const Text('View All'),
-            ),
-          ],
-        ),
-        const SizedBox(height: AppSpacing.sm),
-        for (final item in data.topMunicipalities)
-          Padding(
-            padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-            child: _MunicipalityRow(
-              item: item,
-              onTap: onOpenMunicipality == null
-                  ? null
-                  : () => onOpenMunicipality!(item),
-            ),
+        ];
+        return ListView(
+          // Stays draggable even when the content fits the viewport —
+          // otherwise pull-to-refresh silently wouldn't trigger.
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: EdgeInsets.fromLTRB(
+            AppSpacing.md,
+            chromeInset.top + AppSpacing.md,
+            AppSpacing.md,
+            chromeInset.bottom + AppSpacing.xl,
           ),
-      ],
+          children: [
+            Text('Ministry Supervisor', style: textTheme.bodySmall),
+            Text('National Dashboard', style: textTheme.headlineSmall),
+            const SizedBox(height: AppSpacing.xl),
+            _StatsGrid(stats: data.stats, oneRow: wide),
+            const SizedBox(height: AppSpacing.xl),
+            if (wide)
+              Row(
+                key: const ValueKey('ministry-home-split'),
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    flex: 3,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: overview,
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.xl),
+                  Expanded(
+                    flex: 2,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: municipalities,
+                    ),
+                  ),
+                ],
+              )
+            else ...[
+              ...overview,
+              const SizedBox(height: AppSpacing.xl),
+              ...municipalities,
+            ],
+          ],
+        );
+      },
     );
   }
 }
 
+/// Content width at which Ministry Home puts the four stats in one row and
+/// municipality performance beside the chart and insights, matching web #49.
+const double ministryHomeSplitWidth = 880;
+
 class _StatsGrid extends StatelessWidget {
-  const _StatsGrid({required this.stats});
+  const _StatsGrid({required this.stats, this.oneRow = false});
 
   final MinistryDashboardStats stats;
+  final bool oneRow;
 
   @override
   Widget build(BuildContext context) {
@@ -249,66 +381,55 @@ class _StatsGrid extends StatelessWidget {
     // absolute height regardless of width — an aspect ratio tuned to fit
     // at 428px overflowed by a few pixels at 375px. Letting each card size
     // to its own natural content height sidesteps that entirely.
-    return Column(
-      children: [
-        IntrinsicHeight(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Expanded(
-                child: _StatCard(
-                  icon: AppIcons.report,
-                  tint: AppColors.primary,
-                  label: 'Total Reports',
-                  value: _formatCount(stats.totalReports),
-                  delta: '+${stats.totalReportsChangePercent}%',
-                  deltaColor: AppColors.primary,
-                ),
-              ),
-              const SizedBox(width: AppSpacing.sm),
-              Expanded(
-                child: _StatCard(
-                  icon: AppIcons.warning,
-                  tint: AppColors.statusUnderReview,
-                  label: 'Under Review',
-                  value: _formatCount(stats.underReview),
-                  delta: '${stats.underReviewPercent}%',
-                  deltaColor: AppColors.statusUnderReview,
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: AppSpacing.sm),
-        IntrinsicHeight(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Expanded(
-                child: _StatCard(
-                  icon: AppIcons.success,
-                  tint: AppColors.statusResolved,
-                  label: 'Resolved',
-                  value: _formatCount(stats.resolved),
-                  delta: '${stats.resolvedPercent}%',
-                  deltaColor: AppColors.statusResolved,
-                ),
-              ),
-              const SizedBox(width: AppSpacing.sm),
-              Expanded(
-                child: _StatCard(
-                  icon: AppIcons.municipality,
-                  tint: AppColors.statusAssigned,
-                  label: 'Municipalities',
-                  value: '${stats.activeMunicipalities}',
-                  delta: 'Active',
-                  deltaColor: AppColors.statusAssigned,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
+    // Grounded in one light card — four differently-colored stat icons
+    // floating loose on the canvas read as scattered, not clean.
+    final tiles = [
+      StatTile(
+        icon: AppIcons.report,
+        iconColor: AppSemanticColors.of(context).actionText,
+        label: 'Total Reports',
+        value: _formatCount(stats.totalReports),
+      ),
+      StatTile(
+        icon: AppIcons.warning,
+        iconColor: AppColors.statusUnderReview,
+        label: 'Open Work',
+        value: _formatCount(stats.openWork),
+      ),
+      StatTile(
+        icon: AppIcons.success,
+        iconColor: AppColors.statusResolved,
+        label: 'Resolved',
+        value: _formatCount(stats.resolved),
+      ),
+      StatTile(
+        icon: AppIcons.municipality,
+        iconColor: AppColors.statusAssigned,
+        label: 'Municipalities',
+        value: '${stats.activeMunicipalities}',
+      ),
+    ];
+    Widget row(List<Widget> items) => IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (var i = 0; i < items.length; i++) ...[
+            if (i > 0) const StatTileDivider(),
+            Expanded(child: items[i]),
+          ],
+        ],
+      ),
+    );
+    return GlassCard(
+      child: oneRow
+          ? row(tiles)
+          : Column(
+              children: [
+                row(tiles.sublist(0, 2)),
+                const SizedBox(height: AppSpacing.sm),
+                row(tiles.sublist(2)),
+              ],
+            ),
     );
   }
 
@@ -317,69 +438,6 @@ class _StatsGrid extends StatelessWidget {
     final thousands = value / 1000;
     final rounded = (thousands * 10).round() / 10;
     return '${rounded % 1 == 0 ? rounded.toInt() : rounded}K';
-  }
-}
-
-class _StatCard extends StatelessWidget {
-  const _StatCard({
-    required this.icon,
-    required this.tint,
-    required this.label,
-    required this.value,
-    required this.delta,
-    required this.deltaColor,
-  });
-
-  final IconData icon;
-  final Color tint;
-  final String label;
-  final String value;
-  final String delta;
-  final Color deltaColor;
-
-  @override
-  Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-    return GlassCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            width: AppIconSize.lg,
-            height: AppIconSize.lg,
-            decoration: BoxDecoration(
-              color: tint.withValues(alpha: 0.12),
-              borderRadius: AppRadius.allSm,
-            ),
-            child: Icon(icon, size: AppIconSize.sm + 2, color: tint),
-          ),
-          const Spacer(),
-          Text(
-            label,
-            style: textTheme.bodySmall,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-          const SizedBox(height: 2),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.baseline,
-            textBaseline: TextBaseline.alphabetic,
-            children: [
-              Text(value, style: textTheme.titleLarge),
-              const SizedBox(width: AppSpacing.xs),
-              Flexible(
-                child: Text(
-                  delta,
-                  style: textTheme.labelMedium?.copyWith(color: deltaColor),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
   }
 }
 
@@ -392,10 +450,6 @@ class _ReportStatisticsCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
     final colorScheme = Theme.of(context).colorScheme;
-    final calculatedMax = reportStatistics.monthlyValues.reduce(
-      (a, b) => a > b ? a : b,
-    );
-    final maxValue = calculatedMax <= 0 ? 1 : calculatedMax;
     return GlassCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -419,53 +473,101 @@ class _ReportStatisticsCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: AppSpacing.md),
-          SizedBox(
-            height: 120,
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                for (final value in reportStatistics.monthlyValues) ...[
-                  Expanded(
-                    child: FractionallySizedBox(
-                      heightFactor: value / maxValue,
-                      child: Container(
-                        decoration: BoxDecoration(
-                          color: AppColors.primary,
-                          borderRadius: const BorderRadius.vertical(
-                            top: Radius.circular(4),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                  if (value != reportStatistics.monthlyValues.last)
-                    const SizedBox(width: AppSpacing.xs),
-                ],
-              ],
-            ),
-          ),
+          _MonthlyReportChart(statistics: reportStatistics),
           const SizedBox(height: AppSpacing.sm),
           Row(
             children: [
               Expanded(
-                child: Text(
-                  reportStatistics.rangeLabel,
-                  style: textTheme.bodySmall,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
+                child: Text('Last 6 months', style: textTheme.bodySmall),
               ),
               const SizedBox(width: AppSpacing.sm),
-              Text(
-                reportStatistics.totalLabel,
-                style: textTheme.bodySmall,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+              Expanded(
+                child: Text(
+                  '${MaterialLocalizations.of(context).formatDecimal(reportStatistics.total)} total',
+                  style: textTheme.bodySmall,
+                  textAlign: TextAlign.end,
+                ),
               ),
             ],
           ),
         ],
       ),
+    );
+  }
+}
+
+class _MonthlyReportChart extends StatelessWidget {
+  const _MonthlyReportChart({required this.statistics});
+
+  final ReportStatistics statistics;
+
+  @override
+  Widget build(BuildContext context) {
+    final months = statistics.months;
+    final peak = months.fold(
+      1,
+      (peak, month) => month.count > peak ? month.count : peak,
+    );
+    final labelStyle = Theme.of(context).textTheme.labelSmall;
+    final barColor = AppSemanticColors.of(context).actionFill;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final painter = TextPainter(
+          textDirection: Directionality.of(context),
+          textScaler: MediaQuery.textScalerOf(context),
+          maxLines: 1,
+        );
+        var widestLabel = 0.0;
+        for (final month in months) {
+          painter.text = TextSpan(text: month.label, style: labelStyle);
+          painter.layout();
+          if (painter.width > widestLabel) widestLabel = painter.width;
+        }
+        painter.dispose();
+        final minimumWidth =
+            widestLabel.ceil() * months.length +
+            AppSpacing.xs * (months.length - 1);
+        final chart = Row(
+          spacing: AppSpacing.xs,
+          children: [
+            for (final month in months)
+              Expanded(
+                child: Semantics(
+                  label:
+                      '${month.label} ${month.year}: ${month.count} ${month.count == 1 ? 'report' : 'reports'}',
+                  excludeSemantics: true,
+                  child: Column(
+                    children: [
+                      SizedBox(
+                        height: 120,
+                        width: double.infinity,
+                        child: FractionallySizedBox(
+                          alignment: Alignment.bottomCenter,
+                          heightFactor: month.count / peak,
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: barColor,
+                              borderRadius: const BorderRadius.vertical(
+                                top: Radius.circular(AppRadius.xs / 2),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.xs),
+                      Text(month.label, style: labelStyle, maxLines: 1),
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        );
+        if (minimumWidth <= constraints.maxWidth) return chart;
+        return SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: SizedBox(width: minimumWidth, child: chart),
+        );
+      },
     );
   }
 }
@@ -477,59 +579,47 @@ class _QuickInsightsGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Row/Expanded rather than GridView.count(childAspectRatio: ...) — see
-    // _StatsGrid for why: an aspect ratio shrinks height together with
-    // width on narrower phones, overflowing this card's fixed content.
-    return Column(
-      children: [
-        IntrinsicHeight(
-          child: Row(
+    const pairs = [
+      (ReportStatus.submitted, ReportStatus.underReview),
+      (ReportStatus.assigned, ReportStatus.inProgress),
+    ];
+    Widget tile(ReportStatus status) => _QuickInsightCard(
+      dotColor: status.color,
+      label: status.label,
+      sublabel: '${insights.percent(status)}% of national reports',
+    );
+    return GlassCard(
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          const normalWidth = AppBreakpoints.smallMobile - AppSpacing.md * 4;
+          final scale =
+              MediaQuery.textScalerOf(context).scale(AppFontSize.bodySmall) /
+              AppFontSize.bodySmall;
+          final singleColumn = constraints.maxWidth < normalWidth * scale;
+          return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: AppSpacing.sm,
             children: [
-              Expanded(
-                child: _QuickInsightCard(
-                  dotColor: AppColors.statusSubmitted,
-                  label: 'Submitted',
-                  sublabel: '${insights.submittedPercent}% of national reports',
-                ),
-              ),
-              const SizedBox(width: AppSpacing.sm),
-              Expanded(
-                child: _QuickInsightCard(
-                  dotColor: AppColors.statusUnderReview,
-                  label: 'Under Review',
-                  sublabel:
-                      '${insights.underReviewPercent}% of national reports',
-                ),
-              ),
+              for (final (leading, trailing) in pairs)
+                if (singleColumn) ...[
+                  tile(leading),
+                  tile(trailing),
+                ] else
+                  IntrinsicHeight(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Expanded(child: tile(leading)),
+                        const StatTileDivider(),
+                        Expanded(child: tile(trailing)),
+                      ],
+                    ),
+                  ),
+              tile(ReportStatus.pendingApproval),
             ],
-          ),
-        ),
-        const SizedBox(height: AppSpacing.sm),
-        IntrinsicHeight(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Expanded(
-                child: _QuickInsightCard(
-                  dotColor: AppColors.statusAssigned,
-                  label: 'Assigned',
-                  sublabel: '${insights.assignedPercent}% of national reports',
-                ),
-              ),
-              const SizedBox(width: AppSpacing.sm),
-              Expanded(
-                child: _QuickInsightCard(
-                  dotColor: AppColors.statusInProgress,
-                  label: 'In Progress',
-                  sublabel:
-                      '${insights.inProgressPercent}% of national reports',
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
+          );
+        },
+      ),
     );
   }
 }
@@ -548,30 +638,21 @@ class _QuickInsightCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
-    return GlassCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            width: 8,
-            height: 8,
-            decoration: BoxDecoration(color: dotColor, shape: BoxShape.circle),
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          Text(
-            label,
-            style: textTheme.titleSmall,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-          Text(
-            sublabel,
-            style: textTheme.bodySmall,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-          ),
-        ],
-      ),
+    // Borderless, matching StatTile's spirit — a colored dot carries the
+    // same "which status is this" signal a full card border used to,
+    // without needing its own bordered box.
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Container(
+          width: AppSpacing.sm,
+          height: AppSpacing.sm,
+          decoration: BoxDecoration(color: dotColor, shape: BoxShape.circle),
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        Text(label, style: textTheme.titleSmall),
+        Text(sublabel, style: textTheme.bodySmall),
+      ],
     );
   }
 }
