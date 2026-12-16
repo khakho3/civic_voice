@@ -1,30 +1,21 @@
+import 'package:firebase_core/firebase_core.dart';
+import '../../../models/app_role.dart';
+import '../../../widgets/notification_inbox_panel.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_theme.dart';
-import '../../../services/notification_directory.dart';
+import '../../../widgets/app_state_message.dart';
 import '../../../widgets/detail_header.dart';
-import '../../../widgets/notification_list_view.dart';
-import '../services/admin_user_directory.dart';
 
-class AdminNotificationsScreen extends StatefulWidget {
+/// Server-authorized Admin updates. Account lists never become notifications.
+class AdminNotificationsScreen extends StatelessWidget {
   const AdminNotificationsScreen({super.key, this.onBack, this.onOpenUser});
 
   final VoidCallback? onBack;
+
+  /// Retained for route-call compatibility. Live updates open verified Activity,
+  /// rather than navigating to an arbitrary user from notification text.
   final ValueChanged<String>? onOpenUser;
-
-  @override
-  State<AdminNotificationsScreen> createState() =>
-      _AdminNotificationsScreenState();
-}
-
-class _AdminNotificationsScreenState extends State<AdminNotificationsScreen> {
-  @override
-  void initState() {
-    super.initState();
-    NotificationDirectory.instance.markAllRead(
-      NotificationDirectory.instance.forAdmin().map((item) => item.id),
-    );
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -32,34 +23,27 @@ class _AdminNotificationsScreenState extends State<AdminNotificationsScreen> {
       body: Stack(
         children: [
           Positioned.fill(
-            child: AnimatedBuilder(
-              animation: Listenable.merge([
-                AdminUserDirectory.instance.users,
-                NotificationDirectory.instance.readIds,
-              ]),
-              builder: (context, _) => NotificationListView(
-                notifications: NotificationDirectory.instance.forAdmin(),
-                emptyTitle: 'No admin notifications',
-                emptyMessage: 'New and deactivated accounts will appear here.',
-                padding: EdgeInsets.fromLTRB(
-                  AppSpacing.md,
-                  DetailHeader.topInset(context) + AppSpacing.md,
-                  AppSpacing.md,
-                  AppSpacing.xl,
-                ),
-                onTap: (notification) {
-                  final id = notification.referenceId;
-                  if (id != null) widget.onOpenUser?.call(id);
-                },
-              ),
-            ),
+            child: Firebase.apps.isNotEmpty
+                ? NotificationInboxPanel(
+                    role: AppRole.systemAdministrator,
+                    padding: EdgeInsets.fromLTRB(
+                      AppSpacing.md,
+                      DetailHeader.topInset(context) + AppSpacing.md,
+                      AppSpacing.md,
+                      AppSpacing.xl,
+                    ),
+                  )
+                : const AppStateMessage(
+                    icon: AppIcons.notificationsOff,
+                    title: 'Admin notifications unavailable',
+                    message:
+                        'Notifications will appear here when the secure Admin '
+                        'notification service is available.',
+                  ),
           ),
           Align(
             alignment: Alignment.topCenter,
-            child: DetailHeader(
-              title: 'Admin Notifications',
-              onBack: widget.onBack,
-            ),
+            child: DetailHeader(title: 'Admin Notifications', onBack: onBack),
           ),
         ],
       ),
