@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../../../widgets/ranked_bar.dart';
 import '../../../widgets/civic_filter_chip.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../widgets/app_dropdown_field.dart';
@@ -502,7 +503,11 @@ class _AnalyticsContent extends StatelessWidget {
               Text(breakdownTitle, style: textTheme.titleMedium),
               const SizedBox(height: AppSpacing.md),
               for (final item in breakdown) ...[
-                _BreakdownRow(item: item),
+                RankedBar(
+                  label: item.label,
+                  value: item.percent,
+                  color: item.color,
+                ),
                 if (item != breakdown.last)
                   const SizedBox(height: AppSpacing.sm),
               ],
@@ -624,46 +629,6 @@ class _StatCard extends StatelessWidget {
           Text(value, style: textTheme.headlineSmall),
         ],
       ),
-    );
-  }
-}
-
-class _BreakdownRow extends StatelessWidget {
-  const _BreakdownRow({required this.item});
-
-  final AnalyticsBreakdownItem item;
-
-  @override
-  Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-    final colorScheme = Theme.of(context).colorScheme;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                item.label,
-                style: textTheme.bodyMedium,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-            Text('${item.percent}%', style: textTheme.bodyMedium),
-          ],
-        ),
-        const SizedBox(height: 4),
-        ClipRRect(
-          borderRadius: AppRadius.allXl,
-          child: LinearProgressIndicator(
-            value: item.percent / 100,
-            minHeight: 8,
-            backgroundColor: colorScheme.surfaceContainer,
-            valueColor: AlwaysStoppedAnimation(item.color),
-          ),
-        ),
-      ],
     );
   }
 }
