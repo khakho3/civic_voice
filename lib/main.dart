@@ -1,11 +1,22 @@
+import 'services/auth_failure_message.dart';
+import 'features/admin/screens/admin_overview_screen.dart';
+import 'features/admin/screens/admin_alerts_screen.dart';
+import 'features/admin/screens/admin_report_routing_screen.dart';
+import 'services/notification_push_registration.dart';
+import 'models/notification_inbox.dart';
+import 'services/notification_inbox_directory.dart';
+import 'services/notification_navigation.dart';
 import 'dart:async';
 
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:permission_handler/permission_handler.dart';
 
+import 'core/navigation/tab_route.dart';
 import 'core/theme/app_theme.dart';
 import 'core/theme/theme_controller.dart';
 import 'features/admin/models/admin_user_management_data.dart';
@@ -18,6 +29,8 @@ import 'features/admin/screens/admin_maintenance_teams_screen.dart';
 import 'features/admin/screens/admin_profile_screen.dart' as admin;
 import 'features/admin/screens/admin_role_management_screen.dart';
 import 'features/admin/screens/admin_system_activity_screen.dart';
+import 'features/admin/screens/admin_activity_detail_screen.dart';
+import 'features/admin/services/admin_activity_repository.dart';
 import 'features/admin/screens/admin_notifications_screen.dart';
 import 'features/admin/screens/admin_system_settings_screen.dart';
 import 'features/admin/screens/admin_user_details_screen.dart';
@@ -26,7 +39,9 @@ import 'features/admin/services/admin_maintenance_team_directory.dart';
 import 'features/admin/services/admin_session.dart';
 import 'features/admin/services/admin_user_directory.dart';
 import 'features/admin/services/admin_system_activity_directory.dart';
+import 'features/authentication/screens/about_screen.dart';
 import 'features/authentication/screens/change_password_screen.dart';
+import 'features/authentication/screens/bio_lock_screen.dart';
 import 'features/authentication/screens/forgot_password_screen.dart';
 import 'features/authentication/screens/login_screen.dart';
 import 'features/authentication/screens/otp_verification_screen.dart';
@@ -44,7 +59,6 @@ import 'features/citizen/screens/photo_upload_screen.dart';
 import 'features/citizen/screens/report_submitted_screen.dart';
 import 'features/citizen/screens/report_tracking_screen.dart';
 import 'features/citizen/screens/review_report_screen.dart';
-import 'features/citizen/services/report_crud_service.dart';
 import 'features/citizen/services/profile_crud_service.dart';
 import 'features/citizen/services/notification_permission_service.dart';
 import 'features/ministry/models/municipal_performance_data.dart';
@@ -58,7 +72,6 @@ import 'features/ministry/screens/ministry_report_insights_screen.dart';
 import 'features/ministry/screens/ministry_reports_screen.dart';
 import 'features/ministry/services/ministry_data_directory.dart';
 import 'features/ministry/services/ministry_session.dart';
-import 'features/maintenance/models/maintenance_task.dart';
 import 'features/maintenance/screens/assigned_tasks_screen.dart'
     as maintenance_tasks;
 import 'features/maintenance/screens/dashboard_screen.dart'
@@ -74,7 +87,9 @@ import 'features/maintenance/screens/update_progress_screen.dart'
     as maintenance_progress;
 import 'features/maintenance/services/maintenance_task_directory.dart';
 import 'features/maintenance/services/maintenance_session.dart';
+import 'features/maintenance/widgets/maintenance_task_access.dart';
 import 'features/municipal/models/incoming_report.dart';
+import 'features/municipal/models/dashboard_data.dart';
 import 'features/municipal/models/resolved_report.dart';
 import 'features/municipal/services/municipal_report_directory.dart';
 import 'features/municipal/services/municipal_session.dart';
@@ -96,153 +111,418 @@ import 'models/assembly.dart';
 import 'models/ghana_assemblies_data.dart';
 import 'models/region.dart';
 import 'services/api_client.dart';
+import 'services/password_session_service.dart';
+import 'services/password_change_session.dart';
+import 'services/auth_transitions.dart';
+import 'services/session_scope.dart';
 import 'services/app_cache_service.dart';
+import 'features/citizen/models/report_draft.dart';
 import 'services/idle_session_timer.dart';
 import 'services/mock_auth_service.dart';
+import 'services/session_actions.dart';
+import 'services/session_data_service.dart';
 import 'services/notification_directory.dart';
+import 'widgets/glass_dialog_backdrop.dart';
+import 'widgets/in_app_notification_banner.dart';
 
 Future<void> main() async {
-  WidgetsFlutterBinding.ensureInitialized();
+  final binding = WidgetsFlutterBinding.ensureInitialized();
+  // The bundled Inter font's SIL OFL notice, shown on the licenses page.
+  LicenseRegistry.addLicense(() async* {
+    yield LicenseEntryWithLineBreaks(const [
+      'Inter',
+    ], await rootBundle.loadString(AppAssets.interLicense));
+  });
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
   await ThemeController.loadSavedTheme();
-  await AppCacheService.instance.initialize();
+  final cachedAccountId = FirebaseAuth.instance.currentUser?.uid;
+  await AppCacheService.instance.initialize(accountId: cachedAccountId);
   await MockAuthService().initialize();
-  await NotificationDirectory.instance.initialize();
-  await _restorePersistedSession();
+  await NotificationDirectory.instance.initialize(accountId: cachedAccountId);
   if (MockAuthService().getCurrentRole() != null &&
       !AppCacheService.instance.onboardingComplete) {
     await AppCacheService.instance.markOnboardingComplete();
   }
-  await _configurePushNotifications();
-  runApp(const CivicVoiceApp());
+  binding.deferFirstFrame();
+  runApp(CivicVoiceApp.startup(releaseLaunchFrame: binding.allowFirstFrame));
 }
 
 bool _pushListenersConfigured = false;
+({RemoteMessage message, String owner})? _pendingOpenedPush;
+
+/// Global by design, not scoped to [_CivicVoiceAppState] — there is only
+/// ever one [CivicVoiceApp] in the whole process, and top-level code that
+/// lives outside any screen's widget tree (the `onMessage` push handler
+/// below, which can fire while any screen is on top) needs a [BuildContext]
+/// of its own to show an in-app banner or navigate.
+final _navigatorKey = GlobalKey<NavigatorState>();
+final _pushRoutes = _PushRouteObserver();
+
+class _PushRouteObserver extends NavigatorObserver {
+  Route<dynamic>? _lockRoute;
+  bool get locked => _lockRoute?.isActive ?? false;
+
+  @override
+  void didChangeTop(Route<dynamic> topRoute, Route<dynamic>? previousTopRoute) {
+    if (topRoute.settings.name == AppRoutes.biometricLock) {
+      _lockRoute = topRoute;
+      InAppNotificationBanner.dismiss();
+    } else if (!locked) {
+      _lockRoute = null;
+    }
+    if (!locked && _pendingOpenedPush != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _deliverPendingPushTap();
+      });
+    }
+  }
+}
+
+class _CitizenDraftRouteObserver extends NavigatorObserver {
+  @override
+  void didChangeTop(Route<dynamic> topRoute, Route<dynamic>? previousTopRoute) {
+    final name = topRoute.settings.name;
+    if (topRoute is! PageRoute ||
+        name == null ||
+        name == AppRoutes.biometricLock ||
+        MockAuthService().getCurrentRole() != AppRole.citizen) {
+      return;
+    }
+    final step = switch (name) {
+      AppRoutes.citizenCreateReport => ReportDraftStep.details,
+      AppRoutes.citizenPhotoUpload => ReportDraftStep.photos,
+      AppRoutes.citizenReviewReport => ReportDraftStep.review,
+      _ => null,
+    };
+    // The initial dashboard is built before the saved step is opened. Later
+    // navigation to the dashboard or another screen ends the active flow.
+    if (step == null && previousTopRoute == null) return;
+    unawaited(AppCacheService.instance.setActiveReportStep(step));
+  }
+}
+
+void _resumeCitizenDraft(NavigatorState navigator, ReportDraftStep? step) {
+  if (step == null ||
+      MockAuthService().getCurrentRole() != AppRole.citizen ||
+      _pendingOpenedPush != null) {
+    return;
+  }
+  navigator.push(
+    MaterialPageRoute<void>(
+      settings: const RouteSettings(name: AppRoutes.citizenCreateReport),
+      builder: (_) => CreateReportScreen(resumeAt: step),
+    ),
+  );
+}
 
 Future<void> _configurePushNotifications() async {
   final user = FirebaseAuth.instance.currentUser;
   if (user == null) return;
+  unawaited(NotificationInboxDirectory.instance.refresh(reset: true));
   try {
     final messaging = FirebaseMessaging.instance;
-    final token = await messaging.getToken();
-    final idToken = await user.getIdToken();
-    if (token != null && idToken != null) {
-      await ApiClient.instance.registerPushToken(
-        idToken: idToken,
-        token: token,
-        platform: 'android',
-      );
+    if (!_pushListenersConfigured) {
+      _pushListenersConfigured = true;
+      FirebaseMessaging.onMessage.listen((message) async {
+        final owner = currentInboxOwner()?.key;
+        if (owner == null) return;
+        await NotificationInboxDirectory.instance.refresh(reset: true);
+        if (currentInboxOwner()?.key != owner) return;
+        final verified = _verifiedPushRow(message);
+        // Never display private text supplied by an old account's push payload.
+        if (verified != null) _showInAppBannerFor(verified, owner);
+      });
+      FirebaseMessaging.onMessageOpenedApp.listen(_handleOpenedPush);
+      messaging.onTokenRefresh.listen((token) async {
+        await _pushRegistration.bind(token);
+      });
+      unawaited(_readInitialPush(messaging));
     }
-    if (_pushListenersConfigured) return;
-    _pushListenersConfigured = true;
-    FirebaseMessaging.onMessage.listen((message) async {
-      try {
-        switch (message.data['type']) {
-          case 'report-status':
-            await ReportCrudService.instance.refresh();
-          case 'municipal-report':
-          case 'municipal-report-status':
-          case 'ministry-resolution':
-            await MunicipalReportDirectory.instance.refresh();
-          case 'maintenance-task':
-          case 'maintenance-task-status':
-            await MaintenanceTaskDirectory.instance.refresh();
-        }
-      } catch (_) {}
-    });
-    messaging.onTokenRefresh.listen((token) async {
-      final refreshedIdToken = await FirebaseAuth.instance.currentUser
-          ?.getIdToken();
-      if (refreshedIdToken != null) {
-        await ApiClient.instance.registerPushToken(
-          idToken: refreshedIdToken,
-          token: token,
-          platform: 'android',
-        );
-      }
-    });
+    final owner = currentInboxOwner()?.key;
+    final token = await messaging.getToken();
+    if (token != null && owner != null && currentInboxOwner()?.key == owner) {
+      await _pushRegistration.bind(token);
+    }
   } catch (_) {
     // Notifications never block sign-in or application startup.
   }
 }
 
-Future<void> _offerNotificationPermissionAfterLogin(
-  BuildContext context,
-) async {
-  final service = const NotificationPermissionService();
+Future<void> _readInitialPush(FirebaseMessaging messaging) async {
+  final owner = currentInboxOwner()?.key;
   try {
-    if (await service.hasAskedBefore()) return;
-  } catch (_) {
-    return;
-  }
-  if (!context.mounted) return;
-  final allow = await showDialog<bool>(
-    context: context,
-    barrierDismissible: false,
-    builder: (context) => AlertDialog(
-      icon: const Icon(AppIcons.notifications, color: AppColors.primary),
-      title: const Text('Stay Updated'),
-      content: const Text(
-        'Allow notifications so CivicVoice can alert you about new tasks, '
-        'report decisions, and status changes even when the app is closed.',
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(false),
-          child: const Text('Not Now'),
-        ),
-        FilledButton(
-          onPressed: () => Navigator.of(context).pop(true),
-          child: const Text('Allow'),
-        ),
-      ],
-    ),
-  );
-  if (allow == true) {
-    try {
-      await service.requestOnce();
-    } catch (_) {
-      // Permission plugins must never turn a valid sign-in into an error.
+    final message = await messaging.getInitialMessage();
+    if (message != null && owner != null && currentInboxOwner()?.key == owner) {
+      _handleOpenedPush(message);
     }
-  } else {
-    await service.markAsked();
+  } catch (_) {
+    // An unavailable launch notification does not affect startup.
   }
 }
 
-Future<void> _restorePersistedSession() async {
-  final firebaseUser = FirebaseAuth.instance.currentUser;
-  final auth = MockAuthService();
-  if (firebaseUser == null) {
-    if (auth.getCurrentRole() != null) await auth.clearUser();
+String get _pushPlatform => defaultTargetPlatform.name.toLowerCase();
+
+final _pushRegistration = NotificationPushRegistration(
+  owner: () => currentInboxOwner()?.key,
+  credential: () async => FirebaseAuth.instance.currentUser?.getIdToken(),
+  register: (auth, token) => ApiClient.instance.registerPushToken(
+    idToken: auth,
+    token: token,
+    platform: _pushPlatform,
+  ),
+  unregister: (auth, token) =>
+      ApiClient.instance.unregisterPushToken(idToken: auth, token: token),
+);
+
+InboxNotification? _verifiedPushRow(RemoteMessage message) {
+  final rows = NotificationInboxDirectory.instance.page?.rows;
+  final id = message.data['notificationId'];
+  if (rows == null || !inboxId(id)) return null;
+  for (final row in rows) {
+    if (row.id == id) return row;
+  }
+  return null;
+}
+
+void _handleOpenedPush(RemoteMessage message) {
+  final owner = currentInboxOwner();
+  if (owner == null || !_canOpenPush(message, owner.key)) return;
+  unawaited(_openWorkflowPush(message, owner));
+}
+
+bool _canOpenPush(RemoteMessage message, String owner) {
+  if (currentInboxOwner()?.key != owner) return false;
+  if (_navigatorKey.currentState == null || _pushRoutes.locked) {
+    _pendingOpenedPush = (message: message, owner: owner);
+    return false;
+  }
+  return true;
+}
+
+Future<void> _openWorkflowPush(RemoteMessage message, InboxOwner owner) async {
+  final inbox = NotificationInboxDirectory.instance;
+  await inbox.refresh(reset: true);
+  if (!_canOpenPush(message, owner.key)) return;
+  final verified = _verifiedPushRow(message);
+  if (verified != null) {
+    try {
+      if (!await inbox.act([verified.id], 'read')) {
+        throw StateError('Unconfirmed update');
+      }
+      if (!_canOpenPush(message, owner.key)) return;
+      final target = await resolveInboxNotification(verified, owner.role);
+      if (!_canOpenPush(message, owner.key)) return;
+      _navigatorKey.currentState?.pushNamed(
+        target.route,
+        arguments: target.arguments,
+      );
+      return;
+    } catch (_) {
+      // Unavailable records and older-page pushes open the current owner's inbox.
+    }
+  }
+  if (!_canOpenPush(message, owner.key)) return;
+  final route = _notificationsRouteForRole(owner.role);
+  if (route != null) _navigatorKey.currentState?.pushNamed(route);
+}
+
+void _deliverPendingPushTap() {
+  final pending = _pendingOpenedPush;
+  _pendingOpenedPush = null;
+  if (pending != null && currentInboxOwner()?.key == pending.owner) {
+    _handleOpenedPush(pending.message);
+  }
+}
+
+/// Foreground content comes only from the current owner's verified server page.
+void _showInAppBannerFor(InboxNotification item, String owner) {
+  final overlay = _navigatorKey.currentState?.overlay;
+  if (overlay == null || _pushRoutes.locked || currentInboxOwner()?.key != owner) {
     return;
   }
+  InAppNotificationBanner.show(
+    overlay,
+    title: item.title,
+    message: item.body,
+    icon: AppIcons.notifications,
+    color: AppColors.primary,
+    onTap: () {
+      if (_pushRoutes.locked || currentInboxOwner()?.key != owner) return;
+      final route = _notificationsRouteForRole(
+        MockAuthService().getCurrentRole(),
+      );
+      if (route != null) _navigatorKey.currentState?.pushNamed(route);
+    },
+  );
+}
 
+String? _notificationsRouteForRole(AppRole? role) => switch (role) {
+  AppRole.citizen => AppRoutes.citizenAlerts,
+  AppRole.municipalOfficer => AppRoutes.municipalNotifications,
+  AppRole.maintenanceTeam => AppRoutes.maintenanceNotifications,
+  AppRole.ministrySupervisor => AppRoutes.ministryNotifications,
+  AppRole.systemAdministrator => AppRoutes.adminNotifications,
+  null => null,
+};
+
+bool _notificationPromptShowing = false;
+Future<void> _offerNotificationPermissionAfterLogin(
+  BuildContext context,
+) async {
+  final owner = currentInboxOwner()?.key;
+  if (owner == null || _notificationPromptShowing || !context.mounted) return;
+  _notificationPromptShowing = true;
+  final service = const NotificationPermissionService();
   try {
-    final token = await firebaseUser.getIdToken();
-    if (token == null) return;
-    final syncedUser = await ApiClient.instance.syncUser(idToken: token);
-    final role = _appRoleForBackendRole(syncedUser.role);
-    if (role == null) return;
-    await _selectSyncedRole(auth, role, syncedUser);
-    if (role == AppRole.citizen) {
-      ProfileCrudService.instance.loadSignedInUser(syncedUser);
-      await ReportCrudService.instance.refresh();
-    } else if (role == AppRole.municipalOfficer) {
-      await MunicipalReportDirectory.instance.refresh();
-      await MaintenanceTeamDirectory.instance.refreshForMunicipal();
-    } else if (role == AppRole.maintenanceTeam) {
-      await MaintenanceTaskDirectory.instance.refresh();
-    } else if (role == AppRole.ministrySupervisor) {
-      await MinistryDataDirectory.instance.refresh();
-    } else if (role == AppRole.systemAdministrator) {
-      AdminUserDirectory.instance.currentApiUserId = syncedUser.id;
-      await AdminUserDirectory.instance.refresh();
-      await MaintenanceTeamDirectory.instance.refreshForAdmin();
-      await AdminSystemActivityDirectory.instance.refresh();
+    final status = await service.currentStatus();
+    if (owner != currentInboxOwner()?.key || !context.mounted) return;
+    if (status.isGranted) {
+      await service.markAsked();
+      return;
+    }
+    if (await service.hasAskedBefore()) return;
+    if (owner != currentInboxOwner()?.key || !context.mounted) return;
+    final blocked = status.isPermanentlyDenied || status.isRestricted;
+    final allow = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => GlassDialogBackdrop(
+        child: AlertDialog(
+          icon: Icon(
+            AppIcons.notifications,
+            color: AppSemanticColors.of(context).actionText,
+          ),
+          title: Text(blocked ? 'Notifications Are Blocked' : 'Stay Updated'),
+          content: Text(
+            blocked
+                ? 'Allow notifications in app settings to get updates when CivicVoice is closed. Your inbox still works.'
+                : 'Allow notifications so CivicVoice can alert you about report updates and tasks even when the app is closed.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(false),
+              child: const Text('Not Now'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(context).pop(true),
+              child: Text(blocked ? 'Open Settings' : 'Allow'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (owner != currentInboxOwner()?.key || !context.mounted) return;
+    if (allow == true) {
+      if (blocked) {
+        await service.markAsked();
+        await service.openSettings();
+      } else {
+        await service.requestOnce();
+      }
+      if (owner == currentInboxOwner()?.key) {
+        await _configurePushNotifications();
+      }
+    } else {
+      await service.markAsked();
     }
   } catch (_) {
-    // Firebase keeps the credential. Preserve the last known role so a
-    // temporary backend outage does not silently log the user out.
+    // Optional OS capabilities never turn verified sign-in into a failure.
+  } finally {
+    _notificationPromptShowing = false;
+  }
+}
+
+Future<void> _restorePersistedSession(bool Function() isCurrent) async {
+  final transitions = AuthTransitions.instance;
+  while (transitions.isBusy) {
+    await transitions.settled;
+  }
+  if (!isCurrent()) return;
+  final firebaseUser = FirebaseAuth.instance.currentUser;
+  final uid = firebaseUser?.uid;
+  AuthTransitionLease? transition;
+  var missingIdentity = false;
+  try {
+    await transitions.run<void>((lease) async {
+      transition = lease;
+      void check() {
+        if (!isCurrent() ||
+            FirebaseAuth.instance.currentUser?.uid != uid) {
+          lease.cancel();
+        }
+        lease.check();
+      }
+
+      check();
+      if (firebaseUser == null) {
+        missingIdentity = true;
+        return;
+      }
+      final token = await firebaseUser.getIdToken();
+      check();
+      if (token == null) return;
+      final synced = await ApiClient.instance.syncUser(idToken: token);
+      check();
+      final role = await _activateVerifiedSession(
+        uid!,
+        synced,
+        transition: lease,
+      );
+      check();
+      unawaited(SessionDataService.refreshForRole(role));
+    });
+    if (missingIdentity &&
+        transition?.isLatest == true &&
+        isCurrent()) {
+      await endSession();
+    }
+  } catch (error) {
+    final denied =
+        error is ApiException && [401, 403, 404].contains(error.statusCode) ||
+        error is FirebaseAuthException &&
+            [
+              'user-disabled',
+              'user-token-expired',
+              'invalid-user-token',
+              'user-not-found',
+            ].contains(error.code);
+    if (denied &&
+        transition?.isLatest == true &&
+        isCurrent() &&
+        FirebaseAuth.instance.currentUser?.uid == uid) {
+      await endSession();
+    }
+    // A transient provider/storage failure preserves the existing offline
+    // behavior; it never leaves startup waiting on an unhandled exception.
+  }
+}
+
+void _primeRoleIdentity(AppRole role, SyncedUser syncedUser) {
+  if (role == AppRole.citizen) {
+    ProfileCrudService.instance.loadSignedInUser(syncedUser);
+  } else if (role == AppRole.systemAdministrator) {
+    AdminUserDirectory.instance.currentApiUserId = syncedUser.id;
+    final adminSession = AdminSession.instance;
+    if (syncedUser.adminTier == 'admin') {
+      adminSession.setDashboardIdentity(
+        fullName: syncedUser.fullName,
+        municipality: adminSession.assembly?.fullName ?? syncedUser.assembly,
+      );
+    } else {
+      adminSession.clearDashboardIdentity();
+    }
+  }
+}
+
+Future<void> _finishPostLoginNotifications() async {
+  if (Firebase.apps.isEmpty) return;
+  await Future<void>.delayed(Duration.zero);
+  await _configurePushNotifications();
+  final context = _navigatorKey.currentContext;
+  if (context != null &&
+      context.mounted &&
+      MockAuthService().getCurrentRole() != AppRole.citizen) {
+    await _offerNotificationPermissionAfterLogin(context);
   }
 }
 
@@ -258,6 +538,8 @@ abstract final class AppRoutes {
   static const login = '/login';
   static const registration = '/registration';
   static const forgotPassword = '/forgot-password';
+  static const biometricLock = '/biometric-lock';
+  static const about = '/about';
 
   /// Shared across every already-authenticated role's Profile screen —
   /// see [ChangePasswordScreen]'s own doc comment for why this is a
@@ -280,6 +562,8 @@ abstract final class AppRoutes {
 
   // Admin.
   static const adminDashboard = '/admin/dashboard';
+  static const adminAlerts = '/admin/alerts';
+  static const adminReportRouting = '/admin/report-routing';
   static const adminUserManagement = '/admin/user-management';
   static const adminUserDetails = '/admin/user-details';
   static const adminCreateUser = '/admin/create-user';
@@ -288,6 +572,7 @@ abstract final class AppRoutes {
   static const adminMaintenanceTeamForm = '/admin/maintenance-team-form';
   static const adminRoleManagement = '/admin/role-management';
   static const adminSystemActivity = '/admin/system-activity';
+  static const adminActivityDetail = AdminActivityDetailScreen.routeName;
   static const adminNotifications = '/admin/notifications';
   static const adminSystemSettings = '/admin/system-settings';
   static const adminProfile = '/admin/profile';
@@ -326,101 +611,176 @@ abstract final class AppRoutes {
 }
 
 class CivicVoiceApp extends StatefulWidget {
-  const CivicVoiceApp({super.key, this.initialRoute});
+  const CivicVoiceApp({super.key, this.initialRoute, this.passwordSessions})
+    : _releaseLaunchFrame = null,
+      _restoreSession = _restorePersistedSession,
+      _configureNotifications = _configurePushNotifications;
+
+  const CivicVoiceApp.startup({
+    super.key,
+    required VoidCallback this._releaseLaunchFrame,
+    this._restoreSession = _restorePersistedSession,
+    this._configureNotifications = _configurePushNotifications,
+  }) : initialRoute = null,
+       passwordSessions = null;
 
   final String? initialRoute;
+  final PasswordSessionService? passwordSessions;
+  final VoidCallback? _releaseLaunchFrame;
+  final Future<void> Function(bool Function()) _restoreSession;
+  final Future<void> Function() _configureNotifications;
 
   @override
   State<CivicVoiceApp> createState() => _CivicVoiceAppState();
 }
 
-class _CivicVoiceAppState extends State<CivicVoiceApp> {
-  final _navigatorKey = GlobalKey<NavigatorState>();
+class _CivicVoiceAppState extends State<CivicVoiceApp>
+    with WidgetsBindingObserver {
+  final _draftRoutes = _CitizenDraftRouteObserver();
+  DateTime? _backgroundedAt;
+  bool _biometricLockShowing = false;
+  late bool _sessionRestoreComplete;
+  VoidCallback? _releaseLaunchFrame;
+  Timer? _launchFrameTimer;
+  static const _nativeSplashGrace = Duration(milliseconds: 600);
+  static const _reLockThreshold = Duration(seconds: 60);
 
   @override
   void initState() {
     super.initState();
-    IdleSessionTimer.instance.onExpire = _handleIdleTimeout;
+    _releaseLaunchFrame = widget._releaseLaunchFrame;
+    _sessionRestoreComplete =
+        widget.initialRoute != null ||
+        (_releaseLaunchFrame == null && Firebase.apps.isEmpty);
+    WidgetsBinding.instance.addObserver(this);
+    IdleSessionTimer.instance.onExpire = () {
+      unawaited(_handleIdleTimeout());
+    };
+    if (_sessionRestoreComplete) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _promptForNotificationPermission();
+      });
+    } else {
+      if (_releaseLaunchFrame != null) {
+        // Keep the native splash for a quick restore. Slow requests can
+        // paint the quiet launch surface while verification continues.
+        _launchFrameTimer = Timer(_nativeSplashGrace, _releaseNativeSplash);
+      }
+      unawaited(_finishSessionRestore());
+    }
+  }
+
+  void _releaseNativeSplash() {
+    _launchFrameTimer?.cancel();
+    final release = _releaseLaunchFrame;
+    _releaseLaunchFrame = null;
+    release?.call();
+  }
+
+  Future<void> _finishSessionRestore() async {
+    try {
+      await widget._restoreSession(() => mounted);
+      if (!mounted) return;
+      setState(() => _sessionRestoreComplete = true);
+    } finally {
+      _releaseNativeSplash();
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      _promptForNotificationPermission();
+      if (!mounted) return;
+      final navigator = _navigatorKey.currentState;
+      if (navigator != null && !_pushRoutes.locked) {
+        _resumeCitizenDraft(navigator, AppCacheService.instance.activeReportStep);
+      }
+      _deliverPendingPushTap();
+      unawaited(_finishRestoredNotifications());
     });
   }
 
+  Future<void> _finishRestoredNotifications() async {
+    await widget._configureNotifications();
+    if (mounted) await _promptForNotificationPermission();
+  }
+
   Future<void> _promptForNotificationPermission() async {
-    // Citizen's dashboard may be presenting the required location flow on
-    // its first frame. New sign-ins are prompted before routing, and the
-    // Alerts page always exposes the OS state, so avoid stacked dialogs on
-    // a restored citizen session.
+    // Citizen's dashboard serializes this after its location setup, including
+    // restored and guest sessions. Other roles use the same shared offer.
     if (MockAuthService().getCurrentRole() == AppRole.citizen) return;
-    final service = const NotificationPermissionService();
-    try {
-      if (FirebaseAuth.instance.currentUser == null ||
-          await service.hasAskedBefore()) {
-        return;
-      }
-      final status = await service.currentStatus();
-      if (status.isGranted) {
-        await service.markAsked();
-        await _configurePushNotifications();
-        return;
-      }
-    } catch (_) {
-      return;
-    }
     final context = _navigatorKey.currentContext;
-    if (context == null || !context.mounted) return;
-    final allow = await showDialog<bool>(
-      context: context,
-      barrierDismissible: false,
-      builder: (context) => AlertDialog(
-        icon: const Icon(AppIcons.notifications, color: AppColors.primary),
-        title: const Text('Stay Updated'),
-        content: const Text(
-          'Allow notifications so CivicVoice can alert you about new tasks, '
-          'report decisions, and status changes even when the app is closed.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Not Now'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('Allow'),
-          ),
-        ],
-      ),
-    );
-    if (allow == true) {
-      try {
-        await service.requestOnce();
-        await _configurePushNotifications();
-      } catch (_) {
-        // Permission/plugins are optional; the notification page exposes a
-        // retry/settings action without blocking the signed-in session.
-      }
-    } else {
-      await service.markAsked();
+    if (context != null && context.mounted) {
+      await _offerNotificationPermissionAfterLogin(context);
     }
   }
 
   @override
   void dispose() {
+    _releaseNativeSplash();
+    WidgetsBinding.instance.removeObserver(this);
     IdleSessionTimer.instance.onExpire = null;
     IdleSessionTimer.instance.cancel();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) {
+      _backgroundedAt ??= DateTime.now();
+      return;
+    }
+    if (currentInboxOwner() != null) {
+      unawaited(NotificationInboxDirectory.instance.refresh());
+    }
+    final backgroundedAt = _backgroundedAt;
+    _backgroundedAt = null;
+    if (backgroundedAt == null) return;
+    if (DateTime.now().difference(backgroundedAt) < _reLockThreshold) return;
+    _presentBiometricLockIfDue();
+  }
+
+  void _presentBiometricLockIfDue() {
+    if (_biometricLockShowing || _pushRoutes.locked) return;
+    if (MockAuthService().getCurrentRole() == null) return;
+    if (!AppCacheService.instance.biometricLockEnabled) return;
+    final navigator = _navigatorKey.currentState;
+    if (navigator == null) return;
+    _biometricLockShowing = true;
+    navigator.push(
+      MaterialPageRoute<void>(
+        settings: const RouteSettings(name: AppRoutes.biometricLock),
+        builder: (context) => BioLockScreen(
+          onAuthenticated: () {
+            _biometricLockShowing = false;
+            Navigator.of(context).pop();
+          },
+          onLogOut: () {
+            _biometricLockShowing = false;
+            signOut(context);
+          },
+        ),
+      ),
+    );
   }
 
   /// Fires when [IdleSessionTimer] expires with no activity — real
   /// app-wide session timeout, driven by ADM-007's Session Timeout
   /// setting. A no-op if nobody's actually signed in (Welcome/onboarding,
   /// or already signed out) — there's no session to time out of.
-  void _handleIdleTimeout() {
+  Future<void> _handleIdleTimeout() async {
     if (MockAuthService().getCurrentRole() == null) return;
-    FirebaseAuth.instance.signOut();
-    MockAuthService().clearUser();
+    final transitions = AuthTransitions.instance;
+    final closing = endSession();
+    final revision = transitions.revision;
+    await closing;
+    if (!mounted ||
+        transitions.revision != revision ||
+        transitions.isBusy) {
+      return;
+    }
+    // Straight to Login, not the onboarding carousel — this device has
+    // been used before, so re-showing onboarding (and letting them scroll
+    // back through slides they've already seen) is exactly the confusing
+    // dead end this used to be.
     _navigatorKey.currentState?.pushNamedAndRemoveUntil(
-      AppRoutes.welcome,
+      AppRoutes.login,
       (_) => false,
     );
   }
@@ -430,15 +790,50 @@ class _CivicVoiceAppState extends State<CivicVoiceApp> {
     return ValueListenableBuilder<ThemeMode>(
       valueListenable: ThemeController.mode,
       builder: (context, themeMode, _) {
+        if (!_sessionRestoreComplete) {
+          return MaterialApp(
+            title: 'CivicVoice',
+            debugShowCheckedModeBanner: false,
+            theme: AppTheme.light,
+            darkTheme: AppTheme.dark,
+            themeMode: themeMode,
+            home: Scaffold(
+              body: Semantics(
+                liveRegion: true,
+                label: 'Loading CivicVoice',
+                child: Center(
+                  child: Image.asset(
+                    AppAssets.splashIcon,
+                    width: AppSpacing.xxxxl * 2,
+                    excludeFromSemantics: true,
+                  ),
+                ),
+              ),
+            ),
+          );
+        }
+        // A cold start with no active role isn't necessarily a fresh
+        // device — it's just as often someone reopening the app after an
+        // earlier sign-out/timeout. onboardingComplete is what actually
+        // distinguishes "never seen this app before" (show the full
+        // onboarding carousel) from "has an account, just needs to sign
+        // back in" (go straight to Login).
+        final signedInRoute = _routeForRole(MockAuthService().getCurrentRole());
         final effectiveInitialRoute =
             widget.initialRoute ??
-            _routeForRole(MockAuthService().getCurrentRole()) ??
-            AppRoutes.welcome;
+            (signedInRoute != null &&
+                    AppCacheService.instance.biometricLockEnabled
+                ? AppRoutes.biometricLock
+                : signedInRoute) ??
+            (AppCacheService.instance.onboardingComplete
+                ? AppRoutes.login
+                : AppRoutes.welcome);
 
         return Listener(
           onPointerDown: (_) => IdleSessionTimer.instance.registerActivity(),
           child: MaterialApp(
             navigatorKey: _navigatorKey,
+            navigatorObservers: [_pushRoutes, _draftRoutes],
             title: 'CivicVoice',
             debugShowCheckedModeBanner: false,
             theme: AppTheme.light,
@@ -453,46 +848,80 @@ class _CivicVoiceAppState extends State<CivicVoiceApp> {
             // onSignIn() will determine the user's role. The routing constants
             // and route table stay the same.
             routes: {
+              // Only ever reached when onboardingComplete is still false
+              // (see effectiveInitialRoute above, and _signOut/
+              // _handleIdleTimeout below) — a device that's already
+              // finished onboarding once never lands here again, so this
+              // always starts at the first slide now.
               AppRoutes.welcome: (context) => WelcomeScreen(
-                initialPage:
-                    widget.initialRoute == null &&
-                        AppCacheService.instance.onboardingComplete
-                    ? 2
-                    : 0,
                 onOnboardingCompleted: () => unawaited(
                   AppCacheService.instance.markOnboardingComplete(),
                 ),
                 onGetStarted: () =>
                     Navigator.of(context).pushNamed(AppRoutes.registration),
-                onContinueAsGuest: () =>
-                    Navigator.of(context).pushNamed(AppRoutes.citizenDashboard),
+                onContinueAsGuest: () => _continueAsGuest(context),
                 onLogin: () => Navigator.of(context).pushNamed(AppRoutes.login),
               ),
-              AppRoutes.testRoleSelector: (context) => TestRoleSelectorScreen(
-                // MockAuthService().selectRole(...) already ran by the time
-                // this fires (TestRoleSelectorScreen._continue awaits it
-                // first) — reusing _completeSignIn's routing means the
-                // "Simulate first login" checkbox actually gets honored here
-                // too, not just on the real LoginScreen's onSignIn.
-                onRoleSelected: (role) => _completeSignIn(context),
-                onSkip: () => Navigator.of(
-                  context,
-                ).pushNamedAndRemoveUntil(AppRoutes.welcome, (_) => false),
+              if (kDebugMode)
+                AppRoutes.testRoleSelector: (context) => TestRoleSelectorScreen(
+                  // MockAuthService().selectRole(...) already ran by the time
+                  // this fires (TestRoleSelectorScreen._continue awaits it
+                  // first) — reusing _completeSignIn's routing means the
+                  // "Simulate first login" checkbox actually gets honored here
+                  // too, not just on the real LoginScreen's onSignIn.
+                  onRoleSelected: (role) => _completeSignIn(context),
+                  onSkip: () => Navigator.of(
+                    context,
+                  ).pushNamedAndRemoveUntil(AppRoutes.welcome, (_) => false),
+                ),
+              AppRoutes.login: (context) => _LoginRoute(
+                sessions:
+                    widget.passwordSessions ?? PasswordSessionService.instance,
               ),
-              AppRoutes.login: (context) => const _LoginRoute(),
-              AppRoutes.registration: (context) => const _RegistrationRoute(),
+              AppRoutes.registration: (context) => _RegistrationRoute(
+                sessions:
+                    widget.passwordSessions ?? PasswordSessionService.instance,
+              ),
               AppRoutes.forgotPassword: (context) =>
                   const _ForgotPasswordRoute(),
-              AppRoutes.changePassword: (context) => ChangePasswordScreen(
-                onBack: () => Navigator.of(context).maybePop(),
-                onSaved: () => _finishChangePassword(context),
+              AppRoutes.biometricLock: _biometricLock,
+              AppRoutes.changePassword: (context) {
+                final session = PasswordChangeSession();
+                return ChangePasswordScreen(
+                  session: session,
+                  onBack: Navigator.canPop(context)
+                      ? () => Navigator.of(context).maybePop()
+                      : null,
+                  onSaved: () => _finishChangePassword(context, session),
+                );
+              },
+              AppRoutes.about: (context) => AboutScreen(
+                onBack: Navigator.canPop(context)
+                    ? () => Navigator.of(context).maybePop()
+                    : null,
               ),
-              AppRoutes.forcePasswordReset: _forcedPasswordReset,
-              AppRoutes.citizenDashboard: (context) =>
-                  const CitizenDashboardScreen(),
+              AppRoutes.forcePasswordReset: (context) => _forcedPasswordReset(
+                context,
+                widget.passwordSessions ?? PasswordSessionService.instance,
+              ),
+              AppRoutes.citizenDashboard: (context) => CitizenDashboardScreen(
+                onLocationSetupFinished: () async {
+                  if (Firebase.apps.isEmpty ||
+                      FirebaseAuth.instance.currentUser == null ||
+                      !context.mounted) {
+                    return;
+                  }
+                  await _offerNotificationPermissionAfterLogin(context);
+                  await _configurePushNotifications();
+                },
+              ),
               AppRoutes.citizenAlerts: (_) => const CitizenAlertsScreen(),
-              AppRoutes.citizenProfile: (context) =>
-                  CitizenProfileScreen(onLogOut: () => _signOut(context)),
+              AppRoutes.citizenProfile: (context) => CitizenProfileScreen(
+                onAbout: () => Navigator.of(context).pushNamed(AppRoutes.about),
+                onRegister: () =>
+                    Navigator.of(context).pushNamed(AppRoutes.registration),
+                onLogOut: () => signOut(context),
+              ),
               AppRoutes.citizenReports: (_) => const CitizenReportsScreen(),
               AppRoutes.citizenCreateReport: (_) => const CreateReportScreen(),
               AppRoutes.citizenLocationPicker: (_) =>
@@ -504,9 +933,16 @@ class _CivicVoiceAppState extends State<CivicVoiceApp> {
               AppRoutes.citizenReportTracking: (context) =>
                   _citizenReportTracking(ModalRoute.of(context)?.settings),
               AppRoutes.adminDashboard: _adminDashboard,
+              AppRoutes.adminAlerts: (_) => const AdminAlertsScreen(),
+              AppRoutes.adminReportRouting: (_) =>
+                  const AdminReportRoutingScreen(),
               AppRoutes.adminUserManagement: _adminUserManagement,
               AppRoutes.adminRoleManagement: _adminRoleManagement,
               AppRoutes.adminSystemActivity: _adminSystemActivity,
+              AppRoutes.adminActivityDetail: (context) =>
+                  AdminActivityDetailScreen.fromSettings(
+                    ModalRoute.of(context)?.settings,
+                  ),
               AppRoutes.adminNotifications: _adminNotifications,
               AppRoutes.adminSystemSettings: _adminSystemSettings,
               AppRoutes.adminProfile: _adminProfile,
@@ -529,7 +965,7 @@ class _CivicVoiceAppState extends State<CivicVoiceApp> {
                     context,
                     _maintenanceTeamFromSettings(
                       ModalRoute.of(context)?.settings,
-                    )!,
+                    ),
                   ),
               AppRoutes.ministryDashboard: _ministryDashboard,
               AppRoutes.ministryReports: _ministryReports,
@@ -587,21 +1023,21 @@ class _CivicVoiceAppState extends State<CivicVoiceApp> {
               AppRoutes.maintenanceTaskDetails: (context) =>
                   _maintenanceTaskDetails(
                     context,
-                    _maintenanceTaskFromSettings(
+                    _maintenanceTaskIdFromSettings(
                       ModalRoute.of(context)?.settings,
                     ),
                   ),
               AppRoutes.maintenanceUpdateProgress: (context) =>
                   _maintenanceUpdateProgress(
                     context,
-                    _maintenanceTaskFromSettings(
+                    _maintenanceTaskIdFromSettings(
                       ModalRoute.of(context)?.settings,
                     ),
                   ),
               AppRoutes.maintenanceTaskCompleted: (context) =>
                   _maintenanceTaskCompleted(
                     context,
-                    _maintenanceTaskFromSettings(
+                    _maintenanceTaskIdFromSettings(
                       ModalRoute.of(context)?.settings,
                     ),
                   ),
@@ -610,6 +1046,22 @@ class _CivicVoiceAppState extends State<CivicVoiceApp> {
             },
             onGenerateRoute: (settings) {
               final uri = Uri.tryParse(settings.name ?? '');
+              if (uri?.path == AppRoutes.adminReportRouting) {
+                final reportId = uri?.queryParameters['reportId'];
+                if (inboxId(reportId)) {
+                  return MaterialPageRoute<void>(
+                    settings: settings,
+                    builder: (_) => AdminReportRoutingDetailScreen(id: reportId!),
+                  );
+                }
+              }
+              if (uri?.path == AppRoutes.adminActivityDetail) {
+                return MaterialPageRoute<void>(
+                  settings: settings,
+                  builder: (_) =>
+                      AdminActivityDetailScreen.fromSettings(settings),
+                );
+              }
               if (uri?.path == AppRoutes.adminUserDetails) {
                 return MaterialPageRoute<void>(
                   settings: settings,
@@ -633,7 +1085,7 @@ class _CivicVoiceAppState extends State<CivicVoiceApp> {
                   settings: settings,
                   builder: (context) => _adminMaintenanceTeamDetails(
                     context,
-                    _maintenanceTeamFromSettings(settings)!,
+                    _maintenanceTeamFromSettings(settings),
                   ),
                 );
               }
@@ -702,7 +1154,7 @@ class _CivicVoiceAppState extends State<CivicVoiceApp> {
                   settings: settings,
                   builder: (context) => _maintenanceTaskDetails(
                     context,
-                    _maintenanceTaskFromSettings(settings),
+                    _maintenanceTaskIdFromSettings(settings),
                   ),
                 );
               }
@@ -711,7 +1163,7 @@ class _CivicVoiceAppState extends State<CivicVoiceApp> {
                   settings: settings,
                   builder: (context) => _maintenanceUpdateProgress(
                     context,
-                    _maintenanceTaskFromSettings(settings),
+                    _maintenanceTaskIdFromSettings(settings),
                   ),
                 );
               }
@@ -720,7 +1172,7 @@ class _CivicVoiceAppState extends State<CivicVoiceApp> {
                   settings: settings,
                   builder: (context) => _maintenanceTaskCompleted(
                     context,
-                    _maintenanceTaskFromSettings(settings),
+                    _maintenanceTaskIdFromSettings(settings),
                   ),
                 );
               }
@@ -733,9 +1185,40 @@ class _CivicVoiceAppState extends State<CivicVoiceApp> {
   }
 }
 
+/// The bottom-nav tab destinations reachable via [_replaceWith] — kept as
+/// its own small map (reusing the exact same builder functions the main
+/// `routes:` table uses) rather than threading [tabRoute] through that
+/// whole 60+ entry table, since only these 14 are ever reached by a tab
+/// switch rather than a drill-down push.
+final Map<String, WidgetBuilder> _tabRouteBuilders = {
+  AppRoutes.adminDashboard: _adminDashboard,
+  AppRoutes.adminSystemActivity: _adminSystemActivity,
+  AppRoutes.adminSystemSettings: _adminSystemSettings,
+  AppRoutes.adminUserManagement: _adminUserManagement,
+  AppRoutes.maintenanceAssignedTasks: _maintenanceAssignedTasks,
+  AppRoutes.maintenanceDashboard: _maintenanceDashboard,
+  AppRoutes.ministryAnalytics: _ministryAnalytics,
+  AppRoutes.ministryDashboard: _ministryDashboard,
+  AppRoutes.ministryMunicipalPerformance: _ministryMunicipalPerformance,
+  AppRoutes.ministryReports: _ministryReports,
+  AppRoutes.municipalActiveReports: _municipalActiveReports,
+  AppRoutes.municipalDashboard: _municipalDashboard,
+  AppRoutes.municipalInbox: _municipalInbox,
+  AppRoutes.municipalResolvedReports: _municipalResolvedReports,
+};
+
 void _replaceWith(BuildContext context, String routeName) {
   if (ModalRoute.of(context)?.settings.name == routeName) return;
-  Navigator.of(context).pushReplacementNamed(routeName);
+  final builder = _tabRouteBuilders[routeName];
+  if (builder == null) {
+    // Not one of the known tab destinations — fall back to the app-wide
+    // default transition rather than silently doing nothing.
+    Navigator.of(context).pushReplacementNamed(routeName);
+    return;
+  }
+  Navigator.of(
+    context,
+  ).pushReplacement(tabRoute(context, builder, routeName: routeName));
 }
 
 void _popOrReplaceWith(BuildContext context, String routeName) {
@@ -802,7 +1285,6 @@ Future<void> _selectSyncedRole(
       phone: user.phone ?? 'Phone unavailable',
       region: region?.label ?? user.region ?? 'Region not assigned',
       assembly: assembly?.fullName ?? user.assembly ?? 'Assembly not assigned',
-      avatarUrl: user.avatarUrl,
     );
   }
   if (role == AppRole.maintenanceTeam) {
@@ -815,7 +1297,6 @@ Future<void> _selectSyncedRole(
       teamId: user.maintenanceTeamId,
       teamName: user.maintenanceTeamName,
       teamLeadUserId: user.maintenanceTeamLeadUserId,
-      avatarUrl: user.avatarUrl,
     );
   }
   if (role == AppRole.ministrySupervisor) {
@@ -823,8 +1304,17 @@ Future<void> _selectSyncedRole(
       publicId: user.publicId,
       fullName: user.fullName,
       phone: user.phone ?? 'Phone unavailable',
-      avatarUrl: user.avatarUrl,
     );
+  }
+  // Hide mounted audit reads before publishing a changed verified scope.
+  // The request key also fences any credential/read already in flight.
+  if (auth.getCurrentRole() != role ||
+      auth.getCurrentAdminTier() != tier ||
+      auth.getCurrentRegion() != (tier == AdminTier.admin ? region : null) ||
+      auth.getCurrentAssembly() !=
+          (tier == AdminTier.admin ? assembly : null) ||
+      auth.mustChangePasswordOnFirstLogin() != user.mustChangePassword) {
+    AdminActivityRepository.invalidateSession();
   }
   await auth.selectRole(
     role,
@@ -840,8 +1330,70 @@ Future<void> _selectSyncedRole(
 /// see the NOTE above the `routes` map. Kept as a private route widget
 /// (not inline in the route table) because it needs to hold its own
 /// [LoginViewState] across the async round trip.
+Future<AppRole> _activatePasswordSession(
+  PasswordSession session, {
+  AuthTransitionLease? transition,
+}) =>
+    _activateVerifiedSession(session.uid, session.user, transition: transition);
+
+Future<AppRole> _activateVerifiedSession(
+  String uid,
+  SyncedUser user, {
+  AuthTransitionLease? transition,
+}) async {
+  void check() {
+    transition?.check();
+    if (Firebase.apps.isNotEmpty &&
+        FirebaseAuth.instance.currentUser?.uid != uid) {
+      transition?.cancel();
+      throw const AuthTransitionInterrupted();
+    }
+  }
+
+  check();
+  final role = _appRoleForBackendRole(user.role);
+  if (role == null ||
+      !user.active ||
+      user.firebaseUid != uid ||
+      user.id.isEmpty ||
+      user.publicId.isEmpty) {
+    throw const ApiException(statusCode: 403, message: 'Account unavailable.');
+  }
+  transition?.requireCleanupFor(uid);
+  await AppCacheService.instance.activateAccount(uid);
+  check();
+  await NotificationDirectory.instance.activateAccount(uid);
+  check();
+  await _selectSyncedRole(MockAuthService(), role, user);
+  check();
+  _primeRoleIdentity(role, user);
+  return role;
+}
+
+Future<bool> _endOwnedSessionForUi(AuthTransitionLease transition) async {
+  final transitions = AuthTransitions.instance;
+  if (!transition.isLatest) return false;
+  var revision = transitions.revision;
+  if (!transition.cleanedOwned) {
+    final closing = endSession();
+    revision = transitions.revision;
+    await closing;
+  }
+  return transitions.revision == revision && !transitions.isBusy;
+}
+
+LoginViewState _passwordLoginState(Object error) =>
+    switch (passwordLoginFailure(error)) {
+      PasswordLoginFailure.credentials => LoginViewState.invalidCredentials,
+      PasswordLoginFailure.throttled => LoginViewState.rateLimited,
+      PasswordLoginFailure.offline => LoginViewState.offline,
+      PasswordLoginFailure.unavailable => LoginViewState.serviceUnavailable,
+      PasswordLoginFailure.account => LoginViewState.accountUnavailable,
+    };
+
 class _LoginRoute extends StatefulWidget {
-  const _LoginRoute();
+  const _LoginRoute({required this.sessions});
+  final PasswordSessionService sessions;
 
   @override
   State<_LoginRoute> createState() => _LoginRouteState();
@@ -849,56 +1401,55 @@ class _LoginRoute extends StatefulWidget {
 
 class _LoginRouteState extends State<_LoginRoute> {
   LoginViewState _state = LoginViewState.ready;
+  AuthTransitionLease? _transition;
+
+  @override
+  void dispose() {
+    _transition?.cancel();
+    super.dispose();
+  }
 
   Future<void> _handleSignIn(
     BuildContext context,
     String phone,
     String password,
+    bool keepSignedIn,
   ) async {
+    if (_state == LoginViewState.loading) return;
     setState(() => _state = LoginViewState.loading);
+    _transition = null;
     try {
-      final email = await ApiClient.instance.resolveLoginEmail(phone);
-      final credential = await FirebaseAuth.instance.signInWithEmailAndPassword(
-        email: email,
-        password: password,
-      );
-      final idToken = await credential.user?.getIdToken();
-      if (idToken == null) throw Exception('No ID token after sign-in');
-      final syncedUser = await ApiClient.instance.syncUser(idToken: idToken);
-      final appRole = _appRoleForBackendRole(syncedUser.role);
-      if (appRole == null) throw Exception('Unknown role: ${syncedUser.role}');
-      await _selectSyncedRole(MockAuthService(), appRole, syncedUser);
-      if (context.mounted) {
-        await _offerNotificationPermissionAfterLogin(context);
-      }
-      await _configurePushNotifications();
-      if (appRole == AppRole.citizen) {
-        ProfileCrudService.instance.loadSignedInUser(syncedUser);
-        await ReportCrudService.instance.refresh();
-      } else if (appRole == AppRole.municipalOfficer) {
-        await MunicipalReportDirectory.instance.refresh();
-        await MaintenanceTeamDirectory.instance.refreshForMunicipal();
-      } else if (appRole == AppRole.maintenanceTeam) {
-        await MaintenanceTaskDirectory.instance.refresh();
-      } else if (appRole == AppRole.ministrySupervisor) {
-        await MinistryDataDirectory.instance.refresh();
-      } else if (appRole == AppRole.systemAdministrator) {
-        AdminUserDirectory.instance.currentApiUserId = syncedUser.id;
-        await AdminUserDirectory.instance.refresh();
-        await MaintenanceTeamDirectory.instance.refreshForAdmin();
-        await AdminSystemActivityDirectory.instance.refresh();
-      }
-      if (!context.mounted) return;
-      _completeSignIn(context);
-    } on FirebaseAuthException {
-      if (!mounted) return;
-      setState(() => _state = LoginViewState.invalidCredentials);
-    } on ApiException {
-      if (!mounted) return;
-      setState(() => _state = LoginViewState.invalidCredentials);
-    } catch (_) {
-      if (!mounted) return;
-      setState(() => _state = LoginViewState.error);
+      await AuthTransitions.instance.run<void>((transition) async {
+        _transition = transition;
+        void check() {
+          if (!mounted) transition.cancel();
+          transition.check();
+        }
+
+        final session = await widget.sessions.signIn(
+          phone: phone,
+          password: password,
+          isCurrent: () => mounted && transition.isCurrent,
+        );
+        check();
+        final appRole = await _activatePasswordSession(
+          session,
+          transition: transition,
+        );
+        check();
+        await AppCacheService.instance.setKeepSignedIn(keepSignedIn);
+        check();
+        if (!context.mounted) {
+          transition.cancel();
+          throw const AuthTransitionInterrupted();
+        }
+        unawaited(SessionDataService.refreshForRole(appRole));
+        _completeSignIn(context);
+        unawaited(_finishPostLoginNotifications());
+      }, onFailure: clearFailedAuthTransition);
+    } catch (error) {
+      if (!mounted || _transition?.isLatest == false) return;
+      setState(() => _state = _passwordLoginState(error));
     }
   }
 
@@ -906,8 +1457,11 @@ class _LoginRouteState extends State<_LoginRoute> {
   Widget build(BuildContext context) {
     return LoginScreen(
       state: _state,
-      onBack: () => Navigator.of(context).maybePop(),
-      onSignIn: (phone, password) => _handleSignIn(context, phone, password),
+      onBack: Navigator.canPop(context)
+          ? () => Navigator.of(context).maybePop()
+          : null,
+      onSignIn: (phone, password, keepSignedIn) =>
+          _handleSignIn(context, phone, password, keepSignedIn),
       onForgotPassword: () =>
           Navigator.of(context).pushNamed(AppRoutes.forgotPassword),
       onRegister: () =>
@@ -917,12 +1471,13 @@ class _LoginRouteState extends State<_LoginRoute> {
 }
 
 /// Real Firebase + civic_voice_api Citizen self-registration. Form submit
-/// only sends a real SMS verification code — the account itself isn't
+/// only sends a real SMS verification code â€” the account itself isn't
 /// created until that code is confirmed on [_RegistrationOtpRoute], so a
 /// phone number never gets an account made against it without proving
 /// ownership first.
 class _RegistrationRoute extends StatefulWidget {
-  const _RegistrationRoute();
+  const _RegistrationRoute({required this.sessions});
+  final PasswordSessionService sessions;
 
   @override
   State<_RegistrationRoute> createState() => _RegistrationRouteState();
@@ -930,6 +1485,7 @@ class _RegistrationRoute extends StatefulWidget {
 
 class _RegistrationRouteState extends State<_RegistrationRoute> {
   RegistrationViewState _state = RegistrationViewState.ready;
+  String? _errorMessage;
 
   Future<void> _handleCreateAccount(
     BuildContext context,
@@ -937,17 +1493,22 @@ class _RegistrationRouteState extends State<_RegistrationRoute> {
     String phone,
     String password,
   ) async {
-    setState(() => _state = RegistrationViewState.loading);
+    setState(() {
+      _state = RegistrationViewState.loading;
+      _errorMessage = null;
+    });
     try {
-      await ApiClient.instance.sendRegistrationOtp(phone);
+      final expiresAt = await ApiClient.instance.sendRegistrationOtp(phone);
       if (!context.mounted) return;
       setState(() => _state = RegistrationViewState.ready);
       Navigator.of(context).push(
         MaterialPageRoute<void>(
           builder: (_) => _RegistrationOtpRoute(
+            sessions: widget.sessions,
             fullName: fullName,
             phone: phone,
             password: password,
+            expiresAt: expiresAt,
           ),
         ),
       );
@@ -957,6 +1518,13 @@ class _RegistrationRouteState extends State<_RegistrationRoute> {
         _state = error.statusCode == 409
             ? RegistrationViewState.phoneAlreadyRegistered
             : RegistrationViewState.error;
+        _errorMessage = error.statusCode == 409
+            ? null
+            : authFailureMessage(
+                error,
+                fallback:
+                    'Could not create your account. Check your details and try again.',
+              );
       });
     } catch (_) {
       if (!mounted) return;
@@ -968,7 +1536,10 @@ class _RegistrationRouteState extends State<_RegistrationRoute> {
   Widget build(BuildContext context) {
     return RegistrationScreen(
       state: _state,
-      onBack: () => Navigator.of(context).maybePop(),
+      errorMessage: _errorMessage,
+      onBack: Navigator.canPop(context)
+          ? () => Navigator.of(context).maybePop()
+          : null,
       onCreateAccount: (fullName, phone, password) =>
           _handleCreateAccount(context, fullName, phone, password),
       onLogin: () =>
@@ -982,51 +1553,140 @@ class _RegistrationRouteState extends State<_RegistrationRoute> {
 /// collected on the previous screen.
 class _RegistrationOtpRoute extends StatefulWidget {
   const _RegistrationOtpRoute({
+    required this.sessions,
     required this.fullName,
     required this.phone,
     required this.password,
+    required this.expiresAt,
   });
 
+  final PasswordSessionService sessions;
   final String fullName;
   final String phone;
   final String password;
+  final DateTime? expiresAt;
 
   @override
   State<_RegistrationOtpRoute> createState() => _RegistrationOtpRouteState();
 }
 
 class _RegistrationOtpRouteState extends State<_RegistrationOtpRoute> {
+  bool _accountCreated = false;
+  String? _ownerUid, _registeredUid;
+  AuthTransitionLease? _transition;
+
+  @override
+  void initState() {
+    super.initState();
+    _ownerUid = FirebaseAuth.instance.currentUser?.uid;
+  }
+
+  @override
+  void dispose() {
+    _transition?.cancel();
+    super.dispose();
+  }
+
+  bool get _originCurrent =>
+      mounted &&
+      (_transition?.isCurrent ?? true) &&
+      FirebaseAuth.instance.currentUser?.uid == _ownerUid;
+  bool get _sameHandoffIdentity {
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    return mounted &&
+        (uid == _ownerUid || _registeredUid != null && uid == _registeredUid);
+  }
+
+  bool get _handoffCurrent =>
+      _sameHandoffIdentity && (_transition?.isCurrent ?? true);
+  static const _sessionChanged = ApiException(
+    statusCode: 401,
+    message: 'Your registration session changed. Please sign in again.',
+  );
+
   Future<bool> _handleVerify(BuildContext context, String code) async {
+    _transition = null;
     try {
-      final email = await ApiClient.instance.registerCitizen(
-        fullName: widget.fullName,
-        phone: widget.phone,
-        password: widget.password,
-        otp: code,
-      );
-      await FirebaseAuth.instance.signInWithEmailAndPassword(
-        email: email,
-        password: widget.password,
-      );
-      final idToken = await FirebaseAuth.instance.currentUser?.getIdToken();
-      if (idToken == null) throw Exception('No ID token after registration');
-      final syncedUser = await ApiClient.instance.syncUser(idToken: idToken);
-      ProfileCrudService.instance.loadSignedInUser(syncedUser);
-      await MockAuthService().selectRole(AppRole.citizen);
-      await _configurePushNotifications();
-      await ReportCrudService.instance.refresh();
-      if (!context.mounted) return true;
-      Navigator.of(
-        context,
-      ).pushNamedAndRemoveUntil(AppRoutes.citizenDashboard, (_) => false);
-      return true;
-    } on ApiException catch (error) {
+      return await AuthTransitions.instance.run<bool>((transition) async {
+        _transition = transition;
+        if (!_originCurrent) throw _sessionChanged;
+        final currentUser = FirebaseAuth.instance.currentUser;
+        final guestIdToken = await currentUser?.getIdToken();
+        if (!_originCurrent ||
+            _ownerUid != null &&
+                (guestIdToken == null || guestIdToken.isEmpty)) {
+          throw _sessionChanged;
+        }
+        final registered = await ApiClient.instance.registerCitizen(
+          fullName: widget.fullName,
+          phone: widget.phone,
+          password: widget.password,
+          otp: code,
+          guestIdToken: guestIdToken,
+          expectedUid: _ownerUid,
+        );
+        if (!_originCurrent) throw _sessionChanged;
+        _registeredUid = registered.firebaseUid;
+        if (_ownerUid != null && _registeredUid != _ownerUid) {
+          throw const ApiException(
+            statusCode: 502,
+            message:
+                'Guest registration identity could not be verified. Please sign in again.',
+          );
+        }
+        _accountCreated = true;
+        final session = await widget.sessions.signIn(
+          phone: widget.phone,
+          password: widget.password,
+          expectedUid: _registeredUid,
+          isCurrent: () => _handoffCurrent,
+        );
+        if (!_handoffCurrent) throw _sessionChanged;
+        final role = await _activatePasswordSession(
+          session,
+          transition: transition,
+        );
+        if (!_handoffCurrent) throw _sessionChanged;
+        await AppCacheService.instance.setKeepSignedIn(false);
+        if (!_handoffCurrent) throw _sessionChanged;
+        if (!context.mounted) {
+          transition.cancel();
+          throw const AuthTransitionInterrupted();
+        }
+        unawaited(SessionDataService.refreshForRole(role));
+        _completeSignIn(context);
+        unawaited(_finishPostLoginNotifications());
+        return true;
+      }, onFailure: clearFailedAuthTransition);
+    } catch (error) {
+      if (!mounted) return true;
+      final transition = _transition;
+      if (transition == null) {
+        throw const ApiException(
+          statusCode: 503,
+          message: 'A session change is in progress. Please wait.',
+        );
+      }
+      if (!transition.isLatest ||
+          !_sameHandoffIdentity && !transition.cleanedOwned) {
+        throw _sessionChanged;
+      }
+      if (_accountCreated) {
+        if (!await _endOwnedSessionForUi(transition)) return true;
+        if (context.mounted) {
+          Navigator.of(
+            context,
+          ).pushNamedAndRemoveUntil(AppRoutes.login, (_) => false);
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Your account was created. Sign in to continue.'),
+            ),
+          );
+        }
+        return true;
+      }
+      if (error is! ApiException) rethrow;
       if (error.statusCode == 409) {
-        // The OTP itself was correct — this phone number already has an
-        // account (e.g. it was provisioned as staff, or registered
-        // earlier). No amount of retrying the code can ever succeed here,
-        // so send the user back to fix the phone number instead of
-        // leaving them stuck on a misleading "Incorrect Code" retry loop.
         if (context.mounted) {
           Navigator.of(context).pop();
           ScaffoldMessenger.of(
@@ -1035,18 +1695,18 @@ class _RegistrationOtpRouteState extends State<_RegistrationOtpRoute> {
         }
         return true;
       }
-      // A real wrong/expired code — the screen's own inline error covers it.
+      if (error.statusCode != 400) rethrow;
       return false;
     }
   }
 
-  Future<void> _handleResend() async {
-    try {
-      await ApiClient.instance.sendRegistrationOtp(widget.phone);
-    } on ApiException {
-      // The screen's own resend-cooldown UI already covers the retry —
-      // nothing else actionable to surface here.
+  Future<DateTime?> _handleResend() {
+    if (!mounted ||
+        FirebaseAuth.instance.currentUser?.uid != _ownerUid ||
+        _transition?.isLatest == false) {
+      return Future.error(_sessionChanged);
     }
+    return ApiClient.instance.sendRegistrationOtp(widget.phone);
   }
 
   @override
@@ -1054,6 +1714,7 @@ class _RegistrationOtpRouteState extends State<_RegistrationOtpRoute> {
     return OtpVerificationScreen(
       phoneNumber: widget.phone,
       purpose: OtpPurpose.registration,
+      expiresAt: widget.expiresAt,
       onBack: () => Navigator.of(context).maybePop(),
       onVerify: (code) => _handleVerify(context, code),
       onResend: _handleResend,
@@ -1065,9 +1726,10 @@ void _completeSignIn(BuildContext context) {
   final auth = MockAuthService();
   final routeName = _routeForRole(auth.getCurrentRole());
   if (routeName == null) {
-    Navigator.of(
-      context,
-    ).pushNamedAndRemoveUntil(AppRoutes.testRoleSelector, (_) => false);
+    Navigator.of(context).pushNamedAndRemoveUntil(
+      kDebugMode ? AppRoutes.testRoleSelector : AppRoutes.login,
+      (_) => false,
+    );
     return;
   }
   if (auth.mustChangePasswordOnFirstLogin()) {
@@ -1079,45 +1741,61 @@ void _completeSignIn(BuildContext context) {
   Navigator.of(context).pushNamedAndRemoveUntil(routeName, (_) => false);
 }
 
-void _startForgotPasswordOtp(BuildContext context, String phoneNumber) {
+void _startForgotPasswordOtp(
+  BuildContext context,
+  String phoneNumber,
+  DateTime? expiresAt,
+  PasswordChangeSession session,
+) {
+  if (!context.mounted || !session.isCurrent) return;
   Navigator.of(context).push(
     MaterialPageRoute<void>(
       builder: (context) => OtpVerificationScreen(
         phoneNumber: phoneNumber,
         purpose: OtpPurpose.forgotPassword,
+        expiresAt: expiresAt,
         onBack: () => Navigator.of(context).maybePop(),
-        onResend: () => ApiClient.instance.sendForgotPasswordOtp(phoneNumber),
+        onResend: () async {
+          session.check();
+          final expiry = await ApiClient.instance.sendForgotPasswordOtp(
+            phoneNumber,
+          );
+          session.check();
+          return expiry;
+        },
         onVerify: (code) async {
           late final String resetToken;
           try {
+            session.check();
             resetToken = await ApiClient.instance.verifyPasswordResetOtp(
               phone: phoneNumber,
               otp: code,
             );
-          } on ApiException {
-            return false;
+            session.check();
+          } on ApiException catch (error) {
+            if (error.statusCode == 400) return false;
+            rethrow;
           }
-          if (!context.mounted) return false;
+          if (!context.mounted || !session.isCurrent) return false;
           Navigator.of(context).pushReplacement(
             MaterialPageRoute<void>(
               builder: (passwordContext) => SetNewPasswordScreen(
                 purpose: SetNewPasswordPurpose.forgotPassword,
                 onBack: () => Navigator.of(passwordContext).maybePop(),
                 onSaved: (newPassword) async {
-                  final navigator = Navigator.of(passwordContext);
-                  try {
-                    await ApiClient.instance.resetPassword(
-                      phone: phoneNumber,
-                      resetToken: resetToken,
-                      newPassword: newPassword,
-                    );
-                  } on ApiException {
-                    return false;
-                  }
-                  navigator.pushNamedAndRemoveUntil(
-                    AppRoutes.login,
-                    (_) => false,
+                  final ownsCompletion = await session.savePassword(
+                    phone: phoneNumber,
+                    resetToken: resetToken,
+                    newPassword: newPassword,
                   );
+                  if (!ownsCompletion ||
+                      !passwordContext.mounted ||
+                      !session.isCurrent) {
+                    return true;
+                  }
+                  Navigator.of(
+                    passwordContext,
+                  ).pushNamedAndRemoveUntil(AppRoutes.login, (_) => false);
                   return true;
                 },
               ),
@@ -1139,73 +1817,241 @@ class _ForgotPasswordRoute extends StatefulWidget {
 
 class _ForgotPasswordRouteState extends State<_ForgotPasswordRoute> {
   ForgotPasswordViewState _state = ForgotPasswordViewState.ready;
+  String? _errorMessage;
 
   Future<void> _send(String phone) async {
-    setState(() => _state = ForgotPasswordViewState.loading);
+    final session = PasswordChangeSession();
+    setState(() {
+      _state = ForgotPasswordViewState.loading;
+      _errorMessage = null;
+    });
     try {
-      await ApiClient.instance.sendForgotPasswordOtp(phone);
+      session.check();
+      final expiresAt = await ApiClient.instance.sendForgotPasswordOtp(phone);
+      session.check();
       if (!mounted) return;
-      _startForgotPasswordOtp(context, phone);
+      _startForgotPasswordOtp(context, phone, expiresAt, session);
       setState(() => _state = ForgotPasswordViewState.ready);
     } on ApiException catch (error) {
       if (!mounted) return;
-      setState(
-        () => _state = error.statusCode == 404
+      setState(() {
+        _state = error.statusCode == 404
             ? ForgotPasswordViewState.phoneNotFound
-            : ForgotPasswordViewState.recoveryError,
-      );
+            : ForgotPasswordViewState.recoveryError;
+        _errorMessage = error.statusCode == 404
+            ? null
+            : authFailureMessage(
+                error,
+                fallback: 'Could not request a reset code. Please try again.',
+              );
+      });
     }
   }
 
   @override
   Widget build(BuildContext context) => ForgotPasswordScreen(
     state: _state,
+    errorMessage: _errorMessage,
     onBack: () => Navigator.of(context).maybePop(),
     onSendCode: _send,
     onBackToLogin: () => Navigator.of(context).maybePop(),
   );
 }
 
-Widget _forcedPasswordReset(BuildContext context) {
+Widget _forcedPasswordReset(
+  BuildContext context,
+  PasswordSessionService sessions,
+) {
   return SetNewPasswordScreen(
     purpose: SetNewPasswordPurpose.firstLogin,
     onSaved: (newPassword) async {
-      final idToken = await FirebaseAuth.instance.currentUser?.getIdToken();
-      if (idToken == null) return false;
+      AuthTransitionLease? transition;
+      var passwordSaved = false;
       try {
-        await ApiClient.instance.changePassword(
-          idToken: idToken,
-          newPassword: newPassword,
-        );
-      } on ApiException {
-        return false;
+        return await AuthTransitions.instance.run<bool>((lease) async {
+          transition = lease;
+          void check() {
+            if (!context.mounted) lease.cancel();
+            lease.check();
+          }
+
+          check();
+          final user = FirebaseAuth.instance.currentUser;
+          if (user == null) return false;
+          final token = await user.getIdToken();
+          check();
+          if (token == null) return false;
+          final current = await ApiClient.instance.syncUser(idToken: token);
+          check();
+          if (current.firebaseUid != user.uid ||
+              !current.active ||
+              current.isGuest ||
+              !current.mustChangePassword) {
+            throw const ApiException(
+              statusCode: 403,
+              message: 'Account verification changed. Please sign in again.',
+            );
+          }
+          final phone = current.phone;
+          if (phone == null || phone.isEmpty) return false;
+          late final PasswordSession renewed;
+          try {
+            renewed = await sessions.completeFirstLogin(
+              uid: user.uid,
+              phone: phone,
+              idToken: token,
+              newPassword: newPassword,
+              isCurrent: () =>
+                  context.mounted &&
+                  lease.isCurrent &&
+                  FirebaseAuth.instance.currentUser?.uid == user.uid,
+            );
+          } on PasswordChangedSignInRequired {
+            passwordSaved = true;
+            lease.requireCleanupFor(user.uid, endSdkSession: true);
+            rethrow;
+          }
+          passwordSaved = true;
+          lease.requireCleanupFor(user.uid, endSdkSession: true);
+          check();
+          final role = await _activatePasswordSession(
+            renewed,
+            transition: lease,
+          );
+          check();
+          if (!context.mounted) {
+            lease.cancel();
+            throw const AuthTransitionInterrupted();
+          }
+          unawaited(SessionDataService.refreshForRole(role));
+          _completeSignIn(context);
+          return true;
+        }, onFailure: clearFailedAuthTransition);
+      } catch (_) {
+        if (!context.mounted) return true;
+        final lease = transition;
+        if (lease == null) return false;
+        if (!lease.isLatest) return true;
+        if (!passwordSaved) return false;
+        if (await _endOwnedSessionForUi(lease) && context.mounted) {
+          Navigator.of(
+            context,
+          ).pushNamedAndRemoveUntil(AppRoutes.login, (_) => false);
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text(
+                'Your password was changed. Sign in with the new password.',
+              ),
+            ),
+          );
+        }
+        return true;
       }
-      final auth = MockAuthService();
-      await auth.clearMustChangePasswordOnFirstLogin();
-      if (!context.mounted) return true;
-      Navigator.of(context).pushNamedAndRemoveUntil(
-        _routeForRole(auth.getCurrentRole()) ?? AppRoutes.testRoleSelector,
-        (_) => false,
-      );
-      return true;
     },
   );
 }
 
-Future<void> _finishChangePassword(BuildContext context) async {
-  await FirebaseAuth.instance.signOut();
-  await MockAuthService().clearUser();
-  if (!context.mounted) return;
-  Navigator.of(context).pushNamedAndRemoveUntil(AppRoutes.login, (_) => false);
+Widget _biometricLock(BuildContext context) {
+  return BioLockScreen(
+    onAuthenticated: () {
+      final navigator = Navigator.of(context);
+      final step = AppCacheService.instance.activeReportStep;
+      navigator.pushNamedAndRemoveUntil(
+        _routeForRole(MockAuthService().getCurrentRole()) ?? AppRoutes.login,
+        (_) => false,
+      );
+      _resumeCitizenDraft(navigator, step);
+    },
+    onLogOut: () => signOut(context),
+  );
 }
 
-Future<void> _signOut(BuildContext context) async {
-  await FirebaseAuth.instance.signOut();
-  await MockAuthService().clearUser();
-  if (!context.mounted) return;
-  Navigator.of(
-    context,
-  ).pushNamedAndRemoveUntil(AppRoutes.welcome, (_) => false);
+/// Real Firebase Anonymous Auth session (not just "push the dashboard
+/// with no session at all") — this is what lets a guest actually submit
+/// and track reports via the same authenticated API every real citizen
+/// uses, and what makes /citizen-register's guest-upgrade path (same
+/// UID, same rows, reports carry over) possible later if they register.
+Future<void> _continueAsGuest(BuildContext context) async {
+  AuthTransitionLease? transition;
+  try {
+    await AuthTransitions.instance.run<void>((lease) async {
+      transition = lease;
+      void check() {
+        if (!context.mounted) lease.cancel();
+        lease.check();
+      }
+
+      check();
+      final originalUid = FirebaseAuth.instance.currentUser?.uid;
+      final credential = await FirebaseAuth.instance.signInAnonymously();
+      final user = credential.user;
+      if (user == null) {
+        throw const ApiException(
+          statusCode: 503,
+          message: 'Guest session could not be verified.',
+        );
+      }
+      if (user.uid != originalUid) lease.recordSdkUser(user.uid);
+      check();
+      final token = await user.getIdToken();
+      check();
+      if (token == null) {
+        throw const ApiException(
+          statusCode: 503,
+          message: 'Guest session could not be verified.',
+        );
+      }
+      final synced = await ApiClient.instance.syncUser(idToken: token);
+      check();
+      if (synced.firebaseUid != user.uid ||
+          synced.role != 'CITIZEN' ||
+          !synced.active) {
+        throw const ApiException(
+          statusCode: 403,
+          message: 'Guest account could not be verified.',
+        );
+      }
+      await _activateVerifiedSession(user.uid, synced, transition: lease);
+      check();
+      if (!context.mounted) {
+        lease.cancel();
+        throw const AuthTransitionInterrupted();
+      }
+      Navigator.of(context).pushNamed(
+        synced.mustChangePassword
+            ? AppRoutes.forcePasswordReset
+            : AppRoutes.citizenDashboard,
+      );
+    }, onFailure: clearFailedAuthTransition);
+  } catch (error) {
+    if (!context.mounted || transition?.isLatest == false) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          error is AuthTransitionBusy
+              ? 'A session change is in progress. Please wait.'
+              : 'Could not continue as guest. Please try again.',
+        ),
+      ),
+    );
+  }
+}
+
+Future<void> _finishChangePassword(
+  BuildContext context,
+  PasswordChangeSession session,
+) async {
+  if (!context.mounted || !session.isCurrent) return;
+  final transitions = AuthTransitions.instance;
+  final closing = endSession();
+  final revision = transitions.revision;
+  await closing;
+  if (!context.mounted ||
+      transitions.revision != revision ||
+      transitions.isBusy) {
+    return;
+  }
+  Navigator.of(context).pushNamedAndRemoveUntil(AppRoutes.login, (_) => false);
 }
 
 /// Kept as a layout seam for the role dashboard builders and widget tests;
@@ -1229,7 +2075,7 @@ void _pushAdminUserDetails(BuildContext context, AdminUserItem user) {
   Navigator.of(context).pushNamed(route, arguments: user);
 }
 
-AdminUserItem _adminUserFromSettings(RouteSettings? settings) {
+AdminUserItem? _adminUserFromSettings(RouteSettings? settings) {
   final argument = settings?.arguments;
   if (argument is AdminUserItem) return argument;
 
@@ -1241,7 +2087,7 @@ AdminUserItem _adminUserFromSettings(RouteSettings? settings) {
       if (user.userId == userId) return user;
     }
   }
-  return users.first;
+  return users.isEmpty ? null : users.first;
 }
 
 void _pushMinistryMunicipalityDetail(
@@ -1255,11 +2101,11 @@ void _pushMinistryMunicipalityDetail(
   Navigator.of(context).pushNamed(route, arguments: municipality);
 }
 
-RegionalLeaderItem _regionalLeaderFromSettings(RouteSettings? settings) {
+RegionalLeaderItem? _regionalLeaderFromSettings(RouteSettings? settings) {
   final argument = settings?.arguments;
   if (argument is RegionalLeaderItem) return argument;
 
-  final leaders = MunicipalPerformanceData.mock().regionalLeaders;
+  final leaders = MinistryDataDirectory.instance.performance.regionalLeaders;
   final uri = Uri.tryParse(settings?.name ?? '');
   final name = uri?.queryParameters['name'];
   if (name != null) {
@@ -1267,7 +2113,7 @@ RegionalLeaderItem _regionalLeaderFromSettings(RouteSettings? settings) {
       if (leader.name == name) return leader;
     }
   }
-  return leaders.first;
+  return leaders.isEmpty ? null : leaders.first;
 }
 
 void _pushAdminMaintenanceTeamDetails(
@@ -1308,10 +2154,25 @@ MaintenanceTeam? _maintenanceTeamFromSettings(
     if (team != null) return team;
   }
   if (optional) return null;
-  return MaintenanceTeamDirectory.instance.teams.value.first;
+  final teams = MaintenanceTeamDirectory.instance.teams.value;
+  return teams.isEmpty ? null : teams.first;
 }
 
 Widget _adminDashboard(BuildContext context) {
+  if (Firebase.apps.isNotEmpty) {
+    return AdminOverviewScreen(
+      onUsers: () => _replaceWith(context, AppRoutes.adminUserManagement),
+      onTeams: () =>
+          Navigator.of(context).pushNamed(AppRoutes.adminMaintenanceTeams),
+      onActivity: () => _replaceWith(context, AppRoutes.adminSystemActivity),
+      onAlerts: () => Navigator.of(context).pushNamed(AppRoutes.adminAlerts),
+      onRoles: () =>
+          Navigator.of(context).pushNamed(AppRoutes.adminRoleManagement),
+      onSettings: () => _replaceWith(context, AppRoutes.adminSystemSettings),
+      onProfile: () => Navigator.of(context).pushNamed(AppRoutes.adminProfile),
+      onNotifications: () => _openAdminNotifications(context),
+    );
+  }
   return ValueListenableBuilder(
     valueListenable: AdminSystemActivityDirectory.instance.health,
     builder: (context, health, _) => _withSwitchRoleButton(
@@ -1378,7 +2239,49 @@ Widget _adminCreateUser(BuildContext context) {
   );
 }
 
-Widget _adminUserDetails(BuildContext context, AdminUserItem user) {
+Widget _missingRouteRecord(
+  BuildContext context, {
+  required String title,
+  required String returnRoute,
+}) {
+  return Scaffold(
+    appBar: AppBar(
+      leading: BackButton(
+        onPressed: () => _popOrReplaceWith(context, returnRoute),
+      ),
+      title: Text(title),
+    ),
+    body: Center(
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.lg),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              'This item is no longer available.',
+              style: Theme.of(context).textTheme.titleMedium,
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: AppSpacing.md),
+            FilledButton(
+              onPressed: () => _replaceWith(context, returnRoute),
+              child: const Text('Go back'),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+Widget _adminUserDetails(BuildContext context, AdminUserItem? user) {
+  if (user == null) {
+    return _missingRouteRecord(
+      context,
+      title: 'User not found',
+      returnRoute: AppRoutes.adminUserManagement,
+    );
+  }
   return AdminUserDetailsScreen(
     user: user,
     onNavigateToDashboard: () =>
@@ -1445,8 +2348,15 @@ Widget _adminMaintenanceTeamForm(BuildContext context, MaintenanceTeam? team) {
 
 Widget _adminMaintenanceTeamDetails(
   BuildContext context,
-  MaintenanceTeam team,
+  MaintenanceTeam? team,
 ) {
+  if (team == null) {
+    return _missingRouteRecord(
+      context,
+      title: 'Team not found',
+      returnRoute: AppRoutes.adminMaintenanceTeams,
+    );
+  }
   return AdminMaintenanceTeamDetailsScreen(
     team: team,
     onNavigateToDashboard: () =>
@@ -1499,30 +2409,42 @@ Widget _adminSystemActivity(BuildContext context) {
     animation: Listenable.merge([
       AdminSystemActivityDirectory.instance.items,
       AdminSystemActivityDirectory.instance.health,
+      AdminSystemActivityDirectory.instance.loading,
+      AdminSystemActivityDirectory.instance.error,
     ]),
-    builder: (context, _) => AdminSystemActivityScreen(
-      items: AdminSystemActivityDirectory.instance.hasLiveSnapshot
-          ? AdminSystemActivityDirectory.instance.items.value
-          : null,
-      healthStats: AdminSystemActivityDirectory.instance.health.value,
-      onRefresh: AdminSystemActivityDirectory.instance.refresh,
-      // Both tiers reach a real loaded feed — an assembly Admin's own is
-      // scoped down to their jurisdiction and drops the health stats, both
-      // handled inside the screen itself via AdminSession. See
-      // AdminSystemActivityScreen's own doc comment.
-      onNavigateToDashboard: () =>
-          _replaceWith(context, AppRoutes.adminDashboard),
-      onNavigateToUsers: () =>
-          _replaceWith(context, AppRoutes.adminUserManagement),
-      onNavigateToRoles: () =>
-          Navigator.of(context).pushNamed(AppRoutes.adminRoleManagement),
-      onNavigateToSettings: () =>
-          _replaceWith(context, AppRoutes.adminSystemSettings),
-      onNavigateToMaintenanceTeams: () =>
-          Navigator.of(context).pushNamed(AppRoutes.adminMaintenanceTeams),
-      onOpenProfile: () =>
-          Navigator.of(context).pushNamed(AppRoutes.adminProfile),
-    ),
+    builder: (context, _) {
+      final directory = AdminSystemActivityDirectory.instance;
+      return AdminSystemActivityScreen(
+        repository: AdminActivityRepository(),
+        initialState: directory.hasLiveSnapshot
+            ? directory.items.value.isEmpty
+                  ? AdminSystemActivityViewState.empty
+                  : AdminSystemActivityViewState.loaded
+            : directory.error.value != null
+            ? AdminSystemActivityViewState.error
+            : AdminSystemActivityViewState.loading,
+        items: directory.items.value,
+        healthStats: directory.health.value,
+        onRefresh: AdminSystemActivityDirectory.instance.refresh,
+        // Both tiers reach a real loaded feed — an assembly Admin's own is
+        // scoped down to their jurisdiction and drops the health stats, both
+        // handled inside the screen itself via AdminSession. See
+        // AdminSystemActivityScreen's own doc comment.
+        onNavigateToDashboard: () =>
+            _replaceWith(context, AppRoutes.adminDashboard),
+        onNavigateToUsers: () =>
+            _replaceWith(context, AppRoutes.adminUserManagement),
+        onNavigateToRoles: () =>
+            Navigator.of(context).pushNamed(AppRoutes.adminRoleManagement),
+        onNavigateToSettings: () =>
+            _replaceWith(context, AppRoutes.adminSystemSettings),
+        onNavigateToMaintenanceTeams: () =>
+            Navigator.of(context).pushNamed(AppRoutes.adminMaintenanceTeams),
+        onOpenProfile: () =>
+            Navigator.of(context).pushNamed(AppRoutes.adminProfile),
+        onNotificationsTap: () => _openAdminNotifications(context),
+      );
+    },
   );
 }
 
@@ -1565,51 +2487,96 @@ Widget _adminSystemSettings(BuildContext context) {
 }
 
 Widget _adminProfile(BuildContext context) {
-  final currentUser = AdminUserDirectory.instance.currentUser;
-  return admin.AdminProfileScreen(
-    initialData: currentUser == null ? null : adminProfileFromUser(currentUser),
-    onSaveProfile: (fullName) async {
-      try {
-        final token = await FirebaseAuth.instance.currentUser?.getIdToken();
-        if (token == null) return false;
-        await ApiClient.instance.updateProfile(
-          idToken: token,
-          fullName: fullName,
-        );
-        await AdminUserDirectory.instance.refresh();
-        return true;
-      } catch (_) {
-        return false;
-      }
+  final directory = AdminUserDirectory.instance;
+  return AnimatedBuilder(
+    animation: Listenable.merge([
+      directory.users,
+      directory.loading,
+      directory.error,
+    ]),
+    builder: (context, _) {
+      final currentUser = directory.currentUser;
+      return admin.AdminProfileScreen(
+        initialData: currentUser == null
+            ? null
+            : adminProfileFromUser(currentUser),
+        initialState: currentUser != null
+            ? admin.AdminProfileViewState.loaded
+            : directory.error.value != null
+            ? admin.AdminProfileViewState.error
+            : admin.AdminProfileViewState.loading,
+        onRetry: directory.refresh,
+        onSaveProfile: (fullName) async {
+          final scope = SessionScope.capture();
+          try {
+            scope.check();
+            final token = await FirebaseAuth.instance.currentUser?.getIdToken();
+            scope.check();
+            if (token == null) return false;
+            final saved = await ApiClient.instance.updateProfile(
+              idToken: token,
+              fullName: fullName,
+            );
+            scope.check();
+            await directory.refresh();
+            if (!scope.isCurrent) return false;
+            if (saved['id'] == directory.currentApiUserId &&
+                saved['fullName'] is String) {
+              AdminSession.instance.updateDashboardName(
+                saved['fullName'] as String,
+              );
+            }
+            return true;
+          } catch (_) {
+            return false;
+          }
+        },
+        onNavigateToDashboard: () =>
+            _replaceWith(context, AppRoutes.adminDashboard),
+        onNavigateToUsers: () =>
+            _replaceWith(context, AppRoutes.adminUserManagement),
+        onNavigateToRoles: () =>
+            Navigator.of(context).pushNamed(AppRoutes.adminRoleManagement),
+        onNavigateToSettings: () =>
+            _replaceWith(context, AppRoutes.adminSystemSettings),
+        onNavigateToActivity: () =>
+            _replaceWith(context, AppRoutes.adminSystemActivity),
+        onChangePassword: () =>
+            Navigator.of(context).pushNamed(AppRoutes.changePassword),
+        onAbout: () => Navigator.of(context).pushNamed(AppRoutes.about),
+        onNavigateToMaintenanceTeams: () =>
+            Navigator.of(context).pushNamed(AppRoutes.adminMaintenanceTeams),
+        onBack: () => _popOrReplaceWith(context, AppRoutes.adminDashboard),
+        onNotificationsTap: () => _openAdminNotifications(context),
+        onSignOut: () => signOut(context),
+      );
     },
-    onNavigateToDashboard: () =>
-        _replaceWith(context, AppRoutes.adminDashboard),
-    onNavigateToUsers: () =>
-        _replaceWith(context, AppRoutes.adminUserManagement),
-    onNavigateToRoles: () =>
-        Navigator.of(context).pushNamed(AppRoutes.adminRoleManagement),
-    onNavigateToSettings: () =>
-        _replaceWith(context, AppRoutes.adminSystemSettings),
-    onNavigateToActivity: () =>
-        _replaceWith(context, AppRoutes.adminSystemActivity),
-    onChangePassword: () =>
-        Navigator.of(context).pushNamed(AppRoutes.changePassword),
-    onNavigateToMaintenanceTeams: () =>
-        Navigator.of(context).pushNamed(AppRoutes.adminMaintenanceTeams),
-    onNotificationsTap: () => _openAdminNotifications(context),
-    onSignOut: () => _signOut(context),
   );
 }
 
 Widget _ministryDashboard(BuildContext context) {
-  return ValueListenableBuilder<List<IncomingReportItem>>(
-    valueListenable: MunicipalReportDirectory.instance.reports,
-    builder: (context, _, _) => _withSwitchRoleButton(
+  final directory = MinistryDataDirectory.instance;
+  return AnimatedBuilder(
+    animation: Listenable.merge([
+      MunicipalReportDirectory.instance.reports,
+      directory.state,
+      directory.revision,
+    ]),
+    builder: (context, _) => _withSwitchRoleButton(
       context,
       MinistryDashboardScreen(
-        data: Firebase.apps.isEmpty || FirebaseAuth.instance.currentUser == null
+        initialState: switch (directory.state.value) {
+          MinistryDataDirectoryState.loading =>
+            MinistryDashboardViewState.loading,
+          MinistryDataDirectoryState.loaded when directory.hasLiveSnapshot =>
+            MinistryDashboardViewState.loaded,
+          _ => MinistryDashboardViewState.error,
+        },
+        data: directory.hasLiveSnapshot ? directory.dashboard : null,
+        onRefresh:
+            Firebase.apps.isEmpty || FirebaseAuth.instance.currentUser == null
             ? null
-            : MinistryDataDirectory.instance.dashboard,
+            : MinistryDataDirectory.instance.refresh,
         onNavigateToAnalytics: () =>
             _replaceWith(context, AppRoutes.ministryAnalytics),
         onNavigateToMunicipalities: () =>
@@ -1628,16 +2595,27 @@ Widget _ministryDashboard(BuildContext context) {
 }
 
 Widget _ministryAnalytics(BuildContext context) {
-  return ValueListenableBuilder<List<IncomingReportItem>>(
-    valueListenable: MunicipalReportDirectory.instance.reports,
-    builder: (context, _, _) => MinistryAnalyticsScreen(
-      data: Firebase.apps.isEmpty || FirebaseAuth.instance.currentUser == null
-          ? null
-          : MinistryDataDirectory.instance.analytics,
-      dataForRange:
+  final directory = MinistryDataDirectory.instance;
+  return AnimatedBuilder(
+    animation: Listenable.merge([
+      MunicipalReportDirectory.instance.reports,
+      directory.state,
+      directory.revision,
+    ]),
+    builder: (context, _) => MinistryAnalyticsScreen(
+      initialState: switch (directory.state.value) {
+        MinistryDataDirectoryState.loading =>
+          MinistryAnalyticsViewState.loading,
+        MinistryDataDirectoryState.loaded when directory.hasLiveSnapshot =>
+          MinistryAnalyticsViewState.loaded,
+        _ => MinistryAnalyticsViewState.error,
+      },
+      data: directory.hasLiveSnapshot ? directory.analytics : null,
+      dataForRange: directory.hasLiveSnapshot ? directory.analyticsFor : null,
+      onRefresh:
           Firebase.apps.isEmpty || FirebaseAuth.instance.currentUser == null
           ? null
-          : MinistryDataDirectory.instance.analyticsFor,
+          : directory.refresh,
       onNavigateToDashboard: () =>
           _replaceWith(context, AppRoutes.ministryDashboard),
       onNavigateToMunicipalities: () =>
@@ -1655,12 +2633,26 @@ Widget _ministryAnalytics(BuildContext context) {
 }
 
 Widget _ministryMunicipalPerformance(BuildContext context) {
-  return ValueListenableBuilder<List<IncomingReportItem>>(
-    valueListenable: MunicipalReportDirectory.instance.reports,
-    builder: (context, _, _) => MinistryMunicipalPerformanceScreen(
-      data: Firebase.apps.isEmpty || FirebaseAuth.instance.currentUser == null
+  final directory = MinistryDataDirectory.instance;
+  return AnimatedBuilder(
+    animation: Listenable.merge([
+      MunicipalReportDirectory.instance.reports,
+      directory.state,
+      directory.revision,
+    ]),
+    builder: (context, _) => MinistryMunicipalPerformanceScreen(
+      initialState: switch (directory.state.value) {
+        MinistryDataDirectoryState.loading =>
+          MinistryMunicipalPerformanceViewState.loading,
+        MinistryDataDirectoryState.loaded when directory.hasLiveSnapshot =>
+          MinistryMunicipalPerformanceViewState.loaded,
+        _ => MinistryMunicipalPerformanceViewState.error,
+      },
+      data: directory.hasLiveSnapshot ? directory.performance : null,
+      onRefresh:
+          Firebase.apps.isEmpty || FirebaseAuth.instance.currentUser == null
           ? null
-          : MinistryDataDirectory.instance.performance,
+          : directory.refresh,
       onNavigateToDashboard: () =>
           _replaceWith(context, AppRoutes.ministryDashboard),
       onNavigateToAnalytics: () =>
@@ -1679,8 +2671,15 @@ Widget _ministryMunicipalPerformance(BuildContext context) {
 
 Widget _ministryMunicipalityDetail(
   BuildContext context,
-  RegionalLeaderItem municipality,
+  RegionalLeaderItem? municipality,
 ) {
+  if (municipality == null) {
+    return _missingRouteRecord(
+      context,
+      title: 'Municipality not found',
+      returnRoute: AppRoutes.ministryMunicipalPerformance,
+    );
+  }
   return MinistryMunicipalityDetailScreen(
     municipality: municipality,
     onBack: () => Navigator.of(context).maybePop(),
@@ -1688,12 +2687,25 @@ Widget _ministryMunicipalityDetail(
 }
 
 Widget _ministryReports(BuildContext context) {
-  return ValueListenableBuilder<List<IncomingReportItem>>(
-    valueListenable: MunicipalReportDirectory.instance.reports,
-    builder: (context, _, _) => MinistryReportsScreen(
-      data: Firebase.apps.isEmpty || FirebaseAuth.instance.currentUser == null
+  final directory = MinistryDataDirectory.instance;
+  return AnimatedBuilder(
+    animation: Listenable.merge([
+      MunicipalReportDirectory.instance.reports,
+      directory.state,
+      directory.revision,
+    ]),
+    builder: (context, _) => MinistryReportsScreen(
+      initialState: switch (directory.state.value) {
+        MinistryDataDirectoryState.loading => MinistryReportsViewState.loading,
+        MinistryDataDirectoryState.loaded when directory.hasLiveSnapshot =>
+          MinistryReportsViewState.loaded,
+        _ => MinistryReportsViewState.error,
+      },
+      data: directory.hasLiveSnapshot ? directory.reportOverview : null,
+      onRefresh:
+          Firebase.apps.isEmpty || FirebaseAuth.instance.currentUser == null
           ? null
-          : MinistryDataDirectory.instance.reportOverview,
+          : directory.refresh,
       onNavigateToDashboard: () =>
           _replaceWith(context, AppRoutes.ministryDashboard),
       onNavigateToAnalytics: () =>
@@ -1711,21 +2723,33 @@ Widget _ministryReports(BuildContext context) {
 }
 
 Widget _ministryReportInsights(BuildContext context) {
-  return ValueListenableBuilder<List<IncomingReportItem>>(
-    valueListenable: MunicipalReportDirectory.instance.reports,
-    builder: (context, _, _) => MinistryReportInsightsScreen(
-      data: Firebase.apps.isEmpty || FirebaseAuth.instance.currentUser == null
+  final directory = MinistryDataDirectory.instance;
+  return AnimatedBuilder(
+    animation: Listenable.merge([
+      MunicipalReportDirectory.instance.reports,
+      directory.state,
+      directory.revision,
+    ]),
+    builder: (context, _) => MinistryReportInsightsScreen(
+      initialState: switch (directory.state.value) {
+        MinistryDataDirectoryState.loading =>
+          MinistryReportInsightsViewState.loading,
+        MinistryDataDirectoryState.loaded when directory.hasLiveSnapshot =>
+          MinistryReportInsightsViewState.loaded,
+        _ => MinistryReportInsightsViewState.error,
+      },
+      data: directory.hasLiveSnapshot ? directory.insights : null,
+      dataForFilters: !directory.hasLiveSnapshot
           ? null
-          : MinistryDataDirectory.instance.insights,
-      dataForFilters:
+          : (dateRange, category, status) => directory.insightsFor(
+              dateRange: dateRange,
+              category: category,
+              status: status,
+            ),
+      onRefresh:
           Firebase.apps.isEmpty || FirebaseAuth.instance.currentUser == null
           ? null
-          : (dateRange, category, status) =>
-                MinistryDataDirectory.instance.insightsFor(
-                  dateRange: dateRange,
-                  category: category,
-                  status: status,
-                ),
+          : directory.refresh,
       onBack: () => _popOrReplaceWith(context, AppRoutes.ministryDashboard),
       onViewFocusSummary: () =>
           _replaceWith(context, AppRoutes.ministryMunicipalPerformance),
@@ -1741,20 +2765,24 @@ Widget _ministryProfile(BuildContext context) {
       onBack: () => _popOrReplaceWith(context, AppRoutes.ministryDashboard),
       onChangePassword: () =>
           Navigator.of(context).pushNamed(AppRoutes.changePassword),
+      onAbout: () => Navigator.of(context).pushNamed(AppRoutes.about),
       onNotificationsTap: () =>
           Navigator.of(context).pushNamed(AppRoutes.ministryNotifications),
-      onLogOut: () => _signOut(context),
+      onLogOut: () => signOut(context),
       onSaveProfile: (fullName) async {
+        final scope = SessionScope.capture();
         try {
+          scope.check();
           final token = await FirebaseAuth.instance.currentUser?.getIdToken();
+          scope.check();
           if (token == null) return false;
           final json = await ApiClient.instance.updateProfile(
             idToken: token,
             fullName: fullName,
           );
+          scope.check();
           MinistrySession.instance.updateProfile(
             fullName: json['fullName'] as String? ?? fullName,
-            avatarUrl: json['avatarUrl'] as String?,
           );
           return true;
         } catch (_) {
@@ -1780,6 +2808,14 @@ void _pushMunicipalReportReview(
   BuildContext context,
   IncomingReportItem report,
 ) {
+  if ([
+    ReportStatus.assigned,
+    ReportStatus.inProgress,
+    ReportStatus.pendingApproval,
+  ].contains(report.status)) {
+    _pushMunicipalReportProgress(context, report);
+    return;
+  }
   Navigator.of(context).pushNamed(
     _reportRoute(AppRoutes.municipalReportReview, report.referenceId),
     arguments: report,
@@ -1816,25 +2852,7 @@ void _pushMunicipalResolutionDetails(
   );
 }
 
-IncomingReportItem _incomingReportFromSettings(RouteSettings? settings) {
-  final argument = settings?.arguments;
-  if (argument is IncomingReportItem) return argument;
-
-  final directoryReports = MunicipalReportDirectory.instance.reports.value;
-  final reports = directoryReports.isNotEmpty
-      ? directoryReports
-      : IncomingReportItem.mock();
-  final uri = Uri.tryParse(settings?.name ?? '');
-  final reportId = uri?.queryParameters['reportId'];
-  if (reportId != null) {
-    for (final report in reports) {
-      if (report.referenceId == reportId) return report;
-    }
-  }
-  return reports.first;
-}
-
-IncomingReportItem _activeReportFromSettings(RouteSettings? settings) {
+IncomingReportItem? _incomingReportFromSettings(RouteSettings? settings) {
   final argument = settings?.arguments;
   if (argument is IncomingReportItem) return argument;
 
@@ -1846,20 +2864,14 @@ IncomingReportItem _activeReportFromSettings(RouteSettings? settings) {
       if (report.referenceId == reportId) return report;
     }
   }
-  return reports.first;
+  return reports.isEmpty ? null : reports.first;
 }
 
-ResolvedReportItem _resolvedReportFromSettings(RouteSettings? settings) {
+IncomingReportItem? _activeReportFromSettings(RouteSettings? settings) {
   final argument = settings?.arguments;
-  if (argument is ResolvedReportItem) return argument;
+  if (argument is IncomingReportItem) return argument;
 
-  final liveReports = MunicipalReportDirectory.instance.reports.value
-      .where((report) => report.status == ReportStatus.resolved)
-      .map(ResolvedReportItem.fromReport)
-      .toList();
-  final reports = liveReports.isNotEmpty
-      ? liveReports
-      : ResolvedReportItem.mock();
+  final reports = MunicipalReportDirectory.instance.reports.value;
   final uri = Uri.tryParse(settings?.name ?? '');
   final reportId = uri?.queryParameters['reportId'];
   if (reportId != null) {
@@ -1867,23 +2879,59 @@ ResolvedReportItem _resolvedReportFromSettings(RouteSettings? settings) {
       if (report.referenceId == reportId) return report;
     }
   }
-  return reports.first;
+  return reports.isEmpty ? null : reports.first;
+}
+
+ResolvedReportItem? _resolvedReportFromSettings(RouteSettings? settings) {
+  final argument = settings?.arguments;
+  if (argument is ResolvedReportItem) return argument;
+
+  final liveReports = MunicipalReportDirectory.instance.reports.value
+      .where((report) => report.status == ReportStatus.resolved)
+      .map(ResolvedReportItem.fromReport)
+      .toList();
+  final reports = liveReports;
+  final uri = Uri.tryParse(settings?.name ?? '');
+  final reportId = uri?.queryParameters['reportId'];
+  if (reportId != null) {
+    for (final report in reports) {
+      if (report.referenceId == reportId) return report;
+    }
+  }
+  return reports.isEmpty ? null : reports.first;
 }
 
 Widget _municipalDashboard(BuildContext context) {
-  return _withSwitchRoleButton(
-    context,
-    MunicipalDashboardScreen(
-      onNavigateToInbox: () => _replaceWith(context, AppRoutes.municipalInbox),
-      onNavigateToActiveReports: () =>
-          _replaceWith(context, AppRoutes.municipalActiveReports),
-      onNavigateToResolvedReports: () =>
-          _replaceWith(context, AppRoutes.municipalResolvedReports),
-      onProfileTap: () =>
-          Navigator.of(context).pushNamed(AppRoutes.municipalProfile),
-      onNotificationsTap: () =>
-          Navigator.of(context).pushNamed(AppRoutes.municipalNotifications),
-      onReportTap: (report) => _pushMunicipalReportReview(context, report),
+  final directory = MunicipalReportDirectory.instance;
+  return AnimatedBuilder(
+    animation: Listenable.merge([
+      directory.reports,
+      directory.loading,
+      directory.error,
+    ]),
+    builder: (context, _) => _withSwitchRoleButton(
+      context,
+      MunicipalDashboardScreen(
+        data: MunicipalDashboardData.current(),
+        initialState: directory.loading.value && !directory.hasLiveSnapshot
+            ? MunicipalDashboardViewState.loading
+            : directory.error.value != null && !directory.hasLiveSnapshot
+            ? MunicipalDashboardViewState.error
+            : directory.reports.value.isEmpty
+            ? MunicipalDashboardViewState.empty
+            : MunicipalDashboardViewState.loaded,
+        onNavigateToInbox: () =>
+            _replaceWith(context, AppRoutes.municipalInbox),
+        onNavigateToActiveReports: () =>
+            _replaceWith(context, AppRoutes.municipalActiveReports),
+        onNavigateToResolvedReports: () =>
+            _replaceWith(context, AppRoutes.municipalResolvedReports),
+        onProfileTap: () =>
+            Navigator.of(context).pushNamed(AppRoutes.municipalProfile),
+        onNotificationsTap: () =>
+            Navigator.of(context).pushNamed(AppRoutes.municipalNotifications),
+        onReportTap: (report) => _pushMunicipalReportReview(context, report),
+      ),
     ),
   );
 }
@@ -1934,7 +2982,17 @@ Widget _municipalResolvedReports(BuildContext context) {
   );
 }
 
-Widget _municipalReportReview(BuildContext context, IncomingReportItem report) {
+Widget _municipalReportReview(
+  BuildContext context,
+  IncomingReportItem? report,
+) {
+  if (report == null) {
+    return _missingRouteRecord(
+      context,
+      title: 'Report not found',
+      returnRoute: AppRoutes.municipalInbox,
+    );
+  }
   return MunicipalReportReviewScreen(
     referenceId: report.referenceId,
     status: report.status,
@@ -1945,7 +3003,17 @@ Widget _municipalReportReview(BuildContext context, IncomingReportItem report) {
   );
 }
 
-Widget _municipalVerification(BuildContext context, IncomingReportItem report) {
+Widget _municipalVerification(
+  BuildContext context,
+  IncomingReportItem? report,
+) {
+  if (report == null) {
+    return _missingRouteRecord(
+      context,
+      title: 'Report not found',
+      returnRoute: AppRoutes.municipalInbox,
+    );
+  }
   return MunicipalVerificationScreen(
     referenceId: report.referenceId,
     status: report.status,
@@ -1960,10 +3028,20 @@ Widget _municipalVerification(BuildContext context, IncomingReportItem report) {
   );
 }
 
-Widget _municipalAssignTeam(BuildContext context, IncomingReportItem report) {
+Widget _municipalAssignTeam(BuildContext context, IncomingReportItem? report) {
+  if (report == null) {
+    return _missingRouteRecord(
+      context,
+      title: 'Report not found',
+      returnRoute: AppRoutes.municipalInbox,
+    );
+  }
   return MunicipalAssignTeamScreen(
     referenceId: report.referenceId,
     status: report.status,
+    initialState: MaintenanceTeamDirectory.instance.teams.value.isEmpty
+        ? MunicipalAssignTeamViewState.empty
+        : MunicipalAssignTeamViewState.loaded,
     onBack: () => _popOrReplaceWith(context, AppRoutes.municipalVerification),
     onNavigateToDashboard: () =>
         _replaceWith(context, AppRoutes.municipalDashboard),
@@ -1972,8 +3050,15 @@ Widget _municipalAssignTeam(BuildContext context, IncomingReportItem report) {
 
 Widget _municipalReportProgress(
   BuildContext context,
-  IncomingReportItem report,
+  IncomingReportItem? report,
 ) {
+  if (report == null) {
+    return _missingRouteRecord(
+      context,
+      title: 'Report not found',
+      returnRoute: AppRoutes.municipalActiveReports,
+    );
+  }
   return MunicipalReportProgressScreen(
     referenceId: report.referenceId,
     status: report.status,
@@ -1983,8 +3068,15 @@ Widget _municipalReportProgress(
 
 Widget _municipalResolutionDetails(
   BuildContext context,
-  ResolvedReportItem report,
+  ResolvedReportItem? report,
 ) {
+  if (report == null) {
+    return _missingRouteRecord(
+      context,
+      title: 'Report not found',
+      returnRoute: AppRoutes.municipalResolvedReports,
+    );
+  }
   return MunicipalResolutionDetailsScreen(
     referenceId: report.referenceId,
     data: report,
@@ -1999,15 +3091,20 @@ Widget _municipalProfile(BuildContext context) {
     onBack: () => _popOrReplaceWith(context, AppRoutes.municipalDashboard),
     onChangePassword: () =>
         Navigator.of(context).pushNamed(AppRoutes.changePassword),
-    onLogOut: () => _signOut(context),
+    onAbout: () => Navigator.of(context).pushNamed(AppRoutes.about),
+    onLogOut: () => signOut(context),
     onSaveProfile: (fullName) async {
+      final scope = SessionScope.capture();
       try {
+        scope.check();
         final token = await FirebaseAuth.instance.currentUser?.getIdToken();
+        scope.check();
         if (token == null) return false;
         await ApiClient.instance.updateProfile(
           idToken: token,
           fullName: fullName,
         );
+        scope.check();
         MunicipalSession.instance.updateName(fullName);
         return true;
       } catch (_) {
@@ -2031,7 +3128,9 @@ Widget _municipalNotifications(BuildContext context) {
             context,
             ResolvedReportItem.fromReport(report),
           );
-        case ReportStatus.assigned || ReportStatus.inProgress:
+        case ReportStatus.assigned ||
+            ReportStatus.inProgress ||
+            ReportStatus.pendingApproval:
           _pushMunicipalReportProgress(context, report);
         case ReportStatus.submitted || ReportStatus.underReview:
           _pushMunicipalReportReview(context, report);
@@ -2068,33 +3167,66 @@ Widget _maintenanceAssignedTasks(BuildContext context) {
   );
 }
 
-Widget _maintenanceTaskDetails(BuildContext context, MaintenanceTask task) {
-  return maintenance_details.TaskDetailsScreen(
-    task: task,
-    onBack: () => Navigator.of(context).maybePop(),
-    onUpdateProgress: () => _pushMaintenanceUpdateProgress(context, task.id),
+Widget _maintenanceTaskDetails(BuildContext context, String? taskId) {
+  return MaintenanceTaskAccess(
+    taskId: taskId,
+    onBack: () =>
+        _popOrReplaceWith(context, AppRoutes.maintenanceAssignedTasks),
+    builder: (context, task) => maintenance_details.TaskDetailsScreen(
+      task: task,
+      onBack: () =>
+          _popOrReplaceWith(context, AppRoutes.maintenanceAssignedTasks),
+      onUpdateProgress: () => _pushMaintenanceUpdateProgress(context, task.id),
+    ),
   );
 }
 
-Widget _maintenanceUpdateProgress(BuildContext context, MaintenanceTask task) {
-  return maintenance_progress.UpdateProgressScreen(
-    task: task,
-    onBack: () => Navigator.of(context).maybePop(),
-    onTaskCompleted: (taskId) => _pushMaintenanceTaskCompleted(context, taskId),
+Widget _maintenanceUpdateProgress(BuildContext context, String? taskId) {
+  return MaintenanceTaskAccess(
+    taskId: taskId,
+    onBack: () =>
+        _popOrReplaceWith(context, AppRoutes.maintenanceAssignedTasks),
+    builder: (context, task) => maintenance_progress.UpdateProgressScreen(
+      task: task,
+      onBack: () =>
+          _popOrReplaceWith(context, AppRoutes.maintenanceAssignedTasks),
+      onTaskCompleted: (taskId) =>
+          _pushMaintenanceTaskCompleted(context, taskId),
+    ),
   );
 }
 
-Widget _maintenanceTaskCompleted(BuildContext context, MaintenanceTask task) {
-  return maintenance_completed.TaskCompletedScreen(
-    task: task,
-    onNavigateToDashboard: () => Navigator.of(
-      context,
-    ).pushNamedAndRemoveUntil(AppRoutes.maintenanceDashboard, (_) => false),
+Widget _maintenanceTaskCompleted(BuildContext context, String? taskId) {
+  return MaintenanceTaskAccess(
+    taskId: taskId,
+    onBack: () =>
+        _popOrReplaceWith(context, AppRoutes.maintenanceAssignedTasks),
+    builder: (context, task) => maintenance_completed.TaskCompletedScreen(
+      task: task,
+      onNavigateToDashboard: () {
+        var foundDetails = false;
+        Navigator.of(context).popUntil((route) {
+          foundDetails =
+              Uri.tryParse(route.settings.name ?? '')?.path ==
+              AppRoutes.maintenanceTaskDetails;
+          return foundDetails || route.isFirst;
+        });
+        if (!foundDetails) {
+          Navigator.of(context).pushReplacementNamed(
+            Uri(
+              path: AppRoutes.maintenanceTaskDetails,
+              queryParameters: {'taskId': task.id},
+            ).toString(),
+          );
+        }
+      },
+    ),
   );
 }
 
 Widget _maintenanceProfile(BuildContext context) {
   return maintenance_profile.ProfileScreen(
+    onRefresh: MaintenanceSession.instance.refresh,
     onNavigateToDashboard: () =>
         _replaceWith(context, AppRoutes.maintenanceDashboard),
     onNavigateToTasks: () =>
@@ -2103,18 +3235,22 @@ Widget _maintenanceProfile(BuildContext context) {
         Navigator.of(context).pushNamed(AppRoutes.maintenanceNotifications),
     onChangePassword: () =>
         Navigator.of(context).pushNamed(AppRoutes.changePassword),
-    onLogOut: () => _signOut(context),
+    onAbout: () => Navigator.of(context).pushNamed(AppRoutes.about),
+    onLogOut: () => signOut(context),
     onSaveProfile: (fullName) async {
+      final scope = SessionScope.capture();
       try {
+        scope.check();
         final token = await FirebaseAuth.instance.currentUser?.getIdToken();
+        scope.check();
         if (token == null) return false;
         final json = await ApiClient.instance.updateProfile(
           idToken: token,
           fullName: fullName,
         );
+        scope.check();
         MaintenanceSession.instance.updateProfile(
           fullName: json['fullName'] as String? ?? fullName,
-          avatarUrl: json['avatarUrl'] as String?,
         );
         return true;
       } catch (_) {
@@ -2155,14 +3291,12 @@ void _pushMaintenanceTaskCompleted(BuildContext context, String taskId) {
   Navigator.of(context).pushReplacementNamed(route);
 }
 
-MaintenanceTask _maintenanceTaskFromSettings(RouteSettings? settings) {
-  final tasks = MaintenanceTaskDirectory.instance.tasks.value;
+String? _maintenanceTaskIdFromSettings(RouteSettings? settings) {
   final uri = Uri.tryParse(settings?.name ?? '');
   final taskId = uri?.queryParameters['taskId'];
-  if (taskId != null) {
-    for (final task in tasks) {
-      if (task.id == taskId) return task;
-    }
-  }
-  return tasks.first;
+  if (taskId != null) return taskId;
+  // Bare routes are supported only by the offline design previews.
+  if (Firebase.apps.isNotEmpty) return null;
+  final tasks = MaintenanceTaskDirectory.instance.tasks.value;
+  return tasks.isEmpty ? null : tasks.first.id;
 }

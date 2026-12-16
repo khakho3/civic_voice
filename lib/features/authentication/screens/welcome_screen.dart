@@ -1,3 +1,4 @@
+import '../widgets/auth_presentation.dart';
 import 'package:flutter/material.dart';
 
 import 'package:civic_voice/core/theme/app_theme.dart';
@@ -49,11 +50,29 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
   late final PageController _pageController;
   late int _currentPage;
 
+  /// Where the pager is heading. Next/Previous step from here rather than
+  /// from [_currentPage] (which only updates halfway through a swipe), so
+  /// rapid taps advance one page each and never overshoot the ends.
+  late int _targetPage;
+
   @override
   void initState() {
     super.initState();
     _currentPage = widget.initialPage.clamp(0, _slides.length - 1);
+    _targetPage = _currentPage;
     _pageController = PageController(initialPage: _currentPage);
+  }
+
+  bool _artworkCached = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_artworkCached) return;
+    _artworkCached = true;
+    for (final slide in _slides) {
+      precacheImage(AssetImage(slide.asset), context);
+    }
   }
 
   @override
@@ -62,11 +81,22 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
     super.dispose();
   }
 
-  void _animateToPage(int page) {
+  /// Onboarding eases out over the full page-transition duration, avoiding
+  /// a slow start followed by a sudden acceleration.
+  /// Reduced motion jumps straight to the page.
+  void _goToPage(int page) {
+    final target = page.clamp(0, _slides.length - 1);
+    final steps = (target - _targetPage).abs();
+    if (steps == 0) return;
+    _targetPage = target;
+    if (AppMotion.reduceMotion(context)) {
+      _pageController.jumpToPage(target);
+      return;
+    }
     _pageController.animateToPage(
-      page,
-      duration: AppMotion.duration(context, AppMotionDuration.pageTransition),
-      curve: AppMotionCurve.emphasized,
+      target,
+      duration: AppMotionDuration.pageTransition,
+      curve: Curves.easeOutCubic,
     );
   }
 
@@ -77,42 +107,96 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
         : AppBreakpoints.largeMobile;
 
     return Scaffold(
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: BoxConstraints(maxWidth: maxContentWidth),
-            child: Column(
-              children: [
-                _OnboardingSkip(
-                  isVisible: _currentPage < _slides.length - 1,
-                  onPressed: () => _animateToPage(_slides.length - 1),
-                ),
-                Expanded(
-                  child: PageView.builder(
-                    controller: _pageController,
-                    itemCount: _slides.length,
-                    onPageChanged: (page) {
-                      setState(() => _currentPage = page);
-                      if (page == _slides.length - 1) {
-                        widget.onOnboardingCompleted?.call();
-                      }
-                    },
-                    itemBuilder: (context, index) =>
-                        _OnboardingSlide(content: _slides[index]),
+      body: AuthBackdrop(
+        onboarding: true,
+        child: SafeArea(
+          child: Center(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: maxContentWidth),
+              child: Column(
+                children: [
+                  _OnboardingSkip(
+                    isVisible: _currentPage < _slides.length - 1,
+                    onPressed: () => _goToPage(_slides.length - 1),
                   ),
-                ),
-                _OnboardingActions(
-                  currentPage: _currentPage,
-                  onNext: () => _animateToPage(_currentPage + 1),
-                  onGetStarted: widget.onGetStarted,
-                  onContinueAsGuest: widget.onContinueAsGuest,
-                  onLogin: widget.onLogin,
-                ),
-              ],
+                  Expanded(
+                    // When a swipe or animation settles, the target follows
+                    // the real page so the next button press steps from where
+                    // the person actually is.
+                    child: NotificationListener<ScrollEndNotification>(
+                      onNotification: (_) {
+                        final page = _pageController.page?.round();
+                        if (page != null) _targetPage = page;
+                        return false;
+                      },
+                      child: PageView.builder(
+                        controller: _pageController,
+                        itemCount: _slides.length,
+                        onPageChanged: (page) {
+                          setState(() => _currentPage = page);
+                          if (page == _slides.length - 1) {
+                            widget.onOnboardingCompleted?.call();
+                          }
+                        },
+                        itemBuilder: (context, index) => _SlideFade(
+                          controller: _pageController,
+                          index: index,
+                          child: RepaintBoundary(
+                            child: _OnboardingSlide(content: _slides[index]),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  _OnboardingActions(
+                    currentPage: _currentPage,
+                    onNext: () => _goToPage(_targetPage + 1),
+                    onPrevious: () => _goToPage(_targetPage - 1),
+                    onGetStarted: widget.onGetStarted,
+                    onContinueAsGuest: widget.onContinueAsGuest,
+                    onLogin: widget.onLogin,
+                  ),
+                ],
+              ),
             ),
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Softens the slide change: a slide fades a little as it moves away from
+/// the centre, so artwork and copy hand over instead of hard-cutting at
+/// the edge. Reduced motion shows every slide fully.
+class _SlideFade extends StatelessWidget {
+  const _SlideFade({
+    required this.controller,
+    required this.index,
+    required this.child,
+  });
+
+  final PageController controller;
+  final int index;
+  final Widget child;
+
+  /// How much a slide one full page away fades.
+  static const double _fadeAtOnePage = 0.35;
+
+  @override
+  Widget build(BuildContext context) {
+    if (AppMotion.reduceMotion(context)) return child;
+    return AnimatedBuilder(
+      animation: controller,
+      child: child,
+      builder: (context, child) {
+        final position =
+            controller.hasClients && controller.position.haveDimensions
+            ? controller.page ?? controller.initialPage.toDouble()
+            : controller.initialPage.toDouble();
+        final distance = (index - position).abs().clamp(0.0, 1.0);
+        return Opacity(opacity: 1 - distance * _fadeAtOnePage, child: child);
+      },
     );
   }
 }
@@ -130,6 +214,9 @@ class _OnboardingSlide extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
+    final actionTextColor = theme.brightness == Brightness.dark
+        ? colorScheme.primary
+        : AppColors.primaryText;
     final maxIllustrationHeight = context.isTabletLayout
         ? _maxTabletIllustrationHeight
         : _maxPhoneIllustrationHeight;
@@ -156,16 +243,27 @@ class _OnboardingSlide extends StatelessWidget {
                   SizedBox(
                     height: illustrationHeight,
                     width: double.infinity,
-                    child: Semantics(
-                      image: true,
-                      label: content.semanticsLabel,
-                      child: Image.asset(
-                        content.asset,
-                        width: double.infinity,
-                        height: illustrationHeight,
-                        fit: BoxFit.contain,
-                        alignment: Alignment.center,
-                        excludeFromSemantics: true,
+                    child: Center(
+                      child: Semantics(
+                        image: true,
+                        label: content.semanticsLabel,
+                        // The onboarding assets are square (1024x1024) — a
+                        // full-width contain box just floated the square in
+                        // a sea of transparent letterbox. Clipping tight to
+                        // the square's own bounds is what actually makes
+                        // the rounded corners visible, reading as a
+                        // designed illustration card rather than a dropped-
+                        // in photo.
+                        child: ClipRRect(
+                          borderRadius: AppRadius.allLg,
+                          child: Image.asset(
+                            content.asset,
+                            width: illustrationHeight,
+                            height: illustrationHeight,
+                            fit: BoxFit.cover,
+                            excludeFromSemantics: true,
+                          ),
+                        ),
                       ),
                     ),
                   ),
@@ -174,7 +272,7 @@ class _OnboardingSlide extends StatelessWidget {
                     'CivicVoice',
                     textAlign: TextAlign.center,
                     style: theme.textTheme.labelLarge?.copyWith(
-                      color: colorScheme.primary,
+                      color: actionTextColor,
                       fontWeight: AppFontWeight.semiBold,
                     ),
                   ),
@@ -224,10 +322,8 @@ class _OnboardingSkip extends StatelessWidget {
           alignment: Alignment.centerRight,
           child: AnimatedOpacity(
             opacity: isVisible ? 1 : 0,
-            duration: AppMotion.duration(
-              context,
-              AppMotionDuration.pageTransition,
-            ),
+            duration: AppMotion.duration(context, AppMotionDuration.standard),
+            curve: AppMotionCurve.standard,
             child: IgnorePointer(
               ignoring: !isVisible,
               child: ExcludeSemantics(
@@ -252,6 +348,7 @@ class _OnboardingActions extends StatelessWidget {
   const _OnboardingActions({
     required this.currentPage,
     required this.onNext,
+    required this.onPrevious,
     required this.onGetStarted,
     required this.onContinueAsGuest,
     required this.onLogin,
@@ -259,6 +356,7 @@ class _OnboardingActions extends StatelessWidget {
 
   final int currentPage;
   final VoidCallback onNext;
+  final VoidCallback onPrevious;
   final VoidCallback onGetStarted;
   final VoidCallback onContinueAsGuest;
   final VoidCallback onLogin;
@@ -269,6 +367,7 @@ class _OnboardingActions extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
+    final fade = AppMotion.duration(context, AppMotionDuration.standard);
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(
@@ -282,62 +381,97 @@ class _OnboardingActions extends StatelessWidget {
         children: [
           _PageIndicator(currentPage: currentPage),
           const SizedBox(height: AppSpacing.lg),
+          // The Previous slot always keeps its height, so the artwork above
+          // never jumps when Previous appears; the button fades in and out.
+          SizedBox(
+            height: AppDimensions.controlHeightStandard,
+            child: AnimatedSwitcher(
+              duration: fade,
+              switchInCurve: AppMotionCurve.standard,
+              switchOutCurve: AppMotionCurve.standard,
+              child: currentPage == 1
+                  ? TextButton(
+                      key: const ValueKey('previous'),
+                      onPressed: onPrevious,
+                      child: const Text('Previous'),
+                    )
+                  : const SizedBox.shrink(key: ValueKey('no-previous')),
+            ),
+          ),
+          const SizedBox(height: AppSpacing.xs),
           SizedBox(
             width: double.infinity,
             child: FilledButton(
               onPressed: _isFinalPage ? onGetStarted : onNext,
-              child: Text(_isFinalPage ? 'Get Started' : 'Next'),
+              child: AnimatedSwitcher(
+                duration: fade,
+                switchInCurve: AppMotionCurve.standard,
+                switchOutCurve: AppMotionCurve.standard,
+                child: Text(
+                  _isFinalPage ? 'Get Started' : 'Next',
+                  key: ValueKey(_isFinalPage),
+                ),
+              ),
             ),
           ),
-          Visibility(
-            visible: _isFinalPage,
-            maintainState: true,
-            maintainAnimation: true,
-            maintainSize: true,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const SizedBox(height: AppSpacing.sm),
-                SizedBox(
-                  width: double.infinity,
-                  child: TextButton(
-                    onPressed: _isFinalPage ? onContinueAsGuest : null,
-                    style: TextButton.styleFrom(
-                      foregroundColor: colorScheme.onSurface,
-                      textStyle: const TextStyle(
-                        fontWeight: AppFontWeight.semiBold,
-                      ),
-                    ),
-                    child: const Text('Continue as Guest'),
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.xs),
-                SizedBox(
-                  width: double.infinity,
-                  child: TextButton(
-                    onPressed: _isFinalPage ? onLogin : null,
-                    style: TextButton.styleFrom(
-                      foregroundColor: colorScheme.onSurfaceVariant,
-                      textStyle: theme.textTheme.bodySmall,
-                    ),
-                    child: Text.rich(
-                      TextSpan(
-                        text: 'Already have an account? ',
-                        children: [
-                          TextSpan(
-                            text: 'Log in',
-                            style: TextStyle(
-                              color: colorScheme.primary,
-                              fontWeight: AppFontWeight.semiBold,
-                            ),
+          // Final actions keep their space on every slide and fade in on
+          // Resolve, so nothing below the primary button shifts either.
+          AnimatedOpacity(
+            opacity: _isFinalPage ? 1 : 0,
+            duration: fade,
+            curve: AppMotionCurve.standard,
+            child: IgnorePointer(
+              ignoring: !_isFinalPage,
+              child: ExcludeSemantics(
+                excluding: !_isFinalPage,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const SizedBox(height: AppSpacing.sm),
+                    SizedBox(
+                      width: double.infinity,
+                      child: TextButton(
+                        onPressed: _isFinalPage ? onContinueAsGuest : null,
+                        style: TextButton.styleFrom(
+                          foregroundColor: colorScheme.onSurface,
+                          textStyle: theme.textTheme.labelLarge?.copyWith(
+                            fontWeight: AppFontWeight.semiBold,
                           ),
-                        ],
+                        ),
+                        child: const Text('Continue as Guest'),
                       ),
-                      textAlign: TextAlign.center,
                     ),
-                  ),
+                    const SizedBox(height: AppSpacing.xs),
+                    SizedBox(
+                      width: double.infinity,
+                      child: TextButton(
+                        onPressed: _isFinalPage ? onLogin : null,
+                        style: TextButton.styleFrom(
+                          foregroundColor: colorScheme.onSurfaceVariant,
+                          textStyle: theme.textTheme.bodySmall,
+                        ),
+                        child: Text.rich(
+                          TextSpan(
+                            text: 'Already have an account? ',
+                            children: [
+                              TextSpan(
+                                text: 'Log in',
+                                style: TextStyle(
+                                  color: theme.brightness == Brightness.dark
+                                      ? colorScheme.primary
+                                      : AppColors.primaryText,
+                                  fontWeight: AppFontWeight.semiBold,
+                                ),
+                              ),
+                            ],
+                          ),
+                          textAlign: TextAlign.center,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-              ],
+              ),
             ),
           ),
         ],
@@ -361,7 +495,9 @@ class _PageIndicator extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: List.generate(
           3,
-          (index) => Container(
+          (index) => AnimatedContainer(
+            duration: AppMotion.duration(context, AppMotionDuration.standard),
+            curve: AppMotionCurve.standard,
             width: index == currentPage ? AppSpacing.lg : AppSpacing.sm,
             height: AppSpacing.sm,
             margin: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
