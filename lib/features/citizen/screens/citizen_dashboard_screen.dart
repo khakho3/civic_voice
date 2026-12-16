@@ -1,6 +1,12 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
+import '../../../widgets/trust_standing.dart';
 
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/ghana_refresh_indicator.dart';
+import '../../../services/api_client.dart';
+import '../../../services/app_cache_service.dart';
+import '../../../utils/time_greeting.dart';
 import '../widgets/civic_glass_card.dart';
 import '../widgets/civic_status_panel.dart';
 import '../models/citizen_profile.dart';
@@ -8,24 +14,43 @@ import '../models/civic_report.dart';
 import '../models/dashboard_view_state.dart';
 import '../services/dashboard_state_service.dart';
 import '../services/location_service.dart';
+import '../services/nearby_reports_service.dart';
 import '../services/profile_crud_service.dart';
 import '../services/report_crud_service.dart';
+import '../../../widgets/civic_bottom_sheet.dart';
+import '../../../widgets/glass_dialog_backdrop.dart';
+import '../../../widgets/stat_tile.dart';
+import '../../../widgets/status_badge.dart';
 import '../widgets/civic_app_chrome.dart';
-import 'citizen_alerts_screen.dart';
-import 'citizen_profile_screen.dart';
-import 'citizen_reports_screen.dart';
-import 'create_report_screen.dart';
+import '../widgets/nearby_seconding_card.dart';
+import '../widgets/nearby_reports_sheet.dart';
+import 'citizen_tab_routes.dart';
 import 'report_tracking_screen.dart';
+
+typedef NearbySecondingLoader =
+    Future<List<NearbySecondingReport>> Function(
+      double latitude,
+      double longitude,
+    );
+typedef NearbySecondingConfirmer = Future<void> Function(String reportId);
 
 class CitizenDashboardScreen extends StatefulWidget {
   const CitizenDashboardScreen({
     super.key,
     this.initialState = DashboardViewState.empty,
+    this.locationService = const LocationService(),
+    this.nearbySecondingLoader,
+    this.nearbySecondingConfirmer,
+    this.onLocationSetupFinished,
   });
 
   static const String routeName = '/citizen/dashboard';
 
   final DashboardViewState initialState;
+  final LocationService locationService;
+  final NearbySecondingLoader? nearbySecondingLoader;
+  final NearbySecondingConfirmer? nearbySecondingConfirmer;
+  final Future<void> Function()? onLocationSetupFinished;
 
   @override
   State<CitizenDashboardScreen> createState() => _CitizenDashboardScreenState();
@@ -39,15 +64,37 @@ class _CitizenDashboardScreenState extends State<CitizenDashboardScreen>
       DashboardStateService.instance;
   final ReportCrudService _reportCrudService = ReportCrudService.instance;
   final ProfileCrudService _profileCrudService = ProfileCrudService.instance;
-  final LocationService _locationService = const LocationService();
+  NearbySecondingReport? _nearbySecondingReport;
+  bool _secondingBusy = false;
+  bool _loadingNearbySeconding = false;
 
   @override
   void initState() {
     super.initState();
     _dashboardStateService.setState(widget.initialState);
     WidgetsBinding.instance.addObserver(this);
+  }
+
+  bool _startedLocationSetup = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_startedLocationSetup || ModalRoute.isCurrentOf(context) == false) {
+      return;
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted ||
+          _startedLocationSetup ||
+          ModalRoute.of(context)?.isCurrent == false) {
+        return;
+      }
+      _startedLocationSetup = true;
+      unawaited(_profileCrudService.refreshStanding());
       await _checkLocationAccess(requestPermission: true);
+      if (mounted && !_locationDialogVisible) {
+        await widget.onLocationSetupFinished?.call();
+      }
     });
   }
 
@@ -59,14 +106,24 @@ class _CitizenDashboardScreenState extends State<CitizenDashboardScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) {
-      _checkLocationAccess(requestPermission: false);
+    if (state == AppLifecycleState.resumed &&
+        _startedLocationSetup &&
+        ModalRoute.of(context)?.isCurrent != false) {
+      _resumeLocationSetup();
+    }
+  }
+
+  Future<void> _resumeLocationSetup() async {
+    unawaited(_profileCrudService.refreshStanding());
+    await _checkLocationAccess(requestPermission: false);
+    if (mounted && !_locationDialogVisible) {
+      await widget.onLocationSetupFinished?.call();
     }
   }
 
   Future<void> _checkLocationAccess({required bool requestPermission}) async {
     try {
-      final status = await _locationService.checkAccessStatus(
+      final status = await widget.locationService.checkAccessStatus(
         requestPermission: requestPermission,
       );
       if (!mounted) return;
@@ -78,7 +135,7 @@ class _CitizenDashboardScreenState extends State<CitizenDashboardScreen>
             message:
                 'CivicVoice needs your phone location to show nearby reports and capture accurate report GPS.',
             actionLabel: 'Turn On Location',
-            onAction: _locationService.openLocationSettings,
+            onAction: widget.locationService.openLocationSettings,
           );
         case LocationAccessStatus.permissionDenied:
           _dashboardStateService.setState(
@@ -100,7 +157,7 @@ class _CitizenDashboardScreenState extends State<CitizenDashboardScreen>
             message:
                 'Location permission is blocked. Open app settings and allow location access.',
             actionLabel: 'Open Settings',
-            onAction: _locationService.openAppSettings,
+            onAction: widget.locationService.openAppSettings,
           );
         case LocationAccessStatus.ready:
           if (_dashboardStateService.state.value ==
@@ -111,6 +168,7 @@ class _CitizenDashboardScreenState extends State<CitizenDashboardScreen>
                 : widget.initialState;
             _dashboardStateService.setState(restoredState);
           }
+          await _loadNearbySeconding();
         case LocationAccessStatus.unavailable:
         // Transient — leave dashboard state as-is; the next resume or
         // manual retry will re-check.
@@ -118,6 +176,124 @@ class _CitizenDashboardScreenState extends State<CitizenDashboardScreen>
     } catch (_) {
       // In tests or unsupported platforms the plugin can be unavailable; keep
       // the dashboard usable instead of blocking the app.
+    }
+  }
+
+  Future<void> _loadNearbySeconding() async {
+    if (_loadingNearbySeconding ||
+        !AppCacheService.instance.nearbySecondingEnabled) {
+      return;
+    }
+    _loadingNearbySeconding = true;
+    final account = AppCacheService.instance.activeAccountId;
+    try {
+      final override = widget.nearbySecondingLoader;
+      List<NearbySecondingReport> reports;
+      if (override != null) {
+        final location = await widget.locationService.requestCurrentPosition();
+        final position = location.position;
+        if (location.status != LocationAccessStatus.ready || position == null) {
+          return;
+        }
+        if (!mounted || account != AppCacheService.instance.activeAccountId) {
+          return;
+        }
+        reports = await override(position.latitude, position.longitude);
+      } else {
+        reports = await NearbyReportsService(
+          locationService: widget.locationService,
+        ).discover();
+      }
+      if (!mounted ||
+          account != AppCacheService.instance.activeAccountId ||
+          !AppCacheService.instance.nearbySecondingEnabled) {
+        return;
+      }
+      final seen = AppCacheService.instance.secondingSeenIds;
+      NearbySecondingReport? next;
+      for (final report in reports) {
+        if (!seen.contains(report.id)) {
+          next = report;
+          break;
+        }
+      }
+      if (mounted) setState(() => _nearbySecondingReport = next);
+    } catch (_) {
+      // Nearby confirmation is optional; location/network failures must never
+      // block or replace the citizen dashboard.
+    } finally {
+      _loadingNearbySeconding = false;
+    }
+  }
+
+  Future<void> _dismissNearbySeconding() async {
+    final report = _nearbySecondingReport;
+    if (report == null) return;
+    await AppCacheService.instance.markSecondingSeen(report.id);
+    if (mounted) setState(() => _nearbySecondingReport = null);
+  }
+
+  Future<void> _confirmNearbySeconding() async {
+    final report = _nearbySecondingReport;
+    if (report == null || _secondingBusy) return;
+    setState(() => _secondingBusy = true);
+    var removeCard = false;
+    final account = AppCacheService.instance.activeAccountId;
+    try {
+      final override = widget.nearbySecondingConfirmer;
+      if (override != null) {
+        await override(report.id);
+      } else {
+        await NearbyReportsService(
+          locationService: widget.locationService,
+        ).confirm(report);
+      }
+      if (!mounted || account != AppCacheService.instance.activeAccountId) {
+        return;
+      }
+      await AppCacheService.instance.markSecondingSeen(report.id);
+      removeCard = true;
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Thanks for confirming this report.')),
+      );
+    } on ApiException catch (error) {
+      if (!mounted || account != AppCacheService.instance.activeAccountId) {
+        return;
+      }
+      final uncertain =
+          error.statusCode == 0 ||
+          error.statusCode == 408 ||
+          error.statusCode >= 500;
+      if (uncertain) removeCard = true;
+      if (error.statusCode == 409) {
+        await AppCacheService.instance.markSecondingSeen(report.id);
+        removeCard = true;
+      }
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            uncertain
+                ? 'We could not verify this confirmation. Refresh Nearby Issues before trying again.'
+                : error.message,
+          ),
+        ),
+      );
+    } catch (_) {
+      if (!mounted || account != AppCacheService.instance.activeAccountId) {
+        return;
+      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not confirm this report.')),
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          if (removeCard) _nearbySecondingReport = null;
+          _secondingBusy = false;
+        });
+      }
     }
   }
 
@@ -129,33 +305,44 @@ class _CitizenDashboardScreenState extends State<CitizenDashboardScreen>
   }) async {
     if (_locationDialogVisible || !mounted) return;
     _locationDialogVisible = true;
+    var continuing = false;
 
     await showDialog<void>(
       context: context,
       barrierDismissible: true,
       builder: (context) {
-        return AlertDialog(
-          icon: const Icon(AppIcons.location, color: AppColors.primary),
-          title: Text(title),
-          content: Text(message),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(),
-              child: const Text('Not Now'),
+        return GlassDialogBackdrop(
+          child: AlertDialog(
+            icon: Icon(
+              AppIcons.location,
+              color: AppSemanticColors.of(context).actionText,
             ),
-            FilledButton(
-              onPressed: () async {
-                Navigator.of(context).pop();
-                await onAction();
-              },
-              child: Text(actionLabel),
-            ),
-          ],
+            title: Text(title),
+            content: Text(message),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(context).pop(),
+                child: const Text('Not Now'),
+              ),
+              FilledButton(
+                onPressed: () async {
+                  continuing = true;
+                  Navigator.of(context).pop();
+                  await onAction();
+                  if (mounted && !_locationDialogVisible) {
+                    await widget.onLocationSetupFinished?.call();
+                  }
+                },
+                child: Text(actionLabel),
+              ),
+            ],
+          ),
         );
       },
     );
 
     _locationDialogVisible = false;
+    if (mounted && !continuing) await widget.onLocationSetupFinished?.call();
   }
 
   @override
@@ -168,33 +355,53 @@ class _CitizenDashboardScreenState extends State<CitizenDashboardScreen>
       body: Stack(
         children: [
           Positioned.fill(
-            child: ValueListenableBuilder<DashboardViewState>(
-              valueListenable: _dashboardStateService.state,
-              builder: (context, dashboardState, _) {
-                return ValueListenableBuilder<CitizenProfile>(
-                  valueListenable: _profileCrudService.profile,
-                  builder: (context, profile, _) {
-                    return ValueListenableBuilder<List<CivicReport>>(
-                      valueListenable: _reportCrudService.reports,
-                      builder: (context, reports, _) {
-                        return _DashboardBody(
-                          state: dashboardState,
-                          reports: reports,
-                          displayName: profile.fullName,
-                          onReset: _dashboardStateService.reset,
-                          onOpenSettings: _locationService.openAppSettings,
-                          onCreateReport: () => Navigator.of(
-                            context,
-                          ).pushNamed(CreateReportScreen.routeName),
-                          onViewReports: () => Navigator.of(
-                            context,
-                          ).pushNamed(CitizenReportsScreen.routeName),
-                        );
-                      },
-                    );
-                  },
-                );
+            child: GhanaRefreshIndicator(
+              onRefresh: () async {
+                await Future.wait<void>([
+                  _reportCrudService.refresh(),
+                  _profileCrudService.refreshStanding(),
+                ]);
               },
+              // CivicTopBar paints on top of this Positioned.fill (a later
+              // sibling in the outer Stack), so without this the pull
+              // indicator would grow in from behind it, invisible until it
+              // grew past the header's own height.
+              topOffset: civicContentPadding(context).top,
+              child: ValueListenableBuilder<DashboardViewState>(
+                valueListenable: _dashboardStateService.state,
+                builder: (context, dashboardState, _) {
+                  return ValueListenableBuilder<CitizenProfile>(
+                    valueListenable: _profileCrudService.profile,
+                    builder: (context, profile, _) {
+                      return ValueListenableBuilder<List<CivicReport>>(
+                        valueListenable: _reportCrudService.reports,
+                        builder: (context, reports, _) {
+                          return _DashboardBody(
+                            state: dashboardState,
+                            reports: reports,
+                            displayName: profile.isGuest
+                                ? 'Guest'
+                                : profile.fullName,
+                            onReset: _dashboardStateService.reset,
+                            onOpenSettings:
+                                widget.locationService.openAppSettings,
+                            nearbySecondingReport: _nearbySecondingReport,
+                            secondingBusy: _secondingBusy,
+                            onConfirmNearby: _confirmNearbySeconding,
+                            onDismissNearby: _dismissNearbySeconding,
+                            onCreateReport: () => Navigator.of(
+                              context,
+                            ).push(citizenCreateReportTabRoute(context)),
+                            onViewReports: () => Navigator.of(
+                              context,
+                            ).push(citizenReportsTabRoute(context)),
+                          );
+                        },
+                      );
+                    },
+                  );
+                },
+              ),
             ),
           ),
           const Align(
@@ -208,27 +415,21 @@ class _CitizenDashboardScreenState extends State<CitizenDashboardScreen>
                 selectedIndex: _selectedIndex,
                 onDestinationSelected: (index) {
                   if (index == 1) {
-                    Navigator.of(
-                      context,
-                    ).pushNamed(CitizenReportsScreen.routeName);
+                    Navigator.of(context).push(citizenReportsTabRoute(context));
                     return;
                   }
                   if (index == 2) {
                     Navigator.of(
                       context,
-                    ).pushNamed(CreateReportScreen.routeName);
+                    ).push(citizenCreateReportTabRoute(context));
                     return;
                   }
                   if (index == 3) {
-                    Navigator.of(
-                      context,
-                    ).pushNamed(CitizenAlertsScreen.routeName);
+                    Navigator.of(context).push(citizenAlertsTabRoute(context));
                     return;
                   }
                   if (index == 4) {
-                    Navigator.of(
-                      context,
-                    ).pushNamed(CitizenProfileScreen.routeName);
+                    Navigator.of(context).push(citizenProfileTabRoute(context));
                     return;
                   }
                   setState(() => _selectedIndex = index);
@@ -250,6 +451,10 @@ class _DashboardBody extends StatelessWidget {
     required this.onOpenSettings,
     required this.onCreateReport,
     required this.onViewReports,
+    required this.nearbySecondingReport,
+    required this.secondingBusy,
+    required this.onConfirmNearby,
+    required this.onDismissNearby,
   });
 
   final DashboardViewState state;
@@ -259,6 +464,10 @@ class _DashboardBody extends StatelessWidget {
   final VoidCallback onOpenSettings;
   final VoidCallback onCreateReport;
   final VoidCallback onViewReports;
+  final NearbySecondingReport? nearbySecondingReport;
+  final bool secondingBusy;
+  final VoidCallback onConfirmNearby;
+  final VoidCallback onDismissNearby;
 
   @override
   Widget build(BuildContext context) {
@@ -276,10 +485,18 @@ class _DashboardBody extends StatelessWidget {
           reports: reports,
           displayName: displayName,
           onViewReports: onViewReports,
+          nearbySecondingReport: nearbySecondingReport,
+          secondingBusy: secondingBusy,
+          onConfirmNearby: onConfirmNearby,
+          onDismissNearby: onDismissNearby,
         ),
         DashboardViewState.empty => _DashboardEmptyContent(
           displayName: displayName,
           onCreateReport: onCreateReport,
+          nearbySecondingReport: nearbySecondingReport,
+          secondingBusy: secondingBusy,
+          onConfirmNearby: onConfirmNearby,
+          onDismissNearby: onDismissNearby,
         ),
         DashboardViewState.success => _DashboardStatePanel(
           icon: AppIcons.success,
@@ -315,11 +532,52 @@ class _DashboardBody extends StatelessWidget {
           displayName: displayName,
           actionsDisabled: true,
           onViewReports: null,
+          nearbySecondingReport: null,
+          secondingBusy: false,
+          onConfirmNearby: onConfirmNearby,
+          onDismissNearby: onDismissNearby,
         ),
       },
     );
   }
 }
+
+/// Phone order: hero, standing, the rest. Wide: hero and the rest on the
+/// left (2), standing on the right (1).
+List<Widget> _homeSections({
+  required bool wide,
+  required List<Widget> hero,
+  required List<Widget> side,
+  required List<Widget> rest,
+}) {
+  if (!wide) return [...hero, ...side, ...rest];
+  return [
+    Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          flex: 2,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [...hero, ...rest],
+          ),
+        ),
+        const SizedBox(width: AppSpacing.xl),
+        Expanded(
+          child: Column(
+            key: const ValueKey('citizen-home-side-column'),
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: side,
+          ),
+        ),
+      ],
+    ),
+  ];
+}
+
+/// Width of the Home content area at which the side column appears.
+@visibleForTesting
+const double citizenHomeSplitWidth = 880;
 
 class _DashboardContent extends StatelessWidget {
   const _DashboardContent({
@@ -327,12 +585,20 @@ class _DashboardContent extends StatelessWidget {
     required this.displayName,
     required this.onViewReports,
     this.actionsDisabled = false,
+    required this.nearbySecondingReport,
+    required this.secondingBusy,
+    required this.onConfirmNearby,
+    required this.onDismissNearby,
   });
 
   final List<CivicReport> reports;
   final String displayName;
   final VoidCallback? onViewReports;
   final bool actionsDisabled;
+  final NearbySecondingReport? nearbySecondingReport;
+  final bool secondingBusy;
+  final VoidCallback onConfirmNearby;
+  final VoidCallback onDismissNearby;
 
   @override
   Widget build(BuildContext context) {
@@ -342,6 +608,51 @@ class _DashboardContent extends StatelessWidget {
       builder: (context, constraints) {
         final compact = constraints.maxWidth < 360;
         final horizontalPadding = compact ? AppSpacing.sm : AppSpacing.md;
+        // Desktop: standing (or the guest notice) moves into a side column
+        // next to the greeting, 2:1, as in the Figma Citizen Home desktop
+        // frame and web. Measured on this screen's own width, so it starts
+        // at the same 880px content width as the other Flutter split screens.
+        final wide = constraints.maxWidth >= citizenHomeSplitWidth;
+
+        final hero = <Widget>[
+          _ReportHeroCard(
+            actionsDisabled: actionsDisabled,
+            onReportNow: () => Navigator.of(
+              context,
+            ).push(citizenCreateReportTabRoute(context)),
+            onViewReports: onViewReports,
+          ),
+          const SizedBox(height: AppSpacing.xl),
+          if (actionsDisabled) ...[
+            const _InlineStateBanner(
+              icon: AppIcons.warning,
+              title: 'Actions disabled',
+              message:
+                  'Reporting is temporarily unavailable during maintenance.',
+            ),
+            const SizedBox(height: AppSpacing.xl),
+          ],
+        ];
+        const side = <Widget>[
+          _CitizenStandingSummary(),
+          _GuestDashboardNotice(),
+        ];
+        final rest = <Widget>[
+          if (nearbySecondingReport != null) ...[
+            NearbySecondingCard(
+              report: nearbySecondingReport!,
+              busy: secondingBusy,
+              onConfirm: onConfirmNearby,
+              onNotSure: onDismissNearby,
+            ),
+            const SizedBox(height: AppSpacing.xl),
+          ],
+          const _QuickActionGrid(),
+          const SizedBox(height: AppSpacing.xl),
+          _AnalyticsRow(reports: reports),
+          const SizedBox(height: AppSpacing.xl),
+          _RecentReportsSection(reports: reports, onViewReports: onViewReports),
+        ];
 
         return ListView(
           padding: EdgeInsets.fromLTRB(
@@ -352,7 +663,7 @@ class _DashboardContent extends StatelessWidget {
           ),
           children: [
             Text(
-              'Good Morning, ${displayName.trim().isEmpty ? 'Citizen' : displayName.trim()}',
+              '${timeBasedGreeting()}, ${displayName.trim().isEmpty ? 'Citizen' : displayName.trim()}',
               style: compact
                   ? theme.textTheme.headlineMedium
                   : theme.textTheme.headlineLarge,
@@ -365,30 +676,7 @@ class _DashboardContent extends StatelessWidget {
               ),
             ),
             const SizedBox(height: AppSpacing.xl),
-            _ReportHeroCard(
-              actionsDisabled: actionsDisabled,
-              onReportNow: () =>
-                  Navigator.of(context).pushNamed(CreateReportScreen.routeName),
-              onViewReports: onViewReports,
-            ),
-            const SizedBox(height: AppSpacing.xl),
-            if (actionsDisabled) ...[
-              const _InlineStateBanner(
-                icon: AppIcons.warning,
-                title: 'Actions disabled',
-                message:
-                    'Reporting is temporarily unavailable during maintenance.',
-              ),
-              const SizedBox(height: AppSpacing.xl),
-            ],
-            const _QuickActionGrid(),
-            const SizedBox(height: AppSpacing.xl),
-            _AnalyticsRow(reports: reports),
-            const SizedBox(height: AppSpacing.xl),
-            _RecentReportsSection(
-              reports: reports,
-              onViewReports: onViewReports,
-            ),
+            ..._homeSections(wide: wide, hero: hero, side: side, rest: rest),
           ],
         );
       },
@@ -396,14 +684,73 @@ class _DashboardContent extends StatelessWidget {
   }
 }
 
+class _CitizenStandingSummary extends StatelessWidget {
+  const _CitizenStandingSummary();
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<CitizenProfile>(
+    valueListenable: ProfileCrudService.instance.profile,
+    builder: (context, profile, _) {
+      final standing = profile.isGuest ? null : profile.trustRating;
+      if (standing == null) return const SizedBox.shrink();
+      final scheme = Theme.of(context).colorScheme;
+      return Padding(
+        padding: const EdgeInsets.only(bottom: AppSpacing.xl),
+        child: Material(
+          color: scheme.surface,
+          clipBehavior: Clip.antiAlias,
+          shape: RoundedRectangleBorder(
+            borderRadius: AppRadius.allMd,
+            side: BorderSide(color: scheme.outlineVariant),
+          ),
+          child: TrustStanding(
+            standing: standing,
+            onOpenDetail: () =>
+                Navigator.of(context).push(citizenProfileTabRoute(context)),
+          ),
+        ),
+      );
+    },
+  );
+}
+
+/// Both empty and populated dashboards must explain the real guest session.
+class _GuestDashboardNotice extends StatelessWidget {
+  const _GuestDashboardNotice();
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<CitizenProfile>(
+    valueListenable: ProfileCrudService.instance.profile,
+    builder: (context, profile, _) => !profile.isGuest
+        ? const SizedBox.shrink()
+        : Padding(
+            padding: const EdgeInsets.only(bottom: AppSpacing.xl),
+            child: _InlineStateBanner(
+              icon: AppIcons.profile,
+              title: "You're browsing as a guest",
+              message:
+                  'Reports are tied to this guest session. Create an account to keep access across devices.',
+              actionLabel: 'Create Account',
+              onAction: () => Navigator.of(context).pushNamed('/registration'),
+            ),
+          ),
+  );
+}
+
 class _DashboardEmptyContent extends StatelessWidget {
   const _DashboardEmptyContent({
     required this.displayName,
     required this.onCreateReport,
+    required this.nearbySecondingReport,
+    required this.secondingBusy,
+    required this.onConfirmNearby,
+    required this.onDismissNearby,
   });
 
   final String displayName;
   final VoidCallback onCreateReport;
+  final NearbySecondingReport? nearbySecondingReport;
+  final bool secondingBusy;
+  final VoidCallback onConfirmNearby;
+  final VoidCallback onDismissNearby;
 
   @override
   Widget build(BuildContext context) {
@@ -424,7 +771,7 @@ class _DashboardEmptyContent extends StatelessWidget {
           ),
           children: [
             Text(
-              'Good Morning, ${displayName.trim().isEmpty ? 'Citizen' : displayName.trim()}',
+              '${timeBasedGreeting()}, ${displayName.trim().isEmpty ? 'Citizen' : displayName.trim()}',
               style: compact
                   ? theme.textTheme.headlineMedium
                   : theme.textTheme.headlineLarge,
@@ -437,17 +784,34 @@ class _DashboardEmptyContent extends StatelessWidget {
               ),
             ),
             const SizedBox(height: AppSpacing.xl),
-            _ReportHeroCard(
-              actionsDisabled: false,
-              onReportNow: onCreateReport,
-              onViewReports: null,
+            ..._homeSections(
+              wide: constraints.maxWidth >= citizenHomeSplitWidth,
+              hero: [
+                _ReportHeroCard(
+                  actionsDisabled: false,
+                  onReportNow: onCreateReport,
+                  onViewReports: null,
+                ),
+                const SizedBox(height: AppSpacing.xl),
+              ],
+              side: const [_CitizenStandingSummary(), _GuestDashboardNotice()],
+              rest: [
+                if (nearbySecondingReport != null) ...[
+                  NearbySecondingCard(
+                    report: nearbySecondingReport!,
+                    busy: secondingBusy,
+                    onConfirm: onConfirmNearby,
+                    onNotSure: onDismissNearby,
+                  ),
+                  const SizedBox(height: AppSpacing.xl),
+                ],
+                const _QuickActionGrid(),
+                const SizedBox(height: AppSpacing.xl),
+                const _EmptyAnalyticsRow(),
+                const SizedBox(height: AppSpacing.xl),
+                _EmptyRecentReportsCard(onCreateReport: onCreateReport),
+              ],
             ),
-            const SizedBox(height: AppSpacing.xl),
-            const _QuickActionGrid(),
-            const SizedBox(height: AppSpacing.xl),
-            const _EmptyAnalyticsRow(),
-            const SizedBox(height: AppSpacing.xl),
-            _EmptyRecentReportsCard(onCreateReport: onCreateReport),
           ],
         );
       },
@@ -469,23 +833,35 @@ class _ReportHeroCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final onPrimary = theme.colorScheme.onPrimary;
 
-    return CivicGlassCard(
+    return Container(
+      width: double.infinity,
       padding: const EdgeInsets.all(AppSpacing.lg),
+      decoration: const BoxDecoration(
+        // Same-hue depth gradient (primary -> its own darker shade) —
+        // matches the treatment on Maintenance's Weekly Completion card
+        // and Ministry's bar charts, one consistent "soft hero" language
+        // rather than a different gradient per screen.
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [AppColors.primary, AppColors.primaryPressed],
+        ),
+        borderRadius: AppComponentRadius.card,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
             'Report a Community Issue',
-            style: theme.textTheme.titleLarge?.copyWith(
-              color: AppColors.primary,
-            ),
+            style: theme.textTheme.titleLarge?.copyWith(color: onPrimary),
           ),
           const SizedBox(height: AppSpacing.md),
           Text(
             'Submit reports about roads, sanitation, lighting, water, security, or other public infrastructure issues.',
             style: theme.textTheme.bodyLarge?.copyWith(
-              color: theme.colorScheme.secondary,
+              color: onPrimary.withValues(alpha: 0.85),
             ),
           ),
           const SizedBox(height: AppSpacing.lg),
@@ -493,6 +869,18 @@ class _ReportHeroCard extends StatelessWidget {
             width: double.infinity,
             child: FilledButton(
               onPressed: actionsDisabled ? null : onReportNow,
+              style: FilledButton.styleFrom(
+                backgroundColor: onPrimary,
+                foregroundColor: AppColors.primary,
+                // Without these, a disabled FilledButton falls back to the
+                // global theme's default (a near-transparent dark overlay)
+                // — legible on the app's usual light backgrounds, but
+                // unreadable against this card's gold gradient.
+                disabledBackgroundColor: onPrimary.withValues(alpha: 0.3),
+                disabledForegroundColor: AppColors.primary.withValues(
+                  alpha: 0.5,
+                ),
+              ),
               child: const Text('Report Now'),
             ),
           ),
@@ -501,6 +889,25 @@ class _ReportHeroCard extends StatelessWidget {
             width: double.infinity,
             child: OutlinedButton(
               onPressed: actionsDisabled ? null : onViewReports,
+              style:
+                  OutlinedButton.styleFrom(
+                    foregroundColor: onPrimary,
+                    side: BorderSide(color: onPrimary.withValues(alpha: 0.6)),
+                    // Same reasoning as FilledButton above — the global theme's
+                    // disabledForegroundColor is a dark slate, invisible on
+                    // this card's blue gradient.
+                    disabledForegroundColor: onPrimary.withValues(alpha: 0.45),
+                  ).copyWith(
+                    side: WidgetStateProperty.resolveWith(
+                      (states) => BorderSide(
+                        color: onPrimary.withValues(
+                          alpha: states.contains(WidgetState.disabled)
+                              ? 0.25
+                              : 0.6,
+                        ),
+                      ),
+                    ),
+                  ),
               child: const Text('View My Reports'),
             ),
           ),
@@ -523,112 +930,28 @@ class _QuickActionGrid extends StatelessWidget {
   void _handleAction(BuildContext context, int index) {
     switch (index) {
       case 0:
-        Navigator.of(context).pushNamed(CreateReportScreen.routeName);
+        Navigator.of(context).push(citizenCreateReportTabRoute(context));
       case 1:
-        Navigator.of(context).pushNamed(CitizenReportsScreen.routeName);
+        Navigator.of(context).push(citizenReportsTabRoute(context));
       case 2:
         _showNearbyIssues(context);
       case 3:
-        Navigator.of(context).pushNamed(CitizenAlertsScreen.routeName);
+        Navigator.of(context).push(citizenAlertsTabRoute(context));
     }
   }
 
   void _showNearbyIssues(BuildContext context) {
-    showModalBottomSheet<void>(
+    final dashboard = context
+        .findAncestorWidgetOfExactType<CitizenDashboardScreen>();
+    final service = NearbyReportsService(
+      locationService: dashboard?.locationService ?? const LocationService(),
+    );
+    showCivicBottomSheet<void>(
       context: context,
       showDragHandle: true,
-      builder: (context) {
-        return SafeArea(
-          child: ValueListenableBuilder<List<CivicReport>>(
-            valueListenable: ReportCrudService.instance.reports,
-            builder: (context, reports, _) {
-              return Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.md,
-                  AppSpacing.sm,
-                  AppSpacing.md,
-                  AppSpacing.lg,
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Nearby Issues',
-                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                        fontWeight: AppFontWeight.bold,
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.xs),
-                    Text(
-                      'Recent report activity around your community.',
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
-                    const SizedBox(height: AppSpacing.md),
-                    if (reports.isEmpty)
-                      CivicGlassCard(
-                        child: Row(
-                          children: [
-                            const Icon(
-                              AppIcons.empty,
-                              color: AppColors.primary,
-                            ),
-                            const SizedBox(width: AppSpacing.md),
-                            Expanded(
-                              child: Text(
-                                'No nearby issues yet. Create the first report for your community.',
-                                style: Theme.of(context).textTheme.bodyMedium,
-                              ),
-                            ),
-                          ],
-                        ),
-                      )
-                    else
-                      Flexible(
-                        child: ListView.separated(
-                          shrinkWrap: true,
-                          itemCount: reports.take(5).length,
-                          separatorBuilder: (_, _) =>
-                              const SizedBox(height: AppSpacing.sm),
-                          itemBuilder: (context, index) {
-                            final report = reports[index];
-                            return _ReportListTile(
-                              report: report,
-                              onTap: () {
-                                Navigator.of(context).pop();
-                                Navigator.of(context).push(
-                                  MaterialPageRoute<void>(
-                                    builder: (_) => ReportTrackingScreen(
-                                      reportId: report.id,
-                                    ),
-                                  ),
-                                );
-                              },
-                            );
-                          },
-                        ),
-                      ),
-                    const SizedBox(height: AppSpacing.md),
-                    SizedBox(
-                      width: double.infinity,
-                      child: FilledButton.icon(
-                        onPressed: () {
-                          Navigator.of(context).pop();
-                          Navigator.of(
-                            context,
-                          ).pushNamed(CitizenReportsScreen.routeName);
-                        },
-                        icon: const Icon(AppIcons.report),
-                        label: const Text('View All Reports'),
-                      ),
-                    ),
-                  ],
-                ),
-              );
-            },
-          ),
-        );
-      },
+      isScrollControlled: true,
+      builder: (_) =>
+          NearbyReportsSheet(load: service.discover, confirm: service.confirm),
     );
   }
 
@@ -641,6 +964,7 @@ class _QuickActionGrid extends StatelessWidget {
         return GridView.builder(
           itemCount: _actions.length,
           shrinkWrap: true,
+          padding: EdgeInsets.zero,
           physics: const NeverScrollableScrollPhysics(),
           gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: 2,
@@ -690,14 +1014,10 @@ class _QuickActionCard extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Container(
-                width: AppIconSize.xl,
-                height: AppIconSize.xl,
-                decoration: BoxDecoration(
-                  color: AppColors.primary.withValues(alpha: 0.1),
-                  borderRadius: AppRadius.allLg,
-                ),
-                child: Icon(icon, color: AppColors.primary),
+              Icon(
+                icon,
+                color: AppSemanticColors.of(context).actionText,
+                size: AppIconSize.lg,
               ),
               const SizedBox(height: AppSpacing.md),
               Text(title, style: theme.textTheme.titleSmall),
@@ -736,32 +1056,36 @@ class _AnalyticsRow extends StatelessWidget {
         .where((report) => report.status == ReportStatus.resolved)
         .length;
 
-    return Row(
-      children: [
-        Expanded(
-          child: _AnalyticsCard(
-            icon: AppIcons.statusSubmitted,
-            count: submittedCount.toString(),
-            label: 'Submitted',
+    // Grounded in one light card — three loose stat tiles on the canvas
+    // read as scattered, not clean.
+    return CivicGlassCard(
+      child: Row(
+        children: [
+          Expanded(
+            child: StatTile(
+              icon: AppIcons.statusSubmitted,
+              value: submittedCount.toString(),
+              label: 'Submitted',
+            ),
           ),
-        ),
-        const SizedBox(width: AppSpacing.md),
-        Expanded(
-          child: _AnalyticsCard(
-            icon: AppIcons.statusUnderReview,
-            count: reviewCount.toString(),
-            label: 'In Review',
+          const StatTileDivider(),
+          Expanded(
+            child: StatTile(
+              icon: AppIcons.statusUnderReview,
+              value: reviewCount.toString(),
+              label: 'In Review',
+            ),
           ),
-        ),
-        const SizedBox(width: AppSpacing.md),
-        Expanded(
-          child: _AnalyticsCard(
-            icon: AppIcons.statusResolved,
-            count: resolvedCount.toString(),
-            label: 'Resolved',
+          const StatTileDivider(),
+          Expanded(
+            child: StatTile(
+              icon: AppIcons.statusResolved,
+              value: resolvedCount.toString(),
+              label: 'Resolved',
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }
@@ -771,63 +1095,31 @@ class _EmptyAnalyticsRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const Row(
-      children: [
-        Expanded(
-          child: _AnalyticsCard(
-            icon: AppIcons.statusSubmitted,
-            count: '0',
-            label: 'Submitted',
-          ),
-        ),
-        SizedBox(width: AppSpacing.md),
-        Expanded(
-          child: _AnalyticsCard(
-            icon: AppIcons.statusUnderReview,
-            count: '0',
-            label: 'In Review',
-          ),
-        ),
-        SizedBox(width: AppSpacing.md),
-        Expanded(
-          child: _AnalyticsCard(
-            icon: AppIcons.statusResolved,
-            count: '0',
-            label: 'Resolved',
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _AnalyticsCard extends StatelessWidget {
-  const _AnalyticsCard({
-    required this.icon,
-    required this.count,
-    required this.label,
-  });
-
-  final IconData icon;
-  final String count;
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-
     return CivicGlassCard(
-      padding: const EdgeInsets.all(AppSpacing.md),
-      child: Column(
+      child: const Row(
         children: [
-          Icon(icon, color: AppColors.primary),
-          const SizedBox(height: AppSpacing.sm),
-          Text(count, style: theme.textTheme.headlineMedium),
-          const SizedBox(height: AppSpacing.xs),
-          Text(
-            label,
-            style: theme.textTheme.labelMedium,
-            textAlign: TextAlign.center,
+          Expanded(
+            child: StatTile(
+              icon: AppIcons.statusSubmitted,
+              value: '0',
+              label: 'Submitted',
+            ),
+          ),
+          StatTileDivider(),
+          Expanded(
+            child: StatTile(
+              icon: AppIcons.statusUnderReview,
+              value: '0',
+              label: 'In Review',
+            ),
+          ),
+          StatTileDivider(),
+          Expanded(
+            child: StatTile(
+              icon: AppIcons.statusResolved,
+              value: '0',
+              label: 'Resolved',
+            ),
           ),
         ],
       ),
@@ -903,7 +1195,10 @@ class _EmptyRecentReportsCard extends StatelessWidget {
                   color: AppColors.primary.withValues(alpha: 0.1),
                   borderRadius: AppRadius.allLg,
                 ),
-                child: const Icon(AppIcons.empty, color: AppColors.primary),
+                child: Icon(
+                  AppIcons.empty,
+                  color: AppSemanticColors.of(context).actionText,
+                ),
               ),
               const SizedBox(width: AppSpacing.md),
               Expanded(
@@ -961,7 +1256,7 @@ class _ReportListTile extends StatelessWidget {
                         const SizedBox(height: AppSpacing.md),
                         Align(
                           alignment: Alignment.centerLeft,
-                          child: _StatusChip(status: report.status),
+                          child: ReportStatusBadge(status: report.status),
                         ),
                       ],
                     )
@@ -969,7 +1264,7 @@ class _ReportListTile extends StatelessWidget {
                       children: [
                         Expanded(child: _ReportTileMainContent(report: report)),
                         const SizedBox(width: AppSpacing.sm),
-                        _StatusChip(status: report.status),
+                        ReportStatusBadge(status: report.status),
                       ],
                     ),
             ),
@@ -991,14 +1286,10 @@ class _ReportTileMainContent extends StatelessWidget {
 
     return Row(
       children: [
-        Container(
-          width: AppIconSize.xl,
-          height: AppIconSize.xl,
-          decoration: BoxDecoration(
-            color: theme.colorScheme.surfaceContainerLow,
-            borderRadius: const BorderRadius.all(Radius.circular(999)),
-          ),
-          child: const Icon(AppIcons.report),
+        Icon(
+          AppIcons.report,
+          size: AppIconSize.md,
+          color: theme.colorScheme.onSurfaceVariant,
         ),
         const SizedBox(width: AppSpacing.md),
         Expanded(
@@ -1026,53 +1317,20 @@ class _ReportTileMainContent extends StatelessWidget {
   }
 }
 
-class _StatusChip extends StatelessWidget {
-  const _StatusChip({required this.status});
-
-  final ReportStatus status;
-
-  @override
-  Widget build(BuildContext context) {
-    final color = status.color;
-
-    return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.sm,
-        vertical: AppSpacing.xs,
-      ),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.08),
-        border: Border.all(color: color.withValues(alpha: 0.24)),
-        borderRadius: const BorderRadius.all(Radius.circular(999)),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(status.icon, size: AppIconSize.sm, color: color),
-          const SizedBox(width: AppSpacing.xs),
-          Text(
-            status.label,
-            style: Theme.of(context).textTheme.labelSmall?.copyWith(
-              color: color,
-              fontWeight: AppFontWeight.semiBold,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 class _InlineStateBanner extends StatelessWidget {
   const _InlineStateBanner({
     required this.icon,
     required this.title,
     required this.message,
+    this.actionLabel,
+    this.onAction,
   });
 
   final IconData icon;
   final String title;
   final String message;
+  final String? actionLabel;
+  final VoidCallback? onAction;
 
   @override
   Widget build(BuildContext context) {
@@ -1092,6 +1350,17 @@ class _InlineStateBanner extends StatelessWidget {
                 Text(title, style: theme.textTheme.titleSmall),
                 const SizedBox(height: AppSpacing.xs),
                 Text(message, style: theme.textTheme.bodySmall),
+                if (actionLabel != null && onAction != null) ...[
+                  const SizedBox(height: AppSpacing.sm),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton(
+                      onPressed: onAction,
+                      style: TextButton.styleFrom(padding: EdgeInsets.zero),
+                      child: Text(actionLabel!),
+                    ),
+                  ),
+                ],
               ],
             ),
           ),
