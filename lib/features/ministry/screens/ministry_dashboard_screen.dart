@@ -133,13 +133,16 @@ class _MinistryDashboardScreenState extends State<MinistryDashboardScreen> {
         }
         if (tab == MinistryTab.reports) widget.onNavigateToReports?.call();
       },
-      body: switch (_state == MinistryDashboardViewState.loaded && widget.data == null
+      body: switch (_state == MinistryDashboardViewState.loaded &&
+              widget.data == null
           ? MinistryDashboardViewState.error
           : _state) {
         MinistryDashboardViewState.loading => const _LoadingSkeleton(),
         MinistryDashboardViewState.loaded => _wrapWithRefresh(
           widget.data!.stats.totalReports == 0
-              ? _ZeroDashboardContent(onRefresh: widget.onRefresh == null ? null : _requestRefresh)
+              ? _ZeroDashboardContent(
+                  onRefresh: widget.onRefresh == null ? null : _requestRefresh,
+                )
               : _DashboardContent(
                   data: widget.data!,
                   onViewAllMunicipalities: widget.onNavigateToMunicipalities,
@@ -166,18 +169,20 @@ class _MinistryDashboardScreenState extends State<MinistryDashboardScreen> {
             child: ConstrainedBox(
               constraints: BoxConstraints(minHeight: constraints.maxHeight),
               child: Padding(
-          padding: MinistryScaffold.contentPadding(context),
-          child: AppStateMessage(
-            icon: AppIcons.warning,
-            badgeColor: AppColors.error,
-            title: 'Unable to Load Dashboard',
-            message:
-                'The ministry dashboard service could not return '
-                'aggregated performance data right now.',
-            primaryActionLabel: 'Try again',
-            onPrimaryAction: widget.onRefresh == null ? null : _requestRefresh,
-            primaryActionColor: AppColors.error,
-          ),
+                padding: MinistryScaffold.contentPadding(context),
+                child: AppStateMessage(
+                  icon: AppIcons.warning,
+                  badgeColor: AppColors.error,
+                  title: 'Unable to Load Dashboard',
+                  message:
+                      'The ministry dashboard service could not return '
+                      'aggregated performance data right now.',
+                  primaryActionLabel: 'Try again',
+                  onPrimaryAction: widget.onRefresh == null
+                      ? null
+                      : _requestRefresh,
+                  primaryActionColor: AppColors.error,
+                ),
               ),
             ),
           ),
@@ -230,7 +235,10 @@ class _ZeroDashboardContent extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('Welcome to the national dashboard', style: textTheme.titleMedium),
+              Text(
+                'Welcome to the national dashboard',
+                style: textTheme.titleMedium,
+              ),
               const SizedBox(height: AppSpacing.sm),
               Text(
                 'Reports and municipality performance will appear here once '
@@ -265,64 +273,105 @@ class _DashboardContent extends StatelessWidget {
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
     final chromeInset = MinistryScaffold.contentPadding(context);
-    return ListView(
-      // Stays draggable even when the content fits the viewport —
-      // otherwise pull-to-refresh silently wouldn't trigger.
-      physics: const AlwaysScrollableScrollPhysics(),
-      padding: EdgeInsets.fromLTRB(
-        AppSpacing.md,
-        chromeInset.top + AppSpacing.md,
-        AppSpacing.md,
-        chromeInset.bottom + AppSpacing.xl,
-      ),
-      children: [
-        Text('Ministry Supervisor', style: textTheme.bodySmall),
-        Text('National Dashboard', style: textTheme.headlineSmall),
-        const SizedBox(height: AppSpacing.xl),
-        _StatsGrid(stats: data.stats),
-        const SizedBox(height: AppSpacing.xl),
-        _ReportStatisticsCard(reportStatistics: data.reportStatistics),
-        const SizedBox(height: AppSpacing.xl),
-        Text('Quick Insights', style: textTheme.titleMedium),
-        const SizedBox(height: AppSpacing.sm),
-        _QuickInsightsGrid(insights: data.insights),
-        const SizedBox(height: AppSpacing.xl),
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                'Municipality Performance',
-                style: textTheme.titleMedium,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final wide =
+            constraints.maxWidth - AppSpacing.md * 2 >= ministryHomeSplitWidth;
+        final overview = <Widget>[
+          _ReportStatisticsCard(reportStatistics: data.reportStatistics),
+          const SizedBox(height: AppSpacing.xl),
+          Text('Quick Insights', style: textTheme.titleMedium),
+          const SizedBox(height: AppSpacing.sm),
+          _QuickInsightsGrid(insights: data.insights),
+        ];
+        final municipalities = <Widget>[
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Municipality Performance',
+                  style: textTheme.titleMedium,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              TextButton(
+                onPressed: onViewAllMunicipalities,
+                child: const Text('View All'),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          for (final item in data.topMunicipalities)
+            Padding(
+              padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+              child: _MunicipalityRow(
+                item: item,
+                onTap: onOpenMunicipality == null
+                    ? null
+                    : () => onOpenMunicipality!(item),
               ),
             ),
-            TextButton(
-              onPressed: onViewAllMunicipalities,
-              child: const Text('View All'),
-            ),
-          ],
-        ),
-        const SizedBox(height: AppSpacing.sm),
-        for (final item in data.topMunicipalities)
-          Padding(
-            padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-            child: _MunicipalityRow(
-              item: item,
-              onTap: onOpenMunicipality == null
-                  ? null
-                  : () => onOpenMunicipality!(item),
-            ),
+        ];
+        return ListView(
+          // Stays draggable even when the content fits the viewport —
+          // otherwise pull-to-refresh silently wouldn't trigger.
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: EdgeInsets.fromLTRB(
+            AppSpacing.md,
+            chromeInset.top + AppSpacing.md,
+            AppSpacing.md,
+            chromeInset.bottom + AppSpacing.xl,
           ),
-      ],
+          children: [
+            Text('Ministry Supervisor', style: textTheme.bodySmall),
+            Text('National Dashboard', style: textTheme.headlineSmall),
+            const SizedBox(height: AppSpacing.xl),
+            _StatsGrid(stats: data.stats, oneRow: wide),
+            const SizedBox(height: AppSpacing.xl),
+            if (wide)
+              Row(
+                key: const ValueKey('ministry-home-split'),
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    flex: 3,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: overview,
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.xl),
+                  Expanded(
+                    flex: 2,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: municipalities,
+                    ),
+                  ),
+                ],
+              )
+            else ...[
+              ...overview,
+              const SizedBox(height: AppSpacing.xl),
+              ...municipalities,
+            ],
+          ],
+        );
+      },
     );
   }
 }
 
+/// Content width at which Ministry Home puts the four stats in one row and
+/// municipality performance beside the chart and insights, matching web #49.
+const double ministryHomeSplitWidth = 880;
+
 class _StatsGrid extends StatelessWidget {
-  const _StatsGrid({required this.stats});
+  const _StatsGrid({required this.stats, this.oneRow = false});
 
   final MinistryDashboardStats stats;
+  final bool oneRow;
 
   @override
   Widget build(BuildContext context) {
@@ -334,60 +383,53 @@ class _StatsGrid extends StatelessWidget {
     // to its own natural content height sidesteps that entirely.
     // Grounded in one light card — four differently-colored stat icons
     // floating loose on the canvas read as scattered, not clean.
-    return GlassCard(
-      child: Column(
+    final tiles = [
+      StatTile(
+        icon: AppIcons.report,
+        iconColor: AppSemanticColors.of(context).actionText,
+        label: 'Total Reports',
+        value: _formatCount(stats.totalReports),
+      ),
+      StatTile(
+        icon: AppIcons.warning,
+        iconColor: AppColors.statusUnderReview,
+        label: 'Open Work',
+        value: _formatCount(stats.openWork),
+      ),
+      StatTile(
+        icon: AppIcons.success,
+        iconColor: AppColors.statusResolved,
+        label: 'Resolved',
+        value: _formatCount(stats.resolved),
+      ),
+      StatTile(
+        icon: AppIcons.municipality,
+        iconColor: AppColors.statusAssigned,
+        label: 'Municipalities',
+        value: '${stats.activeMunicipalities}',
+      ),
+    ];
+    Widget row(List<Widget> items) => IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          IntrinsicHeight(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Expanded(
-                  child: StatTile(
-                    icon: AppIcons.report,
-                    iconColor: AppSemanticColors.of(context).actionText,
-                    label: 'Total Reports',
-                    value: _formatCount(stats.totalReports),
-                  ),
-                ),
-                const StatTileDivider(),
-                Expanded(
-                  child: StatTile(
-                    icon: AppIcons.warning,
-                    iconColor: AppColors.statusUnderReview,
-                    label: 'Open Work',
-                    value: _formatCount(stats.openWork),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          IntrinsicHeight(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Expanded(
-                  child: StatTile(
-                    icon: AppIcons.success,
-                    iconColor: AppColors.statusResolved,
-                    label: 'Resolved',
-                    value: _formatCount(stats.resolved),
-                  ),
-                ),
-                const StatTileDivider(),
-                Expanded(
-                  child: StatTile(
-                    icon: AppIcons.municipality,
-                    iconColor: AppColors.statusAssigned,
-                    label: 'Municipalities',
-                    value: '${stats.activeMunicipalities}',
-                  ),
-                ),
-              ],
-            ),
-          ),
+          for (var i = 0; i < items.length; i++) ...[
+            if (i > 0) const StatTileDivider(),
+            Expanded(child: items[i]),
+          ],
         ],
       ),
+    );
+    return GlassCard(
+      child: oneRow
+          ? row(tiles)
+          : Column(
+              children: [
+                row(tiles.sublist(0, 2)),
+                const SizedBox(height: AppSpacing.sm),
+                row(tiles.sublist(2)),
+              ],
+            ),
     );
   }
 
