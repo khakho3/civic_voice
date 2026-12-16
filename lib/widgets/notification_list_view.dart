@@ -7,6 +7,7 @@ import '../models/notification_item.dart';
 import '../services/notification_directory.dart';
 import '../features/citizen/services/notification_permission_service.dart';
 import 'app_state_message.dart';
+import 'civic_filter_chip.dart';
 import 'confirm_dialog.dart';
 import 'glass_card.dart';
 
@@ -25,6 +26,8 @@ class NotificationListView extends StatefulWidget {
     this.onClearAll,
     this.onRefresh,
     this.topOffset = 0.0,
+    this.unreadFilter = false,
+    this.groupFor,
   });
 
   final List<NotificationItem> notifications;
@@ -55,6 +58,13 @@ class NotificationListView extends StatefulWidget {
   /// actually ends, unlike every other screen's pull-to-refresh.
   final double topOffset;
 
+  /// Opt-in "All N" / "Unread N" chips beside Clear all (Citizen Alerts).
+  final bool unreadFilter;
+
+  /// Opt-in group headings, such as Today and Earlier. Cards that share a
+  /// label in a row sit under one heading; order stays the caller's.
+  final String Function(NotificationItem)? groupFor;
+
   @override
   State<NotificationListView> createState() => _NotificationListViewState();
 }
@@ -63,6 +73,7 @@ class _NotificationListViewState extends State<NotificationListView>
     with WidgetsBindingObserver {
   final _permissionService = const NotificationPermissionService();
   PermissionStatus? _permissionStatus;
+  bool _unreadOnly = false;
 
   @override
   void initState() {
@@ -116,7 +127,12 @@ class _NotificationListViewState extends State<NotificationListView>
 
   @override
   Widget build(BuildContext context) {
-    final notifications = widget.notifications;
+    final all = widget.notifications;
+    final unreadCount = all.where((n) => !n.read).length;
+    final unreadOnly = widget.unreadFilter && _unreadOnly;
+    final notifications = unreadOnly ? all.where((n) => !n.read).toList() : all;
+    final groupFor = widget.groupFor;
+    final textTheme = Theme.of(context).textTheme;
     final padding = widget.padding ?? const EdgeInsets.all(AppSpacing.md);
     // Device push permission does not govern access to the in-app inbox.
     final permissionBlocked =
@@ -133,7 +149,36 @@ class _NotificationListViewState extends State<NotificationListView>
             onPressed: _enableNotifications,
           ),
         ...[
-          if (widget.onClearAll != null && notifications.isNotEmpty) ...[
+          if (widget.unreadFilter && all.isNotEmpty)
+            Row(
+              key: const ValueKey('notification-unread-filter'),
+              children: [
+                Expanded(
+                  child: Wrap(
+                    spacing: AppSpacing.xs,
+                    runSpacing: AppSpacing.xs,
+                    children: [
+                      CivicFilterChip(
+                        label: 'All ${all.length}',
+                        selected: !unreadOnly,
+                        onTap: () => setState(() => _unreadOnly = false),
+                      ),
+                      CivicFilterChip(
+                        label: 'Unread $unreadCount',
+                        selected: unreadOnly,
+                        onTap: () => setState(() => _unreadOnly = true),
+                      ),
+                    ],
+                  ),
+                ),
+                if (widget.onClearAll != null)
+                  TextButton(
+                    onPressed: _confirmClearAll,
+                    child: const Text('Clear all'),
+                  ),
+              ],
+            )
+          else if (widget.onClearAll != null && notifications.isNotEmpty)
             Align(
               alignment: Alignment.centerRight,
               child: TextButton(
@@ -141,12 +186,44 @@ class _NotificationListViewState extends State<NotificationListView>
                 child: const Text('Clear all'),
               ),
             ),
+          if ((widget.unreadFilter && all.isNotEmpty) ||
+              (widget.onClearAll != null && notifications.isNotEmpty))
             const SizedBox(height: AppSpacing.xs),
-          ],
-          if (notifications.isEmpty)
+          if (unreadOnly && notifications.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: AppSpacing.lg),
+              child: Text(
+                "You're all caught up.",
+                key: const ValueKey('notification-caught-up'),
+                textAlign: TextAlign.center,
+                style: textTheme.bodyMedium?.copyWith(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+              ),
+            )
+          else if (notifications.isEmpty)
             _EmptyState(title: widget.emptyTitle, message: widget.emptyMessage)
           else
             for (var index = 0; index < notifications.length; index++) ...[
+              if (groupFor != null &&
+                  (index == 0 ||
+                      groupFor(notifications[index - 1]) !=
+                          groupFor(notifications[index])))
+                Padding(
+                  padding: EdgeInsets.only(
+                    top: index == 0 ? 0 : AppSpacing.sm,
+                    bottom: AppSpacing.xs,
+                  ),
+                  child: Semantics(
+                    header: true,
+                    child: Text(
+                      groupFor(notifications[index]),
+                      style: textTheme.labelLarge?.copyWith(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                ),
               Dismissible(
                 key: ValueKey(notifications[index].id),
                 direction: DismissDirection.endToStart,

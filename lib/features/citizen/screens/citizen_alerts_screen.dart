@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../../../services/notification_directory.dart';
+import '../../../models/notification_item.dart';
 import '../../../services/notification_navigation.dart';
 import '../models/civic_report.dart';
 import '../../../widgets/notification_list_view.dart';
@@ -176,6 +177,8 @@ class _CitizenAlertsBodyState extends State<_CitizenAlertsBody> {
                   ),
                   onRefresh: ReportCrudService.instance.refresh,
                   topOffset: chromeInset.top,
+                  unreadFilter: true,
+                  groupFor: citizenAlertDay,
                 );
           if (!wide) return list;
 
@@ -226,4 +229,19 @@ class _CitizenAlertsBodyState extends State<_CitizenAlertsBody> {
       );
     },
   );
+}
+
+/// Day heading for a Citizen alert, from its time label: recent labels
+/// ("Just now", minutes or hours ago, "Today") are Today, the rest Earlier.
+/// Same rule as web #39.
+@visibleForTesting
+String citizenAlertDay(NotificationItem notification) {
+  final label = notification.timeLabel.toLowerCase();
+  final recent =
+      label.contains('just now') ||
+      label.contains('today') ||
+      RegExp(
+        r'\b(min|mins|minute|minutes|hr|hrs|hour|hours)\b',
+      ).hasMatch(label);
+  return recent ? 'Today' : 'Earlier';
 }
