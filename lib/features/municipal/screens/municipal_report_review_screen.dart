@@ -1,4 +1,8 @@
+import '../../../widgets/report_location_map_screen.dart';
+import 'package:civic_voice/core/theme/app_map_style.dart';
+import '../../../core/widgets/ghana_refresh_indicator.dart';
 import 'package:flutter/material.dart';
+
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 
 import '../../../core/theme/app_theme.dart';
@@ -8,9 +12,11 @@ import '../services/municipal_report_directory.dart';
 import '../widgets/dashed_border_box.dart';
 import '../../../widgets/glass_card.dart';
 import '../widgets/municipal_detail_header.dart';
+import '../widgets/municipal_evidence_gallery.dart';
 import '../widgets/officer_contact_row.dart';
 import '../../../widgets/app_state_message.dart';
 import '../../../widgets/status_badge.dart';
+import '../../../widgets/wide_split_layout.dart';
 
 /// MUN-003 — Report Review.
 ///
@@ -72,6 +78,8 @@ class _MunicipalReportReviewScreenState
     extends State<MunicipalReportReviewScreen> {
   late MunicipalReportReviewViewState _state = widget.initialState;
   late ReportReviewData _data;
+  bool _claiming = false;
+  bool _claimFailed = false;
   final ReportReviewData _noEvidenceData = ReportReviewData.mock(
     withEvidence: false,
   );
@@ -86,6 +94,7 @@ class _MunicipalReportReviewScreenState
         ? ReportReviewData.mock()
         : ReportReviewData.fromReport(report!);
     if (report?.apiId != null && !report!.hasReviewer) {
+      _claiming = true;
       _claimReview();
     }
   }
@@ -95,7 +104,11 @@ class _MunicipalReportReviewScreenState
       final claimed = await MunicipalReportDirectory.instance
           .claimReviewOnServer(widget.referenceId);
       if (!mounted) return;
-      setState(() => _data = ReportReviewData.fromReport(claimed));
+      setState(() {
+        _data = ReportReviewData.fromReport(claimed);
+        _claiming = false;
+        _claimFailed = false;
+      });
     } catch (_) {
       try {
         await MunicipalReportDirectory.instance.refresh();
@@ -106,17 +119,37 @@ class _MunicipalReportReviewScreenState
       if (!mounted) return;
       setState(() {
         if (current != null) _data = ReportReviewData.fromReport(current);
+        _claiming = false;
+        _claimFailed = current == null || !current.hasReviewer;
       });
     }
   }
 
-  void _retry() {
-    setState(() => _state = MunicipalReportReviewViewState.loading);
-    Future.delayed(const Duration(milliseconds: 500), () {
-      if (mounted) {
-        setState(() => _state = MunicipalReportReviewViewState.loaded);
+  Future<void> _retry() async {
+    // Keep the retry view in place; its action owns busy feedback.
+    try {
+      await MunicipalReportDirectory.instance.refresh();
+      final current = MunicipalReportDirectory.instance.byReferenceId(
+        widget.referenceId,
+      );
+      if (!mounted) return;
+      if (current == null) {
+        setState(() => _state = MunicipalReportReviewViewState.error);
+        return;
       }
-    });
+      setState(() {
+        _data = ReportReviewData.fromReport(current);
+        _state = MunicipalReportReviewViewState.loaded;
+      });
+      if (current.apiId != null && !current.hasReviewer) {
+        _claiming = true;
+        await _claimReview();
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() => _state = MunicipalReportReviewViewState.error);
+      }
+    }
   }
 
   @override
@@ -151,7 +184,7 @@ class _MunicipalReportReviewScreenState
                   Expanded(
                     child: switch (_state) {
                       MunicipalReportReviewViewState.loading =>
-                        const _LoadingSkeleton(),
+                        const GhanaLoadingIndicator(),
                       MunicipalReportReviewViewState.loaded => _ReviewBody(
                         data: _data,
                       ),
@@ -189,15 +222,28 @@ class _MunicipalReportReviewScreenState
                           // Dashboard/Inbox's Permission states instead, for
                           // consistency.
                           primaryActionLabel: 'Request Access',
-                          onPrimaryAction: () {},
+                          onPrimaryAction: null,
                           secondaryActionLabel: 'Return to Dashboard',
                           onSecondaryAction: widget.onNavigateToDashboard,
                         ),
                     },
                   ),
+                  if (_claiming || _claimFailed)
+                    Padding(
+                      padding: const EdgeInsets.all(AppSpacing.md),
+                      child: Text(
+                        _claiming
+                            ? 'Claiming this report for review…'
+                            : 'The review could not be claimed. Refresh before continuing.',
+                      ),
+                    ),
                   if (showActionBar)
                     _ActionBar(
-                      enabled: actionsEnabled && _data.canCurrentOfficerReview,
+                      enabled:
+                          actionsEnabled &&
+                          !_claiming &&
+                          !_claimFailed &&
+                          _data.canCurrentOfficerReview,
                       onReject: () => widget.onOpenVerification?.call(),
                       onVerify: () => widget.onOpenVerification?.call(),
                     ),
@@ -243,9 +289,9 @@ class _OfflineBanner extends StatelessWidget {
           Expanded(
             child: Text(
               'No internet connection — using cached data',
-              style: Theme.of(
-                context,
-              ).textTheme.labelMedium?.copyWith(color: AppColors.error),
+              style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                color: AppSemanticColors.of(context).errorText,
+              ),
             ),
           ),
         ],
@@ -263,8 +309,83 @@ class _ReviewBody extends StatelessWidget {
 
   final ReportReviewData data;
 
+  /// Adds the standard gap between cards in one column.
+  static List<Widget> _spaced(List<Widget> cards) => [
+    for (var i = 0; i < cards.length; i++) ...[
+      if (i > 0) const SizedBox(height: AppSpacing.lg),
+      cards[i],
+    ],
+  ];
+
   @override
   Widget build(BuildContext context) {
+    // Phones keep one column in the original order. From 880px of space the
+    // review details sit on the left and the evidence, map and timeline on
+    // the right, the same as web Report Review on desktop.
+    final details = _spaced([
+      _SectionCard(
+        icon: AppIcons.citizen,
+        title: 'Citizen Information',
+        child: _CitizenInfo(data: data),
+      ),
+      _SectionCard(
+        icon: AppIcons.phone,
+        title: 'Contact Citizen',
+        child: OfficerContactRow(
+          officerName: data.citizenName,
+          officerPhone: data.citizenPhone ?? '',
+          label: data.citizenIsGuest ? 'Guest report' : 'Citizen',
+          actionsEnabled: data.canContactCitizen,
+          supportingText: data.citizenIsGuest
+              ? 'Guest report — no contact number provided.'
+              : data.canContactCitizen
+              ? null
+              : 'No contact number is available for this citizen.',
+        ),
+      ),
+      if (data.officerName != 'Not claimed yet')
+        _SectionCard(
+          icon: AppIcons.municipalOfficer,
+          title: 'Review Ownership',
+          child: Text(
+            data.canCurrentOfficerReview
+                ? 'You are the reviewing officer for this report.'
+                : '${data.officerName} is currently reviewing this report. You can still view all updates.',
+          ),
+        ),
+      _SectionCard(
+        icon: AppIcons.report,
+        title: 'Report Details',
+        child: _ReportDetails(data: data),
+      ),
+      if (data.confidence != null)
+        _SectionCard(
+          icon: AppIcons.verify,
+          title: 'Confidence Signals',
+          child: _ConfidenceSignals(data: data),
+        ),
+    ]);
+    final record = _spaced([
+      _SectionCard(
+        icon: AppIcons.camera,
+        title: 'Evidence (${data.evidencePhotoUrls.length})',
+        child: _EvidenceGallery(photoUrls: data.evidencePhotoUrls),
+      ),
+      _SectionCard(
+        icon: AppIcons.location,
+        title: 'Location',
+        child: _ReportLocationMap(
+          latitude: data.latitude,
+          longitude: data.longitude,
+          locationLabel: data.locationLabel,
+        ),
+      ),
+      _SectionCard(
+        icon: AppIcons.task,
+        title: 'Timeline',
+        child: _Timeline(steps: data.timeline),
+      ),
+    ]);
     return ListView(
       padding: const EdgeInsets.fromLTRB(
         AppSpacing.md,
@@ -273,60 +394,10 @@ class _ReviewBody extends StatelessWidget {
         AppSpacing.xl,
       ),
       children: [
-        _SectionCard(
-          icon: AppIcons.citizen,
-          title: 'Citizen Information',
-          child: _CitizenInfo(data: data),
-        ),
-        const SizedBox(height: AppSpacing.md),
-        _SectionCard(
-          icon: AppIcons.phone,
-          title: 'Contact Citizen',
-          child: OfficerContactRow(
-            officerName: data.citizenName,
-            officerPhone: data.citizenPhone,
-            label: 'Citizen',
-          ),
-        ),
-        if (data.officerName != 'Not claimed yet') ...[
-          const SizedBox(height: AppSpacing.md),
-          _SectionCard(
-            icon: AppIcons.municipalOfficer,
-            title: 'Review Ownership',
-            child: Text(
-              data.canCurrentOfficerReview
-                  ? 'You are the reviewing officer for this report.'
-                  : '${data.officerName} is currently reviewing this report. You can still view all updates.',
-            ),
-          ),
-        ],
-        const SizedBox(height: AppSpacing.md),
-        _SectionCard(
-          icon: AppIcons.report,
-          title: 'Report Details',
-          child: _ReportDetails(data: data),
-        ),
-        const SizedBox(height: AppSpacing.md),
-        _SectionCard(
-          icon: AppIcons.camera,
-          title: 'Evidence (${data.evidencePhotoUrls.length})',
-          child: _EvidenceGallery(photoUrls: data.evidencePhotoUrls),
-        ),
-        const SizedBox(height: AppSpacing.md),
-        _SectionCard(
-          icon: AppIcons.location,
-          title: 'Location',
-          child: _ReportLocationMap(
-            latitude: data.latitude,
-            longitude: data.longitude,
-            locationLabel: data.locationLabel,
-          ),
-        ),
-        const SizedBox(height: AppSpacing.md),
-        _SectionCard(
-          icon: AppIcons.task,
-          title: 'Timeline',
-          child: _Timeline(steps: data.timeline),
+        WideSplitLayout(
+          spacing: AppSpacing.lg,
+          primary: details,
+          secondary: record,
         ),
       ],
     );
@@ -360,15 +431,17 @@ class _SectionCard extends StatelessWidget {
                 color: colorScheme.onSurfaceVariant,
               ),
               const SizedBox(width: AppSpacing.xs),
-              Text(
-                title,
-                style: textTheme.titleSmall?.copyWith(
-                  color: colorScheme.onSurfaceVariant,
+              Expanded(
+                child: Text(
+                  title,
+                  style: textTheme.titleSmall?.copyWith(
+                    color: colorScheme.onSurfaceVariant,
+                  ),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: AppSpacing.md),
+          const SizedBox(height: AppSpacing.sm),
           child,
         ],
       ),
@@ -402,17 +475,28 @@ class _CitizenInfo extends StatelessWidget {
                     .join()
                     .toUpperCase(),
                 style: textTheme.labelMedium?.copyWith(
-                  color: AppColors.primary,
+                  color: AppSemanticColors.of(context).actionText,
                 ),
               ),
             ),
             const SizedBox(width: AppSpacing.sm),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(data.citizenName, style: textTheme.titleSmall),
-                Text(data.citizenPhone, style: textTheme.bodySmall),
-              ],
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(data.citizenName, style: textTheme.titleSmall),
+                  Text(
+                    data.citizenIsGuest
+                        ? 'Guest report'
+                        : data.citizenPhone ?? 'Phone unavailable',
+                    style: textTheme.bodySmall,
+                  ),
+                  if (data.citizenLowTrust) ...[
+                    const SizedBox(height: AppSpacing.xs),
+                    const _NeutralTag(label: 'Low-trust account'),
+                  ],
+                ],
+              ),
             ),
           ],
         ),
@@ -430,7 +514,7 @@ class _CitizenInfo extends StatelessWidget {
               Icon(
                 AppIcons.permissionDenied,
                 size: AppIconSize.sm,
-                color: AppColors.primary,
+                color: AppSemanticColors.of(context).actionText,
               ),
               const SizedBox(width: AppSpacing.xs),
               Expanded(
@@ -492,6 +576,100 @@ class _NeutralTag extends StatelessWidget {
   }
 }
 
+class _ConfidenceSignals extends StatelessWidget {
+  const _ConfidenceSignals({required this.data});
+
+  final ReportReviewData data;
+
+  @override
+  Widget build(BuildContext context) {
+    final confidence = data.confidence!;
+    final score = confidence.score ?? 0;
+    final (label, color) = switch (score) {
+      < 40 => ('Low', AppColors.error),
+      < 70 => ('Moderate', AppColors.warning),
+      _ => ('High', AppColors.success),
+    };
+    final textTheme = Theme.of(context).textTheme;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Container(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.sm,
+            vertical: AppSpacing.xs,
+          ),
+          decoration: BoxDecoration(
+            color: color.withValues(alpha: 0.12),
+            borderRadius: AppRadius.allXl,
+            border: Border.all(color: color.withValues(alpha: 0.3)),
+          ),
+          child: Text(
+            '$label confidence · $score/95',
+            style: textTheme.labelLarge?.copyWith(color: color),
+          ),
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        Text(
+          'No automated check can certify certainty — this signal never '
+          'reaches 100%.',
+          style: textTheme.bodySmall,
+        ),
+        const SizedBox(height: AppSpacing.md),
+        _ConfidenceSignalLine(
+          icon: AppIcons.myLocation,
+          text:
+              'Live GPS vs pin: ${_formatDistance(confidence.liveGpsDistanceMeters, missing: 'no live GPS fix')}',
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        _ConfidenceSignalLine(
+          icon: AppIcons.camera,
+          text:
+              'Photo EXIF vs pin: ${_formatDistance(confidence.photoExifDistanceMeters, missing: 'no EXIF data found')}',
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        _ConfidenceSignalLine(
+          icon: AppIcons.team,
+          text:
+              'Community confirmations: ${confidence.seconderCount ?? 0} of 5 cap — contributed ${confidence.seconderContribution ?? 0}/20 pts',
+        ),
+      ],
+    );
+  }
+
+  static String _formatDistance(double? meters, {required String missing}) {
+    if (meters == null) return missing;
+    if (meters < 1000) return '${meters.round()}m';
+    return '${(meters / 1000).toStringAsFixed(1)}km';
+  }
+}
+
+class _ConfidenceSignalLine extends StatelessWidget {
+  const _ConfidenceSignalLine({required this.icon, required this.text});
+
+  final IconData icon;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(
+          icon,
+          size: AppIconSize.sm,
+          color: Theme.of(context).colorScheme.onSurfaceVariant,
+        ),
+        const SizedBox(width: AppSpacing.xs),
+        Expanded(
+          child: Text(text, style: Theme.of(context).textTheme.bodySmall),
+        ),
+      ],
+    );
+  }
+}
+
 class _EvidenceGallery extends StatelessWidget {
   const _EvidenceGallery({required this.photoUrls});
 
@@ -534,58 +712,7 @@ class _EvidenceGallery extends StatelessWidget {
       );
     }
 
-    return GridView.builder(
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 2,
-        crossAxisSpacing: AppSpacing.sm,
-        mainAxisSpacing: AppSpacing.sm,
-      ),
-      itemCount: photoUrls.length,
-      itemBuilder: (context, index) =>
-          _EvidenceThumbnail(url: photoUrls[index]),
-    );
-  }
-}
-
-class _EvidenceThumbnail extends StatelessWidget {
-  const _EvidenceThumbnail({required this.url});
-
-  final String url;
-
-  @override
-  Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    return AspectRatio(
-      aspectRatio: 1,
-      child: InkWell(
-        onTap: () => showDialog<void>(
-          context: context,
-          builder: (_) => Dialog(
-            insetPadding: const EdgeInsets.all(AppSpacing.md),
-            child: InteractiveViewer(
-              child: Image.network(url, fit: BoxFit.contain),
-            ),
-          ),
-        ),
-        child: ClipRRect(
-          borderRadius: AppComponentRadius.inputField,
-          child: Image.network(
-            url,
-            fit: BoxFit.cover,
-            errorBuilder: (_, _, _) => ColoredBox(
-              color: colorScheme.surfaceContainer,
-              child: Icon(
-                AppIcons.imageUnavailable,
-                size: AppIconSize.lg,
-                color: colorScheme.onSurfaceVariant,
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
+    return MunicipalEvidenceGallery(photoUrls: photoUrls);
   }
 }
 
@@ -617,6 +744,7 @@ class _ReportLocationMap extends StatelessWidget {
           fit: StackFit.expand,
           children: [
             GoogleMap(
+              style: AppMapStyle.of(context),
               initialCameraPosition: CameraPosition(target: target, zoom: 16),
               markers: {
                 Marker(
@@ -633,6 +761,19 @@ class _ReportLocationMap extends StatelessWidget {
               tiltGesturesEnabled: false,
               zoomControlsEnabled: false,
               zoomGesturesEnabled: false,
+            ),
+            Positioned(
+              right: AppSpacing.sm,
+              top: AppSpacing.xs,
+              child: Material(
+                color: Theme.of(context).colorScheme.surface,
+                borderRadius: AppComponentRadius.card,
+                child: ReportLocationPreviewAction(
+                  latitude: latitude,
+                  longitude: longitude,
+                  label: locationLabel,
+                ),
+              ),
             ),
             Positioned(
               left: 0,
@@ -699,7 +840,10 @@ class _TimelineRow extends StatelessWidget {
     final colorScheme = Theme.of(context).colorScheme;
     final (Color badgeColor, Color iconColor) = switch (step.state) {
       TimelineStepState.completed => (AppColors.success, Colors.white),
-      TimelineStepState.current => (AppColors.primary, Colors.white),
+      TimelineStepState.current => (
+        AppColors.primary,
+        AppSemanticColors.of(context).onAction,
+      ),
       TimelineStepState.pending => (
         colorScheme.surfaceContainer,
         colorScheme.onSurfaceVariant,
@@ -713,7 +857,7 @@ class _TimelineRow extends StatelessWidget {
           width: 40,
           height: 40,
           decoration: BoxDecoration(color: badgeColor, shape: BoxShape.circle),
-          child: Icon(step.icon, size: AppIconSize.sm, color: iconColor),
+          child: Icon(step.status.icon, size: AppIconSize.sm, color: iconColor),
         ),
         const SizedBox(width: AppSpacing.sm),
         Expanded(
@@ -734,95 +878,6 @@ class _TimelineRow extends StatelessWidget {
 // Loading skeleton — 4 generic cards (Citizen/Report/Evidence/Location
 // shape); Timeline is skipped and Reject/Verify Report stay visible
 // (disabled), matching the approved frame.
-// ---------------------------------------------------------------------------
-
-class _LoadingSkeleton extends StatefulWidget {
-  const _LoadingSkeleton();
-
-  @override
-  State<_LoadingSkeleton> createState() => _LoadingSkeletonState();
-}
-
-class _LoadingSkeletonState extends State<_LoadingSkeleton>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 1000),
-  )..repeat(reverse: true);
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final base = Theme.of(context).colorScheme.surfaceContainer;
-    final highlight = Theme.of(context).colorScheme.surfaceContainerLow;
-    final colorScheme = Theme.of(context).colorScheme;
-    final reduceMotion =
-        MediaQuery.maybeOf(context)?.disableAnimations ?? false;
-
-    Widget block({double? width, double height = 14}) {
-      return AnimatedBuilder(
-        animation: _controller,
-        builder: (context, _) {
-          return Container(
-            width: width,
-            height: height,
-            margin: const EdgeInsets.only(bottom: AppSpacing.sm),
-            decoration: BoxDecoration(
-              color: Color.lerp(
-                base,
-                highlight,
-                reduceMotion ? 0.5 : _controller.value,
-              ),
-              borderRadius: AppRadius.allXs,
-            ),
-          );
-        },
-      );
-    }
-
-    Widget skeletonCard() {
-      return Container(
-        width: double.infinity,
-        padding: const EdgeInsets.all(AppSpacing.md),
-        margin: const EdgeInsets.only(bottom: AppSpacing.md),
-        decoration: BoxDecoration(
-          color: colorScheme.surface,
-          border: Border.all(color: colorScheme.outline),
-          borderRadius: AppComponentRadius.card,
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            block(width: 120, height: 16),
-            block(width: double.infinity),
-            block(width: double.infinity),
-            block(width: 180),
-            const SizedBox(height: AppSpacing.xs),
-            block(height: 80),
-          ],
-        ),
-      );
-    }
-
-    return ListView(
-      padding: const EdgeInsets.all(AppSpacing.md),
-      children: [
-        skeletonCard(),
-        skeletonCard(),
-        skeletonCard(),
-        skeletonCard(),
-      ],
-    );
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Bottom action bar
 // ---------------------------------------------------------------------------
 
 class _ActionBar extends StatelessWidget {
