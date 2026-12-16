@@ -276,20 +276,50 @@ class _DashboardContent extends StatelessWidget {
           ),
           const SizedBox(height: AppSpacing.lg),
         ],
-        _RecentReportsSection(
-          reports: data.recentReports,
-          isEmpty: empty,
-          onViewAll: onViewAllReports,
-          onReportTap: onReportTap,
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final recent = _RecentReportsSection(
+              reports: data.recentReports,
+              isEmpty: empty,
+              onViewAll: onViewAllReports,
+              onReportTap: onReportTap,
+            );
+            if (empty) return recent;
+            final summary = _AssignmentSummaryCard(
+              items: data.assignmentSummary,
+            );
+            // Figma Municipal / Dashboard desktop: recent reports and the
+            // team summary sit side by side (2:1) on wide screens.
+            if (constraints.maxWidth >= municipalDashboardSplitWidth) {
+              return Row(
+                key: const ValueKey('municipal-dashboard-split'),
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(flex: 2, child: recent),
+                  const SizedBox(width: AppSpacing.lg),
+                  Expanded(child: summary),
+                ],
+              );
+            }
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                recent,
+                const SizedBox(height: AppSpacing.lg),
+                summary,
+              ],
+            );
+          },
         ),
-        if (!empty) ...[
-          const SizedBox(height: AppSpacing.lg),
-          _AssignmentSummaryCard(items: data.assignmentSummary),
-        ],
       ],
     );
   }
 }
+
+/// Content width at which the dashboard puts recent reports and the team
+/// summary side by side.
+@visibleForTesting
+const double municipalDashboardSplitWidth = 880;
 
 class _DashboardGreeting extends StatelessWidget {
   const _DashboardGreeting({
