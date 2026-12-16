@@ -177,123 +177,153 @@ class _DashboardContent extends StatelessWidget {
         opacity: disabled ? 0.5 : 1.0,
         child: IgnorePointer(
           ignoring: disabled,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final wide = constraints.maxWidth >= maintenanceHomeSplitWidth;
+              final statCards = <Widget>[
+                DashboardStatCard(
+                  icon: AppIcons.task,
+                  label: 'Assigned Tasks',
+                  value: '${data.assignedCount}',
+                  accentColor: colorScheme.primary,
+                ),
+                DashboardStatCard(
+                  icon: AppIcons.activityPulse,
+                  label: 'Active Work',
+                  value: '${data.activeCount}',
+                  accentColor: semantic.statusInProgress,
+                ),
+                DashboardStatCard(
+                  icon: AppIcons.statusResolved,
+                  label: 'Completed',
+                  value: '${data.completedCount}',
+                  accentColor: semantic.success,
+                ),
+                DashboardStatCard(
+                  icon: AppIcons.statusRejected,
+                  label: 'Needs Rework',
+                  value: '${data.failedCount}',
+                  accentColor: semantic.error,
+                ),
+              ];
+              final scheduled = Column(
+                key: const ValueKey('maintenance-home-scheduled'),
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Expanded(
-                    child: Text(
-                      '${timeBasedGreeting()}, '
-                      '${MaintenanceSession.instance.profile.value.firstName}',
-                      style: textTheme.headlineSmall,
-                      overflow: TextOverflow.ellipsis,
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Scheduled Work',
+                          style: textTheme.titleMedium,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      const SizedBox(width: AppSpacing.sm),
+                      TextButton(
+                        onPressed: onViewAllTasks,
+                        child: const Text('View All'),
+                      ),
+                    ],
+                  ),
+                  if (unassigned)
+                    Text(
+                      'Assigned work will appear after you join a team.',
+                      style: textTheme.bodyMedium,
+                    ),
+                  ...data.scheduledTasks.map(
+                    (task) => Padding(
+                      padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                      child: _TaskListTile(
+                        task: task,
+                        onTap: onOpenTaskDetails == null
+                            ? null
+                            : () => onOpenTaskDetails!(task.id),
+                      ),
                     ),
                   ),
-                  const SizedBox(width: AppSpacing.sm),
-                  IconButton.filledTonal(
-                    onPressed: onViewAllTasks,
-                    icon: const Icon(AppIcons.calendar),
-                    tooltip: 'Open task schedule',
-                  ),
                 ],
-              ),
-              Text(
-                'Today\'s maintenance pulse is ready.',
-                style: textTheme.bodyMedium?.copyWith(
-                  color: colorScheme.onSurfaceVariant,
-                ),
-              ),
-              const SizedBox(height: AppSpacing.xl),
-              if (unassigned) ...[
-                MaintenanceAssignmentNotice(onRetry: onRetry),
-                const SizedBox(height: AppSpacing.md),
-              ],
-              GridView(
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: 2,
-                  crossAxisSpacing: AppSpacing.sm,
-                  mainAxisSpacing: AppSpacing.sm,
-                  mainAxisExtent:
-                      132 *
-                      (MediaQuery.textScalerOf(
-                                context,
-                              ).scale(AppFontSize.bodySmall) /
-                              AppFontSize.bodySmall)
-                          .clamp(1.0, double.infinity),
-                ),
+              );
+              final chart = _WeeklyCompletionCard(data: data);
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  DashboardStatCard(
-                    icon: AppIcons.task,
-                    label: 'Assigned Tasks',
-                    value: '${data.assignedCount}',
-                    accentColor: colorScheme.primary,
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          '${timeBasedGreeting()}, '
+                          '${MaintenanceSession.instance.profile.value.firstName}',
+                          style: textTheme.headlineSmall,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      const SizedBox(width: AppSpacing.sm),
+                      IconButton.filledTonal(
+                        onPressed: onViewAllTasks,
+                        icon: const Icon(AppIcons.calendar),
+                        tooltip: 'Open task schedule',
+                      ),
+                    ],
                   ),
-                  DashboardStatCard(
-                    icon: AppIcons.activityPulse,
-                    label: 'Active Work',
-                    value: '${data.activeCount}',
-                    accentColor: semantic.statusInProgress,
-                  ),
-                  DashboardStatCard(
-                    icon: AppIcons.statusResolved,
-                    label: 'Completed',
-                    value: '${data.completedCount}',
-                    accentColor: semantic.success,
-                  ),
-                  DashboardStatCard(
-                    icon: AppIcons.statusRejected,
-                    label: 'Needs Rework',
-                    value: '${data.failedCount}',
-                    accentColor: semantic.error,
-                  ),
-                ],
-              ),
-              const SizedBox(height: AppSpacing.xl),
-              _WeeklyCompletionCard(data: data),
-              const SizedBox(height: AppSpacing.xl),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Expanded(
-                    child: Text(
-                      'Scheduled Work',
-                      style: textTheme.titleMedium,
-                      overflow: TextOverflow.ellipsis,
+                  Text(
+                    'Today\'s maintenance pulse is ready.',
+                    style: textTheme.bodyMedium?.copyWith(
+                      color: colorScheme.onSurfaceVariant,
                     ),
                   ),
-                  const SizedBox(width: AppSpacing.sm),
-                  TextButton(
-                    onPressed: onViewAllTasks,
-                    child: const Text('View All'),
+                  const SizedBox(height: AppSpacing.xl),
+                  if (unassigned) ...[
+                    MaintenanceAssignmentNotice(onRetry: onRetry),
+                    const SizedBox(height: AppSpacing.md),
+                  ],
+                  GridView(
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: wide ? 4 : 2,
+                      crossAxisSpacing: AppSpacing.sm,
+                      mainAxisSpacing: AppSpacing.sm,
+                      mainAxisExtent:
+                          132 *
+                          (MediaQuery.textScalerOf(
+                                    context,
+                                  ).scale(AppFontSize.bodySmall) /
+                                  AppFontSize.bodySmall)
+                              .clamp(1.0, double.infinity),
+                    ),
+                    children: statCards,
                   ),
+                  const SizedBox(height: AppSpacing.xl),
+                  if (wide)
+                    Row(
+                      key: const ValueKey('maintenance-home-split'),
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(flex: 2, child: scheduled),
+                        const SizedBox(width: AppSpacing.lg),
+                        Expanded(child: chart),
+                      ],
+                    )
+                  else ...[
+                    chart,
+                    const SizedBox(height: AppSpacing.xl),
+                    scheduled,
+                  ],
                 ],
-              ),
-              if (unassigned)
-                Text(
-                  'Assigned work will appear after you join a team.',
-                  style: textTheme.bodyMedium,
-                ),
-              ...data.scheduledTasks.map(
-                (task) => Padding(
-                  padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-                  child: _TaskListTile(
-                    task: task,
-                    onTap: onOpenTaskDetails == null
-                        ? null
-                        : () => onOpenTaskDetails!(task.id),
-                  ),
-                ),
-              ),
-            ],
+              );
+            },
           ),
         ),
       ),
     );
   }
 }
+
+/// Content width at which Home puts the four stats in one row and Scheduled
+/// Work beside the weekly chart, matching the web desktop layout.
+const double maintenanceHomeSplitWidth = 880;
 
 class _WeeklyCompletionCard extends StatelessWidget {
   const _WeeklyCompletionCard({required this.data});
