@@ -98,179 +98,228 @@ class _TaskDetailsContent extends StatelessWidget {
         AppSpacing.md,
         bottomInset + AppSpacing.xl,
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (task.sendBackReason?.trim().isNotEmpty == true) ...[
-            ReturnedWorkNotice(reason: task.sendBackReason!),
-            const SizedBox(height: AppSpacing.md),
-          ],
-          if (task.fieldIssueNotes != null) ...[
-            Text('Previous field issue', style: textTheme.titleSmall),
-            Text(task.fieldIssueNotes!),
-            const SizedBox(height: AppSpacing.md),
-          ],
-          Text(task.title, style: textTheme.headlineSmall),
-          const SizedBox(height: AppSpacing.sm),
-          Wrap(
-            spacing: AppSpacing.sm,
-            runSpacing: AppSpacing.xs,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              TintedBadge(
-                label: task.status.label,
-                color: task.status.color,
-                textColor: task.status.badgeTextColor(brightness),
-              ),
-              Text.rich(
-                TextSpan(
-                  children: [
-                    WidgetSpan(
-                      child: Icon(
-                        AppIcons.team,
-                        size: AppIconSize.sm,
-                        color: colorScheme.onSurfaceVariant,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final wide = constraints.maxWidth >= maintenanceTaskDetailsSplitWidth;
+          final header = <Widget>[
+            if (task.sendBackReason?.trim().isNotEmpty == true) ...[
+              ReturnedWorkNotice(reason: task.sendBackReason!),
+              const SizedBox(height: AppSpacing.md),
+            ],
+            if (task.fieldIssueNotes != null) ...[
+              Text('Previous field issue', style: textTheme.titleSmall),
+              Text(task.fieldIssueNotes!),
+              const SizedBox(height: AppSpacing.md),
+            ],
+            Text(task.title, style: textTheme.headlineSmall),
+            const SizedBox(height: AppSpacing.sm),
+            Wrap(
+              spacing: AppSpacing.sm,
+              runSpacing: AppSpacing.xs,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                TintedBadge(
+                  label: task.status.label,
+                  color: task.status.color,
+                  textColor: task.status.badgeTextColor(brightness),
+                ),
+                Text.rich(
+                  TextSpan(
+                    children: [
+                      WidgetSpan(
+                        child: Icon(
+                          AppIcons.team,
+                          size: AppIconSize.sm,
+                          color: colorScheme.onSurfaceVariant,
+                        ),
                       ),
+                      TextSpan(
+                        text:
+                            ' ${task.teamName ?? team?.name ?? 'Unassigned team'}',
+                      ),
+                    ],
+                  ),
+                  style: textTheme.bodySmall?.copyWith(
+                    color: colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.lg),
+          ];
+          final primary = <Widget>[
+            Text('Problem Description', style: textTheme.titleSmall),
+            const SizedBox(height: AppSpacing.sm),
+            GlassCard(
+              child: Text(
+                task.description.trim().isEmpty
+                    ? 'No additional description was provided by the reporter.'
+                    : task.description,
+                style: textTheme.bodyMedium?.copyWith(
+                  color: task.description.trim().isEmpty
+                      ? colorScheme.onSurfaceVariant
+                      : colorScheme.onSurface,
+                  fontWeight: task.description.trim().isEmpty
+                      ? AppFontWeight.regular
+                      : AppFontWeight.semiBold,
+                ),
+              ),
+            ),
+            const SizedBox(height: AppSpacing.lg),
+            Row(
+              children: [
+                Icon(
+                  AppIcons.camera,
+                  size: AppIconSize.sm,
+                  color: colorScheme.onSurfaceVariant,
+                ),
+                const SizedBox(width: AppSpacing.xs),
+                Expanded(
+                  child: Text(
+                    'Report Photos (${task.reportPhotoUrls.length})',
+                    style: textTheme.titleSmall,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            if (task.reportPhotoUrls.isEmpty)
+              const _NoReportPhotos()
+            else
+              GridView.builder(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: 2,
+                  crossAxisSpacing: AppSpacing.sm,
+                  mainAxisSpacing: AppSpacing.sm,
+                  childAspectRatio: 4 / 3,
+                ),
+                itemCount: task.reportPhotoUrls.length,
+                itemBuilder: (_, index) => _ReportPhotoTile(
+                  url: task.reportPhotoUrls[index],
+                  photos: task.reportPhotoUrls,
+                  index: index,
+                ),
+              ),
+          ];
+          final side = <Widget>[
+            Row(
+              children: [
+                Icon(
+                  AppIcons.pinned,
+                  size: AppIconSize.sm,
+                  color: colorScheme.onSurfaceVariant,
+                ),
+                const SizedBox(width: AppSpacing.xs),
+                Expanded(
+                  child: Text('Problem Location', style: textTheme.titleSmall),
+                ),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            _ProblemLocationMap(task: task),
+            const SizedBox(height: AppSpacing.lg),
+            Text('Task Timeline', style: textTheme.titleSmall),
+            const SizedBox(height: AppSpacing.sm),
+            _StatusPipeline(task: task),
+            if (task.status == MaintenanceTaskStatus.pendingApproval) ...[
+              const SizedBox(height: AppSpacing.md),
+              const Text(
+                'Submitted for approval — Awaiting municipal confirmation. This task is read-only until the officer responds.',
+              ),
+            ],
+            const SizedBox(height: AppSpacing.lg),
+            if (canUpdate)
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  onPressed: onUpdateProgress,
+                  icon: const Icon(AppIcons.edit),
+                  label: const Text('Update Progress'),
+                ),
+              )
+            else
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(AppSpacing.md),
+                decoration: BoxDecoration(
+                  color: colorScheme.surfaceContainerLow,
+                  borderRadius: AppComponentRadius.card,
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      AppIcons.permissionDenied,
+                      size: AppIconSize.md,
+                      color: colorScheme.onSurfaceVariant,
                     ),
-                    TextSpan(
-                      text:
-                          ' ${task.teamName ?? team?.name ?? 'Unassigned team'}',
+                    const SizedBox(width: AppSpacing.sm),
+                    Expanded(
+                      child: Text(
+                        task.status == MaintenanceTaskStatus.completed
+                            ? 'This task is completed and read-only.'
+                            : task.status ==
+                                  MaintenanceTaskStatus.pendingApproval
+                            ? 'This task is awaiting municipal confirmation and is read-only.'
+                            : 'This task was marked failed and is read-only.',
+                        style: textTheme.bodySmall?.copyWith(
+                          color: colorScheme.onSurfaceVariant,
+                        ),
+                      ),
                     ),
                   ],
                 ),
-                style: textTheme.bodySmall?.copyWith(
-                  color: colorScheme.onSurfaceVariant,
-                ),
               ),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.lg),
-          Text('Problem Description', style: textTheme.titleSmall),
-          const SizedBox(height: AppSpacing.sm),
-          GlassCard(
-            child: Text(
-              task.description.trim().isEmpty
-                  ? 'No additional description was provided by the reporter.'
-                  : task.description,
-              style: textTheme.bodyMedium?.copyWith(
-                color: task.description.trim().isEmpty
-                    ? colorScheme.onSurfaceVariant
-                    : colorScheme.onSurface,
-                fontWeight: task.description.trim().isEmpty
-                    ? AppFontWeight.regular
-                    : AppFontWeight.semiBold,
-              ),
-            ),
-          ),
-          const SizedBox(height: AppSpacing.lg),
-          Row(
+          ];
+          if (!wide) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                ...header,
+                ...primary,
+                const SizedBox(height: AppSpacing.lg),
+                ...side,
+              ],
+            );
+          }
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(
-                AppIcons.camera,
-                size: AppIconSize.sm,
-                color: colorScheme.onSurfaceVariant,
-              ),
-              const SizedBox(width: AppSpacing.xs),
-              Expanded(
-                child: Text(
-                  'Report Photos (${task.reportPhotoUrls.length})',
-                  style: textTheme.titleSmall,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          if (task.reportPhotoUrls.isEmpty)
-            const _NoReportPhotos()
-          else
-            GridView.builder(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: 2,
-                crossAxisSpacing: AppSpacing.sm,
-                mainAxisSpacing: AppSpacing.sm,
-                childAspectRatio: 4 / 3,
-              ),
-              itemCount: task.reportPhotoUrls.length,
-              itemBuilder: (_, index) => _ReportPhotoTile(
-                url: task.reportPhotoUrls[index],
-                photos: task.reportPhotoUrls,
-                index: index,
-              ),
-            ),
-          const SizedBox(height: AppSpacing.lg),
-          Row(
-            children: [
-              Icon(
-                AppIcons.pinned,
-                size: AppIconSize.sm,
-                color: colorScheme.onSurfaceVariant,
-              ),
-              const SizedBox(width: AppSpacing.xs),
-              Expanded(
-                child: Text('Problem Location', style: textTheme.titleSmall),
-              ),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          _ProblemLocationMap(task: task),
-          const SizedBox(height: AppSpacing.lg),
-          Text('Task Timeline', style: textTheme.titleSmall),
-          const SizedBox(height: AppSpacing.sm),
-          _StatusPipeline(task: task),
-          if (task.status == MaintenanceTaskStatus.pendingApproval) ...[
-            const SizedBox(height: AppSpacing.md),
-            const Text(
-              'Submitted for approval — Awaiting municipal confirmation. This task is read-only until the officer responds.',
-            ),
-          ],
-          const SizedBox(height: AppSpacing.lg),
-          if (canUpdate)
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton.icon(
-                onPressed: onUpdateProgress,
-                icon: const Icon(AppIcons.edit),
-                label: const Text('Update Progress'),
-              ),
-            )
-          else
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(AppSpacing.md),
-              decoration: BoxDecoration(
-                color: colorScheme.surfaceContainerLow,
-                borderRadius: AppComponentRadius.card,
-              ),
-              child: Row(
+              ...header,
+              Row(
+                key: const ValueKey('maintenance-task-details-split'),
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Icon(
-                    AppIcons.permissionDenied,
-                    size: AppIconSize.md,
-                    color: colorScheme.onSurfaceVariant,
-                  ),
-                  const SizedBox(width: AppSpacing.sm),
                   Expanded(
-                    child: Text(
-                      task.status == MaintenanceTaskStatus.completed
-                          ? 'This task is completed and read-only.'
-                          : task.status == MaintenanceTaskStatus.pendingApproval
-                          ? 'This task is awaiting municipal confirmation and is read-only.'
-                          : 'This task was marked failed and is read-only.',
-                      style: textTheme.bodySmall?.copyWith(
-                        color: colorScheme.onSurfaceVariant,
-                      ),
+                    flex: 3,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: primary,
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.xl),
+                  Expanded(
+                    flex: 2,
+                    child: Column(
+                      key: const ValueKey('maintenance-task-details-side'),
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: side,
                     ),
                   ),
                 ],
               ),
-            ),
-        ],
+            ],
+          );
+        },
       ),
     );
   }
 }
+
+/// Content width at which Task Details puts the reporter's description and
+/// photos beside the location, timeline and action, matching web #48.
+const double maintenanceTaskDetailsSplitWidth = 880;
 
 /// Three steps derived from [MaintenanceTask.status] — replacing the
 /// previous hardcoded three-step pipeline with fixed fake timestamps that
