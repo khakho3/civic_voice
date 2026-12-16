@@ -236,7 +236,15 @@ void main() {
                     find
                         .ancestor(
                           of: find.byWidget(state.widget),
-                          matching: find.byType(ReportTrackingDetails),
+                          // Split-screen detail panes scroll on their
+                          // own; the contract is about the list.
+                          matching: find.byWidgetPredicate(
+                            (widget) =>
+                                widget is ReportTrackingDetails ||
+                                (widget.key is ValueKey<String> &&
+                                    (widget.key! as ValueKey<String>).value
+                                        .startsWith('municipal-inbox-pane-')),
+                          ),
                         )
                         .evaluate()
                         .isEmpty,
