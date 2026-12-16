@@ -19,6 +19,9 @@ import '../models/admin_profile_data.dart';
 import '../services/admin_session.dart';
 import '../widgets/admin_scaffold.dart';
 
+/// Content width at which preferences and actions move beside the admin details.
+const double adminProfileSplitWidth = 880;
+
 /// ADM-008 — Admin Profile (Super and Assembly tiers), on the shared
 /// grouped-list Profile system.
 ///
@@ -268,6 +271,60 @@ class _ProfileBody extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final chromeInset = AdminScaffold.contentPadding(context);
+    final info = ProfileSection(
+      title: 'Administrator Information',
+      trailing: ProfileInfoButton(
+        title: 'Administrative Scope',
+        message: 'This account can access these administrative areas:',
+        items: profile.administrativeScope,
+      ),
+      children: [
+        ProfileFieldRow(label: 'Full Name', value: profile.fullName),
+        ProfileFieldRow(label: 'Phone Number', value: profile.phone),
+        ProfileFieldRow(
+          label: 'Department',
+          value: profile.department,
+          locked: true,
+        ),
+        ProfileFieldRow(
+          label: 'Admin ID',
+          value: profile.adminId,
+          locked: true,
+        ),
+        ProfileFieldRow(
+          label: 'Governance Level',
+          value: profile.governanceLevel,
+          locked: true,
+        ),
+      ],
+    );
+    final preferences = const ProfileSection(
+      title: 'System Preferences',
+      children: [
+        ThemePreferenceRow(),
+        HapticsPreferenceRow(),
+        LanguagePreferenceRow(),
+        BiometricLockPreferenceRow(),
+      ],
+    );
+    final about = ProfileSection(
+      children: [
+        ProfileActionRow(
+          icon: AppIcons.info,
+          label: 'About CivicVoice',
+          onTap: onAbout,
+        ),
+      ],
+    );
+    final password = ProfileSection(
+      children: [
+        ProfileActionRow(
+          icon: AppIcons.password,
+          label: 'Change Password',
+          onTap: onChangePassword,
+        ),
+      ],
+    );
     return ListView(
       padding: EdgeInsets.fromLTRB(
         AppSpacing.md,
@@ -299,62 +356,43 @@ class _ProfileBody extends StatelessWidget {
           subtitle: 'Administrator account',
           onEdit: onEdit,
         ),
-        ProfileSection(
-          title: 'Administrator Information',
-          trailing: ProfileInfoButton(
-            title: 'Administrative Scope',
-            message: 'This account can access these administrative areas:',
-            items: profile.administrativeScope,
-          ),
-          children: [
-            ProfileFieldRow(label: 'Full Name', value: profile.fullName),
-            ProfileFieldRow(label: 'Phone Number', value: profile.phone),
-            ProfileFieldRow(
-              label: 'Department',
-              value: profile.department,
-              locked: true,
-            ),
-            ProfileFieldRow(
-              label: 'Admin ID',
-              value: profile.adminId,
-              locked: true,
-            ),
-            ProfileFieldRow(
-              label: 'Governance Level',
-              value: profile.governanceLevel,
-              locked: true,
-            ),
-          ],
-        ),
-        const SizedBox(height: AppSpacing.lg),
-        const ProfileSection(
-          title: 'System Preferences',
-          children: [
-            ThemePreferenceRow(),
-            HapticsPreferenceRow(),
-            LanguagePreferenceRow(),
-            BiometricLockPreferenceRow(),
-          ],
-        ),
-        const SizedBox(height: AppSpacing.lg),
-        ProfileSection(
-          children: [
-            ProfileActionRow(
-              icon: AppIcons.info,
-              label: 'About CivicVoice',
-              onTap: onAbout,
-            ),
-          ],
-        ),
-        const SizedBox(height: AppSpacing.lg),
-        ProfileSection(
-          children: [
-            ProfileActionRow(
-              icon: AppIcons.password,
-              label: 'Change Password',
-              onTap: onChangePassword,
-            ),
-          ],
+        LayoutBuilder(
+          builder: (context, constraints) {
+            if (constraints.maxWidth >= adminProfileSplitWidth) {
+              return Row(
+                key: const ValueKey('admin-profile-split'),
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(child: info),
+                  const SizedBox(width: AppSpacing.lg),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        preferences,
+                        const SizedBox(height: AppSpacing.lg),
+                        about,
+                        const SizedBox(height: AppSpacing.lg),
+                        password,
+                      ],
+                    ),
+                  ),
+                ],
+              );
+            }
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                info,
+                const SizedBox(height: AppSpacing.lg),
+                preferences,
+                const SizedBox(height: AppSpacing.lg),
+                about,
+                const SizedBox(height: AppSpacing.lg),
+                password,
+              ],
+            );
+          },
         ),
         ProfileSessionSection(onLogOut: onLogOut),
       ],

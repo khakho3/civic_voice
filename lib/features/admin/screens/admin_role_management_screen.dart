@@ -6,6 +6,9 @@ import '../../../widgets/glass_card.dart';
 import '../models/admin_role_management_data.dart';
 import '../widgets/admin_scaffold.dart';
 
+/// Content width at which the permission comparison moves beside the tiers.
+const double adminRolesSplitWidth = 880;
+
 /// ADM-004 — Role Management.
 ///
 /// The approved Figma export shows an admin-creatable list of arbitrary
@@ -215,49 +218,77 @@ class _LoadedContent extends StatelessWidget {
     final textTheme = Theme.of(context).textTheme;
     const tiers = [AdminTier.superAdmin, AdminTier.admin];
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        for (final tier in tiers)
-          Padding(
-            padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-            child: _TierCard(tier: tier),
+    final tierCards = [
+      for (final tier in tiers)
+        Padding(
+          padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+          child: _TierCard(tier: tier),
+        ),
+    ];
+    final audit = GlassCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Audit history unavailable', style: textTheme.titleSmall),
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            'Verified permission-audit history and detailed audit '
+            'navigation are not available in this build.',
+            style: textTheme.bodySmall,
           ),
-        const SizedBox(height: AppSpacing.sm),
-        GlassCard(
-          child: Column(
+        ],
+      ),
+    );
+    final permissions = GlassCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Reference permission comparison', style: textTheme.titleMedium),
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            'This reference does not verify current server authorization.',
+            style: textTheme.bodySmall,
+          ),
+          const SizedBox(height: AppSpacing.md),
+          const _PermissionTable(tiers: tiers),
+        ],
+      ),
+    );
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth >= adminRolesSplitWidth) {
+          return Row(
+            key: const ValueKey('admin-roles-split'),
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('Audit history unavailable', style: textTheme.titleSmall),
-              const SizedBox(height: AppSpacing.xs),
-              Text(
-                'Verified permission-audit history and detailed audit '
-                'navigation are not available in this build.',
-                style: textTheme.bodySmall,
+              Expanded(
+                flex: 2,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    ...tierCards,
+                    const SizedBox(height: AppSpacing.sm),
+                    audit,
+                  ],
+                ),
               ),
+              const SizedBox(width: AppSpacing.lg),
+              Expanded(flex: 3, child: permissions),
             ],
-          ),
-        ),
-        const SizedBox(height: AppSpacing.sm),
-        GlassCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Reference permission comparison',
-                style: textTheme.titleMedium,
-              ),
-              const SizedBox(height: AppSpacing.xs),
-              Text(
-                'This reference does not verify current server authorization.',
-                style: textTheme.bodySmall,
-              ),
-              const SizedBox(height: AppSpacing.md),
-              const _PermissionTable(tiers: tiers),
-            ],
-          ),
-        ),
-      ],
+          );
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            ...tierCards,
+            const SizedBox(height: AppSpacing.sm),
+            audit,
+            const SizedBox(height: AppSpacing.sm),
+            permissions,
+          ],
+        );
+      },
     );
   }
 }
@@ -341,7 +372,8 @@ class _PermissionTable extends StatelessWidget {
                   child: _ReferencePermissionResult(
                     tier: tier,
                     permission: PermissionType.values[i],
-                    allowed: tier.permissions[PermissionType.values[i]] ?? false,
+                    allowed:
+                        tier.permissions[PermissionType.values[i]] ?? false,
                     compact: true,
                   ),
                 ),
@@ -381,7 +413,9 @@ class _ReferencePermissionResult extends StatelessWidget {
       label: label,
       child: ExcludeSemantics(
         child: compact
-            ? Center(child: Icon(icon, size: AppIconSize.md, color: color))
+            ? Center(
+                child: Icon(icon, size: AppIconSize.md, color: color),
+              )
             : Row(
                 children: [
                   Icon(icon, size: AppIconSize.md, color: color),
