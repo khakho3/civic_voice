@@ -5,10 +5,12 @@ import 'package:flutter/widgets.dart';
 /// [municipalNewIncomingReport]) without needing a second parallel
 /// "seen" tracking mechanism per surface.
 enum NotificationType {
+  inboxUpdate,
   citizenReportSubmitted,
   citizenReportUnderReview,
   citizenReportAssigned,
   citizenReportInProgress,
+  citizenReportPendingApproval,
   citizenReportResolved,
   citizenReportRejected,
   municipalNewIncomingReport,
@@ -18,6 +20,9 @@ enum NotificationType {
   maintenanceTaskAssigned,
   maintenanceTaskInProgress,
   maintenanceTaskCompleted,
+  maintenanceCompletionSubmitted,
+  maintenanceCompletionReturned,
+  municipalCompletionSubmitted,
   ministryReportResolvedNational,
   adminUserCreated,
   adminUserDeactivated,

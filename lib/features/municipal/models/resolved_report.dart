@@ -1,3 +1,4 @@
+import '../../../utils/civic_date.dart';
 import 'incoming_report.dart';
 import '../../../models/report_status.dart';
 
@@ -7,6 +8,8 @@ class ResolvedReportItem {
   const ResolvedReportItem({
     required this.referenceId,
     required this.title,
+    this.latitude,
+    this.longitude,
     required this.locationLabel,
     required this.resolvedDate,
     required this.resolvedTimeLabel,
@@ -15,9 +18,12 @@ class ResolvedReportItem {
     required this.evidencePhotoCount,
     required this.resolutionNote,
     this.evidencePhotoUrls = const [],
+    this.rejectionCategory,
     this.status = ReportStatus.resolved,
   });
 
+  final double? latitude;
+  final double? longitude;
   final String referenceId;
   final String title;
   final String locationLabel;
@@ -39,22 +45,26 @@ class ResolvedReportItem {
   final String resolutionNote;
   final List<String> evidencePhotoUrls;
   final ReportStatus status;
+  final String? rejectionCategory;
 
   bool get isRejected => status == ReportStatus.rejected;
 
   factory ResolvedReportItem.fromReport(IncomingReportItem report) {
-    final resolvedAt = report.rejectedAt ?? report.updatedAt ?? DateTime.now();
+    final resolvedAt =
+        report.rejectedAt ??
+        report.approvedAt ??
+        report.updatedAt ??
+        DateTime.now();
     final createdAt = report.createdAt ?? resolvedAt;
     final duration = resolvedAt.difference(createdAt).inDays;
     return ResolvedReportItem(
       referenceId: report.referenceId,
+      latitude: report.latitude,
+      longitude: report.longitude,
       title: report.title,
       locationLabel: report.locationLabel,
       resolvedDate: resolvedAt,
-      resolvedTimeLabel:
-          '${resolvedAt.hour > 12 ? resolvedAt.hour - 12 : resolvedAt.hour}:'
-          '${resolvedAt.minute.toString().padLeft(2, '0')} '
-          '${resolvedAt.hour >= 12 ? 'PM' : 'AM'}',
+      resolvedTimeLabel: formatCivicTime(resolvedAt),
       durationDays: duration < 1 ? 1 : duration,
       slaPercent: duration <= 3 ? 100 : 0,
       evidencePhotoCount: report.status == ReportStatus.rejected
@@ -67,6 +77,7 @@ class ResolvedReportItem {
           ? report.photoUrls
           : report.resolutionPhotoUrls,
       status: report.status,
+      rejectionCategory: report.rejectionCategory,
     );
   }
 
@@ -217,22 +228,4 @@ class ResolvedReportStats {
   }
 }
 
-/// Simple manual "MMM d, yyyy" formatter — no `intl` dependency for this
-/// one call site (shared by the list and detail screens).
-String formatResolvedDate(DateTime date) {
-  const months = [
-    'Jan',
-    'Feb',
-    'Mar',
-    'Apr',
-    'May',
-    'Jun',
-    'Jul',
-    'Aug',
-    'Sep',
-    'Oct',
-    'Nov',
-    'Dec',
-  ];
-  return '${months[date.month - 1]} ${date.day}, ${date.year}';
-}
+String formatResolvedDate(DateTime date) => formatCivicDate(date);
