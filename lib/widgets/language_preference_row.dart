@@ -2,36 +2,21 @@ import 'package:flutter/material.dart';
 
 import '../core/theme/app_theme.dart';
 import 'coming_soon_badge.dart';
+import 'profile_preference_row.dart';
 
-/// Locked "English" language row shown in every module's profile "System
-/// Preferences" section and on Admin System Settings — no multi-language
-/// content exists anywhere in the app yet, so this is genuinely inert
-/// (no control at all), not just visually implied.
+/// Inert Language row shown in every role's Profile preferences.
+/// Localization is not available yet, so the far-right neutral Coming Soon
+/// badge is the whole affordance — no language value or chooser that would
+/// imply working localization.
 class LanguagePreferenceRow extends StatelessWidget {
   const LanguagePreferenceRow({super.key});
 
   @override
   Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-    final colorScheme = Theme.of(context).colorScheme;
-    return Row(
-      children: [
-        Expanded(
-          child: Row(
-            children: [
-              Flexible(child: Text('Language', style: textTheme.bodyLarge)),
-              const SizedBox(width: AppSpacing.xs),
-              const ComingSoonBadge(),
-            ],
-          ),
-        ),
-        Text(
-          'English',
-          style: textTheme.bodyMedium?.copyWith(
-            color: colorScheme.onSurfaceVariant,
-          ),
-        ),
-      ],
+    return const ProfilePreferenceRow(
+      icon: AppIcons.language,
+      label: 'Language',
+      trailing: ComingSoonBadge(),
     );
   }
 }

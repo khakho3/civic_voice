@@ -1,16 +1,20 @@
 import 'package:flutter/material.dart';
 
+import '../../../widgets/civic_bottom_sheet.dart';
+import '../../../widgets/search_filter_list.dart';
+import '../../../widgets/focused_search.dart';
+
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/ghana_refresh_indicator.dart';
 import '../../../models/report_status.dart';
 import '../models/active_report.dart';
 import '../models/incoming_report.dart';
 import '../services/municipal_report_directory.dart';
-import '../../../widgets/collapsible_list_header.dart';
 import '../../../widgets/glass_card.dart';
+import '../../../widgets/text_filter_chips.dart';
 import '../widgets/municipal_scaffold.dart';
-import '../widgets/municipal_search_field.dart';
+import '../widgets/municipal_report_heading.dart';
 import '../../../widgets/app_state_message.dart';
-import '../../../widgets/status_badge.dart';
 
 /// MUN-006 — Active Reports.
 ///
@@ -88,33 +92,41 @@ class _MunicipalActiveReportsScreenState
     extends State<MunicipalActiveReportsScreen> {
   late MunicipalActiveReportsViewState _state = widget.initialState;
 
+  static List<IncomingReportItem> _activeReportsFromDirectory() =>
+      MunicipalReportDirectory.instance.reports.value
+          .where(
+            (r) =>
+                r.status == ReportStatus.assigned ||
+                r.status == ReportStatus.inProgress ||
+                r.status == ReportStatus.pendingApproval ||
+                r.status == ReportStatus.resolved,
+          )
+          .toList();
+
   /// Reads the live directory once per screen instance (same reactivity
   /// level as MaintenanceTeamDirectory's own consumers elsewhere) — only
   /// reports a team has actually taken on show up here, per the real
   /// Inbox/Active split.
-  List<IncomingReportItem> _data = MunicipalReportDirectory
-      .instance
-      .reports
-      .value
-      .where(
-        (r) =>
-            r.status == ReportStatus.assigned ||
-            r.status == ReportStatus.inProgress ||
-            r.status == ReportStatus.resolved,
-      )
-      .toList();
+  List<IncomingReportItem> _data = _activeReportsFromDirectory();
   final _searchController = TextEditingController();
   ActiveReportFilter _filter = ActiveReportFilter.all;
+  String? _selectedId;
   ActiveReportSort _sort = ActiveReportSort.mostRecent;
 
   @override
   void initState() {
     super.initState();
+    MunicipalReportDirectory.instance.reports.addListener(_directoryChanged);
     _searchController.addListener(() => setState(() {}));
+  }
+
+  void _directoryChanged() {
+    if (mounted) setState(() => _data = _activeReportsFromDirectory());
   }
 
   @override
   void dispose() {
+    MunicipalReportDirectory.instance.reports.removeListener(_directoryChanged);
     _searchController.dispose();
     super.dispose();
   }
@@ -122,14 +134,18 @@ class _MunicipalActiveReportsScreenState
   /// Real filtering/sorting/search — matching the interactive treatment
   /// already established on MUN-005's team list, rather than the static
   /// mockup's non-functional chips.
-  List<IncomingReportItem> get _visibleReports {
+  List<IncomingReportItem> get _visibleReports =>
+      _reportsForQuery(_searchController.text);
+
+  List<IncomingReportItem> _reportsForQuery(String term) {
     var reports = _data.toList();
-    final query = _searchController.text.trim().toLowerCase();
+    final query = term.trim().toLowerCase();
     if (query.isNotEmpty) {
       reports = reports
           .where(
             (r) =>
                 r.referenceId.toLowerCase().contains(query) ||
+                r.title.toLowerCase().contains(query) ||
                 r.locationLabel.toLowerCase().contains(query),
           )
           .toList();
@@ -144,6 +160,10 @@ class _MunicipalActiveReportsScreenState
       case ActiveReportFilter.inProgress:
         reports = reports
             .where((r) => r.status == ReportStatus.inProgress)
+            .toList();
+      case ActiveReportFilter.pendingApproval:
+        reports = reports
+            .where((r) => r.status == ReportStatus.pendingApproval)
             .toList();
       case ActiveReportFilter.resolved:
         reports = reports
@@ -166,7 +186,7 @@ class _MunicipalActiveReportsScreenState
   }
 
   Future<void> _showSortMenu() async {
-    final selected = await showModalBottomSheet<ActiveReportSort>(
+    final selected = await showCivicBottomSheet<ActiveReportSort>(
       context: context,
       builder: (context) => SafeArea(
         child: Column(
@@ -176,7 +196,10 @@ class _MunicipalActiveReportsScreenState
               ListTile(
                 title: Text(option.label),
                 trailing: option == _sort
-                    ? const Icon(AppIcons.success, color: AppColors.primary)
+                    ? Icon(
+                        AppIcons.success,
+                        color: AppSemanticColors.of(context).actionText,
+                      )
                     : null,
                 onTap: () => Navigator.of(context).pop(option),
               ),
@@ -188,19 +211,12 @@ class _MunicipalActiveReportsScreenState
   }
 
   Future<void> _retryLoad() async {
-    setState(() => _state = MunicipalActiveReportsViewState.loading);
+    // Keep the retry view in place; its action owns busy feedback.
     try {
       await MunicipalReportDirectory.instance.refresh();
       if (mounted) {
         setState(() {
-          _data = MunicipalReportDirectory.instance.reports.value
-              .where(
-                (report) =>
-                    report.status == ReportStatus.assigned ||
-                    report.status == ReportStatus.inProgress ||
-                    report.status == ReportStatus.resolved,
-              )
-              .toList();
+          _data = _activeReportsFromDirectory();
           _state = MunicipalActiveReportsViewState.loaded;
         });
       }
@@ -209,6 +225,14 @@ class _MunicipalActiveReportsScreenState
         setState(() => _state = MunicipalActiveReportsViewState.error);
       }
     }
+  }
+
+  /// Pull-to-refresh's silent counterpart to [_retryLoad] — see
+  /// municipal_inbox_screen.dart's identical [_pullToRefresh] for why this
+  /// doesn't drop into the full-screen loading state.
+  Future<void> _pullToRefresh() async {
+    await MunicipalReportDirectory.instance.refresh();
+    if (mounted) setState(() => _data = _activeReportsFromDirectory());
   }
 
   @override
@@ -234,24 +258,38 @@ class _MunicipalActiveReportsScreenState
           Expanded(
             child: switch (_state) {
               MunicipalActiveReportsViewState.loading =>
-                const _LoadingSkeleton(),
-              MunicipalActiveReportsViewState.loaded => _ActiveReportsBody(
-                reports: _visibleReports,
-                cached: false,
-                searchController: _searchController,
-                filter: _filter,
-                onFilterChanged: (filter) => setState(() => _filter = filter),
-                onSortTap: _showSortMenu,
-                onReportTap: widget.onReportTap,
+                const GhanaLoadingIndicator(),
+              MunicipalActiveReportsViewState.loaded => GhanaRefreshIndicator(
+                onRefresh: _pullToRefresh,
+                child: _ActiveReportsBody(
+                  reports: _visibleReports,
+                  searchReports: _reportsForQuery(''),
+                  cached: false,
+                  searchController: _searchController,
+                  filter: _filter,
+                  onFilterChanged: (filter) => setState(() => _filter = filter),
+                  onSortTap: _showSortMenu,
+                  onReportTap: widget.onReportTap,
+                  selectedId: _selectedId,
+                  onSelect: (report) =>
+                      setState(() => _selectedId = report.referenceId),
+                ),
               ),
-              MunicipalActiveReportsViewState.offline => _ActiveReportsBody(
-                reports: _visibleReports,
-                cached: true,
-                searchController: _searchController,
-                filter: _filter,
-                onFilterChanged: (filter) => setState(() => _filter = filter),
-                onSortTap: _showSortMenu,
-                onReportTap: widget.onReportTap,
+              MunicipalActiveReportsViewState.offline => GhanaRefreshIndicator(
+                onRefresh: _pullToRefresh,
+                child: _ActiveReportsBody(
+                  reports: _visibleReports,
+                  searchReports: _reportsForQuery(''),
+                  cached: true,
+                  searchController: _searchController,
+                  filter: _filter,
+                  onFilterChanged: (filter) => setState(() => _filter = filter),
+                  onSortTap: _showSortMenu,
+                  onReportTap: widget.onReportTap,
+                  selectedId: _selectedId,
+                  onSelect: (report) =>
+                      setState(() => _selectedId = report.referenceId),
+                ),
               ),
               MunicipalActiveReportsViewState.empty => Padding(
                 padding: EdgeInsets.only(bottom: chromeInset.bottom),
@@ -319,9 +357,9 @@ class _OfflineBanner extends StatelessWidget {
           Expanded(
             child: Text(
               'No internet connection — using cached data',
-              style: Theme.of(
-                context,
-              ).textTheme.labelMedium?.copyWith(color: AppColors.error),
+              style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                color: AppSemanticColors.of(context).errorText,
+              ),
             ),
           ),
         ],
@@ -337,165 +375,263 @@ class _OfflineBanner extends StatelessWidget {
 class _ActiveReportsBody extends StatelessWidget {
   const _ActiveReportsBody({
     required this.reports,
+    required this.searchReports,
     required this.cached,
     required this.searchController,
     required this.filter,
     required this.onFilterChanged,
     required this.onSortTap,
     this.onReportTap,
+    this.selectedId,
+    this.onSelect,
   });
 
   final List<IncomingReportItem> reports;
+  final List<IncomingReportItem> searchReports;
   final bool cached;
   final TextEditingController searchController;
   final ActiveReportFilter filter;
   final ValueChanged<ActiveReportFilter> onFilterChanged;
   final VoidCallback onSortTap;
   final ValueChanged<IncomingReportItem>? onReportTap;
+  final String? selectedId;
+  final ValueChanged<IncomingReportItem>? onSelect;
 
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
 
-    return CollapsibleListHeader(
-      header: Padding(
-        padding: const EdgeInsets.fromLTRB(
-          AppSpacing.md,
-          AppSpacing.md,
-          AppSpacing.md,
-          AppSpacing.sm,
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            MunicipalSearchField(
-              controller: searchController,
-              hintText: 'Search report ID or street...',
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            SizedBox(
-              height: 40,
-              child: ListView.separated(
-                scrollDirection: Axis.horizontal,
-                itemCount: ActiveReportFilter.values.length,
-                separatorBuilder: (_, _) =>
-                    const SizedBox(width: AppSpacing.xs),
-                itemBuilder: (context, index) {
-                  final option = ActiveReportFilter.values[index];
-                  return _FilterChip(
-                    label: option.label,
-                    selected: option == filter,
-                    onTap: () => onFilterChanged(option),
-                  );
-                },
+    return SearchFilterList(
+      header: SearchFilterHeader(
+        query: searchController.text,
+        onQueryChanged: (value) {
+          searchController.text = value;
+        },
+        hintText: 'Search report ID or street...',
+        screenKey: 'municipal-active',
+        results: (query) => [
+          for (final item in searchReports)
+            if ('${item.referenceId} ${item.title} ${item.locationLabel}'
+                .toLowerCase()
+                .contains(query.toLowerCase()))
+              FocusedSearchResult(
+                title: item.title,
+                subtitle: item.referenceId,
+                onSelected: onReportTap == null
+                    ? null
+                    : () => onReportTap!(item),
               ),
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            Row(
-              children: [
-                Text(
-                  '${reports.length} report${reports.length == 1 ? '' : 's'}'
-                  '${cached ? ' · cached' : ''}',
-                  style: textTheme.bodySmall,
-                ),
-                const Spacer(),
-                TextButton(onPressed: onSortTap, child: const Text('Sort')),
-              ],
-            ),
+        ],
+        filters: TextFilterChips<ActiveReportFilter>(
+          options: [
+            for (final option in ActiveReportFilter.values)
+              TextFilterOption(value: option, label: option.label),
           ],
+          selected: filter,
+          onSelected: onFilterChanged,
+          padding: EdgeInsets.zero,
         ),
       ),
-      child: reports.isEmpty
-          ? Center(
-              child: Padding(
-                padding: EdgeInsets.fromLTRB(
-                  AppSpacing.xl,
-                  AppSpacing.xl,
-                  AppSpacing.xl,
-                  AppSpacing.xl +
-                      MunicipalScaffold.contentPadding(context).bottom,
-                ),
-                child: Text(
-                  'No reports match your search.',
-                  style: textTheme.bodyMedium,
-                  textAlign: TextAlign.center,
-                ),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final wide =
+              onSelect != null &&
+              reports.isNotEmpty &&
+              constraints.maxWidth >= municipalActiveSplitWidth;
+          IncomingReportItem? pane;
+          if (wide) {
+            pane = reports.firstWhere(
+              (report) => report.referenceId == selectedId,
+              orElse: () => reports.first,
+            );
+          }
+          final list = ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: MunicipalScaffold.reportListPadding(context),
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      '${reports.length} report${reports.length == 1 ? '' : 's'}'
+                      '${cached ? ' · cached' : ''}',
+                      style: textTheme.bodySmall,
+                    ),
+                  ),
+                  TextButton(onPressed: onSortTap, child: const Text('Sort')),
+                ],
               ),
-            )
-          : ListView.separated(
-              // Stays draggable even when the collapsed chrome lets a
-              // short (e.g. filtered-down) list fit the viewport — see
-              // Resolved Reports for the failure mode this prevents.
-              physics: const AlwaysScrollableScrollPhysics(),
-              padding: EdgeInsets.fromLTRB(
-                AppSpacing.md,
-                0,
-                AppSpacing.md,
-                AppSpacing.xl +
-                    MunicipalScaffold.contentPadding(context).bottom,
-              ),
-              itemCount: reports.length,
-              separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.sm),
-              itemBuilder: (context, index) {
-                final report = reports[index];
-                return _ActiveReportCard(
-                  report: report,
-                  onTap: onReportTap == null
+              if (reports.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.all(AppSpacing.xl),
+                  child: Text(
+                    'No reports match your search.',
+                    style: textTheme.bodyMedium,
+                    textAlign: TextAlign.center,
+                  ),
+                )
+              else
+                for (final report in reports) ...[
+                  const SizedBox(height: AppSpacing.sm),
+                  _ActiveReportCard(
+                    key: ValueKey(
+                      'municipal-active-card-${report.referenceId}',
+                    ),
+                    report: report,
+                    selected: pane?.referenceId == report.referenceId,
+                    onTap: wide
+                        ? () => onSelect!(report)
+                        : onReportTap == null
+                        ? null
+                        : () => onReportTap!(report),
+                  ),
+                ],
+            ],
+          );
+          if (pane == null) return list;
+          final picked = pane;
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(flex: 2, child: list),
+              Expanded(
+                flex: 3,
+                child: _ActiveDetail(
+                  key: ValueKey('municipal-active-pane-${picked.referenceId}'),
+                  report: picked,
+                  onOpen: onReportTap == null
                       ? null
-                      : () => onReportTap!(report),
-                );
-              },
-            ),
+                      : () => onReportTap!(picked),
+                ),
+              ),
+            ],
+          );
+        },
+      ),
     );
   }
 }
 
-class _FilterChip extends StatelessWidget {
-  const _FilterChip({required this.label, required this.selected, this.onTap});
+/// Content width at which Active Reports shows the list and the picked
+/// report side by side (Figma Municipal / Active reports desktop).
+@visibleForTesting
+const double municipalActiveSplitWidth = 880;
 
-  final String label;
-  final bool selected;
-  final VoidCallback? onTap;
+/// Wide-screen detail pane. Updates and sign-off stay on Report Progress,
+/// so the pane opens it rather than copying those flows.
+class _ActiveDetail extends StatelessWidget {
+  const _ActiveDetail({super.key, required this.report, this.onOpen});
+
+  final IncomingReportItem report;
+  final VoidCallback? onOpen;
 
   @override
   Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
     final colorScheme = Theme.of(context).colorScheme;
-    return Material(
-      color: selected
-          ? AppColors.primary.withValues(alpha: 0.12)
-          : Colors.transparent,
-      shape: StadiumBorder(
-        side: BorderSide(
-          color: selected ? AppColors.primary : colorScheme.outline,
-        ),
-      ),
-      child: InkWell(
-        customBorder: const StadiumBorder(),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppSpacing.md,
-            vertical: AppSpacing.sm,
+    final secondary = colorScheme.onSurfaceVariant;
+    final progress = report.progressPercent ?? 0;
+    Widget fact(IconData icon, String label, String value) => Padding(
+      padding: const EdgeInsets.only(top: AppSpacing.sm),
+      child: Row(
+        children: [
+          Icon(icon, size: AppIconSize.sm, color: secondary),
+          const SizedBox(width: AppSpacing.xs),
+          Text(label, style: textTheme.bodyMedium?.copyWith(color: secondary)),
+          const SizedBox(width: AppSpacing.md),
+          Expanded(
+            child: Text(
+              value,
+              textAlign: TextAlign.end,
+              style: textTheme.bodyMedium,
+            ),
           ),
-          child: Text(
-            label,
-            style: Theme.of(context).textTheme.labelMedium?.copyWith(
-              color: selected
-                  ? AppColors.primary
-                  : colorScheme.onSurfaceVariant,
+        ],
+      ),
+    );
+    return ListView(
+      padding: MunicipalScaffold.reportListPadding(context),
+      children: [
+        GlassCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              MunicipalReportHeading(
+                title: report.title,
+                referenceId: report.referenceId,
+                status: report.status,
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              Text(
+                'Updated ${report.updatedLabel ?? report.timeAgo}',
+                style: textTheme.bodySmall,
+              ),
+              if (report.description.isNotEmpty) ...[
+                const SizedBox(height: AppSpacing.sm),
+                Text(report.description, style: textTheme.bodyMedium),
+              ],
+              const SizedBox(height: AppSpacing.md),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'PROGRESS',
+                      style: textTheme.labelSmall?.copyWith(
+                        letterSpacing: 0.96,
+                      ),
+                    ),
+                  ),
+                  Text('$progress%', style: textTheme.titleSmall),
+                ],
+              ),
+              const SizedBox(height: 4),
+              ClipRRect(
+                borderRadius: AppRadius.allXs,
+                child: LinearProgressIndicator(
+                  value: progress / 100,
+                  minHeight: 6,
+                  backgroundColor: colorScheme.surfaceContainer,
+                  color: report.status.color,
+                ),
+              ),
+              fact(
+                AppIcons.team,
+                'Assigned team',
+                report.teamName ?? 'Unassigned',
+              ),
+              fact(AppIcons.location, 'Location', report.locationLabel),
+              fact(AppIcons.report, 'Category', report.category.label),
+            ],
+          ),
+        ),
+        const SizedBox(height: AppSpacing.md),
+        Align(
+          alignment: Alignment.centerRight,
+          child: FilledButton(
+            onPressed: onOpen,
+            child: Text(
+              report.status == ReportStatus.pendingApproval
+                  ? 'Review completion'
+                  : 'Open progress',
             ),
           ),
         ),
-      ),
+      ],
     );
   }
 }
 
 class _ActiveReportCard extends StatelessWidget {
-  const _ActiveReportCard({required this.report, this.onTap});
+  const _ActiveReportCard({
+    super.key,
+    required this.report,
+    this.onTap,
+    this.selected = false,
+  });
 
   final IncomingReportItem report;
   final VoidCallback? onTap;
+  final bool selected;
 
   @override
   Widget build(BuildContext context) {
@@ -504,30 +640,16 @@ class _ActiveReportCard extends StatelessWidget {
 
     return GlassCard(
       onTap: onTap,
+      border: selected
+          ? Border.all(color: colorScheme.primary, width: 1.5)
+          : null,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(report.referenceId, style: textTheme.bodySmall),
-                    const SizedBox(height: 2),
-                    Text(
-                      report.title,
-                      style: textTheme.titleMedium,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: AppSpacing.sm),
-              ReportStatusBadge(status: report.status),
-            ],
+          MunicipalReportHeading(
+            title: report.title,
+            referenceId: report.referenceId,
+            status: report.status,
           ),
           const SizedBox(height: AppSpacing.xs),
           Row(
@@ -549,13 +671,14 @@ class _ActiveReportCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: AppSpacing.sm),
-          Row(
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            spacing: AppSpacing.sm,
             children: [
               Text(
                 'PROGRESS',
                 style: textTheme.labelSmall?.copyWith(letterSpacing: 0.96),
               ),
-              const Spacer(),
               Text(
                 '${report.progressPercent ?? 0}%',
                 style: textTheme.titleSmall,
@@ -600,7 +723,14 @@ class _ActiveReportCard extends StatelessWidget {
                   ],
                 ),
               ),
-              OutlinedButton(onPressed: onTap, child: const Text('View')),
+              Flexible(
+                child: TextButton.icon(
+                  onPressed: onTap,
+                  label: const Text('View Details'),
+                  icon: const Icon(AppIcons.chevronRight),
+                  iconAlignment: IconAlignment.end,
+                ),
+              ),
             ],
           ),
         ],
@@ -612,79 +742,3 @@ class _ActiveReportCard extends StatelessWidget {
 // ---------------------------------------------------------------------------
 // Loading skeleton
 // ---------------------------------------------------------------------------
-
-class _LoadingSkeleton extends StatefulWidget {
-  const _LoadingSkeleton();
-
-  @override
-  State<_LoadingSkeleton> createState() => _LoadingSkeletonState();
-}
-
-class _LoadingSkeletonState extends State<_LoadingSkeleton>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 1000),
-  )..repeat(reverse: true);
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final base = Theme.of(context).colorScheme.surfaceContainer;
-    final highlight = Theme.of(context).colorScheme.surfaceContainerLow;
-    final reduceMotion =
-        MediaQuery.maybeOf(context)?.disableAnimations ?? false;
-
-    Widget block({double? width, double height = 44}) {
-      return AnimatedBuilder(
-        animation: _controller,
-        builder: (context, _) {
-          return Container(
-            width: width,
-            height: height,
-            decoration: BoxDecoration(
-              color: Color.lerp(
-                base,
-                highlight,
-                reduceMotion ? 0.5 : _controller.value,
-              ),
-              borderRadius: AppRadius.allXs,
-            ),
-          );
-        },
-      );
-    }
-
-    return ListView(
-      padding: EdgeInsets.fromLTRB(
-        AppSpacing.md,
-        AppSpacing.md,
-        AppSpacing.md,
-        AppSpacing.md + MunicipalScaffold.contentPadding(context).bottom,
-      ),
-      children: [
-        block(height: 48),
-        const SizedBox(height: AppSpacing.sm),
-        Row(
-          children: [
-            block(width: 64, height: 32),
-            const SizedBox(width: AppSpacing.xs),
-            block(width: 96, height: 32),
-            const SizedBox(width: AppSpacing.xs),
-            block(width: 112, height: 32),
-          ],
-        ),
-        const SizedBox(height: AppSpacing.md),
-        for (var i = 0; i < 4; i++) ...[
-          block(height: 140),
-          if (i != 3) const SizedBox(height: AppSpacing.sm),
-        ],
-      ],
-    );
-  }
-}
