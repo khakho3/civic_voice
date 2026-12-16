@@ -17,6 +17,9 @@ import '../widgets/admin_scaffold.dart';
 import '../widgets/admin_api_status_badge.dart';
 import '../widgets/admin_dashboard_greeting.dart';
 
+/// Content width at which the stats sit in one row and activity moves beside management.
+const double adminDashboardSplitWidth = 880;
+
 /// ADM-001 — Admin Dashboard.
 ///
 /// Approved states (Figma "01/Dashboard" export): Default, Loading,
@@ -191,15 +194,18 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     Widget buildBody(BuildContext context) {
       final userDirectory = AdminUserDirectory.instance;
       final activityDirectory = AdminSystemActivityDirectory.instance;
-      final usesDirectoryData = widget.data == null &&
-          _state == AdminDashboardViewState.loaded;
-      final hasStaleData = usesDirectoryData &&
+      final usesDirectoryData =
+          widget.data == null && _state == AdminDashboardViewState.loaded;
+      final hasStaleData =
+          usesDirectoryData &&
           ((userDirectory.hasLiveSnapshot &&
-                  userDirectory.state.value == AdminUserDirectoryState.failed) ||
+                  userDirectory.state.value ==
+                      AdminUserDirectoryState.failed) ||
               (activityDirectory.hasLiveSnapshot &&
                   activityDirectory.state.value ==
                       AdminSystemActivityDirectoryState.failed));
-      final isUpdating = usesDirectoryData &&
+      final isUpdating =
+          usesDirectoryData &&
           (userDirectory.loading.value || activityDirectory.loading.value);
 
       return _wrapWithRefresh(
@@ -312,7 +318,9 @@ class _DashboardBody extends StatelessWidget {
                     ),
                     AdminApiStatusBadge(
                       stats: healthStats,
-                      sample: !AdminSystemActivityDirectory.instance.hasLiveHealthSnapshot,
+                      sample: !AdminSystemActivityDirectory
+                          .instance
+                          .hasLiveHealthSnapshot,
                       onTap: onNavigateToActivity,
                     ),
                   ],
@@ -431,82 +439,38 @@ class _LoadedContent extends StatelessWidget {
     final textTheme = Theme.of(context).textTheme;
     final stats = data.stats;
 
-    return Column(
+    final metrics = [
+      _DashboardMetric(
+        label: 'Total Users',
+        value: _formatCount(stats.totalUsers),
+      ),
+      _DashboardMetric(
+        label: 'Active Roles',
+        value: _formatCount(stats.activeRoles),
+      ),
+      _DashboardMetric(
+        label: 'Admin Actions (24h)',
+        value: _formatCount(stats.adminActions),
+      ),
+      _DashboardMetric(
+        label: 'Alert events',
+        value: _formatCount(stats.alertEvents),
+      ),
+    ];
+    Widget metricRow(List<Widget> items) => IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (var i = 0; i < items.length; i++) ...[
+            if (i > 0) const StatTileDivider(),
+            Expanded(child: items[i]),
+          ],
+        ],
+      ),
+    );
+    final management = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (isUpdating || hasStaleData) ...[
-          Text(
-            isUpdating
-                ? 'Updating authorized dashboard data.'
-                : 'Some dashboard data may be stale after a failed refresh.',
-            style: textTheme.bodySmall?.copyWith(
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
-            ),
-          ),
-          const SizedBox(height: AppSpacing.sm),
-        ],
-        // Keep the four summaries as a quiet two-by-two group, using only
-        // vertical dividers. Values are deliberately text-only: no decorative
-        // stat icons or unsupported change deltas are shown.
-        GlassCard(
-          child: Column(
-            children: [
-              IntrinsicHeight(
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Expanded(
-                      child: _DashboardMetric(
-                        label: 'Total Users',
-                        value: _formatCount(stats.totalUsers),
-                      ),
-                    ),
-                    const StatTileDivider(),
-                    Expanded(
-                      child: _DashboardMetric(
-                        label: 'Active Roles',
-                        value: _formatCount(stats.activeRoles),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: AppSpacing.sm),
-              IntrinsicHeight(
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Expanded(
-                      child: _DashboardMetric(
-                        label: 'Admin Actions (24h)',
-                        value: _formatCount(stats.adminActions),
-                      ),
-                    ),
-                    const StatTileDivider(),
-                    Expanded(
-                      child: _DashboardMetric(
-                        label: 'Alert events',
-                        value: _formatCount(stats.alertEvents),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: AppSpacing.sm),
-        Text(
-          'Alert-event filtering is unavailable until the shared Activity '
-          'route handoff is approved.',
-          style: textTheme.bodySmall,
-        ),
-        const SizedBox(height: AppSpacing.xs),
-        const OutlinedButton(
-          onPressed: null,
-          child: Text('View alert events'),
-        ),
-        const SizedBox(height: AppSpacing.xl),
         Text('Management', style: textTheme.titleMedium),
         const SizedBox(height: AppSpacing.sm),
         // One grouped card with hairline dividers between rows — same
@@ -550,51 +514,113 @@ class _LoadedContent extends StatelessWidget {
             ),
           ),
         ),
-        const SizedBox(height: AppSpacing.xl),
-        GlassCard(
-          onTap: onNavigateToActivity,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+      ],
+    );
+    final activity = GlassCard(
+      onTap: onNavigateToActivity,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
             children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      'Activity Monitoring',
-                      style: textTheme.titleMedium,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                  Icon(
-                    AppIcons.activityLog,
-                    size: AppIconSize.md,
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  ),
-                ],
+              Expanded(
+                child: Text(
+                  'Activity Monitoring',
+                  style: textTheme.titleMedium,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
               ),
-              const SizedBox(height: AppSpacing.md),
-              if (!data.activityAvailable)
-                Text(
-                  'Audit records are unavailable until an authorized live '
-                  'snapshot is supplied.',
-                  style: textTheme.bodySmall,
-                )
-              else if (data.activity.isEmpty)
-                Text(
-                  'No authorized activity is available for this scope.',
-                  style: textTheme.bodySmall,
-                )
-              else
-                for (var i = 0; i < data.activity.length; i++) ...[
-                  _ActivityRow(index: i + 1, item: data.activity[i]),
-                  if (i != data.activity.length - 1)
-                    const SizedBox(height: AppSpacing.md),
-                ],
+              Icon(
+                AppIcons.activityLog,
+                size: AppIconSize.md,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
             ],
           ),
-        ),
-      ],
+          const SizedBox(height: AppSpacing.md),
+          if (!data.activityAvailable)
+            Text(
+              'Audit records are unavailable until an authorized live '
+              'snapshot is supplied.',
+              style: textTheme.bodySmall,
+            )
+          else if (data.activity.isEmpty)
+            Text(
+              'No authorized activity is available for this scope.',
+              style: textTheme.bodySmall,
+            )
+          else
+            for (var i = 0; i < data.activity.length; i++) ...[
+              _ActivityRow(index: i + 1, item: data.activity[i]),
+              if (i != data.activity.length - 1)
+                const SizedBox(height: AppSpacing.md),
+            ],
+        ],
+      ),
+    );
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final wide = constraints.maxWidth >= adminDashboardSplitWidth;
+        return Column(
+          key: wide ? const ValueKey('admin-dashboard-wide') : null,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (isUpdating || hasStaleData) ...[
+              Text(
+                isUpdating
+                    ? 'Updating authorized dashboard data.'
+                    : 'Some dashboard data may be stale after a failed refresh.',
+                style: textTheme.bodySmall?.copyWith(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: AppSpacing.sm),
+            ],
+            // Keep the four summaries as a quiet two-by-two group, using only
+            // vertical dividers. Values are deliberately text-only: no decorative
+            // stat icons or unsupported change deltas are shown.
+            GlassCard(
+              child: wide
+                  ? metricRow(metrics)
+                  : Column(
+                      children: [
+                        metricRow(metrics.sublist(0, 2)),
+                        const SizedBox(height: AppSpacing.sm),
+                        metricRow(metrics.sublist(2)),
+                      ],
+                    ),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            Text(
+              'Alert-event filtering is unavailable until the shared Activity '
+              'route handoff is approved.',
+              style: textTheme.bodySmall,
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            const OutlinedButton(
+              onPressed: null,
+              child: Text('View alert events'),
+            ),
+            const SizedBox(height: AppSpacing.xl),
+            if (wide)
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(flex: 3, child: management),
+                  const SizedBox(width: AppSpacing.lg),
+                  Expanded(flex: 2, child: activity),
+                ],
+              )
+            else ...[
+              management,
+              const SizedBox(height: AppSpacing.xl),
+              activity,
+            ],
+          ],
+        );
+      },
     );
   }
 
