@@ -87,39 +87,84 @@ class AuthScreenLayout extends StatelessWidget {
   /// rather than the public onboarding flow.
   final Widget? footer;
 
+  /// Width at which every auth screen shows the city photo on the left and
+  /// the form in a fixed column on the right, as on web desktop (64em).
+  static const double wideSplitWidth = 1024;
+
+  /// Width of the form column beside the photo on wide screens.
+  static const double wideFormColumnWidth = 480;
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       resizeToAvoidBottomInset: false,
-      body: showIllustrationHero
-          ? _IllustrationAuthLayout(
-              onBack: onBack,
-              title: title,
-              supportingText: supportingText,
-              form: form,
-              footer: footer,
-            )
-          : AuthBackdrop(
-              emphasizeRecoveryGlass: useRecoveryGlass,
-              child: groupHeadingWithForm
-                  ? _GroupedAuthLayout(
-                      onBack: onBack,
-                      title: title,
-                      supportingText: supportingText,
-                      form: form,
-                      footer: footer,
-                      useRecoveryGlass: useRecoveryGlass,
-                    )
-                  : _StandardAuthLayout(
-                      onBack: onBack,
-                      title: title,
-                      supportingText: supportingText,
-                      form: form,
-                      footer: footer,
-                      useRecoveryGlass: useRecoveryGlass,
-                    ),
-            ),
+      body: LayoutBuilder(
+        builder: (context, constraints) {
+          if (constraints.maxWidth < wideSplitWidth) return _phone();
+          return Row(
+            key: const ValueKey('auth-wide-split'),
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Expanded(child: AuthIllustrationHero()),
+              SizedBox(
+                width: wideFormColumnWidth,
+                child: AuthBackdrop(
+                  emphasizeRecoveryGlass: useRecoveryGlass,
+                  child: groupHeadingWithForm
+                      ? _GroupedAuthLayout(
+                          onBack: onBack,
+                          title: title,
+                          supportingText: supportingText,
+                          form: form,
+                          footer: footer,
+                          useRecoveryGlass: useRecoveryGlass,
+                        )
+                      : _StandardAuthLayout(
+                          onBack: onBack,
+                          title: title,
+                          supportingText: supportingText,
+                          form: form,
+                          footer: footer,
+                          useRecoveryGlass: useRecoveryGlass,
+                        ),
+                ),
+              ),
+            ],
+          );
+        },
+      ),
     );
+  }
+
+  Widget _phone() {
+    return showIllustrationHero
+        ? _IllustrationAuthLayout(
+            onBack: onBack,
+            title: title,
+            supportingText: supportingText,
+            form: form,
+            footer: footer,
+          )
+        : AuthBackdrop(
+            emphasizeRecoveryGlass: useRecoveryGlass,
+            child: groupHeadingWithForm
+                ? _GroupedAuthLayout(
+                    onBack: onBack,
+                    title: title,
+                    supportingText: supportingText,
+                    form: form,
+                    footer: footer,
+                    useRecoveryGlass: useRecoveryGlass,
+                  )
+                : _StandardAuthLayout(
+                    onBack: onBack,
+                    title: title,
+                    supportingText: supportingText,
+                    form: form,
+                    footer: footer,
+                    useRecoveryGlass: useRecoveryGlass,
+                  ),
+          );
   }
 }
 
