@@ -464,6 +464,10 @@ class _FilterChrome extends StatelessWidget {
 // Loaded content
 // ---------------------------------------------------------------------------
 
+/// Width (inside the page padding) at which Insights puts the strategic
+/// focus card beside the breakdown and critical insights, as on web desktop.
+const double ministryInsightsSplitWidth = 880;
+
 class _InsightsContent extends StatelessWidget {
   const _InsightsContent({required this.data});
 
@@ -474,6 +478,28 @@ class _InsightsContent extends StatelessWidget {
     final textTheme = Theme.of(context).textTheme;
     final bottomInset = MediaQuery.paddingOf(context).bottom;
 
+    return LayoutBuilder(
+      builder: (context, constraints) => _list(
+        textTheme,
+        bottomInset,
+        constraints.maxWidth - AppSpacing.md * 2 >= ministryInsightsSplitWidth,
+      ),
+    );
+  }
+
+  Widget _list(TextTheme textTheme, double bottomInset, bool wide) {
+    final detail = <Widget>[
+      _StatusBreakdown(data: data),
+      const SizedBox(height: AppSpacing.lg),
+      Text('Critical Insights', style: textTheme.titleMedium),
+      const SizedBox(height: AppSpacing.sm),
+      for (final insight in data.criticalInsights)
+        Padding(
+          padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+          child: _CriticalInsightRow(item: insight),
+        ),
+    ];
+    final focus = _StrategicFocusCard(text: data.strategicFocusText);
     return ListView(
       padding: EdgeInsets.fromLTRB(
         AppSpacing.md,
@@ -508,17 +534,27 @@ class _InsightsContent extends StatelessWidget {
           ),
         ),
         const SizedBox(height: AppSpacing.lg),
-        _StatusBreakdown(data: data),
-        const SizedBox(height: AppSpacing.lg),
-        Text('Critical Insights', style: textTheme.titleMedium),
-        const SizedBox(height: AppSpacing.sm),
-        for (final insight in data.criticalInsights)
-          Padding(
-            padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-            child: _CriticalInsightRow(item: insight),
-          ),
-        const SizedBox(height: AppSpacing.md),
-        _StrategicFocusCard(text: data.strategicFocusText),
+        if (wide)
+          Row(
+            key: const ValueKey('ministry-insights-split'),
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                flex: 3,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: detail,
+                ),
+              ),
+              const SizedBox(width: AppSpacing.lg),
+              Expanded(flex: 2, child: focus),
+            ],
+          )
+        else ...[
+          ...detail,
+          const SizedBox(height: AppSpacing.md),
+          focus,
+        ],
       ],
     );
   }
