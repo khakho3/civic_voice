@@ -456,6 +456,10 @@ class _UpdateProgressScreenState extends State<UpdateProgressScreen> {
   }
 }
 
+/// Content width at which Update Progress puts the save and discard actions
+/// in a side column beside the status, notes and evidence, as on web desktop.
+const double maintenanceUpdateSplitWidth = 880;
+
 class _UpdateProgressForm extends StatelessWidget {
   const _UpdateProgressForm({
     required this.evidenceAttention,
@@ -510,6 +514,195 @@ class _UpdateProgressForm extends StatelessWidget {
     final bottomInset = MediaQuery.paddingOf(context).bottom;
     final evidencePhotoCount = evidencePhotos.length;
 
+    final header = <Widget>[
+      if (task.fieldIssueNotes != null) ...[
+        Text('Previous field issue', style: textTheme.titleSmall),
+        Text(task.fieldIssueNotes!),
+        const SizedBox(height: AppSpacing.md),
+      ],
+      if (task.status == MaintenanceTaskStatus.pendingApproval) ...[
+        const Text(
+          'Submitted for approval. A municipal officer is confirming this work. This task is read-only until they respond.',
+        ),
+        const SizedBox(height: AppSpacing.md),
+      ],
+      if (task.sendBackReason?.trim().isNotEmpty == true) ...[
+        ReturnedWorkNotice(reason: task.sendBackReason!),
+        const SizedBox(height: AppSpacing.md),
+      ],
+      if (saved) ...[
+        _SavedBanner(semantic: semantic),
+        const SizedBox(height: AppSpacing.md),
+      ],
+      Chip(label: Text('Task ID: #${task.id}')),
+      const SizedBox(height: AppSpacing.sm),
+      Text(task.title, style: textTheme.titleMedium),
+      const SizedBox(height: AppSpacing.xs),
+      Text(
+        task.description,
+        style: textTheme.bodyMedium?.copyWith(
+          color: colorScheme.onSurfaceVariant,
+        ),
+      ),
+    ];
+    final primary = <Widget>[
+      const SizedBox(height: AppSpacing.lg),
+      Text('Current Status', style: textTheme.titleSmall),
+      const SizedBox(height: AppSpacing.sm),
+      _StatusOption(
+        label: 'In Progress',
+        icon: AppIcons.activityPulse,
+        color: AppColors.statusInProgress,
+        selected: selectedStatus == MaintenanceTaskStatus.inProgress,
+        onTap: onStatusChanged == null
+            ? null
+            : () => onStatusChanged!(MaintenanceTaskStatus.inProgress),
+      ),
+      const SizedBox(height: AppSpacing.sm),
+      _StatusOption(
+        label: 'Completed',
+        icon: AppIcons.statusResolved,
+        color: semantic.success,
+        selected: selectedStatus == MaintenanceTaskStatus.completed,
+        onTap: onStatusChanged == null
+            ? null
+            : () => onStatusChanged!(MaintenanceTaskStatus.completed),
+      ),
+      const SizedBox(height: AppSpacing.sm),
+      _StatusOption(
+        label: 'Field issue',
+        icon: AppIcons.statusRejected,
+        color: semantic.error,
+        selected: selectedStatus == MaintenanceTaskStatus.failed,
+        onTap: onStatusChanged == null
+            ? null
+            : () => onStatusChanged!(MaintenanceTaskStatus.failed),
+      ),
+      const SizedBox(height: AppSpacing.lg),
+      Text(
+        selectedStatus == MaintenanceTaskStatus.failed
+            ? 'Field Issue Note (required)'
+            : selectedStatus == MaintenanceTaskStatus.completed
+            ? 'Completion Notes (required)'
+            : 'Work Notes',
+        style: textTheme.titleSmall,
+      ),
+      const SizedBox(height: AppSpacing.sm),
+      TextField(
+        controller: notesController,
+        focusNode: notesFocus,
+        onChanged: onNotesChanged,
+        maxLines: 4,
+        maxLength: 2000,
+        enabled: !disabled && !submitting,
+        decoration: InputDecoration(
+          hintText: selectedStatus == MaintenanceTaskStatus.failed
+              ? 'Describe the obstacle and what is needed next...'
+              : selectedStatus == MaintenanceTaskStatus.completed
+              ? 'Describe the work completed and the final outcome...'
+              : 'Describe current progress, encountered issues, or required parts...',
+          errorText: validationError,
+        ),
+      ),
+      const SizedBox(height: AppSpacing.xs),
+      if (validationError == null &&
+          (selectedStatus == MaintenanceTaskStatus.failed ||
+              selectedStatus == MaintenanceTaskStatus.completed))
+        Text(
+          'Minimum $minNotesLength characters',
+          style: textTheme.bodySmall?.copyWith(
+            color: colorScheme.onSurfaceVariant,
+          ),
+        ),
+      if (selectedStatus == MaintenanceTaskStatus.completed) ...[
+        const SizedBox(height: AppSpacing.lg),
+        Text('Completion Photo Evidence', style: textTheme.titleSmall),
+        const SizedBox(height: AppSpacing.xs),
+        ...[
+          Text(
+            '$evidencePhotoCount of $requiredEvidencePhotos photos attached',
+            style: textTheme.bodySmall?.copyWith(
+              color: colorScheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          Wrap(
+            spacing: AppSpacing.sm,
+            runSpacing: AppSpacing.sm,
+            children: [
+              for (var index = 0; index < requiredEvidencePhotos; index++)
+                _EvidencePhotoSlot(
+                  key: index == evidencePhotoCount ? evidenceAttention : null,
+                  index: index,
+                  photo: index < evidencePhotos.length
+                      ? evidencePhotos[index]
+                      : null,
+                  disabled:
+                      disabled ||
+                      index > evidencePhotoCount ||
+                      evidencePhotoCount >= requiredEvidencePhotos,
+                  onRemove:
+                      !disabled && !submitting && index < evidencePhotos.length
+                      ? () => onRemoveEvidence(index)
+                      : null,
+                  onTap: index < evidencePhotos.length
+                      ? () => EvidenceImageViewer.openGallery(
+                          context,
+                          evidencePhotos.map((photo) => photo.path).toList(),
+                          initialIndex: index,
+                        )
+                      : index == evidencePhotoCount
+                      ? onAttachEvidence
+                      : null,
+                ),
+            ],
+          ),
+        ],
+        if (evidenceError != null) ...[
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            evidenceError!,
+            style: textTheme.bodySmall?.copyWith(color: semantic.errorText),
+          ),
+        ],
+      ],
+    ];
+    final actions = <Widget>[
+      const SizedBox(height: AppSpacing.xl),
+      SizedBox(
+        width: double.infinity,
+        child: FilledButton(
+          onPressed: submitting ? null : onSave,
+          child: BusyLabel(
+            busy: submitting,
+            busyLabel: selectedStatus == MaintenanceTaskStatus.completed
+                ? 'Submitting for approval'
+                : 'Saving update',
+            child: Text(
+              selectedStatus == MaintenanceTaskStatus.completed
+                  ? 'Submit for Approval'
+                  : 'Save Update',
+            ),
+          ),
+        ),
+      ),
+      if (validationError != null) ...[
+        const SizedBox(height: AppSpacing.sm),
+        TextButton(
+          onPressed: submitting ? null : onRefresh,
+          child: const Text('Refresh task'),
+        ),
+      ],
+      const SizedBox(height: AppSpacing.sm),
+      SizedBox(
+        width: double.infinity,
+        child: TextButton(
+          onPressed: onDiscard,
+          child: const Text('Discard Draft'),
+        ),
+      ),
+    ];
+
     return ListView(
       padding: EdgeInsets.fromLTRB(
         AppSpacing.md,
@@ -518,200 +711,46 @@ class _UpdateProgressForm extends StatelessWidget {
         bottomInset + AppSpacing.xl,
       ),
       children: [
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (task.fieldIssueNotes != null) ...[
-              Text('Previous field issue', style: textTheme.titleSmall),
-              Text(task.fieldIssueNotes!),
-              const SizedBox(height: AppSpacing.md),
-            ],
-            if (task.status == MaintenanceTaskStatus.pendingApproval) ...[
-              const Text(
-                'Submitted for approval. A municipal officer is confirming this work. This task is read-only until they respond.',
-              ),
-              const SizedBox(height: AppSpacing.md),
-            ],
-            if (task.sendBackReason?.trim().isNotEmpty == true) ...[
-              ReturnedWorkNotice(reason: task.sendBackReason!),
-              const SizedBox(height: AppSpacing.md),
-            ],
-            if (saved) ...[
-              _SavedBanner(semantic: semantic),
-              const SizedBox(height: AppSpacing.md),
-            ],
-            Chip(label: Text('Task ID: #${task.id}')),
-            const SizedBox(height: AppSpacing.sm),
-            Text(task.title, style: textTheme.titleMedium),
-            const SizedBox(height: AppSpacing.xs),
-            Text(
-              task.description,
-              style: textTheme.bodyMedium?.copyWith(
-                color: colorScheme.onSurfaceVariant,
-              ),
-            ),
-            const SizedBox(height: AppSpacing.lg),
-            Text('Current Status', style: textTheme.titleSmall),
-            const SizedBox(height: AppSpacing.sm),
-            _StatusOption(
-              label: 'In Progress',
-              icon: AppIcons.activityPulse,
-              color: AppColors.statusInProgress,
-              selected: selectedStatus == MaintenanceTaskStatus.inProgress,
-              onTap: onStatusChanged == null
-                  ? null
-                  : () => onStatusChanged!(MaintenanceTaskStatus.inProgress),
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            _StatusOption(
-              label: 'Completed',
-              icon: AppIcons.statusResolved,
-              color: semantic.success,
-              selected: selectedStatus == MaintenanceTaskStatus.completed,
-              onTap: onStatusChanged == null
-                  ? null
-                  : () => onStatusChanged!(MaintenanceTaskStatus.completed),
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            _StatusOption(
-              label: 'Field issue',
-              icon: AppIcons.statusRejected,
-              color: semantic.error,
-              selected: selectedStatus == MaintenanceTaskStatus.failed,
-              onTap: onStatusChanged == null
-                  ? null
-                  : () => onStatusChanged!(MaintenanceTaskStatus.failed),
-            ),
-            const SizedBox(height: AppSpacing.lg),
-            Text(
-              selectedStatus == MaintenanceTaskStatus.failed
-                  ? 'Field Issue Note (required)'
-                  : selectedStatus == MaintenanceTaskStatus.completed
-                  ? 'Completion Notes (required)'
-                  : 'Work Notes',
-              style: textTheme.titleSmall,
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            TextField(
-              controller: notesController,
-              focusNode: notesFocus,
-              onChanged: onNotesChanged,
-              maxLines: 4,
-              maxLength: 2000,
-              enabled: !disabled && !submitting,
-              decoration: InputDecoration(
-                hintText: selectedStatus == MaintenanceTaskStatus.failed
-                    ? 'Describe the obstacle and what is needed next...'
-                    : selectedStatus == MaintenanceTaskStatus.completed
-                    ? 'Describe the work completed and the final outcome...'
-                    : 'Describe current progress, encountered issues, or required parts...',
-                errorText: validationError,
-              ),
-            ),
-            const SizedBox(height: AppSpacing.xs),
-            if (validationError == null &&
-                (selectedStatus == MaintenanceTaskStatus.failed ||
-                    selectedStatus == MaintenanceTaskStatus.completed))
-              Text(
-                'Minimum $minNotesLength characters',
-                style: textTheme.bodySmall?.copyWith(
-                  color: colorScheme.onSurfaceVariant,
-                ),
-              ),
-            if (selectedStatus == MaintenanceTaskStatus.completed) ...[
-              const SizedBox(height: AppSpacing.lg),
-              Text('Completion Photo Evidence', style: textTheme.titleSmall),
-              const SizedBox(height: AppSpacing.xs),
-              ...[
-                Text(
-                  '$evidencePhotoCount of $requiredEvidencePhotos photos attached',
-                  style: textTheme.bodySmall?.copyWith(
-                    color: colorScheme.onSurfaceVariant,
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                Wrap(
-                  spacing: AppSpacing.sm,
-                  runSpacing: AppSpacing.sm,
+        LayoutBuilder(
+          builder: (context, constraints) {
+            if (constraints.maxWidth < maintenanceUpdateSplitWidth) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [...header, ...primary, ...actions],
+              );
+            }
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                ...header,
+                Row(
+                  key: const ValueKey('maintenance-update-split'),
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    for (var index = 0; index < requiredEvidencePhotos; index++)
-                      _EvidencePhotoSlot(
-                        key: index == evidencePhotoCount
-                            ? evidenceAttention
-                            : null,
-                        index: index,
-                        photo: index < evidencePhotos.length
-                            ? evidencePhotos[index]
-                            : null,
-                        disabled:
-                            disabled ||
-                            index > evidencePhotoCount ||
-                            evidencePhotoCount >= requiredEvidencePhotos,
-                        onRemove:
-                            !disabled &&
-                                !submitting &&
-                                index < evidencePhotos.length
-                            ? () => onRemoveEvidence(index)
-                            : null,
-                        onTap: index < evidencePhotos.length
-                            ? () => EvidenceImageViewer.openGallery(
-                                context,
-                                evidencePhotos
-                                    .map((photo) => photo.path)
-                                    .toList(),
-                                initialIndex: index,
-                              )
-                            : index == evidencePhotoCount
-                            ? onAttachEvidence
-                            : null,
+                    Expanded(
+                      flex: 3,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: primary,
                       ),
+                    ),
+                    const SizedBox(width: AppSpacing.xl),
+                    Expanded(
+                      flex: 2,
+                      child: Column(
+                        key: const ValueKey('maintenance-update-actions'),
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          const SizedBox(height: AppSpacing.lg),
+                          ...actions.skip(1),
+                        ],
+                      ),
+                    ),
                   ],
                 ),
               ],
-              if (evidenceError != null) ...[
-                const SizedBox(height: AppSpacing.xs),
-                Text(
-                  evidenceError!,
-                  style: textTheme.bodySmall?.copyWith(
-                    color: semantic.errorText,
-                  ),
-                ),
-              ],
-            ],
-            const SizedBox(height: AppSpacing.xl),
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton(
-                onPressed: submitting ? null : onSave,
-                child: BusyLabel(
-                  busy: submitting,
-                  busyLabel: selectedStatus == MaintenanceTaskStatus.completed
-                      ? 'Submitting for approval'
-                      : 'Saving update',
-                  child: Text(
-                    selectedStatus == MaintenanceTaskStatus.completed
-                        ? 'Submit for Approval'
-                        : 'Save Update',
-                  ),
-                ),
-              ),
-            ),
-            if (validationError != null) ...[
-              const SizedBox(height: AppSpacing.sm),
-              TextButton(
-                onPressed: submitting ? null : onRefresh,
-                child: const Text('Refresh task'),
-              ),
-            ],
-            const SizedBox(height: AppSpacing.sm),
-            SizedBox(
-              width: double.infinity,
-              child: TextButton(
-                onPressed: onDiscard,
-                child: const Text('Discard Draft'),
-              ),
-            ),
-          ],
+            );
+          },
         ),
       ],
     );
