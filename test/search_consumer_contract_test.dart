@@ -241,9 +241,7 @@ void main() {
                           matching: find.byWidgetPredicate(
                             (widget) =>
                                 widget is ReportTrackingDetails ||
-                                (widget.key is ValueKey<String> &&
-                                    (widget.key! as ValueKey<String>).value
-                                        .startsWith('municipal-inbox-pane-')),
+                                _isSplitPane(widget.key),
                           ),
                         )
                         .evaluate()
@@ -291,3 +289,9 @@ void main() {
     }
   }
 }
+
+/// Keys of the Municipal split-screen detail panes, which scroll on their own.
+bool _isSplitPane(Key? key) =>
+    key is ValueKey<String> &&
+    (key.value.startsWith('municipal-inbox-pane-') ||
+        key.value.startsWith('municipal-active-pane-'));
