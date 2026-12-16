@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
 
+import '../../../widgets/civic_filter_chip.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../widgets/civic_bottom_sheet.dart';
 import '../../../widgets/app_state_message.dart';
 import '../../../widgets/collapsible_list_header.dart';
 import '../../../widgets/detail_header.dart';
 import '../../../widgets/glass_card.dart';
+import '../../../models/report_status.dart';
 import '../models/ministry_report_insights_data.dart';
 
 /// MIN-005 — Report Insights.
@@ -50,6 +53,8 @@ enum MinistryReportInsightsViewState {
   unauthorized,
 }
 
+enum _InsightsFilter { dateRange, category, status }
+
 class MinistryReportInsightsScreen extends StatefulWidget {
   const MinistryReportInsightsScreen({
     super.key,
@@ -58,6 +63,7 @@ class MinistryReportInsightsScreen extends StatefulWidget {
     this.onViewFocusSummary,
     this.data,
     this.dataForFilters,
+    this.onRefresh,
   });
 
   final MinistryReportInsightsViewState initialState;
@@ -66,9 +72,8 @@ class MinistryReportInsightsScreen extends StatefulWidget {
   /// of whether this screen was reached from Analytics or Reports Overview.
   final VoidCallback? onBack;
 
-  /// No dedicated "focus summary" screen is specified yet — placeholder the
-  /// app shell can wire up once one exists, matching this module's other
-  /// unwired forward-references (e.g. Municipal Performance's "View all").
+  /// Retained for source compatibility with the app shell. Focus Summary is
+  /// deliberately unavailable until I06 supplies a grounded implementation.
   final VoidCallback? onViewFocusSummary;
   final MinistryReportInsightsData? data;
   final MinistryReportInsightsData Function(
@@ -77,6 +82,7 @@ class MinistryReportInsightsScreen extends StatefulWidget {
     InsightsStatusFilter status,
   )?
   dataForFilters;
+  final Future<void> Function()? onRefresh;
 
   @override
   State<MinistryReportInsightsScreen> createState() =>
@@ -86,35 +92,64 @@ class MinistryReportInsightsScreen extends StatefulWidget {
 class _MinistryReportInsightsScreenState
     extends State<MinistryReportInsightsScreen> {
   late MinistryReportInsightsViewState _state = widget.initialState;
-  MinistryReportInsightsData get _data =>
+  MinistryReportInsightsData? get _data =>
       widget.dataForFilters?.call(_dateRange, _category, _status) ??
-      widget.data ??
-      MinistryReportInsightsData.mock();
-  InsightsDateRange _dateRange = InsightsDateRange.last30Days;
+      widget.data;
+  InsightsDateRange _dateRange = InsightsDateRange.allTime;
   InsightsCategoryFilter _category = InsightsCategoryFilter.all;
   InsightsStatusFilter _status = InsightsStatusFilter.all;
+  _InsightsFilter? _openFilter;
 
-  void _retry() {
-    setState(() => _state = MinistryReportInsightsViewState.loading);
-    Future.delayed(const Duration(milliseconds: 500), () {
+  @override
+  void didUpdateWidget(covariant MinistryReportInsightsScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.initialState != widget.initialState) {
+      _state = widget.initialState;
+    }
+  }
+
+  Future<void> _retry() async {
+    final refresh = widget.onRefresh;
+    if (refresh == null) return;
+    try {
+      await refresh();
+    } catch (_) {
       if (mounted) {
-        setState(() => _state = MinistryReportInsightsViewState.loaded);
+        setState(() => _state = MinistryReportInsightsViewState.error);
       }
-    });
+    }
   }
 
   void _clearFilters() {
     setState(() {
-      _dateRange = InsightsDateRange.last30Days;
+      _dateRange = InsightsDateRange.allTime;
       _category = InsightsCategoryFilter.all;
       _status = InsightsStatusFilter.all;
       _state = MinistryReportInsightsViewState.loaded;
     });
   }
 
+  Future<T?> _showFilterSheet<T>(
+    _InsightsFilter filter, {
+    required WidgetBuilder builder,
+    bool isScrollControlled = false,
+  }) async {
+    if (_openFilter != null) return null;
+    setState(() => _openFilter = filter);
+    try {
+      return await showCivicBottomSheet<T>(
+        context: context,
+        builder: builder,
+        isScrollControlled: isScrollControlled,
+      );
+    } finally {
+      if (mounted) setState(() => _openFilter = null);
+    }
+  }
+
   Future<void> _pickDateRange() async {
-    final selected = await showModalBottomSheet<InsightsDateRange>(
-      context: context,
+    final selected = await _showFilterSheet<InsightsDateRange>(
+      _InsightsFilter.dateRange,
       builder: (context) => SafeArea(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -123,7 +158,10 @@ class _MinistryReportInsightsScreenState
               ListTile(
                 title: Text(option.label),
                 trailing: option == _dateRange
-                    ? const Icon(AppIcons.success, color: AppColors.primary)
+                    ? Icon(
+                        AppIcons.success,
+                        color: AppSemanticColors.of(context).actionText,
+                      )
                     : null,
                 onTap: () => Navigator.of(context).pop(option),
               ),
@@ -131,12 +169,12 @@ class _MinistryReportInsightsScreenState
         ),
       ),
     );
-    if (selected != null) setState(() => _dateRange = selected);
+    if (mounted && selected != null) setState(() => _dateRange = selected);
   }
 
   Future<void> _pickCategory() async {
-    final selected = await showModalBottomSheet<InsightsCategoryFilter>(
-      context: context,
+    final selected = await _showFilterSheet<InsightsCategoryFilter>(
+      _InsightsFilter.category,
       builder: (context) => SafeArea(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -145,7 +183,10 @@ class _MinistryReportInsightsScreenState
               ListTile(
                 title: Text(option.label),
                 trailing: option == _category
-                    ? const Icon(AppIcons.success, color: AppColors.primary)
+                    ? Icon(
+                        AppIcons.success,
+                        color: AppSemanticColors.of(context).actionText,
+                      )
                     : null,
                 onTap: () => Navigator.of(context).pop(option),
               ),
@@ -153,29 +194,38 @@ class _MinistryReportInsightsScreenState
         ),
       ),
     );
-    if (selected != null) setState(() => _category = selected);
+    if (mounted && selected != null) setState(() => _category = selected);
   }
 
   Future<void> _pickStatus() async {
-    final selected = await showModalBottomSheet<InsightsStatusFilter>(
-      context: context,
+    final selected = await _showFilterSheet<InsightsStatusFilter>(
+      _InsightsFilter.status,
+      isScrollControlled: true,
       builder: (context) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            for (final option in InsightsStatusFilter.values)
-              ListTile(
-                title: Text(option.label),
-                trailing: option == _status
-                    ? const Icon(AppIcons.success, color: AppColors.primary)
-                    : null,
-                onTap: () => Navigator.of(context).pop(option),
-              ),
-          ],
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.sizeOf(context).height * 0.7,
+          ),
+          child: ListView(
+            shrinkWrap: true,
+            children: [
+              for (final option in InsightsStatusFilter.values)
+                ListTile(
+                  title: Text(option.label),
+                  trailing: option == _status
+                      ? Icon(
+                          AppIcons.success,
+                          color: AppSemanticColors.of(context).actionText,
+                        )
+                      : null,
+                  onTap: () => Navigator.of(context).pop(option),
+                ),
+            ],
+          ),
         ),
       ),
     );
-    if (selected != null) setState(() => _status = selected);
+    if (mounted && selected != null) setState(() => _status = selected);
   }
 
   @override
@@ -186,118 +236,143 @@ class _MinistryReportInsightsScreenState
     // scroll gesture to drive a collapse in the first place. Offline/Error/
     // Unauthorized go a step further and disable the chrome entirely, same
     // as before.
+    final data = _data;
+    final hasActiveFilters =
+        _dateRange != InsightsDateRange.allTime ||
+        _category != InsightsCategoryFilter.all ||
+        _status != InsightsStatusFilter.all;
+    final viewState =
+        _state == MinistryReportInsightsViewState.loaded &&
+            (data == null || data.totalReports == 0)
+        ? hasActiveFilters
+              ? MinistryReportInsightsViewState.noResults
+              : MinistryReportInsightsViewState.empty
+        : _state;
     final chromeEnabled =
-        _state == MinistryReportInsightsViewState.empty ||
-        _state == MinistryReportInsightsViewState.noResults;
+        viewState == MinistryReportInsightsViewState.loaded ||
+        viewState == MinistryReportInsightsViewState.empty ||
+        viewState == MinistryReportInsightsViewState.noResults;
+    final filters = _FilterChrome(
+      dateRangeLabel: _dateRange.label,
+      categoryLabel: _category.label,
+      statusLabel: _status.label,
+      openFilter: _openFilter,
+      onDateRangeTap: chromeEnabled ? _pickDateRange : null,
+      onCategoryTap: chromeEnabled ? _pickCategory : null,
+      onStatusTap: chromeEnabled ? _pickStatus : null,
+    );
 
     return Scaffold(
       body: Stack(
         children: [
           Positioned.fill(
-            child: switch (_state) {
+            child: switch (viewState) {
               MinistryReportInsightsViewState.loading =>
                 const _LoadingSkeleton(),
               MinistryReportInsightsViewState.loaded => Padding(
                 padding: EdgeInsets.only(top: DetailHeader.topInset(context)),
                 child: CollapsibleListHeader(
-                  header: _FilterChrome(
-                    dateRangeLabel: _dateRange.label,
-                    categoryLabel: _category.label,
-                    statusLabel: _status.label,
-                    enabled: true,
-                    onDateRangeTap: _pickDateRange,
-                    onCategoryTap: _pickCategory,
-                    onStatusTap: _pickStatus,
-                  ),
-                  child: _InsightsContent(
-                    data: _data,
-                    onViewFocusSummary: widget.onViewFocusSummary,
-                  ),
+                  header: filters,
+                  child: _InsightsContent(data: data!),
                 ),
               ),
               _ => Column(
                 children: [
                   SizedBox(height: DetailHeader.topInset(context)),
-                  _FilterChrome(
-                    dateRangeLabel: _dateRange.label,
-                    categoryLabel: _category.label,
-                    statusLabel: _status.label,
-                    enabled: chromeEnabled,
-                    onDateRangeTap: chromeEnabled ? _pickDateRange : null,
-                    onCategoryTap: chromeEnabled ? _pickCategory : null,
-                    onStatusTap: chromeEnabled ? _pickStatus : null,
-                  ),
+                  filters,
                   Expanded(
-                    child: switch (_state) {
-                      MinistryReportInsightsViewState.loading ||
-                      MinistryReportInsightsViewState.loaded =>
-                        const SizedBox.shrink(),
-                      MinistryReportInsightsViewState.empty => Padding(
-                        padding: const EdgeInsets.all(AppSpacing.md),
-                        child: AppStateMessage(
-                          icon: AppIcons.insight,
-                          badgeColor: AppColors.primary,
-                          title: 'No Insights',
-                          message:
-                              'Aggregated report insights will appear once '
-                              'enough reporting data is available.',
-                          primaryActionLabel: 'Refresh',
-                          onPrimaryAction: _retry,
+                    child: Padding(
+                      padding: EdgeInsets.only(
+                        bottom: MediaQuery.paddingOf(context).bottom,
+                      ),
+                      child: LayoutBuilder(
+                        builder: (context, constraints) => SingleChildScrollView(
+                          child: ConstrainedBox(
+                            constraints: BoxConstraints(
+                              minHeight: constraints.maxHeight,
+                            ),
+                            child: switch (viewState) {
+                              MinistryReportInsightsViewState.loading ||
+                              MinistryReportInsightsViewState.loaded =>
+                                const SizedBox.shrink(),
+                              MinistryReportInsightsViewState.empty => Padding(
+                                padding: const EdgeInsets.all(AppSpacing.md),
+                                child: AppStateMessage(
+                                  icon: AppIcons.insight,
+                                  badgeColor: AppColors.primary,
+                                  title: 'No Insights',
+                                  message:
+                                      'Aggregated report insights will appear once '
+                                      'enough reporting data is available.',
+                                  primaryActionLabel: 'Refresh',
+                                  onPrimaryAction: widget.onRefresh == null
+                                      ? null
+                                      : _retry,
+                                ),
+                              ),
+                              MinistryReportInsightsViewState.noResults =>
+                                Padding(
+                                  padding: const EdgeInsets.all(AppSpacing.md),
+                                  child: AppStateMessage(
+                                    icon: AppIcons.noFilterMatch,
+                                    badgeColor: AppColors.primary,
+                                    title: 'No Results',
+                                    message:
+                                        'No report insights match the selected '
+                                        'filters.',
+                                    primaryActionLabel: 'Clear Filters',
+                                    onPrimaryAction: _clearFilters,
+                                  ),
+                                ),
+                              MinistryReportInsightsViewState.offline => Padding(
+                                padding: const EdgeInsets.all(AppSpacing.md),
+                                child: AppStateMessage(
+                                  icon: AppIcons.offline,
+                                  badgeColor: AppColors.error,
+                                  title: 'You\'re offline',
+                                  message:
+                                      'Check your connection and retry loading '
+                                      'report insights.',
+                                  primaryActionLabel: 'Retry connection',
+                                  onPrimaryAction: widget.onRefresh == null
+                                      ? null
+                                      : _retry,
+                                  primaryActionColor: AppColors.error,
+                                ),
+                              ),
+                              MinistryReportInsightsViewState.error => Padding(
+                                padding: const EdgeInsets.all(AppSpacing.md),
+                                child: AppStateMessage(
+                                  icon: AppIcons.warning,
+                                  badgeColor: AppColors.error,
+                                  title: 'Unable to Load Insights',
+                                  message:
+                                      'The insights service could not return '
+                                      'aggregated analysis right now.',
+                                  primaryActionLabel: 'Try again',
+                                  onPrimaryAction: widget.onRefresh == null
+                                      ? null
+                                      : _retry,
+                                  primaryActionColor: AppColors.error,
+                                ),
+                              ),
+                              MinistryReportInsightsViewState.unauthorized =>
+                                Padding(
+                                  padding: const EdgeInsets.all(AppSpacing.md),
+                                  child: const AppStateMessage(
+                                    icon: AppIcons.permissionDenied,
+                                    badgeColor: AppColors.error,
+                                    title: 'Unauthorized Access',
+                                    message:
+                                        'This read-only ministry report insights '
+                                        'screen requires supervisor permissions.',
+                                  ),
+                                ),
+                            },
+                          ),
                         ),
                       ),
-                      MinistryReportInsightsViewState.noResults => Padding(
-                        padding: const EdgeInsets.all(AppSpacing.md),
-                        child: AppStateMessage(
-                          icon: AppIcons.noFilterMatch,
-                          badgeColor: AppColors.primary,
-                          title: 'No Results',
-                          message:
-                              'No report insights match the selected '
-                              'filters.',
-                          primaryActionLabel: 'Clear Filters',
-                          onPrimaryAction: _clearFilters,
-                        ),
-                      ),
-                      MinistryReportInsightsViewState.offline => Padding(
-                        padding: const EdgeInsets.all(AppSpacing.md),
-                        child: AppStateMessage(
-                          icon: AppIcons.offline,
-                          badgeColor: AppColors.error,
-                          title: 'You\'re offline',
-                          message:
-                              'Check your connection and retry loading '
-                              'report insights.',
-                          primaryActionLabel: 'Retry connection',
-                          onPrimaryAction: _retry,
-                          primaryActionColor: AppColors.error,
-                        ),
-                      ),
-                      MinistryReportInsightsViewState.error => Padding(
-                        padding: const EdgeInsets.all(AppSpacing.md),
-                        child: AppStateMessage(
-                          icon: AppIcons.warning,
-                          badgeColor: AppColors.error,
-                          title: 'Unable to Load Insights',
-                          message:
-                              'The insights service could not return '
-                              'aggregated analysis right now.',
-                          primaryActionLabel: 'Try again',
-                          onPrimaryAction: _retry,
-                          primaryActionColor: AppColors.error,
-                        ),
-                      ),
-                      MinistryReportInsightsViewState.unauthorized => Padding(
-                        padding: const EdgeInsets.all(AppSpacing.md),
-                        child: const AppStateMessage(
-                          icon: AppIcons.permissionDenied,
-                          badgeColor: AppColors.error,
-                          title: 'Unauthorized Access',
-                          message:
-                              'This read-only ministry report insights '
-                              'screen requires supervisor permissions.',
-                        ),
-                      ),
-                    },
+                    ),
                   ),
                 ],
               ),
@@ -325,7 +400,7 @@ class _FilterChrome extends StatelessWidget {
     required this.dateRangeLabel,
     required this.categoryLabel,
     required this.statusLabel,
-    required this.enabled,
+    required this.openFilter,
     this.onDateRangeTap,
     this.onCategoryTap,
     this.onStatusTap,
@@ -334,13 +409,33 @@ class _FilterChrome extends StatelessWidget {
   final String dateRangeLabel;
   final String categoryLabel;
   final String statusLabel;
-  final bool enabled;
+  final _InsightsFilter? openFilter;
   final VoidCallback? onDateRangeTap;
   final VoidCallback? onCategoryTap;
   final VoidCallback? onStatusTap;
 
   @override
   Widget build(BuildContext context) {
+    Widget chip(_InsightsFilter filter, String label, VoidCallback? onTap) {
+      final expanded = openFilter == filter;
+      return Semantics(
+        expanded: expanded,
+        child: CivicFilterChip(
+          picker: true,
+          label: label,
+          selected: false,
+          showCheckmark: false,
+          onTap: onTap,
+          trailing: AnimatedRotation(
+            turns: expanded ? 0.5 : 0,
+            duration: AppMotion.duration(context, AppMotionDuration.fast),
+            curve: AppMotionCurve.standard,
+            child: const Icon(AppIcons.chevronDown, size: AppIconSize.sm),
+          ),
+        ),
+      );
+    }
+
     return Padding(
       padding: const EdgeInsets.fromLTRB(
         AppSpacing.md,
@@ -349,61 +444,16 @@ class _FilterChrome extends StatelessWidget {
         AppSpacing.sm,
       ),
       child: SizedBox(
-        height: 40,
+        height: 48,
         child: ListView(
           scrollDirection: Axis.horizontal,
           children: [
-            _FilterChip(
-              label: dateRangeLabel,
-              selected: true,
-              onTap: onDateRangeTap,
-            ),
+            chip(_InsightsFilter.dateRange, dateRangeLabel, onDateRangeTap),
             const SizedBox(width: AppSpacing.xs),
-            _FilterChip(
-              label: categoryLabel,
-              selected: false,
-              onTap: onCategoryTap,
-            ),
+            chip(_InsightsFilter.category, categoryLabel, onCategoryTap),
             const SizedBox(width: AppSpacing.xs),
-            _FilterChip(
-              label: statusLabel,
-              selected: false,
-              onTap: onStatusTap,
-            ),
+            chip(_InsightsFilter.status, statusLabel, onStatusTap),
           ],
-        ),
-      ),
-    );
-  }
-}
-
-class _FilterChip extends StatelessWidget {
-  const _FilterChip({required this.label, required this.selected, this.onTap});
-
-  final String label;
-  final bool selected;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    return Material(
-      color: selected ? AppColors.primary : colorScheme.surfaceContainer,
-      shape: const StadiumBorder(),
-      child: InkWell(
-        customBorder: const StadiumBorder(),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppSpacing.md,
-            vertical: AppSpacing.sm,
-          ),
-          child: Text(
-            label,
-            style: Theme.of(context).textTheme.labelLarge?.copyWith(
-              color: selected ? Colors.white : colorScheme.onSurfaceVariant,
-            ),
-          ),
         ),
       ),
     );
@@ -415,10 +465,9 @@ class _FilterChip extends StatelessWidget {
 // ---------------------------------------------------------------------------
 
 class _InsightsContent extends StatelessWidget {
-  const _InsightsContent({required this.data, this.onViewFocusSummary});
+  const _InsightsContent({required this.data});
 
   final MinistryReportInsightsData data;
-  final VoidCallback? onViewFocusSummary;
 
   @override
   Widget build(BuildContext context) {
@@ -441,7 +490,7 @@ class _InsightsContent extends StatelessWidget {
                 child: _StatCard(
                   label: 'Category Peak',
                   value: data.categoryPeakLabel,
-                  delta: '${data.categoryPeakSharePercent}% share',
+                  delta: '${data.categoryPeakCount} reports',
                   deltaColor: AppColors.primary,
                 ),
               ),
@@ -450,13 +499,16 @@ class _InsightsContent extends StatelessWidget {
                 child: _StatCard(
                   label: 'Resolution',
                   value: '${data.resolutionPercent}%',
-                  delta: data.resolutionDeltaLabel,
+                  delta:
+                      '${data.count(ReportStatus.resolved)} reports resolved',
                   deltaColor: AppColors.statusResolved,
                 ),
               ),
             ],
           ),
         ),
+        const SizedBox(height: AppSpacing.lg),
+        _StatusBreakdown(data: data),
         const SizedBox(height: AppSpacing.lg),
         Text('Critical Insights', style: textTheme.titleMedium),
         const SizedBox(height: AppSpacing.sm),
@@ -466,9 +518,37 @@ class _InsightsContent extends StatelessWidget {
             child: _CriticalInsightRow(item: insight),
           ),
         const SizedBox(height: AppSpacing.md),
-        _StrategicFocusCard(
-          text: data.strategicFocusText,
-          onViewFocusSummary: onViewFocusSummary,
+        _StrategicFocusCard(text: data.strategicFocusText),
+      ],
+    );
+  }
+}
+
+class _StatusBreakdown extends StatelessWidget {
+  const _StatusBreakdown({required this.data});
+
+  final MinistryReportInsightsData data;
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Status Breakdown', style: textTheme.titleMedium),
+        const SizedBox(height: AppSpacing.sm),
+        GlassCard(
+          child: Wrap(
+            spacing: AppSpacing.md,
+            runSpacing: AppSpacing.sm,
+            children: [
+              for (final status in ReportStatus.values)
+                Text(
+                  '${status.label}: ${data.count(status)}',
+                  style: textTheme.bodySmall,
+                ),
+            ],
+          ),
         ),
       ],
     );
@@ -537,7 +617,11 @@ class _CriticalInsightRow extends StatelessWidget {
               color: item.tint.withValues(alpha: 0.12),
               shape: BoxShape.circle,
             ),
-            child: Icon(item.icon, size: AppIconSize.md, color: item.tint),
+            child: Icon(
+              item.icon,
+              size: AppIconSize.md,
+              color: AppSemanticColors.of(context).foregroundFor(item.tint),
+            ),
           ),
           const SizedBox(width: AppSpacing.md),
           Expanded(
@@ -566,10 +650,9 @@ class _CriticalInsightRow extends StatelessWidget {
 }
 
 class _StrategicFocusCard extends StatelessWidget {
-  const _StrategicFocusCard({required this.text, this.onViewFocusSummary});
+  const _StrategicFocusCard({required this.text});
 
   final String text;
-  final VoidCallback? onViewFocusSummary;
 
   @override
   Widget build(BuildContext context) {
@@ -593,10 +676,10 @@ class _StrategicFocusCard extends StatelessWidget {
                   color: AppColors.primary.withValues(alpha: 0.12),
                   shape: BoxShape.circle,
                 ),
-                child: const Icon(
+                child: Icon(
                   AppIcons.insight,
                   size: AppIconSize.md,
-                  color: AppColors.primary,
+                  color: AppSemanticColors.of(context).actionText,
                 ),
               ),
               const SizedBox(width: AppSpacing.md),
@@ -607,11 +690,16 @@ class _StrategicFocusCard extends StatelessWidget {
           ),
           const SizedBox(height: AppSpacing.sm),
           Text(text, style: textTheme.bodyMedium),
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            'Focus Summary is unavailable until I06 provides a grounded AI insight.',
+            style: textTheme.bodySmall,
+          ),
           const SizedBox(height: AppSpacing.md),
           SizedBox(
             width: double.infinity,
             child: FilledButton(
-              onPressed: onViewFocusSummary,
+              onPressed: null,
               child: const Text('View focus summary'),
             ),
           ),
