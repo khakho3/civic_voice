@@ -1,15 +1,22 @@
+import 'package:civic_voice/core/theme/app_map_style.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import '../../../widgets/report_location_map_screen.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:civic_voice/core/theme/app_theme.dart';
 
+import '../../../utils/civic_date.dart';
+
+import '../../../models/report_status.dart';
 import '../../../widgets/detail_header.dart';
 import '../../../widgets/evidence_image_viewer.dart';
 import '../../../widgets/glass_card.dart';
 import '../../../widgets/status_badge.dart';
 import '../models/maintenance_task.dart';
+import '../widgets/returned_work_notice.dart';
 import '../services/maintenance_task_directory.dart';
+import '../widgets/maintenance_task_access.dart';
 
 /// MNT-003 — Maintenance Team Task Details.
 ///
@@ -37,9 +44,13 @@ class TaskDetailsScreen extends StatelessWidget {
       body: Stack(
         children: [
           Positioned.fill(
-            child: _TaskDetailsContent(
-              task: task,
-              onUpdateProgress: onUpdateProgress,
+            child: ValueListenableBuilder<List<MaintenanceTask>>(
+              valueListenable: MaintenanceTaskDirectory.instance.tasks,
+              builder: (context, tasks, _) => _TaskDetailsContent(
+                task:
+                    MaintenanceTaskDirectory.instance.taskById(task.id) ?? task,
+                onUpdateProgress: onUpdateProgress,
+              ),
             ),
           ),
           Align(
@@ -47,7 +58,13 @@ class TaskDetailsScreen extends StatelessWidget {
             child: DetailHeader(
               title: task.title,
               onBack: onBack,
-              trailing: Chip(label: Text('#${task.id}')),
+              trailing: Chip(
+                label: Text(
+                  '#${task.id}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
             ),
           ),
         ],
@@ -72,9 +89,7 @@ class _TaskDetailsContent extends StatelessWidget {
     final brightness = Theme.of(context).brightness;
     final bottomInset = MediaQuery.paddingOf(context).bottom;
     final team = MaintenanceTaskDirectory.instance.teamForTask(task);
-    final canUpdate =
-        task.status != MaintenanceTaskStatus.completed &&
-        task.status != MaintenanceTaskStatus.failed;
+    final canUpdate = task.needsEvidence;
 
     return SingleChildScrollView(
       padding: EdgeInsets.fromLTRB(
@@ -83,149 +98,228 @@ class _TaskDetailsContent extends StatelessWidget {
         AppSpacing.md,
         bottomInset + AppSpacing.xl,
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(task.title, style: textTheme.headlineSmall),
-          const SizedBox(height: AppSpacing.sm),
-          Row(
-            children: [
-              TintedBadge(
-                label: task.status.label,
-                color: task.status.color,
-                textColor: task.status.badgeTextColor(brightness),
-              ),
-              const SizedBox(width: AppSpacing.sm),
-              Icon(
-                AppIcons.team,
-                size: AppIconSize.sm,
-                color: colorScheme.onSurfaceVariant,
-              ),
-              const SizedBox(width: 4),
-              Flexible(
-                child: Text(
-                  task.teamName ?? team?.name ?? 'Unassigned team',
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final wide = constraints.maxWidth >= maintenanceTaskDetailsSplitWidth;
+          final header = <Widget>[
+            if (task.sendBackReason?.trim().isNotEmpty == true) ...[
+              ReturnedWorkNotice(reason: task.sendBackReason!),
+              const SizedBox(height: AppSpacing.md),
+            ],
+            if (task.fieldIssueNotes != null) ...[
+              Text('Previous field issue', style: textTheme.titleSmall),
+              Text(task.fieldIssueNotes!),
+              const SizedBox(height: AppSpacing.md),
+            ],
+            Text(task.title, style: textTheme.headlineSmall),
+            const SizedBox(height: AppSpacing.sm),
+            Wrap(
+              spacing: AppSpacing.sm,
+              runSpacing: AppSpacing.xs,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                TintedBadge(
+                  label: task.status.label,
+                  color: task.status.color,
+                  textColor: task.status.badgeTextColor(brightness),
+                ),
+                Text.rich(
+                  TextSpan(
+                    children: [
+                      WidgetSpan(
+                        child: Icon(
+                          AppIcons.team,
+                          size: AppIconSize.sm,
+                          color: colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                      TextSpan(
+                        text:
+                            ' ${task.teamName ?? team?.name ?? 'Unassigned team'}',
+                      ),
+                    ],
+                  ),
                   style: textTheme.bodySmall?.copyWith(
                     color: colorScheme.onSurfaceVariant,
                   ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                ),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.lg),
+          ];
+          final primary = <Widget>[
+            Text('Problem Description', style: textTheme.titleSmall),
+            const SizedBox(height: AppSpacing.sm),
+            GlassCard(
+              child: Text(
+                task.description.trim().isEmpty
+                    ? 'No additional description was provided by the reporter.'
+                    : task.description,
+                style: textTheme.bodyMedium?.copyWith(
+                  color: task.description.trim().isEmpty
+                      ? colorScheme.onSurfaceVariant
+                      : colorScheme.onSurface,
+                  fontWeight: task.description.trim().isEmpty
+                      ? AppFontWeight.regular
+                      : AppFontWeight.semiBold,
                 ),
               ),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.lg),
-          Text('Problem Description', style: textTheme.titleSmall),
-          const SizedBox(height: AppSpacing.sm),
-          GlassCard(
-            child: Text(
-              task.description.trim().isEmpty
-                  ? 'No additional description was provided by the reporter.'
-                  : task.description,
-              style: textTheme.bodyMedium?.copyWith(
-                color: task.description.trim().isEmpty
-                    ? colorScheme.onSurfaceVariant
-                    : colorScheme.onSurface,
-                fontWeight: task.description.trim().isEmpty
-                    ? AppFontWeight.regular
-                    : AppFontWeight.semiBold,
-              ),
             ),
-          ),
-          const SizedBox(height: AppSpacing.lg),
-          Row(
-            children: [
-              Icon(
-                AppIcons.camera,
-                size: AppIconSize.sm,
-                color: colorScheme.onSurfaceVariant,
-              ),
-              const SizedBox(width: AppSpacing.xs),
-              Text(
-                'Report Photos (${task.reportPhotoCount})',
-                style: textTheme.titleSmall,
-              ),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          if (task.reportPhotoUrls.isEmpty)
-            const _NoReportPhotos()
-          else
-            GridView.builder(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: 2,
-                crossAxisSpacing: AppSpacing.sm,
-                mainAxisSpacing: AppSpacing.sm,
-                childAspectRatio: 4 / 3,
-              ),
-              itemCount: task.reportPhotoUrls.length,
-              itemBuilder: (_, index) =>
-                  _ReportPhotoTile(url: task.reportPhotoUrls[index]),
-            ),
-          const SizedBox(height: AppSpacing.lg),
-          Row(
-            children: [
-              Icon(
-                AppIcons.pinned,
-                size: AppIconSize.sm,
-                color: colorScheme.onSurfaceVariant,
-              ),
-              const SizedBox(width: AppSpacing.xs),
-              Text('Problem Location', style: textTheme.titleSmall),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          _ProblemLocationMap(task: task),
-          const SizedBox(height: AppSpacing.lg),
-          Text('Task Timeline', style: textTheme.titleSmall),
-          const SizedBox(height: AppSpacing.sm),
-          _StatusPipeline(task: task),
-          const SizedBox(height: AppSpacing.lg),
-          if (canUpdate)
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton.icon(
-                onPressed: onUpdateProgress,
-                icon: const Icon(AppIcons.edit),
-                label: const Text('Update Progress'),
-              ),
-            )
-          else
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(AppSpacing.md),
-              decoration: BoxDecoration(
-                color: colorScheme.surfaceContainerLow,
-                borderRadius: AppComponentRadius.card,
-              ),
-              child: Row(
-                children: [
-                  Icon(
-                    AppIcons.permissionDenied,
-                    size: AppIconSize.md,
-                    color: colorScheme.onSurfaceVariant,
+            const SizedBox(height: AppSpacing.lg),
+            Row(
+              children: [
+                Icon(
+                  AppIcons.camera,
+                  size: AppIconSize.sm,
+                  color: colorScheme.onSurfaceVariant,
+                ),
+                const SizedBox(width: AppSpacing.xs),
+                Expanded(
+                  child: Text(
+                    'Report Photos (${task.reportPhotoUrls.length})',
+                    style: textTheme.titleSmall,
                   ),
-                  const SizedBox(width: AppSpacing.sm),
-                  Expanded(
-                    child: Text(
-                      task.status == MaintenanceTaskStatus.completed
-                          ? 'This task is completed and read-only.'
-                          : 'This task was marked failed and is read-only.',
-                      style: textTheme.bodySmall?.copyWith(
-                        color: colorScheme.onSurfaceVariant,
+                ),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            if (task.reportPhotoUrls.isEmpty)
+              const _NoReportPhotos()
+            else
+              GridView.builder(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: 2,
+                  crossAxisSpacing: AppSpacing.sm,
+                  mainAxisSpacing: AppSpacing.sm,
+                  childAspectRatio: 4 / 3,
+                ),
+                itemCount: task.reportPhotoUrls.length,
+                itemBuilder: (_, index) => _ReportPhotoTile(
+                  url: task.reportPhotoUrls[index],
+                  photos: task.reportPhotoUrls,
+                  index: index,
+                ),
+              ),
+          ];
+          final side = <Widget>[
+            Row(
+              children: [
+                Icon(
+                  AppIcons.pinned,
+                  size: AppIconSize.sm,
+                  color: colorScheme.onSurfaceVariant,
+                ),
+                const SizedBox(width: AppSpacing.xs),
+                Expanded(
+                  child: Text('Problem Location', style: textTheme.titleSmall),
+                ),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            _ProblemLocationMap(task: task),
+            const SizedBox(height: AppSpacing.lg),
+            Text('Task Timeline', style: textTheme.titleSmall),
+            const SizedBox(height: AppSpacing.sm),
+            _StatusPipeline(task: task),
+            if (task.status == MaintenanceTaskStatus.pendingApproval) ...[
+              const SizedBox(height: AppSpacing.md),
+              const Text(
+                'Submitted for approval — Awaiting municipal confirmation. This task is read-only until the officer responds.',
+              ),
+            ],
+            const SizedBox(height: AppSpacing.lg),
+            if (canUpdate)
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  onPressed: onUpdateProgress,
+                  icon: const Icon(AppIcons.edit),
+                  label: const Text('Update Progress'),
+                ),
+              )
+            else
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(AppSpacing.md),
+                decoration: BoxDecoration(
+                  color: colorScheme.surfaceContainerLow,
+                  borderRadius: AppComponentRadius.card,
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      AppIcons.permissionDenied,
+                      size: AppIconSize.md,
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+                    const SizedBox(width: AppSpacing.sm),
+                    Expanded(
+                      child: Text(
+                        task.status == MaintenanceTaskStatus.completed
+                            ? 'This task is completed and read-only.'
+                            : task.status ==
+                                  MaintenanceTaskStatus.pendingApproval
+                            ? 'This task is awaiting municipal confirmation and is read-only.'
+                            : 'This task was marked failed and is read-only.',
+                        style: textTheme.bodySmall?.copyWith(
+                          color: colorScheme.onSurfaceVariant,
+                        ),
                       ),
+                    ),
+                  ],
+                ),
+              ),
+          ];
+          if (!wide) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                ...header,
+                ...primary,
+                const SizedBox(height: AppSpacing.lg),
+                ...side,
+              ],
+            );
+          }
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              ...header,
+              Row(
+                key: const ValueKey('maintenance-task-details-split'),
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    flex: 3,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: primary,
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.xl),
+                  Expanded(
+                    flex: 2,
+                    child: Column(
+                      key: const ValueKey('maintenance-task-details-side'),
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: side,
                     ),
                   ),
                 ],
               ),
-            ),
-        ],
+            ],
+          );
+        },
       ),
     );
   }
 }
+
+/// Content width at which Task Details puts the reporter's description and
+/// photos beside the location, timeline and action, matching web #48.
+const double maintenanceTaskDetailsSplitWidth = 880;
 
 /// Three steps derived from [MaintenanceTask.status] — replacing the
 /// previous hardcoded three-step pipeline with fixed fake timestamps that
@@ -241,6 +335,7 @@ class _StatusPipeline extends StatelessWidget {
     final semantic = Theme.of(context).extension<AppSemanticColors>()!;
     final status = task.status;
     final dispatched = status != MaintenanceTaskStatus.assigned;
+    final pending = status == MaintenanceTaskStatus.pendingApproval;
     final resolved =
         status == MaintenanceTaskStatus.completed ||
         status == MaintenanceTaskStatus.failed;
@@ -251,30 +346,59 @@ class _StatusPipeline extends StatelessWidget {
         children: [
           _PipelineStep(
             label: 'Assignment received by maintenance team',
-            timestamp: 'Logged',
+            timestamp: formatCivicTimestamp(
+              task.assignedAt,
+              fallback: 'Time not recorded',
+            ),
             color: semantic.success,
-            icon: AppIcons.statusResolved,
+            icon: ReportStatus.assigned.icon,
             isActive: false,
           ),
           _PipelineStep(
             label: 'Crew dispatched to site',
-            timestamp: dispatched ? 'Dispatched' : task.eta,
+            timestamp: formatCivicTimestamp(
+              task.startedAt,
+              fallback: dispatched ? 'Time not recorded' : task.eta,
+            ),
             color: dispatched ? semantic.success : AppColors.statusAssigned,
             icon: dispatched
-                ? AppIcons.statusResolved
-                : AppIcons.statusAssigned,
+                ? ReportStatus.inProgress.icon
+                : ReportStatus.assigned.icon,
             isActive: !dispatched,
           ),
+          if (task.sendBackReason?.trim().isNotEmpty == true)
+            _PipelineStep(
+              label: 'Completion sent back',
+              timestamp: 'Time not recorded',
+              color: semantic.warning,
+              icon: AppIcons.warning,
+              isActive: false,
+            ),
           _PipelineStep(
             label: status == MaintenanceTaskStatus.failed
                 ? 'Work attempted'
                 : 'Work in progress',
-            timestamp: resolved ? 'Complete' : 'Current field status',
+            timestamp: resolved || pending
+                ? 'Work finished'
+                : 'Current field status',
+            note: task.progressNotes,
             color: resolved ? semantic.success : AppColors.statusInProgress,
-            icon: resolved ? AppIcons.statusResolved : AppIcons.activityPulse,
-            isActive: dispatched && !resolved,
-            isLast: !resolved,
+            icon: ReportStatus.inProgress.icon,
+            isActive: dispatched && !resolved && !pending,
+            isLast: !resolved && !pending,
           ),
+          if (pending)
+            _PipelineStep(
+              label: 'Submitted for approval',
+              timestamp: formatCivicTimestamp(
+                task.completionSubmittedAt,
+                fallback: 'Time not recorded',
+              ),
+              color: AppColors.statusPendingApproval,
+              icon: ReportStatus.pendingApproval.icon,
+              isActive: true,
+              isLast: true,
+            ),
           if (resolved)
             _PipelineStep(
               label: status == MaintenanceTaskStatus.completed
@@ -285,8 +409,8 @@ class _StatusPipeline extends StatelessWidget {
                   ? semantic.success
                   : semantic.error,
               icon: status == MaintenanceTaskStatus.completed
-                  ? AppIcons.statusResolved
-                  : AppIcons.statusRejected,
+                  ? ReportStatus.resolved.icon
+                  : ReportStatus.rejected.icon,
               isActive: true,
               isLast: true,
             ),
@@ -303,6 +427,7 @@ class _PipelineStep extends StatelessWidget {
     required this.color,
     required this.icon,
     required this.isActive,
+    this.note,
     this.isLast = false,
   });
 
@@ -312,6 +437,7 @@ class _PipelineStep extends StatelessWidget {
   final IconData icon;
   final bool isActive;
   final bool isLast;
+  final String? note;
 
   @override
   Widget build(BuildContext context) {
@@ -356,6 +482,8 @@ class _PipelineStep extends StatelessWidget {
                       color: colorScheme.onSurfaceVariant,
                     ),
                   ),
+                  if (note?.isNotEmpty == true)
+                    Text(note!, style: textTheme.bodySmall),
                 ],
               ),
             ),
@@ -367,7 +495,13 @@ class _PipelineStep extends StatelessWidget {
 }
 
 class _ReportPhotoTile extends StatelessWidget {
-  const _ReportPhotoTile({required this.url});
+  const _ReportPhotoTile({
+    required this.url,
+    required this.photos,
+    required this.index,
+  });
+  final List<String> photos;
+  final int index;
 
   final String url;
 
@@ -382,18 +516,20 @@ class _ReportPhotoTile extends StatelessWidget {
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           key: ValueKey('maintenance-report-photo-$url'),
-          onTap: () => EvidenceImageViewer.open(context, url),
+          onTap: () => EvidenceImageViewer.openGallery(
+            context,
+            photos,
+            initialIndex: index,
+          ),
           child: Image.network(
             url,
             fit: BoxFit.cover,
             loadingBuilder: (context, child, progress) => progress == null
                 ? child
                 : Center(
-                    child: CircularProgressIndicator(
-                      value: progress.expectedTotalBytes == null
-                          ? null
-                          : progress.cumulativeBytesLoaded /
-                                progress.expectedTotalBytes!,
+                    child: Icon(
+                      Icons.image_outlined,
+                      color: colorScheme.onSurfaceVariant,
                     ),
                   ),
             errorBuilder: (_, _, _) => Center(
@@ -500,6 +636,7 @@ class _ProblemLocationMapState extends State<_ProblemLocationMap> {
             child: Stack(
               children: [
                 GoogleMap(
+                  style: AppMapStyle.of(context),
                   initialCameraPosition: CameraPosition(
                     target: target,
                     zoom: 16,
@@ -525,11 +662,27 @@ class _ProblemLocationMapState extends State<_ProblemLocationMap> {
                   right: AppSpacing.md,
                   bottom: AppSpacing.md,
                   child: FilledButton.tonalIcon(
-                    onPressed: () => Navigator.of(context).push(
-                      MaterialPageRoute(
-                        builder: (_) => _ReportLocationMapScreen(task: task),
-                      ),
-                    ),
+                    onPressed: () {
+                      if (!ReportLocationMapScreen.valid(
+                        task.latitude,
+                        task.longitude,
+                      )) {
+                        return;
+                      }
+                      Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => MaintenanceTaskAccess(
+                            taskId: task.id,
+                            onBack: () => Navigator.of(context).maybePop(),
+                            builder: (_, current) => ReportLocationMapScreen(
+                              latitude: current.latitude,
+                              longitude: current.longitude,
+                              label: current.locationLabel,
+                            ),
+                          ),
+                        ),
+                      );
+                    },
                     icon: const Icon(AppIcons.navigate),
                     label: const Text('View Map'),
                   ),
@@ -583,102 +736,6 @@ class _ProblemLocationMapState extends State<_ProblemLocationMap> {
                   ),
                 ),
               ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _ReportLocationMapScreen extends StatelessWidget {
-  const _ReportLocationMapScreen({required this.task});
-
-  final MaintenanceTask task;
-
-  @override
-  Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    final textTheme = Theme.of(context).textTheme;
-    final target = LatLng(task.latitude, task.longitude);
-
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Report Location'),
-        actions: const [
-          Padding(
-            padding: EdgeInsets.symmetric(horizontal: AppSpacing.sm),
-            child: Chip(label: Text('Read only')),
-          ),
-        ],
-      ),
-      body: Stack(
-        children: [
-          GoogleMap(
-            initialCameraPosition: CameraPosition(target: target, zoom: 17),
-            markers: {
-              Marker(
-                markerId: const MarkerId('maintenance-report-location-full'),
-                position: target,
-                infoWindow: InfoWindow(
-                  title: task.locationLabel,
-                  snippet: 'Report pin',
-                ),
-              ),
-            },
-            zoomControlsEnabled: true,
-            myLocationButtonEnabled: false,
-            compassEnabled: true,
-            mapToolbarEnabled: true,
-            scrollGesturesEnabled: true,
-            zoomGesturesEnabled: true,
-            tiltGesturesEnabled: true,
-            rotateGesturesEnabled: true,
-          ),
-          Positioned(
-            left: AppSpacing.md,
-            right: AppSpacing.md,
-            bottom: AppSpacing.md,
-            child: SafeArea(
-              top: false,
-              child: Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(AppSpacing.md),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Icon(
-                        AppIcons.location,
-                        size: AppIconSize.md,
-                        color: colorScheme.primary,
-                      ),
-                      const SizedBox(width: AppSpacing.sm),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              task.locationLabel,
-                              style: textTheme.bodyMedium?.copyWith(
-                                fontWeight: AppFontWeight.semiBold,
-                              ),
-                            ),
-                            const SizedBox(height: AppSpacing.xs),
-                            Text(
-                              '${task.latitude.toStringAsFixed(5)}, '
-                              '${task.longitude.toStringAsFixed(5)}',
-                              style: textTheme.bodySmall?.copyWith(
-                                color: colorScheme.onSurfaceVariant,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
             ),
           ),
         ],

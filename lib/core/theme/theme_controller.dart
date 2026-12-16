@@ -17,11 +17,12 @@ abstract final class ThemeController {
     final preferences = await SharedPreferences.getInstance();
     final savedMode = preferences.getString(_themeModeKey);
     // No saved preference yet means the user has never explicitly chosen —
-    // follow the platform brightness rather than defaulting to light,
-    // matching every other module's ThemeMode.system default.
+    // follow the device's live brightness, matching the System (Default)
+    // choice shown in the shared preference row.
     mode.value = switch (savedMode) {
       _darkValue => ThemeMode.dark,
       _lightValue => ThemeMode.light,
+      _systemValue => ThemeMode.system,
       _ => ThemeMode.system,
     };
   }
