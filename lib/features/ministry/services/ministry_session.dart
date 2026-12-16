@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:firebase_core/firebase_core.dart';
 
 import '../models/ministry_profile_data.dart';
 
@@ -8,14 +9,27 @@ class MinistrySession {
   static final instance = MinistrySession._();
 
   final ValueNotifier<MinistryProfileData> profile = ValueNotifier(
-    MinistryProfileData.mock(),
+    Firebase.apps.isEmpty
+        ? MinistryProfileData.mock()
+        : const MinistryProfileData(
+            name: '',
+            role: 'National supervisor',
+            ministry: 'CivicVoice National Oversight',
+            email: '',
+            phone: '',
+            publicId: '',
+            metadataBadges: [
+              'Ministry Supervisor',
+              'National visibility',
+              'Read-only oversight',
+            ],
+          ),
   );
 
   void setAuthenticatedUser({
     required String publicId,
     required String fullName,
     required String phone,
-    String? avatarUrl,
   }) {
     profile.value = MinistryProfileData(
       name: fullName,
@@ -24,7 +38,6 @@ class MinistrySession {
       email: '',
       phone: phone,
       publicId: publicId,
-      avatarUrl: avatarUrl,
       metadataBadges: const [
         'Ministry Supervisor',
         'National visibility',
@@ -33,7 +46,23 @@ class MinistrySession {
     );
   }
 
-  void updateProfile({required String fullName, String? avatarUrl}) {
+  void updateProfile({required String fullName}) {
     profile.value = profile.value.copyWith(name: fullName);
+  }
+
+  void clearSession() {
+    profile.value = const MinistryProfileData(
+      name: '',
+      role: 'National supervisor',
+      ministry: 'CivicVoice National Oversight',
+      email: '',
+      phone: '',
+      publicId: '',
+      metadataBadges: [
+        'Ministry Supervisor',
+        'National visibility',
+        'Read-only oversight',
+      ],
+    );
   }
 }
