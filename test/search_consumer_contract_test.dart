@@ -295,4 +295,5 @@ bool _isSplitPane(Key? key) =>
     key is ValueKey<String> &&
     (key.value.startsWith('municipal-inbox-pane-') ||
         key.value.startsWith('municipal-active-pane-') ||
-        key.value.startsWith('maintenance-tasks-pane-'));
+        key.value.startsWith('maintenance-tasks-pane-') ||
+        key.value == 'ministry-reports-pane-scroll');
