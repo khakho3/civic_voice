@@ -44,12 +44,23 @@ class SystemSettingsData {
     required this.auditLogging,
     required this.publicStatusPage,
     required this.allowNewAccountCreation,
+    this.maintenanceSupported = false,
+    this.maintenanceMessage = '',
   });
 
-  /// Genuinely inert (`Switch.onChanged: null` on the screen, not just a
-  /// "Coming Soon" badge next to a still-live control) — no maintenance-
-  /// lockout feature exists yet to actually flip.
+  /// Max length of [maintenanceMessage], matching civic_voice_api.
+  static const maintenanceMessageMax = 280;
+
+  /// Real when [maintenanceSupported]: while on, only Super Admins can use
+  /// CivicVoice (the API returns 503 MAINTENANCE to everyone else). Against
+  /// an API without maintenance fields the row stays a Coming Soon switch.
   final bool maintenanceMode;
+
+  /// True when the API's settings response carries maintenance fields.
+  final bool maintenanceSupported;
+
+  /// Shown to everyone on the maintenance page. Empty means the default.
+  final String maintenanceMessage;
 
   /// Real: [IdleSessionTimer] reads this to decide how long the app can
   /// sit untouched before signing the session out.
@@ -81,8 +92,20 @@ class SystemSettingsData {
         allowNewAccountCreation is! bool) {
       throw const FormatException('System settings response is incomplete');
     }
+    final maintenanceMode = json['maintenanceMode'];
+    final maintenanceMessage = json['maintenanceMessage'];
+    final supported = json.containsKey('maintenanceMode');
+    if (supported &&
+        (maintenanceMode is! bool ||
+            (maintenanceMessage != null && maintenanceMessage is! String))) {
+      throw const FormatException('Maintenance settings are invalid');
+    }
     return SystemSettingsData(
-      maintenanceMode: false,
+      maintenanceMode: supported && maintenanceMode == true,
+      maintenanceSupported: supported,
+      maintenanceMessage: supported && maintenanceMessage is String
+          ? maintenanceMessage
+          : '',
       sessionTimeout: sessionTimeout,
       auditLogging: auditLogging,
       publicStatusPage: false,
@@ -96,6 +119,7 @@ class SystemSettingsData {
     bool? auditLogging,
     bool? publicStatusPage,
     bool? allowNewAccountCreation,
+    String? maintenanceMessage,
   }) {
     return SystemSettingsData(
       maintenanceMode: maintenanceMode ?? this.maintenanceMode,
@@ -104,6 +128,8 @@ class SystemSettingsData {
       publicStatusPage: publicStatusPage ?? this.publicStatusPage,
       allowNewAccountCreation:
           allowNewAccountCreation ?? this.allowNewAccountCreation,
+      maintenanceSupported: maintenanceSupported,
+      maintenanceMessage: maintenanceMessage ?? this.maintenanceMessage,
     );
   }
 
@@ -114,7 +140,9 @@ class SystemSettingsData {
       other.sessionTimeout == sessionTimeout &&
       other.auditLogging == auditLogging &&
       other.publicStatusPage == publicStatusPage &&
-      other.allowNewAccountCreation == allowNewAccountCreation;
+      other.allowNewAccountCreation == allowNewAccountCreation &&
+      other.maintenanceSupported == maintenanceSupported &&
+      other.maintenanceMessage == maintenanceMessage;
 
   @override
   int get hashCode => Object.hash(
@@ -123,6 +151,8 @@ class SystemSettingsData {
     auditLogging,
     publicStatusPage,
     allowNewAccountCreation,
+    maintenanceSupported,
+    maintenanceMessage,
   );
 }
 

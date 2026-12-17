@@ -1,3 +1,5 @@
+import 'services/maintenance_status_service.dart';
+import 'widgets/maintenance_gate.dart';
 import 'services/auth_failure_message.dart';
 import 'features/admin/screens/admin_overview_screen.dart';
 import 'features/admin/screens/admin_alerts_screen.dart';
@@ -134,6 +136,7 @@ Future<void> main() async {
     ], await rootBundle.loadString(AppAssets.interLicense));
   });
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+  unawaited(MaintenanceStatusService.instance.refresh());
   await ThemeController.loadSavedTheme();
   final cachedAccountId = FirebaseAuth.instance.currentUser?.uid;
   await AppCacheService.instance.initialize(accountId: cachedAccountId);
@@ -762,6 +765,17 @@ class _CivicVoiceAppState extends State<CivicVoiceApp>
     );
   }
 
+  /// "Administrator sign-in" on the maintenance page: end any session
+  /// that isn't a Super Admin's and open Login.
+  Future<void> _maintenanceAdminSignIn() async {
+    if (MockAuthService().getCurrentRole() != null) await endSession();
+    if (!mounted) return;
+    _navigatorKey.currentState?.pushNamedAndRemoveUntil(
+      AppRoutes.login,
+      (_) => false,
+    );
+  }
+
   /// Fires when [IdleSessionTimer] expires with no activity — real
   /// app-wide session timeout, driven by ADM-007's Session Timeout
   /// setting. A no-op if nobody's actually signed in (Welcome/onboarding,
@@ -841,6 +855,15 @@ class _CivicVoiceAppState extends State<CivicVoiceApp>
             themeMode: themeMode,
             themeAnimationDuration: AppMotionDuration.emphasized,
             themeAnimationCurve: AppMotionCurve.emphasized,
+            builder: (context, child) => MaintenanceGate(
+              isSuperAdmin: () => MockAuthService().isSuperAdmin,
+              roleChanges: MockAuthService().changes,
+              onAdminSignIn: _maintenanceAdminSignIn,
+              onOpenSettings: () => _navigatorKey.currentState?.pushNamed(
+                AppRoutes.adminSystemSettings,
+              ),
+              child: child ?? const SizedBox.shrink(),
+            ),
             initialRoute: effectiveInitialRoute,
             // NOTE: Admin/Ministry/Municipal/Maintenance routes are wired below
             // for testing via MockAuthService. Once Firebase auth is real,

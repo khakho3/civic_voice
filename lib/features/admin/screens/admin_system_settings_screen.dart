@@ -209,12 +209,14 @@ class _AdminSystemSettingsScreenState extends State<AdminSystemSettingsScreen> {
 
   Future<void> _saveChanges() async {
     if (_saveState == SystemSettingsSaveState.saving) return;
+    final turningOn = _draft.maintenanceMode && !_original.maintenanceMode;
     final confirmed = await showConfirmDialog(
       context,
-      title: 'Save system settings?',
-      message:
-          'These changes apply across CivicVoice. Existing audit history stays visible when collection is off.',
-      confirmLabel: 'Save Changes',
+      title: turningOn ? 'Turn on maintenance mode?' : 'Save system settings?',
+      message: turningOn
+          ? 'Everyone except Super Admins will see the maintenance page and lose access until a Super Admin turns it off.'
+          : 'These changes apply across CivicVoice. Existing audit history stays visible when collection is off.',
+      confirmLabel: turningOn ? 'Turn on' : 'Save Changes',
       destructive: true,
     );
     if (!confirmed ||
@@ -331,6 +333,66 @@ class _AdminSystemSettingsScreenState extends State<AdminSystemSettingsScreen> {
 // Form
 // ---------------------------------------------------------------------------
 
+class _MaintenanceMessageField extends StatefulWidget {
+  const _MaintenanceMessageField({
+    required this.value,
+    required this.enabled,
+    required this.onChanged,
+  });
+
+  final String value;
+  final bool enabled;
+  final ValueChanged<String> onChanged;
+
+  @override
+  State<_MaintenanceMessageField> createState() =>
+      _MaintenanceMessageFieldState();
+}
+
+class _MaintenanceMessageFieldState extends State<_MaintenanceMessageField> {
+  late final TextEditingController _controller = TextEditingController(
+    text: widget.value,
+  );
+
+  @override
+  void didUpdateWidget(covariant _MaintenanceMessageField oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // Reset and save both replace the draft from outside the field.
+    if (widget.value != _controller.text) _controller.text = widget.value;
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.md,
+        0,
+        AppSpacing.md,
+        AppSpacing.md,
+      ),
+      child: TextField(
+        key: const ValueKey('maintenance-message-field'),
+        controller: _controller,
+        enabled: widget.enabled,
+        minLines: 2,
+        maxLines: 4,
+        maxLength: SystemSettingsData.maintenanceMessageMax,
+        decoration: const InputDecoration(
+          labelText: 'Maintenance message',
+          hintText: 'Shown to everyone on the maintenance page',
+        ),
+        onChanged: widget.onChanged,
+      ),
+    );
+  }
+}
+
 class _SettingsForm extends StatelessWidget {
   const _SettingsForm({
     required this.original,
@@ -370,12 +432,33 @@ class _SettingsForm extends StatelessWidget {
             ),
           ),
         ),
-        _SystemPreferenceRow(
-          label: 'Maintenance Mode',
-          badge: const ComingSoonBadge(),
-          description: 'Restricts platform access during approved maintenance.',
-          trailing: const Switch(value: false, onChanged: null),
-        ),
+        if (draft.maintenanceSupported) ...[
+          _SystemPreferenceRow(
+            label: 'Maintenance Mode',
+            description:
+                'Only Super Admins can use CivicVoice while this is on.',
+            trailing: Switch(
+              key: const ValueKey('maintenance-mode-switch'),
+              value: draft.maintenanceMode,
+              onChanged: isSaving
+                  ? null
+                  : (v) => onUpdate((d) => d.copyWith(maintenanceMode: v)),
+            ),
+          ),
+          _MaintenanceMessageField(
+            value: draft.maintenanceMessage,
+            enabled: !isSaving,
+            onChanged: (v) =>
+                onUpdate((d) => d.copyWith(maintenanceMessage: v)),
+          ),
+        ] else
+          _SystemPreferenceRow(
+            label: 'Maintenance Mode',
+            badge: const ComingSoonBadge(),
+            description:
+                'Restricts platform access during approved maintenance.',
+            trailing: const Switch(value: false, onChanged: null),
+          ),
       ],
     );
     final security = _SystemPreferencesSection(
