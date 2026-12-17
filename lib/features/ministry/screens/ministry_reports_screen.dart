@@ -585,6 +585,8 @@ class _ReportsContentState extends State<_ReportsContent> {
         Expanded(
           flex: 3,
           child: SingleChildScrollView(
+            // The pane scrolls on its own, apart from the report list.
+            key: const ValueKey('ministry-reports-pane-scroll'),
             padding: EdgeInsets.fromLTRB(
               0,
               0,
