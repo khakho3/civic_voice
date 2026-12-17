@@ -14,6 +14,10 @@ import '../models/municipal_performance_data.dart';
 /// numbered MIN screen (it postdates the original Figma export), so it
 /// follows the same no-bottom-nav drill-down shape as MIN-005 Report
 /// Insights — [DetailHeader] + a back arrow to whichever screen opened it.
+/// Width (inside the page padding) at which the detail page puts the
+/// officer contacts beside the performance stats, as on web desktop.
+const double ministryMunicipalityDetailSplitWidth = 880;
+
 class MinistryMunicipalityDetailScreen extends StatelessWidget {
   const MinistryMunicipalityDetailScreen({
     super.key,
@@ -64,79 +68,117 @@ class MinistryMunicipalityDetailScreen extends StatelessWidget {
             ),
           ];
 
+    final stats = IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(
+            child: _StatCard(
+              icon: AppIcons.resolutionGauge,
+              tint: municipality.rankColor,
+              label: 'Resolved',
+              value: '${municipality.resolvedPercent}%',
+            ),
+          ),
+          const SizedBox(width: AppSpacing.sm),
+          Expanded(
+            child: _StatCard(
+              icon: AppIcons.responseTime,
+              tint: AppColors.primary,
+              label: 'Avg Response',
+              value: municipality.responseTimeLabel,
+            ),
+          ),
+        ],
+      ),
+    );
+    final officerSection = <Widget>[
+      const SizedBox(height: AppSpacing.xl),
+      Text('Municipal Officers', style: textTheme.titleMedium),
+      const SizedBox(height: AppSpacing.sm),
+      if (officers.isEmpty)
+        const GlassCard(
+          child: Text(
+            'No active Municipal Officer contact is assigned to '
+            'this assembly yet.',
+          ),
+        )
+      else
+        for (var index = 0; index < officers.length; index++) ...[
+          _OfficerContactCard(
+            officer: officers[index],
+            primary: index == 0,
+            onCall: officers[index].phone.trim().isEmpty
+                ? null
+                : () => _call(context, officers[index].phone),
+            onMessage: officers[index].phone.trim().isEmpty
+                ? null
+                : () => _message(context, officers[index].phone),
+          ),
+          if (index < officers.length - 1)
+            const SizedBox(height: AppSpacing.sm),
+        ],
+    ];
+
     return Scaffold(
       body: Stack(
         children: [
           Positioned.fill(
-            child: ListView(
-              padding: EdgeInsets.fromLTRB(
-                AppSpacing.md,
-                DetailHeader.topInset(context) + AppSpacing.md,
-                AppSpacing.md,
-                bottomInset + AppSpacing.xl,
-              ),
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        municipality.region.label,
-                        style: textTheme.bodySmall,
-                      ),
-                    ),
-                    if (municipality.needsAttention)
-                      _AttentionBadge(color: municipality.rankColor),
-                  ],
-                ),
-                const SizedBox(height: AppSpacing.xs),
-                Text(municipality.name, style: textTheme.headlineSmall),
-                const SizedBox(height: AppSpacing.lg),
-                IntrinsicHeight(
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Expanded(
-                        child: _StatCard(
-                          icon: AppIcons.resolutionGauge,
-                          tint: municipality.rankColor,
-                          label: 'Resolved',
-                          value: '${municipality.resolvedPercent}%',
-                        ),
-                      ),
-                      const SizedBox(width: AppSpacing.sm),
-                      Expanded(
-                        child: _StatCard(
-                          icon: AppIcons.responseTime,
-                          tint: AppColors.primary,
-                          label: 'Avg Response',
-                          value: municipality.responseTimeLabel,
-                        ),
-                      ),
-                    ],
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final wide =
+                    constraints.maxWidth - AppSpacing.md * 2 >=
+                    ministryMunicipalityDetailSplitWidth;
+                return ListView(
+                  padding: EdgeInsets.fromLTRB(
+                    AppSpacing.md,
+                    DetailHeader.topInset(context) + AppSpacing.md,
+                    AppSpacing.md,
+                    bottomInset + AppSpacing.xl,
                   ),
-                ),
-                const SizedBox(height: AppSpacing.xl),
-                Text('Municipal Officers', style: textTheme.titleMedium),
-                const SizedBox(height: AppSpacing.sm),
-                if (officers.isEmpty)
-                  const GlassCard(
-                    child: Text(
-                      'No active Municipal Officer contact is assigned to '
-                      'this assembly yet.',
+                  children: [
+                    Wrap(
+                      spacing: AppSpacing.sm,
+                      runSpacing: AppSpacing.xs,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(
+                          municipality.region.label,
+                          style: textTheme.bodySmall,
+                        ),
+                        if (municipality.needsAttention)
+                          _AttentionBadge(color: municipality.rankColor),
+                      ],
                     ),
-                  )
-                else
-                  for (var index = 0; index < officers.length; index++) ...[
-                    _OfficerContactCard(
-                      officer: officers[index],
-                      primary: index == 0,
-                      onCall: () => _call(context, officers[index].phone),
-                      onMessage: () => _message(context, officers[index].phone),
-                    ),
-                    if (index < officers.length - 1)
-                      const SizedBox(height: AppSpacing.sm),
+                    const SizedBox(height: AppSpacing.xs),
+                    Text(municipality.name, style: textTheme.headlineSmall),
+                    const SizedBox(height: AppSpacing.lg),
+                    if (wide)
+                      Row(
+                        key: const ValueKey(
+                          'ministry-municipality-detail-split',
+                        ),
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(flex: 2, child: stats),
+                          const SizedBox(width: AppSpacing.lg),
+                          Expanded(
+                            flex: 3,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: officerSection,
+                            ),
+                          ),
+                        ],
+                      )
+                    else ...[
+                      stats,
+                      const SizedBox(height: AppSpacing.xl),
+                      ...officerSection,
+                    ],
                   ],
-              ],
+                );
+              },
             ),
           ),
           Align(
@@ -201,7 +243,11 @@ class _StatCard extends StatelessWidget {
               color: tint.withValues(alpha: 0.12),
               borderRadius: AppRadius.allSm,
             ),
-            child: Icon(icon, size: AppIconSize.sm + 2, color: tint),
+            child: Icon(
+              icon,
+              size: AppIconSize.sm + 2,
+              color: AppSemanticColors.of(context).foregroundFor(tint),
+            ),
           ),
           const SizedBox(height: AppSpacing.sm),
           Text(
@@ -229,8 +275,8 @@ class _OfficerContactCard extends StatelessWidget {
 
   final MinistryOfficerContact officer;
   final bool primary;
-  final VoidCallback onCall;
-  final VoidCallback onMessage;
+  final VoidCallback? onCall;
+  final VoidCallback? onMessage;
 
   @override
   Widget build(BuildContext context) {
@@ -249,10 +295,10 @@ class _OfficerContactCard extends StatelessWidget {
                   color: AppColors.primary.withValues(alpha: 0.12),
                   shape: BoxShape.circle,
                 ),
-                child: const Icon(
+                child: Icon(
                   AppIcons.municipalOfficer,
                   size: AppIconSize.md,
-                  color: AppColors.primary,
+                  color: AppSemanticColors.of(context).actionText,
                 ),
               ),
               const SizedBox(width: AppSpacing.md),
@@ -267,7 +313,7 @@ class _OfficerContactCard extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                     ),
                     Text(
-                      '${primary ? 'Primary contact' : 'Municipal Officer'} · ${officer.publicId}\n${officer.phone}',
+                      '${primary ? 'Primary contact' : 'Municipal Officer'} · ${officer.publicId}\n${officer.phone.trim().isEmpty ? 'Phone unavailable' : officer.phone}',
                       style: textTheme.bodySmall?.copyWith(
                         color: colorScheme.onSurfaceVariant,
                       ),

@@ -1,13 +1,20 @@
 import 'package:flutter/material.dart';
 
+import '../../../widgets/busy_indicator.dart';
+
+import 'package:firebase_core/firebase_core.dart';
+
 import '../../../core/theme/app_theme.dart';
+import '../../../widgets/app_dropdown_field.dart';
 import '../../../widgets/app_state_message.dart';
 import '../../../widgets/coming_soon_badge.dart';
 import '../../../widgets/confirm_dialog.dart';
-import '../../../widgets/settings_section.dart';
 import '../models/admin_system_settings_data.dart';
 import '../services/admin_system_settings_directory.dart';
 import '../widgets/admin_scaffold.dart';
+
+/// Content width at which Security & Access moves beside the other sections.
+const double adminSettingsSplitWidth = 880;
 
 /// ADM-007 — System Settings.
 ///
@@ -104,19 +111,88 @@ class AdminSystemSettingsScreen extends StatefulWidget {
 class _AdminSystemSettingsScreenState extends State<AdminSystemSettingsScreen> {
   late AdminSystemSettingsViewState _state = widget.initialState;
   late SystemSettingsSaveState _saveState = widget.initialSaveState;
-  SystemSettingsData _original = AdminSystemSettingsDirectory.instance.settings.value;
+  SystemSettingsData _original =
+      AdminSystemSettingsDirectory.instance.settings.value;
   late SystemSettingsData _draft = _original;
 
-  void _retry() {
-    setState(() => _state = AdminSystemSettingsViewState.loading);
-    Future.delayed(const Duration(milliseconds: 500), () {
-      if (mounted) {
-        setState(() => _state = AdminSystemSettingsViewState.loaded);
-      }
+  @override
+  void initState() {
+    super.initState();
+    AdminSystemSettingsDirectory.instance.settings.addListener(
+      _syncSavedSettings,
+    );
+    AdminSystemSettingsDirectory.instance.state.addListener(
+      _syncDirectoryState,
+    );
+    if (Firebase.apps.isNotEmpty &&
+        widget.initialState == AdminSystemSettingsViewState.loaded &&
+        !AdminSystemSettingsDirectory.instance.hasLiveSnapshot) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+    }
+  }
+
+  @override
+  void dispose() {
+    AdminSystemSettingsDirectory.instance.settings.removeListener(
+      _syncSavedSettings,
+    );
+    AdminSystemSettingsDirectory.instance.state.removeListener(
+      _syncDirectoryState,
+    );
+    super.dispose();
+  }
+
+  @override
+  void didUpdateWidget(covariant AdminSystemSettingsScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.initialState != oldWidget.initialState) {
+      _state = widget.initialState;
+    }
+  }
+
+  void _syncSavedSettings() {
+    if (!mounted || _draft != _original) return;
+    setState(() {
+      _original = AdminSystemSettingsDirectory.instance.settings.value;
+      _draft = _original;
     });
   }
 
+  void _syncDirectoryState() {
+    if (mounted) setState(() {});
+  }
+
+  bool get _hasLiveSnapshot =>
+      AdminSystemSettingsDirectory.instance.hasLiveSnapshot;
+
+  bool get _canRetry => AdminSystemSettingsDirectory.instance.canRefresh;
+
+  bool get _showStaleSettings =>
+      AdminSystemSettingsDirectory.instance.state.value ==
+          AdminSystemSettingsDirectoryState.failed &&
+      _hasLiveSnapshot;
+
+  Future<void> _load() async {
+    if (!_canRetry) return;
+    setState(() => _state = AdminSystemSettingsViewState.loading);
+    try {
+      await AdminSystemSettingsDirectory.instance.refresh();
+      if (mounted) {
+        setState(() => _state = AdminSystemSettingsViewState.loaded);
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(
+          () => _state = _hasLiveSnapshot
+              ? AdminSystemSettingsViewState.loaded
+              : AdminSystemSettingsViewState.error,
+        );
+      }
+    }
+  }
+
   void _update(SystemSettingsData Function(SystemSettingsData) update) {
+    if (_saveState == SystemSettingsSaveState.saving) return;
     setState(() {
       _draft = update(_draft);
       _saveState = SystemSettingsSaveState.idle;
@@ -124,6 +200,7 @@ class _AdminSystemSettingsScreenState extends State<AdminSystemSettingsScreen> {
   }
 
   void _resetChanges() {
+    if (_saveState == SystemSettingsSaveState.saving) return;
     setState(() {
       _draft = _original;
       _saveState = SystemSettingsSaveState.idle;
@@ -131,30 +208,50 @@ class _AdminSystemSettingsScreenState extends State<AdminSystemSettingsScreen> {
   }
 
   Future<void> _saveChanges() async {
+    if (_saveState == SystemSettingsSaveState.saving) return;
+    final turningOn = _draft.maintenanceMode && !_original.maintenanceMode;
     final confirmed = await showConfirmDialog(
       context,
-      title: 'Save system settings?',
-      message:
-          'These changes apply platform-wide and take effect '
-          'immediately for every account.',
-      confirmLabel: 'Save Changes',
+      title: turningOn ? 'Turn on maintenance mode?' : 'Save system settings?',
+      message: turningOn
+          ? 'Everyone except Super Admins will see the maintenance page and lose access until a Super Admin turns it off.'
+          : 'These changes apply across CivicVoice. Existing audit history stays visible when collection is off.',
+      confirmLabel: turningOn ? 'Turn on' : 'Save Changes',
       destructive: true,
     );
-    if (!confirmed || !mounted) return;
+    if (!confirmed ||
+        !mounted ||
+        _saveState == SystemSettingsSaveState.saving) {
+      return;
+    }
 
     setState(() => _saveState = SystemSettingsSaveState.saving);
-    Future.delayed(const Duration(milliseconds: 500), () {
+    try {
+      await AdminSystemSettingsDirectory.instance.save(_draft);
       if (!mounted) return;
       setState(() {
-        _original = _draft;
-        AdminSystemSettingsDirectory.instance.settings.value = _draft;
+        _original = AdminSystemSettingsDirectory.instance.settings.value;
+        _draft = _original;
         _saveState = SystemSettingsSaveState.saved;
       });
-    });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _saveState = SystemSettingsSaveState.failed);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
+    final directoryState = AdminSystemSettingsDirectory.instance.state.value;
+    final directoryLoading =
+        directoryState == AdminSystemSettingsDirectoryState.loading;
+    final directoryUnavailable =
+        directoryState == AdminSystemSettingsDirectoryState.unavailable;
+    final showUnavailable =
+        directoryUnavailable &&
+        !_hasLiveSnapshot &&
+        (_state == AdminSystemSettingsViewState.loaded ||
+            (_state == AdminSystemSettingsViewState.loading && !_canRetry));
     return AdminScaffold(
       selectedTab: AdminTab.settings,
       onNotificationsTap: widget.onNotificationsTap,
@@ -169,60 +266,65 @@ class _AdminSystemSettingsScreenState extends State<AdminSystemSettingsScreen> {
       onOpenRoleManagement: widget.onNavigateToRoles,
       onOpenMaintenanceTeams: widget.onNavigateToMaintenanceTeams,
       onOpenProfile: widget.onOpenProfile,
-      body: switch (_state) {
-        AdminSystemSettingsViewState.loading => const _LoadingSkeleton(),
-        AdminSystemSettingsViewState.loaded => _SettingsForm(
-          original: _original,
-          draft: _draft,
-          saveState: _saveState,
-          onUpdate: _update,
-          onReset: _resetChanges,
-          onSave: _saveChanges,
-        ),
-        _ => Center(
-          child: Padding(
-            padding: EdgeInsets.only(
-              top: AdminScaffold.contentPadding(context).top,
-              bottom: AdminScaffold.contentPadding(context).bottom,
-              left: AppSpacing.md,
-              right: AppSpacing.md,
-            ),
-            child: switch (_state) {
-              AdminSystemSettingsViewState.offline => AppStateMessage(
-                icon: AppIcons.offline,
-                badgeColor: AppColors.error,
-                title: 'You\'re offline',
-                message:
-                    'Check your connection and retry loading system '
-                    'settings.',
-                primaryActionLabel: 'Retry connection',
-                onPrimaryAction: _retry,
-                primaryActionColor: AppColors.error,
-                bordered: true,
+      body: directoryLoading
+          ? const _LoadingSkeleton()
+          : showUnavailable
+          ? _UnavailableSystemSettings(onRetry: _canRetry ? _load : null)
+          : switch (_state) {
+              AdminSystemSettingsViewState.loading => const _LoadingSkeleton(),
+              AdminSystemSettingsViewState.loaded => _SettingsForm(
+                original: _original,
+                draft: _draft,
+                saveState: _saveState,
+                showStaleSettings: _showStaleSettings,
+                onUpdate: _update,
+                onReset: _resetChanges,
+                onSave: _saveChanges,
               ),
-              AdminSystemSettingsViewState.error => AppStateMessage(
-                icon: AppIcons.warning,
-                badgeColor: AppColors.error,
-                title: 'Something went wrong',
-                message: 'Unable to load system settings right now.',
-                primaryActionLabel: 'Retry',
-                onPrimaryAction: _retry,
-                primaryActionColor: AppColors.error,
-                bordered: true,
-              ),
-              _ => const AppStateMessage(
-                icon: AppIcons.permissionDenied,
-                badgeColor: AppColors.error,
-                title: 'Unauthorized Access',
-                message:
-                    'Administrative privileges are required to manage '
-                    'system settings.',
-                bordered: true,
+              _ => Center(
+                child: Padding(
+                  padding: EdgeInsets.only(
+                    top: AdminScaffold.contentPadding(context).top,
+                    bottom: AdminScaffold.contentPadding(context).bottom,
+                    left: AppSpacing.md,
+                    right: AppSpacing.md,
+                  ),
+                  child: switch (_state) {
+                    AdminSystemSettingsViewState.offline => AppStateMessage(
+                      icon: AppIcons.offline,
+                      badgeColor: AppColors.error,
+                      title: 'You\'re offline',
+                      message:
+                          'Check your connection and retry loading system '
+                          'settings.',
+                      primaryActionLabel: 'Retry connection',
+                      onPrimaryAction: _canRetry ? _load : null,
+                      primaryActionColor: AppColors.error,
+                      bordered: true,
+                    ),
+                    AdminSystemSettingsViewState.error => AppStateMessage(
+                      icon: AppIcons.warning,
+                      badgeColor: AppColors.error,
+                      title: 'Something went wrong',
+                      message: 'Unable to load system settings right now.',
+                      primaryActionLabel: 'Retry',
+                      onPrimaryAction: _canRetry ? _load : null,
+                      primaryActionColor: AppColors.error,
+                      bordered: true,
+                    ),
+                    _ => const AppStateMessage(
+                      icon: AppIcons.permissionDenied,
+                      badgeColor: AppColors.error,
+                      title: 'Unauthorized Access',
+                      message:
+                          'Administrative privileges are required to manage '
+                          'system settings.',
+                      bordered: true,
+                    ),
+                  },
+                ),
               ),
             },
-          ),
-        ),
-      },
     );
   }
 }
@@ -231,11 +333,72 @@ class _AdminSystemSettingsScreenState extends State<AdminSystemSettingsScreen> {
 // Form
 // ---------------------------------------------------------------------------
 
+class _MaintenanceMessageField extends StatefulWidget {
+  const _MaintenanceMessageField({
+    required this.value,
+    required this.enabled,
+    required this.onChanged,
+  });
+
+  final String value;
+  final bool enabled;
+  final ValueChanged<String> onChanged;
+
+  @override
+  State<_MaintenanceMessageField> createState() =>
+      _MaintenanceMessageFieldState();
+}
+
+class _MaintenanceMessageFieldState extends State<_MaintenanceMessageField> {
+  late final TextEditingController _controller = TextEditingController(
+    text: widget.value,
+  );
+
+  @override
+  void didUpdateWidget(covariant _MaintenanceMessageField oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // Reset and save both replace the draft from outside the field.
+    if (widget.value != _controller.text) _controller.text = widget.value;
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.md,
+        0,
+        AppSpacing.md,
+        AppSpacing.md,
+      ),
+      child: TextField(
+        key: const ValueKey('maintenance-message-field'),
+        controller: _controller,
+        enabled: widget.enabled,
+        minLines: 2,
+        maxLines: 4,
+        maxLength: SystemSettingsData.maintenanceMessageMax,
+        decoration: const InputDecoration(
+          labelText: 'Maintenance message',
+          hintText: 'Shown to everyone on the maintenance page',
+        ),
+        onChanged: widget.onChanged,
+      ),
+    );
+  }
+}
+
 class _SettingsForm extends StatelessWidget {
   const _SettingsForm({
     required this.original,
     required this.draft,
     required this.saveState,
+    required this.showStaleSettings,
     required this.onUpdate,
     required this.onReset,
     required this.onSave,
@@ -244,6 +407,7 @@ class _SettingsForm extends StatelessWidget {
   final SystemSettingsData original;
   final SystemSettingsData draft;
   final SystemSettingsSaveState saveState;
+  final bool showStaleSettings;
   final void Function(SystemSettingsData Function(SystemSettingsData)) onUpdate;
   final VoidCallback onReset;
   final VoidCallback onSave;
@@ -252,142 +416,343 @@ class _SettingsForm extends StatelessWidget {
   Widget build(BuildContext context) {
     final chromeInset = AdminScaffold.contentPadding(context);
     final dirty = draft != original;
+    final isSaving = saveState == SystemSettingsSaveState.saving;
 
-    return ListView(
+    final general = _SystemPreferencesSection(
+      title: 'General Configuration',
+      icon: AppIcons.filter,
+      children: [
+        _SystemPreferenceRow(
+          label: 'Default Language',
+          badge: const ComingSoonBadge(),
+          trailing: Text(
+            'English',
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ),
+        if (draft.maintenanceSupported) ...[
+          _SystemPreferenceRow(
+            label: 'Maintenance Mode',
+            description:
+                'Only Super Admins can use CivicVoice while this is on.',
+            trailing: Switch(
+              key: const ValueKey('maintenance-mode-switch'),
+              value: draft.maintenanceMode,
+              onChanged: isSaving
+                  ? null
+                  : (v) => onUpdate((d) => d.copyWith(maintenanceMode: v)),
+            ),
+          ),
+          _MaintenanceMessageField(
+            value: draft.maintenanceMessage,
+            enabled: !isSaving,
+            onChanged: (v) =>
+                onUpdate((d) => d.copyWith(maintenanceMessage: v)),
+          ),
+        ] else
+          _SystemPreferenceRow(
+            label: 'Maintenance Mode',
+            badge: const ComingSoonBadge(),
+            description:
+                'Restricts platform access during approved maintenance.',
+            trailing: const Switch(value: false, onChanged: null),
+          ),
+      ],
+    );
+    final security = _SystemPreferencesSection(
+      title: 'Security & Access',
+      icon: AppIcons.shield,
+      children: [
+        _SystemPreferenceRow(
+          label: 'Session timeout',
+          description: 'Signs out an idle session automatically.',
+          trailing: _InlineDropdown(
+            value: draft.sessionTimeout,
+            options: kSessionTimeoutOptions,
+            onChanged: isSaving
+                ? null
+                : (v) => onUpdate((d) => d.copyWith(sessionTimeout: v)),
+          ),
+        ),
+        _SystemPreferenceRow(
+          label: 'Audit logging',
+          description: 'Retains administrative activity records.',
+          trailing: Switch(
+            value: draft.auditLogging,
+            onChanged: isSaving
+                ? null
+                : (v) => onUpdate((d) => d.copyWith(auditLogging: v)),
+          ),
+        ),
+        _SystemPreferenceRow(
+          label: 'Allow new account creation',
+          description: 'Turn off to freeze provisioning platform-wide.',
+          trailing: Switch(
+            value: draft.allowNewAccountCreation,
+            onChanged: isSaving
+                ? null
+                : (v) =>
+                      onUpdate((d) => d.copyWith(allowNewAccountCreation: v)),
+          ),
+        ),
+      ],
+    );
+    final service = _SystemPreferencesSection(
+      title: 'Service Preferences',
+      icon: AppIcons.globe,
+      children: [
+        _SystemPreferenceRow(
+          label: 'Public status page',
+          badge: const ComingSoonBadge(),
+          description: 'Shows approved system availability updates.',
+          trailing: const Switch(value: true, onChanged: null),
+        ),
+      ],
+    );
+
+    return SingleChildScrollView(
       padding: EdgeInsets.fromLTRB(
         AppSpacing.md,
         chromeInset.top + AppSpacing.md,
         AppSpacing.md,
         chromeInset.bottom + AppSpacing.xl,
       ),
-      children: [
-        switch (saveState) {
-          SystemSettingsSaveState.saved => const Padding(
-            padding: EdgeInsets.only(bottom: AppSpacing.sm),
-            child: _Banner(
-              icon: AppIcons.success,
-              color: AppColors.statusResolved,
-              title: 'Configuration saved',
-              message: 'System settings were updated successfully.',
-            ),
-          ),
-          SystemSettingsSaveState.failed => const Padding(
-            padding: EdgeInsets.only(bottom: AppSpacing.sm),
-            child: _Banner(
-              icon: AppIcons.warning,
-              color: AppColors.error,
-              title: 'Update Failed',
-              message:
-                  'System settings could not be saved. No changes were '
-                  'applied.',
-            ),
-          ),
-          _ => const SizedBox.shrink(),
-        },
-        SettingsSection(
-          icon: AppIcons.filter,
-          title: 'General Configuration',
-          children: [
-            SettingsRow(
-              label: 'Default Language',
-              badge: const ComingSoonBadge(),
-              trailing: Text(
-                'English',
-                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          switch (saveState) {
+            SystemSettingsSaveState.saved => const Padding(
+              padding: EdgeInsets.only(bottom: AppSpacing.sm),
+              child: _Banner(
+                icon: AppIcons.success,
+                color: AppColors.statusResolved,
+                title: 'Configuration saved',
+                message: 'System settings were updated successfully.',
               ),
             ),
-            SettingsRow(
-              label: 'Maintenance Mode',
-              badge: const ComingSoonBadge(),
-              description:
-                  'Restricts platform access during approved maintenance.',
-              trailing: const Switch(value: false, onChanged: null),
+            SystemSettingsSaveState.failed => const Padding(
+              padding: EdgeInsets.only(bottom: AppSpacing.sm),
+              child: _Banner(
+                icon: AppIcons.warning,
+                color: AppColors.error,
+                title: 'Update Failed',
+                message:
+                    'The save could not be confirmed. Reload settings before trying again.',
+              ),
+            ),
+            _ => const SizedBox.shrink(),
+          },
+          if (showStaleSettings)
+            const Padding(
+              padding: EdgeInsets.only(bottom: AppSpacing.sm),
+              child: _SettingsStaleNotice(),
+            ),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              if (constraints.maxWidth >= adminSettingsSplitWidth) {
+                return Row(
+                  key: const ValueKey('admin-settings-split'),
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          general,
+                          const SizedBox(height: AppSpacing.lg),
+                          service,
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.lg),
+                    Expanded(child: security),
+                  ],
+                );
+              }
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  general,
+                  const SizedBox(height: AppSpacing.lg),
+                  security,
+                  const SizedBox(height: AppSpacing.lg),
+                  service,
+                ],
+              );
+            },
+          ),
+          if (dirty || isSaving) ...[
+            const SizedBox(height: AppSpacing.lg),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: isSaving ? null : onReset,
+                    child: const Text('Reset Changes'),
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.sm),
+                Expanded(
+                  child: FilledButton(
+                    onPressed: isSaving ? null : onSave,
+                    child: BusyLabel(
+                      busy: isSaving,
+                      busyLabel: 'Saving settings',
+                      child: const Text('Save Changes'),
+                    ),
+                  ),
+                ),
+              ],
             ),
           ],
-        ),
-        const SizedBox(height: AppSpacing.lg),
-        SettingsSection(
-          icon: AppIcons.shield,
-          title: 'Security & Access',
-          children: [
-            SettingsRow(
-              label: 'Session timeout',
-              description: 'Signs out an idle session automatically.',
-              trailing: _InlineDropdown(
-                value: draft.sessionTimeout,
-                options: kSessionTimeoutOptions,
-                onChanged: (v) =>
-                    onUpdate((d) => d.copyWith(sessionTimeout: v)),
-              ),
-            ),
-            SettingsRow(
-              label: 'Audit logging',
-              description: 'Retains administrative activity records.',
-              trailing: Switch(
-                value: draft.auditLogging,
-                onChanged: (v) => onUpdate((d) => d.copyWith(auditLogging: v)),
-              ),
-            ),
-            SettingsRow(
-              label: 'Allow new account creation',
-              description: 'Turn off to freeze provisioning platform-wide.',
-              trailing: Switch(
-                value: draft.allowNewAccountCreation,
-                onChanged: (v) =>
-                    onUpdate((d) => d.copyWith(allowNewAccountCreation: v)),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: AppSpacing.lg),
-        SettingsSection(
-          icon: AppIcons.globe,
-          title: 'Service Preferences',
-          children: [
-            SettingsRow(
-              label: 'Public status page',
-              badge: const ComingSoonBadge(),
-              description: 'Shows approved system availability updates.',
-              trailing: const Switch(value: true, onChanged: null),
-            ),
-          ],
-        ),
-        if (dirty) ...[
-          const SizedBox(height: AppSpacing.lg),
-          Row(
-            children: [
-              Expanded(
-                child: OutlinedButton(
-                  onPressed: onReset,
-                  child: const Text('Reset Changes'),
-                ),
-              ),
-              const SizedBox(width: AppSpacing.sm),
-              Expanded(
-                child: FilledButton(
-                  onPressed: saveState == SystemSettingsSaveState.saving
-                      ? null
-                      : onSave,
-                  child: saveState == SystemSettingsSaveState.saving
-                      ? const SizedBox(
-                          width: AppIconSize.sm,
-                          height: AppIconSize.sm,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: Colors.white,
-                          ),
-                        )
-                      : const Text('Save Changes'),
-                ),
-              ),
-            ],
-          ),
         ],
-      ],
+      ),
     );
   }
+}
+
+class _UnavailableSystemSettings extends StatelessWidget {
+  const _UnavailableSystemSettings({this.onRetry});
+
+  final Future<void> Function()? onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final retry = onRetry;
+    return SingleChildScrollView(
+      padding: EdgeInsets.fromLTRB(
+        AppSpacing.md,
+        AdminScaffold.contentPadding(context).top + AppSpacing.md,
+        AppSpacing.md,
+        AdminScaffold.contentPadding(context).bottom + AppSpacing.md,
+      ),
+      child: AppStateMessage(
+        icon: AppIcons.offline,
+        badgeColor: AppColors.error,
+        title: 'System settings unavailable',
+        message:
+            'Settings are unavailable until an authorized server snapshot is supplied.',
+        primaryActionLabel: onRetry == null ? null : 'Retry',
+        onPrimaryAction: retry == null ? null : () => retry(),
+        primaryActionColor: AppColors.error,
+        bordered: true,
+      ),
+    );
+  }
+}
+
+class _SettingsStaleNotice extends StatelessWidget {
+  const _SettingsStaleNotice();
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    label: 'Settings may be stale',
+    child: Text(
+      'The latest settings could not be refreshed. Showing the last confirmed server snapshot.',
+      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+        color: Theme.of(context).colorScheme.onSurfaceVariant,
+      ),
+    ),
+  );
+}
+
+class _SystemPreferencesSection extends StatelessWidget {
+  const _SystemPreferencesSection({
+    required this.title,
+    required this.icon,
+    required this.children,
+  });
+  final String title;
+  final IconData icon;
+  final List<Widget> children;
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Row(
+        children: [
+          Icon(icon, size: 16, color: AppSemanticColors.of(context).actionText),
+          const SizedBox(width: AppSpacing.xs),
+          Expanded(
+            child: Text(title, style: Theme.of(context).textTheme.titleMedium),
+          ),
+        ],
+      ),
+      const SizedBox(height: AppSpacing.sm),
+      Material(
+        key: ValueKey('settings-card-$title'),
+        color: Theme.of(context).colorScheme.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: BorderSide(color: AppSemanticColors.of(context).glassBorder),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          children: [
+            for (var i = 0; i < children.length; i++) ...[
+              if (i > 0) const Divider(height: 1),
+              children[i],
+            ],
+          ],
+        ),
+      ),
+    ],
+  );
+}
+
+class _SystemPreferenceRow extends StatelessWidget {
+  const _SystemPreferenceRow({
+    required this.label,
+    required this.trailing,
+    this.description,
+    this.badge,
+  });
+
+  final String label;
+  final Widget trailing;
+  final String? description;
+  final Widget? badge;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.all(AppSpacing.md),
+    child: Row(
+      crossAxisAlignment: description == null
+          ? CrossAxisAlignment.center
+          : CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: AppSpacing.xs,
+                runSpacing: AppSpacing.xs,
+                children: [
+                  Text(label, style: Theme.of(context).textTheme.bodyLarge),
+                  ?badge,
+                ],
+              ),
+              if (description != null) ...[
+                const SizedBox(height: 2),
+                Text(
+                  description!,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+        const SizedBox(width: AppSpacing.sm),
+        trailing,
+      ],
+    ),
+  );
 }
 
 class _Banner extends StatelessWidget {
@@ -450,39 +815,23 @@ class _InlineDropdown extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    // Deliberately not `isExpanded` — that forces the control to always
-    // fill its parent's full available width (`mainAxisSize.max`), which
-    // is exactly what stretched every short value ("English", "Daily")
-    // into an oversized pill with dead space before the chevron. Natural
-    // (`mainAxisSize.min`) sizing hugs whatever the selected value
-    // actually needs.
-    return Material(
-      color: colorScheme.surfaceContainer,
-      borderRadius: AppRadius.allXl,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
-        child: DropdownButtonHideUnderline(
-          child: DropdownButton<String>(
-            value: value,
-            icon: Icon(
-              AppIcons.chevronDown,
-              size: AppIconSize.sm,
-              color: colorScheme.onSurfaceVariant,
-            ),
-            borderRadius: AppComponentRadius.inputField,
-            items: [
-              for (final option in options)
-                DropdownMenuItem(value: option, child: Text(option)),
-            ],
-            onChanged: onChanged == null
-                ? null
-                : (selected) {
-                    if (selected != null) onChanged!(selected);
-                  },
-          ),
-        ),
-      ),
+    // expanded: false — hugs whatever the selected value actually needs
+    // ("English", "Daily") instead of stretching to fill the row, which
+    // used to turn every short value into an oversized pill with dead
+    // space before the chevron.
+    return AppDropdownField<String>(
+      hint: '',
+      value: value,
+      expanded: false,
+      items: [
+        for (final option in options)
+          AppDropdownItem(value: option, label: option),
+      ],
+      onChanged: onChanged == null
+          ? null
+          : (selected) {
+              if (selected != null) onChanged!(selected);
+            },
     );
   }
 }

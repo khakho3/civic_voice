@@ -15,12 +15,11 @@ const List<String> kSessionTimeoutOptions = [
 ///
 /// No [validationError] value — every field here is a switch or a
 /// closed-set dropdown, always populated, so there's nothing left that
-/// could ever actually fail validation. [failed] itself has no reachable
-/// trigger through normal interaction either — there's no backend here to
-/// actually fail a save against — so, like every other screen's
-/// `initialState` preview mechanism, it's only reachable via
-/// [AdminSystemSettingsScreen.initialSaveState] for building/testing the
-/// "Update Failed" copy.
+/// could ever actually fail validation. [failed] is reachable for real now
+/// (a network error, or the backend 403ing a non-Super-Admin session) —
+/// [AdminSystemSettingsScreen.initialSaveState] remains as a preview/test
+/// hook for the same "Update Failed" copy, same as every other screen's
+/// `initialState` mechanism, not the only way to reach it anymore.
 enum SystemSettingsSaveState { idle, saving, saved, failed }
 
 /// All the fields on ADM-007 System Settings.
@@ -45,12 +44,23 @@ class SystemSettingsData {
     required this.auditLogging,
     required this.publicStatusPage,
     required this.allowNewAccountCreation,
+    this.maintenanceSupported = false,
+    this.maintenanceMessage = '',
   });
 
-  /// Genuinely inert (`Switch.onChanged: null` on the screen, not just a
-  /// "Coming Soon" badge next to a still-live control) — no maintenance-
-  /// lockout feature exists yet to actually flip.
+  /// Max length of [maintenanceMessage], matching civic_voice_api.
+  static const maintenanceMessageMax = 280;
+
+  /// Real when [maintenanceSupported]: while on, only Super Admins can use
+  /// CivicVoice (the API returns 503 MAINTENANCE to everyone else). Against
+  /// an API without maintenance fields the row stays a Coming Soon switch.
   final bool maintenanceMode;
+
+  /// True when the API's settings response carries maintenance fields.
+  final bool maintenanceSupported;
+
+  /// Shown to everyone on the maintenance page. Empty means the default.
+  final String maintenanceMessage;
 
   /// Real: [IdleSessionTimer] reads this to decide how long the app can
   /// sit untouched before signing the session out.
@@ -68,12 +78,48 @@ class SystemSettingsData {
   /// [AdminSystemSettingsDirectory].
   final bool allowNewAccountCreation;
 
+  /// Builds only from a complete civic_voice_api GET/PATCH
+  /// /api/admin/settings response. The unsupported Coming Soon rows are
+  /// deliberately fixed, disabled presentation values; they are not settings
+  /// claimed to have been read from the server.
+  factory SystemSettingsData.fromApi(Map<String, dynamic> json) {
+    final sessionTimeout = json['sessionTimeout'];
+    final auditLogging = json['auditLogging'];
+    final allowNewAccountCreation = json['allowNewAccountCreation'];
+    if (sessionTimeout is! String ||
+        !kSessionTimeoutOptions.contains(sessionTimeout) ||
+        auditLogging is! bool ||
+        allowNewAccountCreation is! bool) {
+      throw const FormatException('System settings response is incomplete');
+    }
+    final maintenanceMode = json['maintenanceMode'];
+    final maintenanceMessage = json['maintenanceMessage'];
+    final supported = json.containsKey('maintenanceMode');
+    if (supported &&
+        (maintenanceMode is! bool ||
+            (maintenanceMessage != null && maintenanceMessage is! String))) {
+      throw const FormatException('Maintenance settings are invalid');
+    }
+    return SystemSettingsData(
+      maintenanceMode: supported && maintenanceMode == true,
+      maintenanceSupported: supported,
+      maintenanceMessage: supported && maintenanceMessage is String
+          ? maintenanceMessage
+          : '',
+      sessionTimeout: sessionTimeout,
+      auditLogging: auditLogging,
+      publicStatusPage: false,
+      allowNewAccountCreation: allowNewAccountCreation,
+    );
+  }
+
   SystemSettingsData copyWith({
     bool? maintenanceMode,
     String? sessionTimeout,
     bool? auditLogging,
     bool? publicStatusPage,
     bool? allowNewAccountCreation,
+    String? maintenanceMessage,
   }) {
     return SystemSettingsData(
       maintenanceMode: maintenanceMode ?? this.maintenanceMode,
@@ -82,6 +128,8 @@ class SystemSettingsData {
       publicStatusPage: publicStatusPage ?? this.publicStatusPage,
       allowNewAccountCreation:
           allowNewAccountCreation ?? this.allowNewAccountCreation,
+      maintenanceSupported: maintenanceSupported,
+      maintenanceMessage: maintenanceMessage ?? this.maintenanceMessage,
     );
   }
 
@@ -92,7 +140,9 @@ class SystemSettingsData {
       other.sessionTimeout == sessionTimeout &&
       other.auditLogging == auditLogging &&
       other.publicStatusPage == publicStatusPage &&
-      other.allowNewAccountCreation == allowNewAccountCreation;
+      other.allowNewAccountCreation == allowNewAccountCreation &&
+      other.maintenanceSupported == maintenanceSupported &&
+      other.maintenanceMessage == maintenanceMessage;
 
   @override
   int get hashCode => Object.hash(
@@ -101,11 +151,13 @@ class SystemSettingsData {
     auditLogging,
     publicStatusPage,
     allowNewAccountCreation,
+    maintenanceSupported,
+    maintenanceMessage,
   );
 }
 
-/// Placeholder content matching the approved ADM-007 design, used until a
-/// real settings service is wired up.
+/// Explicit sample fixture for isolated tests and previews. It is never a
+/// production directory fallback.
 SystemSettingsData mockSystemSettings() {
   return const SystemSettingsData(
     maintenanceMode: false,

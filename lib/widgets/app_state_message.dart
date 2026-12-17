@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 
+import 'dart:async';
+
 import '../core/theme/app_theme.dart';
 import 'glass_card.dart';
+import 'async_action_button.dart';
 
 /// Full-page state message — icon badge + title + message + up to two
 /// actions. Shared shape for Empty / Error / Offline / Permission (§19.18)
@@ -38,20 +41,21 @@ class AppStateMessage extends StatelessWidget {
   final String title;
   final String message;
   final String? primaryActionLabel;
-  final VoidCallback? onPrimaryAction;
+  final FutureOr<void> Function()? onPrimaryAction;
 
   /// Overrides the primary button's fill color — retry-style actions
   /// commonly use [AppColors.error] rather than the default primary blue;
   /// permission/access actions typically stay the default.
   final Color? primaryActionColor;
   final String? secondaryActionLabel;
-  final VoidCallback? onSecondaryAction;
+  final FutureOr<void> Function()? onSecondaryAction;
   final bool bordered;
 
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
     final colorScheme = Theme.of(context).colorScheme;
+    final semantic = AppSemanticColors.of(context);
     final tint = badgeColor ?? colorScheme.onSurfaceVariant;
 
     final content = Column(
@@ -64,7 +68,11 @@ class AppStateMessage extends StatelessWidget {
             color: tint.withValues(alpha: 0.12),
             shape: BoxShape.circle,
           ),
-          child: Icon(icon, size: AppIconSize.md, color: tint),
+          child: Icon(
+            icon,
+            size: AppIconSize.md,
+            color: semantic.foregroundFor(tint),
+          ),
         ),
         const SizedBox(height: AppSpacing.md),
         Text(title, style: textTheme.titleMedium, textAlign: TextAlign.center),
@@ -74,12 +82,15 @@ class AppStateMessage extends StatelessWidget {
           const SizedBox(height: AppSpacing.lg),
           SizedBox(
             width: double.infinity,
-            child: FilledButton(
+            child: AsyncActionButton(
+              label: primaryActionLabel!,
               style: primaryActionColor == null
                   ? null
-                  : FilledButton.styleFrom(backgroundColor: primaryActionColor),
+                  : FilledButton.styleFrom(
+                      backgroundColor: primaryActionColor,
+                      foregroundColor: semantic.onFillFor(primaryActionColor!),
+                    ),
               onPressed: onPrimaryAction,
-              child: Text(primaryActionLabel!),
             ),
           ),
         ],
@@ -87,9 +98,10 @@ class AppStateMessage extends StatelessWidget {
           const SizedBox(height: AppSpacing.sm),
           SizedBox(
             width: double.infinity,
-            child: OutlinedButton(
+            child: AsyncActionButton(
+              label: secondaryActionLabel!,
+              kind: AsyncActionKind.outlined,
               onPressed: onSecondaryAction,
-              child: Text(secondaryActionLabel!),
             ),
           ),
         ],
