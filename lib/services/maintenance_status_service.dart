@@ -1,0 +1,174 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'api_client.dart';
+
+/// Maintenance mode as civic_voice_api reports it: on the public
+/// GET /api/status, and in any 503 reply with code MAINTENANCE.
+/// While it is on, only a Super Admin can use CivicVoice.
+@immutable
+class MaintenanceStatus {
+  const MaintenanceStatus({
+    required this.maintenanceMode,
+    this.message,
+    this.startedAt,
+    this.endsAt,
+    this.upcomingStartsAt,
+    this.upcomingEndsAt,
+  });
+
+  static const off = MaintenanceStatus(maintenanceMode: false);
+
+  final bool maintenanceMode;
+  final String? message;
+  final DateTime? startedAt;
+
+  /// When a running planned window ends. Null for a manual switch.
+  final DateTime? endsAt;
+
+  /// A planned window that starts within 24 hours, while maintenance is
+  /// still off. Both null when there is none.
+  final DateTime? upcomingStartsAt;
+  final DateTime? upcomingEndsAt;
+
+  bool get hasUpcoming => upcomingStartsAt != null && upcomingEndsAt != null;
+
+  /// The next moment the state changes on its own: a window starting or
+  /// ending.
+  DateTime? get nextChange => maintenanceMode ? endsAt : upcomingStartsAt;
+
+  /// Null when [json] doesn't carry a boolean `maintenanceMode`.
+  static MaintenanceStatus? fromJson(Map<String, dynamic> json) {
+    final on = json['maintenanceMode'];
+    if (on is! bool) return null;
+    DateTime? time(Object? value) =>
+        value is String ? DateTime.tryParse(value)?.toLocal() : null;
+    final upcoming = json['upcoming'];
+    final upcomingStart = !on && upcoming is Map
+        ? time(upcoming['startsAt'])
+        : null;
+    final upcomingEnd = !on && upcoming is Map
+        ? time(upcoming['endsAt'])
+        : null;
+    final hasUpcoming = upcomingStart != null && upcomingEnd != null;
+    final message = json['message'];
+    return MaintenanceStatus(
+      maintenanceMode: on,
+      message:
+          (on || hasUpcoming) && message is String && message.trim().isNotEmpty
+          ? message.trim()
+          : null,
+      startedAt: on ? time(json['startedAt']) : null,
+      endsAt: on ? time(json['endsAt']) : null,
+      upcomingStartsAt: hasUpcoming ? upcomingStart : null,
+      upcomingEndsAt: hasUpcoming ? upcomingEnd : null,
+    );
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is MaintenanceStatus &&
+      other.maintenanceMode == maintenanceMode &&
+      other.message == message &&
+      other.startedAt == startedAt &&
+      other.endsAt == endsAt &&
+      other.upcomingStartsAt == upcomingStartsAt &&
+      other.upcomingEndsAt == upcomingEndsAt;
+
+  @override
+  int get hashCode => Object.hash(
+    maintenanceMode,
+    message,
+    startedAt,
+    endsAt,
+    upcomingStartsAt,
+    upcomingEndsAt,
+  );
+}
+
+class MaintenanceStatusService {
+  MaintenanceStatusService({
+    Future<Map<String, dynamic>> Function()? readStatus,
+    DateTime Function()? now,
+  }) : _readStatus = readStatus ?? (() => ApiClient.instance.getStatus()),
+       _now = now ?? DateTime.now {
+    status.addListener(_scheduleNextChange);
+  }
+
+  static const _dismissedKey = 'maintenance_notice_dismissed';
+
+  static MaintenanceStatusService instance = MaintenanceStatusService();
+
+  final Future<Map<String, dynamic>> Function() _readStatus;
+  final DateTime Function() _now;
+  Timer? _timer;
+
+  /// Start time of the planned window whose notice the person closed, so
+  /// the notice stays closed for that window only.
+  final ValueNotifier<DateTime?> dismissedNotice = ValueNotifier(null);
+
+  /// [MaintenanceStatus.off] until the API says otherwise.
+  final ValueNotifier<MaintenanceStatus> status = ValueNotifier(
+    MaintenanceStatus.off,
+  );
+
+  /// Bumped on every 503 MAINTENANCE, so the gate can show the page again
+  /// after someone started signing in as an administrator.
+  final ValueNotifier<int> blockedCount = ValueNotifier(0);
+
+  /// Reads GET /api/status. A failed read keeps the last known state, so a
+  /// flaky connection never locks people out (the API's own gate fails
+  /// open the same way).
+  Future<void> refresh() async {
+    try {
+      final next = MaintenanceStatus.fromJson(await _readStatus());
+      if (next != null) status.value = next;
+    } catch (_) {}
+  }
+
+  /// Re-reads the status when a planned window starts or ends, so the
+  /// lockout begins and lifts without a restart.
+  void _scheduleNextChange() {
+    _timer?.cancel();
+    final next = status.value.nextChange;
+    if (next == null) return;
+    final delay = next.difference(_now()) + const Duration(seconds: 1);
+    _timer = Timer(
+      delay.isNegative ? const Duration(seconds: 1) : delay,
+      () => unawaited(refresh()),
+    );
+  }
+
+  Future<void> loadDismissedNotice() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final value = prefs.getString(_dismissedKey);
+      dismissedNotice.value = value == null ? null : DateTime.tryParse(value);
+    } catch (_) {}
+  }
+
+  Future<void> dismissNotice(DateTime startsAt) async {
+    dismissedNotice.value = startsAt;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_dismissedKey, startsAt.toUtc().toIso8601String());
+    } catch (_) {}
+  }
+
+  @visibleForTesting
+  void dispose() {
+    _timer?.cancel();
+    status.removeListener(_scheduleNextChange);
+  }
+
+  /// Called by [ApiClient] when any request comes back 503 MAINTENANCE.
+  void reportBlocked(Map<String, dynamic> body) {
+    final next = MaintenanceStatus.fromJson(body);
+    status.value = next != null && next.maintenanceMode
+        ? next
+        : const MaintenanceStatus(maintenanceMode: true);
+    blockedCount.value += 1;
+  }
+}

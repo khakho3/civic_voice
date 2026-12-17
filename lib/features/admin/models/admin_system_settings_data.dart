@@ -15,12 +15,11 @@ const List<String> kSessionTimeoutOptions = [
 ///
 /// No [validationError] value — every field here is a switch or a
 /// closed-set dropdown, always populated, so there's nothing left that
-/// could ever actually fail validation. [failed] itself has no reachable
-/// trigger through normal interaction either — there's no backend here to
-/// actually fail a save against — so, like every other screen's
-/// `initialState` preview mechanism, it's only reachable via
-/// [AdminSystemSettingsScreen.initialSaveState] for building/testing the
-/// "Update Failed" copy.
+/// could ever actually fail validation. [failed] is reachable for real now
+/// (a network error, or the backend 403ing a non-Super-Admin session) —
+/// [AdminSystemSettingsScreen.initialSaveState] remains as a preview/test
+/// hook for the same "Update Failed" copy, same as every other screen's
+/// `initialState` mechanism, not the only way to reach it anymore.
 enum SystemSettingsSaveState { idle, saving, saved, failed }
 
 /// All the fields on ADM-007 System Settings.
@@ -45,12 +44,69 @@ class SystemSettingsData {
     required this.auditLogging,
     required this.publicStatusPage,
     required this.allowNewAccountCreation,
+    this.maintenanceSupported = false,
+    this.maintenanceMessage = '',
+    this.maintenanceWindowSupported = false,
+    this.maintenanceWindowStart,
+    this.maintenanceWindowEnd,
   });
 
-  /// Genuinely inert (`Switch.onChanged: null` on the screen, not just a
-  /// "Coming Soon" badge next to a still-live control) — no maintenance-
-  /// lockout feature exists yet to actually flip.
+  /// Limits on a planned window, matching civic_voice_api.
+  static const maintenanceWindowLeadMaxDays = 90;
+  static const maintenanceWindowLengthMaxDays = 7;
+
+  /// Max length of [maintenanceMessage], matching civic_voice_api.
+  static const maintenanceMessageMax = 280;
+
+  /// Real when [maintenanceSupported]: while on, only Super Admins can use
+  /// CivicVoice (the API returns 503 MAINTENANCE to everyone else). Against
+  /// an API without maintenance fields the row stays a Coming Soon switch.
   final bool maintenanceMode;
+
+  /// True when the API's settings response carries maintenance fields.
+  final bool maintenanceSupported;
+
+  /// Shown to everyone on the maintenance page. Empty means the default.
+  final String maintenanceMessage;
+
+  /// True when the API's settings response carries the planned-window
+  /// fields.
+  final bool maintenanceWindowSupported;
+
+  /// A planned maintenance window, in local time. Both null when none is
+  /// set, or when the last one already ended.
+  final DateTime? maintenanceWindowStart;
+  final DateTime? maintenanceWindowEnd;
+
+  bool get hasMaintenanceWindow =>
+      maintenanceWindowStart != null || maintenanceWindowEnd != null;
+
+  bool sameMaintenanceWindow(SystemSettingsData other) =>
+      other.maintenanceWindowStart == maintenanceWindowStart &&
+      other.maintenanceWindowEnd == maintenanceWindowEnd;
+
+  /// Mirrors the API's checks so the form can say what is wrong before
+  /// saving. Null when the window is valid or not set.
+  String? maintenanceWindowError([DateTime? now]) {
+    final start = maintenanceWindowStart;
+    final end = maintenanceWindowEnd;
+    if (start == null && end == null) return null;
+    if (start == null || end == null) {
+      return 'Set both a start and an end, or clear the window.';
+    }
+    final current = now ?? DateTime.now();
+    if (!end.isAfter(start)) return 'The window must end after it starts.';
+    if (!end.isAfter(current)) return 'The window must end in the future.';
+    if (start.difference(current) >
+        const Duration(days: maintenanceWindowLeadMaxDays)) {
+      return 'The window must start within $maintenanceWindowLeadMaxDays days.';
+    }
+    if (end.difference(start) >
+        const Duration(days: maintenanceWindowLengthMaxDays)) {
+      return 'The window can last at most $maintenanceWindowLengthMaxDays days.';
+    }
+    return null;
+  }
 
   /// Real: [IdleSessionTimer] reads this to decide how long the app can
   /// sit untouched before signing the session out.
@@ -68,12 +124,72 @@ class SystemSettingsData {
   /// [AdminSystemSettingsDirectory].
   final bool allowNewAccountCreation;
 
+  /// Builds only from a complete civic_voice_api GET/PATCH
+  /// /api/admin/settings response. The unsupported Coming Soon rows are
+  /// deliberately fixed, disabled presentation values; they are not settings
+  /// claimed to have been read from the server.
+  factory SystemSettingsData.fromApi(Map<String, dynamic> json) {
+    final sessionTimeout = json['sessionTimeout'];
+    final auditLogging = json['auditLogging'];
+    final allowNewAccountCreation = json['allowNewAccountCreation'];
+    if (sessionTimeout is! String ||
+        !kSessionTimeoutOptions.contains(sessionTimeout) ||
+        auditLogging is! bool ||
+        allowNewAccountCreation is! bool) {
+      throw const FormatException('System settings response is incomplete');
+    }
+    final maintenanceMode = json['maintenanceMode'];
+    final maintenanceMessage = json['maintenanceMessage'];
+    final supported = json.containsKey('maintenanceMode');
+    if (supported &&
+        (maintenanceMode is! bool ||
+            (maintenanceMessage != null && maintenanceMessage is! String))) {
+      throw const FormatException('Maintenance settings are invalid');
+    }
+    final windowSupported = json.containsKey('maintenanceWindowStart');
+    final rawStart = json['maintenanceWindowStart'];
+    final rawEnd = json['maintenanceWindowEnd'];
+    if (windowSupported &&
+        ((rawStart != null && rawStart is! String) ||
+            (rawEnd != null && rawEnd is! String))) {
+      throw const FormatException('Maintenance window is invalid');
+    }
+    final windowStart = rawStart is String
+        ? DateTime.tryParse(rawStart)?.toLocal()
+        : null;
+    final windowEnd = rawEnd is String
+        ? DateTime.tryParse(rawEnd)?.toLocal()
+        : null;
+    final windowLive =
+        windowStart != null &&
+        windowEnd != null &&
+        windowEnd.isAfter(DateTime.now());
+    return SystemSettingsData(
+      maintenanceMode: supported && maintenanceMode == true,
+      maintenanceSupported: supported,
+      maintenanceMessage: supported && maintenanceMessage is String
+          ? maintenanceMessage
+          : '',
+      maintenanceWindowSupported: windowSupported,
+      maintenanceWindowStart: windowLive ? windowStart : null,
+      maintenanceWindowEnd: windowLive ? windowEnd : null,
+      sessionTimeout: sessionTimeout,
+      auditLogging: auditLogging,
+      publicStatusPage: false,
+      allowNewAccountCreation: allowNewAccountCreation,
+    );
+  }
+
   SystemSettingsData copyWith({
     bool? maintenanceMode,
     String? sessionTimeout,
     bool? auditLogging,
     bool? publicStatusPage,
     bool? allowNewAccountCreation,
+    String? maintenanceMessage,
+    DateTime? maintenanceWindowStart,
+    DateTime? maintenanceWindowEnd,
+    bool clearMaintenanceWindow = false,
   }) {
     return SystemSettingsData(
       maintenanceMode: maintenanceMode ?? this.maintenanceMode,
@@ -82,6 +198,15 @@ class SystemSettingsData {
       publicStatusPage: publicStatusPage ?? this.publicStatusPage,
       allowNewAccountCreation:
           allowNewAccountCreation ?? this.allowNewAccountCreation,
+      maintenanceSupported: maintenanceSupported,
+      maintenanceMessage: maintenanceMessage ?? this.maintenanceMessage,
+      maintenanceWindowSupported: maintenanceWindowSupported,
+      maintenanceWindowStart: clearMaintenanceWindow
+          ? null
+          : maintenanceWindowStart ?? this.maintenanceWindowStart,
+      maintenanceWindowEnd: clearMaintenanceWindow
+          ? null
+          : maintenanceWindowEnd ?? this.maintenanceWindowEnd,
     );
   }
 
@@ -92,7 +217,11 @@ class SystemSettingsData {
       other.sessionTimeout == sessionTimeout &&
       other.auditLogging == auditLogging &&
       other.publicStatusPage == publicStatusPage &&
-      other.allowNewAccountCreation == allowNewAccountCreation;
+      other.allowNewAccountCreation == allowNewAccountCreation &&
+      other.maintenanceSupported == maintenanceSupported &&
+      other.maintenanceMessage == maintenanceMessage &&
+      other.maintenanceWindowSupported == maintenanceWindowSupported &&
+      sameMaintenanceWindow(other);
 
   @override
   int get hashCode => Object.hash(
@@ -101,11 +230,16 @@ class SystemSettingsData {
     auditLogging,
     publicStatusPage,
     allowNewAccountCreation,
+    maintenanceSupported,
+    maintenanceMessage,
+    maintenanceWindowSupported,
+    maintenanceWindowStart,
+    maintenanceWindowEnd,
   );
 }
 
-/// Placeholder content matching the approved ADM-007 design, used until a
-/// real settings service is wired up.
+/// Explicit sample fixture for isolated tests and previews. It is never a
+/// production directory fallback.
 SystemSettingsData mockSystemSettings() {
   return const SystemSettingsData(
     maintenanceMode: false,
