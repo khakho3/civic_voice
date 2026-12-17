@@ -46,7 +46,14 @@ class SystemSettingsData {
     required this.allowNewAccountCreation,
     this.maintenanceSupported = false,
     this.maintenanceMessage = '',
+    this.maintenanceWindowSupported = false,
+    this.maintenanceWindowStart,
+    this.maintenanceWindowEnd,
   });
+
+  /// Limits on a planned window, matching civic_voice_api.
+  static const maintenanceWindowLeadMaxDays = 90;
+  static const maintenanceWindowLengthMaxDays = 7;
 
   /// Max length of [maintenanceMessage], matching civic_voice_api.
   static const maintenanceMessageMax = 280;
@@ -61,6 +68,45 @@ class SystemSettingsData {
 
   /// Shown to everyone on the maintenance page. Empty means the default.
   final String maintenanceMessage;
+
+  /// True when the API's settings response carries the planned-window
+  /// fields.
+  final bool maintenanceWindowSupported;
+
+  /// A planned maintenance window, in local time. Both null when none is
+  /// set, or when the last one already ended.
+  final DateTime? maintenanceWindowStart;
+  final DateTime? maintenanceWindowEnd;
+
+  bool get hasMaintenanceWindow =>
+      maintenanceWindowStart != null || maintenanceWindowEnd != null;
+
+  bool sameMaintenanceWindow(SystemSettingsData other) =>
+      other.maintenanceWindowStart == maintenanceWindowStart &&
+      other.maintenanceWindowEnd == maintenanceWindowEnd;
+
+  /// Mirrors the API's checks so the form can say what is wrong before
+  /// saving. Null when the window is valid or not set.
+  String? maintenanceWindowError([DateTime? now]) {
+    final start = maintenanceWindowStart;
+    final end = maintenanceWindowEnd;
+    if (start == null && end == null) return null;
+    if (start == null || end == null) {
+      return 'Set both a start and an end, or clear the window.';
+    }
+    final current = now ?? DateTime.now();
+    if (!end.isAfter(start)) return 'The window must end after it starts.';
+    if (!end.isAfter(current)) return 'The window must end in the future.';
+    if (start.difference(current) >
+        const Duration(days: maintenanceWindowLeadMaxDays)) {
+      return 'The window must start within $maintenanceWindowLeadMaxDays days.';
+    }
+    if (end.difference(start) >
+        const Duration(days: maintenanceWindowLengthMaxDays)) {
+      return 'The window can last at most $maintenanceWindowLengthMaxDays days.';
+    }
+    return null;
+  }
 
   /// Real: [IdleSessionTimer] reads this to decide how long the app can
   /// sit untouched before signing the session out.
@@ -100,12 +146,33 @@ class SystemSettingsData {
             (maintenanceMessage != null && maintenanceMessage is! String))) {
       throw const FormatException('Maintenance settings are invalid');
     }
+    final windowSupported = json.containsKey('maintenanceWindowStart');
+    final rawStart = json['maintenanceWindowStart'];
+    final rawEnd = json['maintenanceWindowEnd'];
+    if (windowSupported &&
+        ((rawStart != null && rawStart is! String) ||
+            (rawEnd != null && rawEnd is! String))) {
+      throw const FormatException('Maintenance window is invalid');
+    }
+    final windowStart = rawStart is String
+        ? DateTime.tryParse(rawStart)?.toLocal()
+        : null;
+    final windowEnd = rawEnd is String
+        ? DateTime.tryParse(rawEnd)?.toLocal()
+        : null;
+    final windowLive =
+        windowStart != null &&
+        windowEnd != null &&
+        windowEnd.isAfter(DateTime.now());
     return SystemSettingsData(
       maintenanceMode: supported && maintenanceMode == true,
       maintenanceSupported: supported,
       maintenanceMessage: supported && maintenanceMessage is String
           ? maintenanceMessage
           : '',
+      maintenanceWindowSupported: windowSupported,
+      maintenanceWindowStart: windowLive ? windowStart : null,
+      maintenanceWindowEnd: windowLive ? windowEnd : null,
       sessionTimeout: sessionTimeout,
       auditLogging: auditLogging,
       publicStatusPage: false,
@@ -120,6 +187,9 @@ class SystemSettingsData {
     bool? publicStatusPage,
     bool? allowNewAccountCreation,
     String? maintenanceMessage,
+    DateTime? maintenanceWindowStart,
+    DateTime? maintenanceWindowEnd,
+    bool clearMaintenanceWindow = false,
   }) {
     return SystemSettingsData(
       maintenanceMode: maintenanceMode ?? this.maintenanceMode,
@@ -130,6 +200,13 @@ class SystemSettingsData {
           allowNewAccountCreation ?? this.allowNewAccountCreation,
       maintenanceSupported: maintenanceSupported,
       maintenanceMessage: maintenanceMessage ?? this.maintenanceMessage,
+      maintenanceWindowSupported: maintenanceWindowSupported,
+      maintenanceWindowStart: clearMaintenanceWindow
+          ? null
+          : maintenanceWindowStart ?? this.maintenanceWindowStart,
+      maintenanceWindowEnd: clearMaintenanceWindow
+          ? null
+          : maintenanceWindowEnd ?? this.maintenanceWindowEnd,
     );
   }
 
@@ -142,7 +219,9 @@ class SystemSettingsData {
       other.publicStatusPage == publicStatusPage &&
       other.allowNewAccountCreation == allowNewAccountCreation &&
       other.maintenanceSupported == maintenanceSupported &&
-      other.maintenanceMessage == maintenanceMessage;
+      other.maintenanceMessage == maintenanceMessage &&
+      other.maintenanceWindowSupported == maintenanceWindowSupported &&
+      sameMaintenanceWindow(other);
 
   @override
   int get hashCode => Object.hash(
@@ -153,6 +232,9 @@ class SystemSettingsData {
     allowNewAccountCreation,
     maintenanceSupported,
     maintenanceMessage,
+    maintenanceWindowSupported,
+    maintenanceWindowStart,
+    maintenanceWindowEnd,
   );
 }
 

@@ -9,6 +9,7 @@ import '../../../widgets/app_dropdown_field.dart';
 import '../../../widgets/app_state_message.dart';
 import '../../../widgets/coming_soon_badge.dart';
 import '../../../widgets/confirm_dialog.dart';
+import '../../../widgets/profile_info_button.dart';
 import '../models/admin_system_settings_data.dart';
 import '../services/admin_system_settings_directory.dart';
 import '../widgets/admin_scaffold.dart';
@@ -210,13 +211,40 @@ class _AdminSystemSettingsScreenState extends State<AdminSystemSettingsScreen> {
   Future<void> _saveChanges() async {
     if (_saveState == SystemSettingsSaveState.saving) return;
     final turningOn = _draft.maintenanceMode && !_original.maintenanceMode;
+    final windowChanged =
+        _draft.maintenanceWindowSupported &&
+        !_draft.sameMaintenanceWindow(_original);
+    if (windowChanged && _draft.maintenanceWindowError() != null) return;
+    final scheduling = windowChanged && _draft.hasMaintenanceWindow;
+    final cancelling = windowChanged && !_draft.hasMaintenanceWindow;
+    final (title, message, confirmLabel) = turningOn
+        ? (
+            'Turn on maintenance mode?',
+            'Everyone except Super Admins will see the maintenance page and lose access until a Super Admin turns it off.',
+            'Turn on',
+          )
+        : scheduling
+        ? (
+            'Schedule maintenance?',
+            'Everyone except Super Admins loses access from ${formatMaintenanceTime(context, _draft.maintenanceWindowStart!)} to ${formatMaintenanceTime(context, _draft.maintenanceWindowEnd!)}. They see a notice from 24 hours before.',
+            'Schedule',
+          )
+        : cancelling
+        ? (
+            'Cancel planned maintenance?',
+            'The planned window and its notice are removed. Access stays as it is now.',
+            'Cancel window',
+          )
+        : (
+            'Save system settings?',
+            'These changes apply across CivicVoice. Existing audit history stays visible when collection is off.',
+            'Save Changes',
+          );
     final confirmed = await showConfirmDialog(
       context,
-      title: turningOn ? 'Turn on maintenance mode?' : 'Save system settings?',
-      message: turningOn
-          ? 'Everyone except Super Admins will see the maintenance page and lose access until a Super Admin turns it off.'
-          : 'These changes apply across CivicVoice. Existing audit history stays visible when collection is off.',
-      confirmLabel: turningOn ? 'Turn on' : 'Save Changes',
+      title: title,
+      message: message,
+      confirmLabel: confirmLabel,
       destructive: true,
     );
     if (!confirmed ||
@@ -333,6 +361,159 @@ class _AdminSystemSettingsScreenState extends State<AdminSystemSettingsScreen> {
 // Form
 // ---------------------------------------------------------------------------
 
+String formatMaintenanceTime(BuildContext context, DateTime time) {
+  final l = MaterialLocalizations.of(context);
+  return '${l.formatMediumDate(time)}, ${l.formatTimeOfDay(TimeOfDay.fromDateTime(time))}';
+}
+
+/// Start and end of a planned maintenance window. Each opens the date
+/// picker, then the time picker. The longer explanation sits behind the
+/// info button.
+class _MaintenanceWindowRow extends StatelessWidget {
+  const _MaintenanceWindowRow({
+    required this.draft,
+    required this.showError,
+    required this.enabled,
+    required this.onUpdate,
+  });
+
+  final SystemSettingsData draft;
+  final bool showError;
+  final bool enabled;
+  final void Function(SystemSettingsData Function(SystemSettingsData)) onUpdate;
+
+  Future<DateTime?> _pick(BuildContext context, DateTime? current) async {
+    final now = DateTime.now();
+    final initial = current ?? now.add(const Duration(days: 1));
+    final date = await showDatePicker(
+      context: context,
+      initialDate: initial.isBefore(now) ? now : initial,
+      firstDate: DateTime(now.year, now.month, now.day),
+      lastDate: now.add(
+        const Duration(days: SystemSettingsData.maintenanceWindowLeadMaxDays + 7),
+      ),
+    );
+    if (date == null || !context.mounted) return null;
+    final time = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.fromDateTime(initial),
+    );
+    if (time == null) return null;
+    return DateTime(date.year, date.month, date.day, time.hour, time.minute);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final error = showError ? draft.maintenanceWindowError() : null;
+    Widget field(String label, Key key, DateTime? value, bool isStart) {
+      return OutlinedButton.icon(
+        key: key,
+        onPressed: !enabled
+            ? null
+            : () async {
+                final picked = await _pick(context, value);
+                if (picked == null) return;
+                onUpdate(
+                  (d) => isStart
+                      ? d.copyWith(maintenanceWindowStart: picked)
+                      : d.copyWith(maintenanceWindowEnd: picked),
+                );
+              },
+        icon: const Icon(AppIcons.calendar, size: 18),
+        label: Text(
+          value == null
+              ? '$label: not set'
+              : '$label: ${formatMaintenanceTime(context, value)}',
+          overflow: TextOverflow.ellipsis,
+        ),
+        style: OutlinedButton.styleFrom(alignment: Alignment.centerLeft),
+      );
+    }
+
+    return Padding(
+      key: const ValueKey('maintenance-window-row'),
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.md,
+        AppSpacing.xs,
+        AppSpacing.md,
+        AppSpacing.sm,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Text('Planned window', style: theme.textTheme.bodyLarge),
+              const ProfileInfoButton(
+                title: 'Planned window',
+                message:
+                    'Schedule maintenance ahead of time instead of switching it on by hand.',
+                items: [
+                  'Everyone sees a notice from 24 hours before it starts.',
+                  'Only Super Admins can use CivicVoice while it runs.',
+                  'Access comes back on its own when it ends.',
+                  'It must start within ${SystemSettingsData.maintenanceWindowLeadMaxDays} days and last at most ${SystemSettingsData.maintenanceWindowLengthMaxDays} days.',
+                ],
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final start = field(
+                'Starts',
+                const ValueKey('maintenance-window-start'),
+                draft.maintenanceWindowStart,
+                true,
+              );
+              final end = field(
+                'Ends',
+                const ValueKey('maintenance-window-end'),
+                draft.maintenanceWindowEnd,
+                false,
+              );
+              if (constraints.maxWidth >= 480) {
+                return Row(
+                  children: [
+                    Expanded(child: start),
+                    const SizedBox(width: AppSpacing.sm),
+                    Expanded(child: end),
+                  ],
+                );
+              }
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [start, const SizedBox(height: AppSpacing.xs), end],
+              );
+            },
+          ),
+          if (error != null) ...[
+            const SizedBox(height: AppSpacing.xs),
+            Text(
+              error,
+              key: const ValueKey('maintenance-window-error'),
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.error,
+              ),
+            ),
+          ],
+          if (draft.hasMaintenanceWindow)
+            TextButton(
+              key: const ValueKey('maintenance-window-clear'),
+              onPressed: enabled
+                  ? () => onUpdate(
+                      (d) => d.copyWith(clearMaintenanceWindow: true),
+                    )
+                  : null,
+              child: const Text('Clear window'),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
 class _MaintenanceMessageField extends StatefulWidget {
   const _MaintenanceMessageField({
     required this.value,
@@ -385,7 +566,8 @@ class _MaintenanceMessageFieldState extends State<_MaintenanceMessageField> {
         maxLength: SystemSettingsData.maintenanceMessageMax,
         decoration: const InputDecoration(
           labelText: 'Maintenance message',
-          hintText: 'Shown to everyone on the maintenance page',
+          hintText:
+              'Shown to everyone on the maintenance page and the advance notice',
         ),
         onChanged: widget.onChanged,
       ),
@@ -417,6 +599,9 @@ class _SettingsForm extends StatelessWidget {
     final chromeInset = AdminScaffold.contentPadding(context);
     final dirty = draft != original;
     final isSaving = saveState == SystemSettingsSaveState.saving;
+    final invalidWindow =
+        !draft.sameMaintenanceWindow(original) &&
+        draft.maintenanceWindowError() != null;
 
     final general = _SystemPreferencesSection(
       title: 'General Configuration',
@@ -445,6 +630,13 @@ class _SettingsForm extends StatelessWidget {
                   : (v) => onUpdate((d) => d.copyWith(maintenanceMode: v)),
             ),
           ),
+          if (draft.maintenanceWindowSupported)
+            _MaintenanceWindowRow(
+              draft: draft,
+              showError: !draft.sameMaintenanceWindow(original),
+              enabled: !isSaving,
+              onUpdate: onUpdate,
+            ),
           _MaintenanceMessageField(
             value: draft.maintenanceMessage,
             enabled: !isSaving,
@@ -596,7 +788,7 @@ class _SettingsForm extends StatelessWidget {
                 const SizedBox(width: AppSpacing.sm),
                 Expanded(
                   child: FilledButton(
-                    onPressed: isSaving ? null : onSave,
+                    onPressed: isSaving || invalidWindow ? null : onSave,
                     child: BusyLabel(
                       busy: isSaving,
                       busyLabel: 'Saving settings',

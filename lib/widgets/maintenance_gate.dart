@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../core/theme/app_icons.dart';
@@ -51,11 +53,18 @@ class _MaintenanceGateState extends State<MaintenanceGate> {
   }
 
   @override
+  void initState() {
+    super.initState();
+    unawaited(_service.loadDismissedNotice());
+  }
+
+  @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
       listenable: Listenable.merge([
         _service.status,
         _service.blockedCount,
+        _service.dismissedNotice,
         ?widget.roleChanges,
       ]),
       builder: (context, _) {
@@ -66,10 +75,23 @@ class _MaintenanceGateState extends State<MaintenanceGate> {
         }
         if (!status.maintenanceMode) {
           _signInAllowed = false;
+          final dismissed = _service.dismissedNotice.value;
+          if (status.hasUpcoming &&
+              (dismissed == null ||
+                  !dismissed.isAtSameMomentAs(status.upcomingStartsAt!))) {
+            return _UpcomingNotice(
+              status: status,
+              onDismiss: () => unawaited(
+                _service.dismissNotice(status.upcomingStartsAt!),
+              ),
+              child: widget.child,
+            );
+          }
           return widget.child;
         }
         if (widget.isSuperAdmin()) {
           return _SuperAdminBanner(
+            endsAt: status.endsAt,
             onOpenSettings: widget.onOpenSettings,
             child: widget.child,
           );
@@ -102,10 +124,13 @@ class _MaintenancePage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final started = status.startedAt;
+    final ends = status.endsAt;
     final startedText = started == null
         ? ''
-        : ' Started ${MaterialLocalizations.of(context).formatMediumDate(started)}, '
-              '${MaterialLocalizations.of(context).formatTimeOfDay(TimeOfDay.fromDateTime(started))}.';
+        : ' Started ${_formatTime(context, started)}.';
+    final endsText = ends == null
+        ? ''
+        : ' Expected back ${_formatTime(context, ends)}.';
     return Scaffold(
       key: const ValueKey('maintenance-page'),
       body: SafeArea(
@@ -118,7 +143,7 @@ class _MaintenancePage extends StatelessWidget {
                 icon: AppIcons.maintenanceTeam,
                 title: 'CivicVoice is under maintenance',
                 message:
-                    '${status.message ?? 'CivicVoice is down for planned maintenance. Please try again soon.'}$startedText',
+                    '${status.message ?? 'CivicVoice is down for planned maintenance. Please try again soon.'}$startedText$endsText',
                 primaryActionLabel: checking ? 'Checking' : 'Retry',
                 onPrimaryAction: checking ? null : onRetry,
                 secondaryActionLabel: 'Administrator sign-in',
@@ -132,10 +157,99 @@ class _MaintenancePage extends StatelessWidget {
   }
 }
 
+String _formatTime(BuildContext context, DateTime time) {
+  final l = MaterialLocalizations.of(context);
+  return '${l.formatMediumDate(time)}, ${l.formatTimeOfDay(TimeOfDay.fromDateTime(time))}';
+}
+
+/// Shown to everyone from 24 hours before a planned window. Closing it
+/// hides it for that window only.
+class _UpcomingNotice extends StatelessWidget {
+  const _UpcomingNotice({
+    required this.status,
+    required this.onDismiss,
+    required this.child,
+  });
+
+  final MaintenanceStatus status;
+  final VoidCallback onDismiss;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final message = status.message == null ? '' : ' ${status.message}';
+    return Column(
+      children: [
+        Material(
+          key: const ValueKey('maintenance-notice'),
+          color: scheme.secondaryContainer,
+          child: SafeArea(
+            bottom: false,
+            child: Padding(
+              padding: const EdgeInsets.only(
+                left: AppSpacing.md,
+                top: AppSpacing.xs,
+                bottom: AppSpacing.xs,
+              ),
+              child: Row(
+                children: [
+                  Icon(
+                    AppIcons.calendar,
+                    size: 18,
+                    color: scheme.onSecondaryContainer,
+                  ),
+                  const SizedBox(width: AppSpacing.sm),
+                  Expanded(
+                    child: Text(
+                      'Planned maintenance from ${_formatTime(context, status.upcomingStartsAt!)} to ${_formatTime(context, status.upcomingEndsAt!)}. CivicVoice will be unavailable then.$message',
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: scheme.onSecondaryContainer,
+                      ),
+                    ),
+                  ),
+                  // No tooltip: the gate sits above the navigator, so
+                  // there is no Overlay for one.
+                  Semantics(
+                    label: 'Dismiss maintenance notice',
+                    button: true,
+                    excludeSemantics: true,
+                    child: IconButton(
+                      key: const ValueKey('maintenance-notice-dismiss'),
+                      onPressed: onDismiss,
+                      icon: Icon(
+                        AppIcons.close,
+                        size: 18,
+                        color: scheme.onSecondaryContainer,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        Expanded(
+          child: MediaQuery.removePadding(
+            context: context,
+            removeTop: true,
+            child: child,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 class _SuperAdminBanner extends StatelessWidget {
-  const _SuperAdminBanner({required this.child, this.onOpenSettings});
+  const _SuperAdminBanner({
+    required this.child,
+    this.endsAt,
+    this.onOpenSettings,
+  });
 
   final Widget child;
+  final DateTime? endsAt;
   final VoidCallback? onOpenSettings;
 
   @override
@@ -163,7 +277,7 @@ class _SuperAdminBanner extends StatelessWidget {
                   const SizedBox(width: AppSpacing.sm),
                   Expanded(
                     child: Text(
-                      'Maintenance mode is on. Only Super Admins can use CivicVoice.',
+                      'Maintenance mode is on${endsAt == null ? '' : ' until ${_formatTime(context, endsAt!)}'}. Only Super Admins can use CivicVoice.',
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(
                         color: scheme.onTertiaryContainer,
                         fontWeight: FontWeight.w600,
