@@ -1,20 +1,33 @@
+import '../../../widgets/civic_filter_chip.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../../../models/region.dart';
+import '../../../widgets/civic_bottom_sheet.dart';
 
-/// Opens the "All Regions" + all 16 regions picker sheet, returning the
-/// selection (`null` for "All Regions") — shared by Municipal Performance
-/// and Reports Overview rather than each screen duplicating the same
-/// `showModalBottomSheet` call.
+/// An explicit region-picker choice. A `null` [region] means the user chose
+/// "All Regions"; a `null` result from [pickRegion] means the sheet was
+/// dismissed without changing the current selection.
+class RegionPickerSelection {
+  const RegionPickerSelection(this.region);
+
+  final Region? region;
+}
+
+/// Opens the "All Regions" + all 16 regions picker sheet — shared by
+/// Municipal Performance and Reports Overview rather than each screen
+/// duplicating the same `showModalBottomSheet` call.
 ///
 /// `isScrollControlled: true` + a height-capped `ListView` (not a plain
 /// `Column`, which is what this replaced) — 17 rows is taller than a
 /// phone screen has room for below the status bar, and a bare `Column`
 /// inside `SafeArea` has nothing forcing it to respect that limit, so it
 /// silently overflowed rather than scrolling.
-Future<Region?> pickRegion(BuildContext context, {required Region? current}) {
-  return showModalBottomSheet<Region?>(
+Future<RegionPickerSelection?> pickRegion(
+  BuildContext context, {
+  required Region? current,
+}) {
+  return showCivicBottomSheet<RegionPickerSelection>(
     context: context,
     isScrollControlled: true,
     builder: (context) => SafeArea(
@@ -28,17 +41,25 @@ Future<Region?> pickRegion(BuildContext context, {required Region? current}) {
             ListTile(
               title: const Text('All Regions'),
               trailing: current == null
-                  ? const Icon(AppIcons.success, color: AppColors.primary)
+                  ? Icon(
+                      AppIcons.success,
+                      color: AppSemanticColors.of(context).actionText,
+                    )
                   : null,
-              onTap: () => Navigator.of(context).pop<Region?>(null),
+              onTap: () =>
+                  Navigator.of(context).pop(const RegionPickerSelection(null)),
             ),
             for (final region in Region.values)
               ListTile(
                 title: Text(region.label),
                 trailing: region == current
-                    ? const Icon(AppIcons.success, color: AppColors.primary)
+                    ? Icon(
+                        AppIcons.success,
+                        color: AppSemanticColors.of(context).actionText,
+                      )
                     : null,
-                onTap: () => Navigator.of(context).pop<Region?>(region),
+                onTap: () =>
+                    Navigator.of(context).pop(RegionPickerSelection(region)),
               ),
           ],
         ),
@@ -72,44 +93,13 @@ class RegionPickerChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    final foreground = active ? Colors.white : colorScheme.onSurfaceVariant;
-    return Material(
-      color: active ? AppColors.primary : colorScheme.surfaceContainer,
-      shape: const StadiumBorder(),
-      child: InkWell(
-        customBorder: const StadiumBorder(),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppSpacing.md,
-            vertical: AppSpacing.sm,
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                AppIcons.municipality,
-                size: AppIconSize.sm,
-                color: foreground,
-              ),
-              const SizedBox(width: AppSpacing.xs),
-              Text(
-                label,
-                style: Theme.of(
-                  context,
-                ).textTheme.labelLarge?.copyWith(color: foreground),
-              ),
-              const SizedBox(width: 2),
-              Icon(
-                AppIcons.chevronDown,
-                size: AppIconSize.sm,
-                color: foreground,
-              ),
-            ],
-          ),
-        ),
-      ),
+    return CivicFilterChip(
+      label: label,
+      selected: active,
+      picker: true,
+      onTap: onTap,
+      leading: const Icon(AppIcons.municipality, size: AppIconSize.sm),
+      trailing: const Icon(AppIcons.chevronDown, size: AppIconSize.sm),
     );
   }
 }
