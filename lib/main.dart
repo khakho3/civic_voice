@@ -337,7 +337,9 @@ void _deliverPendingPushTap() {
 /// Foreground content comes only from the current owner's verified server page.
 void _showInAppBannerFor(InboxNotification item, String owner) {
   final overlay = _navigatorKey.currentState?.overlay;
-  if (overlay == null || _pushRoutes.locked || currentInboxOwner()?.key != owner) {
+  if (overlay == null ||
+      _pushRoutes.locked ||
+      currentInboxOwner()?.key != owner) {
     return;
   }
   InAppNotificationBanner.show(
@@ -446,8 +448,7 @@ Future<void> _restorePersistedSession(bool Function() isCurrent) async {
     await transitions.run<void>((lease) async {
       transition = lease;
       void check() {
-        if (!isCurrent() ||
-            FirebaseAuth.instance.currentUser?.uid != uid) {
+        if (!isCurrent() || FirebaseAuth.instance.currentUser?.uid != uid) {
           lease.cancel();
         }
         lease.check();
@@ -471,9 +472,7 @@ Future<void> _restorePersistedSession(bool Function() isCurrent) async {
       check();
       unawaited(SessionDataService.refreshForRole(role));
     });
-    if (missingIdentity &&
-        transition?.isLatest == true &&
-        isCurrent()) {
+    if (missingIdentity && transition?.isLatest == true && isCurrent()) {
       await endSession();
     }
   } catch (error) {
@@ -689,7 +688,10 @@ class _CivicVoiceAppState extends State<CivicVoiceApp>
       if (!mounted) return;
       final navigator = _navigatorKey.currentState;
       if (navigator != null && !_pushRoutes.locked) {
-        _resumeCitizenDraft(navigator, AppCacheService.instance.activeReportStep);
+        _resumeCitizenDraft(
+          navigator,
+          AppCacheService.instance.activeReportStep,
+        );
       }
       _deliverPendingPushTap();
       unawaited(_finishRestoredNotifications());
@@ -770,9 +772,7 @@ class _CivicVoiceAppState extends State<CivicVoiceApp>
     final closing = endSession();
     final revision = transitions.revision;
     await closing;
-    if (!mounted ||
-        transitions.revision != revision ||
-        transitions.isBusy) {
+    if (!mounted || transitions.revision != revision || transitions.isBusy) {
       return;
     }
     // Straight to Login, not the onboarding carousel — this device has
@@ -1051,7 +1051,8 @@ class _CivicVoiceAppState extends State<CivicVoiceApp>
                 if (inboxId(reportId)) {
                   return MaterialPageRoute<void>(
                     settings: settings,
-                    builder: (_) => AdminReportRoutingDetailScreen(id: reportId!),
+                    builder: (_) =>
+                        AdminReportRoutingDetailScreen(id: reportId!),
                   );
                 }
               }
@@ -2198,8 +2199,14 @@ Widget _adminDashboard(BuildContext context) {
   );
 }
 
-Widget _adminUserManagement(BuildContext context) {
+Widget _adminUserManagement(
+  BuildContext context, {
+  AdminUserItem? initialSelectedUser,
+}) {
   return AdminUserManagementScreen(
+    initialSelectedUser: initialSelectedUser,
+    detailsPaneBuilder: (user, onClose) =>
+        _adminUserDetails(context, user, embedded: true, onClose: onClose),
     onNavigateToDashboard: () =>
         _replaceWith(context, AppRoutes.adminDashboard),
     onNavigateToRoles: () =>
@@ -2274,7 +2281,12 @@ Widget _missingRouteRecord(
   );
 }
 
-Widget _adminUserDetails(BuildContext context, AdminUserItem? user) {
+Widget _adminUserDetails(
+  BuildContext context,
+  AdminUserItem? user, {
+  bool embedded = false,
+  VoidCallback? onClose,
+}) {
   if (user == null) {
     return _missingRouteRecord(
       context,
@@ -2282,12 +2294,38 @@ Widget _adminUserDetails(BuildContext context, AdminUserItem? user) {
       returnRoute: AppRoutes.adminUserManagement,
     );
   }
+  if (!embedded) {
+    // A deep link to one user on a wide screen opens the Users split with
+    // that user already in the pane; phones keep the full-page details.
+    final details = user;
+    return LayoutBuilder(
+      builder: (context, constraints) =>
+          constraints.maxWidth >= adminUsersSplitWidth
+          ? _adminUserManagement(context, initialSelectedUser: details)
+          : _adminUserDetailsScreen(context, details),
+    );
+  }
+  return _adminUserDetailsScreen(
+    context,
+    user,
+    embedded: true,
+    onClose: onClose,
+  );
+}
+
+Widget _adminUserDetailsScreen(
+  BuildContext context,
+  AdminUserItem user, {
+  bool embedded = false,
+  VoidCallback? onClose,
+}) {
   return AdminUserDetailsScreen(
     user: user,
+    embedded: embedded,
     onNavigateToDashboard: () =>
         _replaceWith(context, AppRoutes.adminDashboard),
-    onNavigateToUsers: () =>
-        _replaceWith(context, AppRoutes.adminUserManagement),
+    onNavigateToUsers:
+        onClose ?? () => _replaceWith(context, AppRoutes.adminUserManagement),
     onNavigateToRoles: () =>
         Navigator.of(context).pushNamed(AppRoutes.adminRoleManagement),
     onNavigateToSettings: () =>
