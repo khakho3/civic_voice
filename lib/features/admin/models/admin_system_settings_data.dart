@@ -69,7 +69,15 @@ class SystemSettingsData {
     this.evidenceLimitsSupported = false,
     this.maxReportPhotos = kMaxReportPhotosCeiling,
     this.maxPhotoSizeMb = kMaxPhotoSizeMbCeiling,
+    this.supportContactSupported = false,
+    this.supportEmail = '',
+    this.supportPhone = '',
   });
+
+  /// Max lengths of [supportEmail] and [supportPhone], matching
+  /// civic_voice_api.
+  static const supportEmailMax = 254;
+  static const supportPhoneMax = 24;
 
   /// Max length of [announcementMessage], matching civic_voice_api.
   static const announcementMessageMax = 280;
@@ -124,6 +132,13 @@ class SystemSettingsData {
 
   /// Largest report or completion photo the API accepts, in MB (1 to 10).
   final int maxPhotoSizeMb;
+
+  /// True when the API's settings response carries both support fields.
+  final bool supportContactSupported;
+
+  /// Support contact shown on the maintenance page. Empty means none.
+  final String supportEmail;
+  final String supportPhone;
 
   /// True when the API's settings response carries `minAppVersion`.
   final bool minAppVersionSupported;
@@ -253,6 +268,15 @@ class SystemSettingsData {
             !kPhotoSizeMbOptions.contains(maxSize))) {
       throw const FormatException('Report photo limits are invalid');
     }
+    final supportSupported =
+        json.containsKey('supportEmail') && json.containsKey('supportPhone');
+    final supportEmail = json['supportEmail'];
+    final supportPhone = json['supportPhone'];
+    if (supportSupported &&
+        ((supportEmail != null && supportEmail is! String) ||
+            (supportPhone != null && supportPhone is! String))) {
+      throw const FormatException('Support contact is invalid');
+    }
     final announcementSupported = json.containsKey('announcementMessage');
     final announcementMessage = json['announcementMessage'];
     if (announcementSupported &&
@@ -298,6 +322,9 @@ class SystemSettingsData {
       maxPhotoSizeMb: limitsSupported ? maxSize as int : kMaxPhotoSizeMbCeiling,
       minAppVersionSupported: versionSupported,
       minAppVersion: versionSupported && minVersion is String ? minVersion : '',
+      supportContactSupported: supportSupported,
+      supportEmail: supportEmail is String ? supportEmail : '',
+      supportPhone: supportPhone is String ? supportPhone : '',
       announcementSupported: announcementSupported,
       announcementMessage: announcementMessage is String
           ? announcementMessage
@@ -327,6 +354,8 @@ class SystemSettingsData {
     bool? signupsPaused,
     int? maxReportPhotos,
     int? maxPhotoSizeMb,
+    String? supportEmail,
+    String? supportPhone,
   }) {
     return SystemSettingsData(
       maintenanceMode: maintenanceMode ?? this.maintenanceMode,
@@ -357,6 +386,9 @@ class SystemSettingsData {
       evidenceLimitsSupported: evidenceLimitsSupported,
       maxReportPhotos: maxReportPhotos ?? this.maxReportPhotos,
       maxPhotoSizeMb: maxPhotoSizeMb ?? this.maxPhotoSizeMb,
+      supportContactSupported: supportContactSupported,
+      supportEmail: supportEmail ?? this.supportEmail,
+      supportPhone: supportPhone ?? this.supportPhone,
     );
   }
 
@@ -384,7 +416,10 @@ class SystemSettingsData {
       other.signupsPaused == signupsPaused &&
       other.evidenceLimitsSupported == evidenceLimitsSupported &&
       other.maxReportPhotos == maxReportPhotos &&
-      other.maxPhotoSizeMb == maxPhotoSizeMb;
+      other.maxPhotoSizeMb == maxPhotoSizeMb &&
+      other.supportContactSupported == supportContactSupported &&
+      other.supportEmail == supportEmail &&
+      other.supportPhone == supportPhone;
 
   @override
   int get hashCode => Object.hash(
@@ -412,6 +447,9 @@ class SystemSettingsData {
       evidenceLimitsSupported,
       maxReportPhotos,
       maxPhotoSizeMb,
+      supportContactSupported,
+      supportEmail,
+      supportPhone,
     ),
   );
 }
