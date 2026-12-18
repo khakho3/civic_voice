@@ -86,6 +86,7 @@ abstract final class AppIcons {
   static const IconData error = LucideIcons.circleAlert;
   static const IconData info = LucideIcons.info;
   static const IconData reportsPaused = LucideIcons.circlePause;
+  static const IconData appUpdate = LucideIcons.circleArrowUp;
 
   // State system — §19.18.
   static const IconData empty = LucideIcons.inbox;

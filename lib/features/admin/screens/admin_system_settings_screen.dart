@@ -5,6 +5,7 @@ import '../../../widgets/busy_indicator.dart';
 import 'package:firebase_core/firebase_core.dart';
 
 import '../../../core/theme/app_theme.dart';
+import '../../../services/app_version.dart';
 import '../../../widgets/app_dropdown_field.dart';
 import '../../../widgets/app_state_message.dart';
 import '../../../widgets/coming_soon_badge.dart';
@@ -217,6 +218,13 @@ class _AdminSystemSettingsScreenState extends State<AdminSystemSettingsScreen> {
     if (windowChanged && _draft.maintenanceWindowError() != null) return;
     final scheduling = windowChanged && _draft.hasMaintenanceWindow;
     final cancelling = windowChanged && !_draft.hasMaintenanceWindow;
+    if (minAppVersionError(_draft.minAppVersion) != null) return;
+    final versionChanged =
+        _draft.minAppVersion.trim() != _original.minAppVersion.trim();
+    final requiringUpdate =
+        versionChanged && _draft.minAppVersion.trim().isNotEmpty;
+    final removingMinimum =
+        versionChanged && _draft.minAppVersion.trim().isEmpty;
     final pausing = _draft.reportsPaused && !_original.reportsPaused;
     final resuming = !_draft.reportsPaused && _original.reportsPaused;
     final (title, message, confirmLabel) = turningOn
@@ -236,6 +244,18 @@ class _AdminSystemSettingsScreenState extends State<AdminSystemSettingsScreen> {
             'Take new reports again?',
             'Citizens can send new reports again straight away.',
             'Resume reports',
+          )
+        : requiringUpdate
+        ? (
+            'Require an app update?',
+            'Phones running a version older than ${_draft.minAppVersion.trim()} are asked to update before they can use CivicVoice. The web is not affected.',
+            'Require update',
+          )
+        : removingMinimum
+        ? (
+            'Remove the minimum app version?',
+            'Every phone app version can use CivicVoice again.',
+            'Remove minimum',
           )
         : scheduling
         ? (
@@ -603,6 +623,77 @@ class _MaintenanceMessageFieldState extends State<_MaintenanceMessageField> {
   }
 }
 
+/// Null when [value] is empty or a major.minor.patch version.
+String? minAppVersionError(String value) {
+  final trimmed = value.trim();
+  if (trimmed.isEmpty) return null;
+  // The API takes a plain version, without a +build suffix.
+  final readable = !trimmed.contains('+') && parseAppVersion(trimmed) != null;
+  return readable ? null : 'Use a version like 1.4.0.';
+}
+
+class _MinAppVersionField extends StatefulWidget {
+  const _MinAppVersionField({
+    required this.value,
+    required this.enabled,
+    required this.onChanged,
+  });
+
+  final String value;
+  final bool enabled;
+  final ValueChanged<String> onChanged;
+
+  @override
+  State<_MinAppVersionField> createState() => _MinAppVersionFieldState();
+}
+
+class _MinAppVersionFieldState extends State<_MinAppVersionField> {
+  late final TextEditingController _controller = TextEditingController(
+    text: widget.value,
+  );
+
+  @override
+  void didUpdateWidget(covariant _MinAppVersionField oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // Reset and save both replace the draft from outside the field.
+    if (widget.value != _controller.text) _controller.text = widget.value;
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.md,
+        0,
+        AppSpacing.md,
+        AppSpacing.md,
+      ),
+      child: TextField(
+        key: const ValueKey('min-app-version-field'),
+        controller: _controller,
+        enabled: widget.enabled,
+        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+        decoration: InputDecoration(
+          labelText: 'Oldest phone app version allowed',
+          hintText: '1.4.0',
+          helperText: 'Leave empty for no minimum',
+          errorText: minAppVersionError(_controller.text),
+        ),
+        onChanged: (v) {
+          setState(() {});
+          widget.onChanged(v);
+        },
+      ),
+    );
+  }
+}
+
 class _SettingsForm extends StatelessWidget {
   const _SettingsForm({
     required this.original,
@@ -630,6 +721,7 @@ class _SettingsForm extends StatelessWidget {
     final invalidWindow =
         !draft.sameMaintenanceWindow(original) &&
         draft.maintenanceWindowError() != null;
+    final invalidVersion = minAppVersionError(draft.minAppVersion) != null;
 
     final general = _SystemPreferencesSection(
       title: 'General Configuration',
@@ -742,6 +834,22 @@ class _SettingsForm extends StatelessWidget {
                       onUpdate((d) => d.copyWith(allowNewAccountCreation: v)),
           ),
         ),
+        if (draft.minAppVersionSupported) ...[
+          const _SystemPreferenceRow(
+            label: 'Minimum app version',
+            description: 'Older phone apps must update first.',
+            trailing: ProfileInfoButton(
+              title: 'Minimum app version',
+              message:
+                  'Phones running an older CivicVoice app are asked to update before they can sign in or send reports. Drafts stay on the phone. The web is never blocked. Leave it empty for no minimum.',
+            ),
+          ),
+          _MinAppVersionField(
+            value: draft.minAppVersion,
+            enabled: !isSaving,
+            onChanged: (v) => onUpdate((d) => d.copyWith(minAppVersion: v)),
+          ),
+        ],
       ],
     );
     final service = _SystemPreferencesSection(
@@ -841,7 +949,9 @@ class _SettingsForm extends StatelessWidget {
                 const SizedBox(width: AppSpacing.sm),
                 Expanded(
                   child: FilledButton(
-                    onPressed: isSaving || invalidWindow ? null : onSave,
+                    onPressed: isSaving || invalidWindow || invalidVersion
+                        ? null
+                        : onSave,
                     child: BusyLabel(
                       busy: isSaving,
                       busyLabel: 'Saving settings',
