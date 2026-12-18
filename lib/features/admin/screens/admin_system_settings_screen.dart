@@ -225,6 +225,14 @@ class _AdminSystemSettingsScreenState extends State<AdminSystemSettingsScreen> {
         versionChanged && _draft.minAppVersion.trim().isNotEmpty;
     final removingMinimum =
         versionChanged && _draft.minAppVersion.trim().isEmpty;
+    final announcing =
+        _draft.announcementSupported &&
+        _draft.announcementChangedFrom(_original);
+    final announcementText = _draft.announcementMessage.trim();
+    final notifying =
+        announcing &&
+        announcementText.isNotEmpty &&
+        _draft.sendAnnouncementPush;
     final pausing = _draft.reportsPaused && !_original.reportsPaused;
     final resuming = !_draft.reportsPaused && _original.reportsPaused;
     final (title, message, confirmLabel) = turningOn
@@ -244,6 +252,26 @@ class _AdminSystemSettingsScreenState extends State<AdminSystemSettingsScreen> {
             'Take new reports again?',
             'Citizens can send new reports again straight away.',
             'Resume reports',
+          )
+        : announcing && announcementText.isEmpty
+        ? (
+            'Remove the announcement?',
+            'The banner is taken down for everyone.',
+            'Remove',
+          )
+        : notifying
+        ? (
+            'Post and notify everyone?',
+            'Everyone sees the banner, and every account gets a phone notification and an inbox entry. A sent notification cannot be taken back.',
+            'Post and notify',
+          )
+        : announcing
+        ? (
+            _original.announcementMessage.trim().isEmpty
+                ? 'Post this announcement?'
+                : 'Change the announcement?',
+            'Everyone sees it as a banner they can close. No phone notification is sent.',
+            _original.announcementMessage.trim().isEmpty ? 'Post' : 'Change',
           )
         : requiringUpdate
         ? (
@@ -771,6 +799,41 @@ class _SettingsForm extends StatelessWidget {
                 'Restricts platform access during approved maintenance.',
             trailing: const Switch(value: false, onChanged: null),
           ),
+        if (draft.announcementSupported) ...[
+          const _SystemPreferenceRow(
+            label: 'Announcement',
+            description: 'A banner for everyone, which they can close.',
+            trailing: ProfileInfoButton(
+              title: 'Announcement',
+              message:
+                  'A short message for everyone using CivicVoice, like planned water works or a new feature. It shows as a banner on the web and in the phone app, and each person can close it. A new or changed announcement shows again. Phone notifications go to every account and cannot be taken back. Clear the text to remove it.',
+            ),
+          ),
+          _MaintenanceMessageField(
+            fieldKey: const ValueKey('announcement-message-field'),
+            label: 'Announcement for everyone',
+            hint: 'Leave empty for no announcement',
+            maxLength: SystemSettingsData.announcementMessageMax,
+            value: draft.announcementMessage,
+            enabled: !isSaving,
+            onChanged: (v) =>
+                onUpdate((d) => d.copyWith(announcementMessage: v)),
+          ),
+          if (draft.announcementChangedFrom(original) &&
+              draft.announcementMessage.trim().isNotEmpty)
+            _SystemPreferenceRow(
+              label: 'Also send as a phone notification',
+              description: 'Goes to every account and its inbox.',
+              trailing: Switch(
+                key: const ValueKey('announcement-push-switch'),
+                value: draft.sendAnnouncementPush,
+                onChanged: isSaving
+                    ? null
+                    : (v) =>
+                          onUpdate((d) => d.copyWith(sendAnnouncementPush: v)),
+              ),
+            ),
+        ],
         if (draft.reportsPausedSupported) ...[
           _SystemPreferenceRow(
             label: 'Pause new reports',
