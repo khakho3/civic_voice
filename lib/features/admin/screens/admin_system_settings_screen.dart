@@ -623,13 +623,13 @@ class _MaintenanceMessageFieldState extends State<_MaintenanceMessageField> {
   }
 }
 
-/// Null when [value] is empty or a major.minor.patch version.
+/// Null when [value] is empty or a plain release version like 1.4.0.
 String? minAppVersionError(String value) {
   final trimmed = value.trim();
   if (trimmed.isEmpty) return null;
-  // The API takes a plain version, without a +build suffix.
-  final readable = !trimmed.contains('+') && parseAppVersion(trimmed) != null;
-  return readable ? null : 'Use a version like 1.4.0.';
+  return parseMinimumVersion(trimmed) == null
+      ? 'Use a version like 1.4.0.'
+      : null;
 }
 
 class _MinAppVersionField extends StatefulWidget {
