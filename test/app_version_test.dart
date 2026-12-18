@@ -277,6 +277,11 @@ void main() {
 
       final field = find.byKey(const ValueKey('min-app-version-field'));
       expect(find.text('Minimum app version'), findsOneWidget);
+      expect(field, findsNothing);
+      await tester.tap(
+        find.byKey(const ValueKey('settings-more-min-app-version')),
+      );
+      await tester.pumpAndSettle();
       await tester.enterText(field, '1.4');
       await tester.pump();
       expect(find.text('Use a version like 1.4.0.'), findsOneWidget);
