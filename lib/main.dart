@@ -15,6 +15,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:flutter/services.dart';
 import 'package:permission_handler/permission_handler.dart';
 
@@ -126,6 +127,10 @@ import 'services/session_data_service.dart';
 import 'services/notification_directory.dart';
 import 'widgets/glass_dialog_backdrop.dart';
 import 'widgets/in_app_notification_banner.dart';
+import 'widgets/app_update_gate.dart';
+
+/// The store page to update from, when this platform has one.
+Uri? _appStoreUrl;
 
 Future<void> main() async {
   final binding = WidgetsFlutterBinding.ensureInitialized();
@@ -136,6 +141,13 @@ Future<void> main() async {
     ], await rootBundle.loadString(AppAssets.interLicense));
   });
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+  try {
+    final info = await PackageInfo.fromPlatform();
+    ApiClient.appVersion = info.version;
+    _appStoreUrl = AppUpdateGate.storeUrlFor(info.packageName);
+  } catch (_) {
+    // Without a version the API never asks this app to update.
+  }
   unawaited(MaintenanceStatusService.instance.refresh());
   await ThemeController.loadSavedTheme();
   final cachedAccountId = FirebaseAuth.instance.currentUser?.uid;
@@ -862,7 +874,11 @@ class _CivicVoiceAppState extends State<CivicVoiceApp>
               onOpenSettings: () => _navigatorKey.currentState?.pushNamed(
                 AppRoutes.adminSystemSettings,
               ),
-              child: child ?? const SizedBox.shrink(),
+              child: AppUpdateGate(
+                installedVersion: ApiClient.appVersion,
+                storeUrl: _appStoreUrl,
+                child: child ?? const SizedBox.shrink(),
+              ),
             ),
             initialRoute: effectiveInitialRoute,
             // NOTE: Admin/Ministry/Municipal/Maintenance routes are wired below

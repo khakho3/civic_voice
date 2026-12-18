@@ -144,6 +144,10 @@ class MaintenanceStatusService {
   /// the notice stays closed for that window only.
   final ValueNotifier<DateTime?> dismissedNotice = ValueNotifier(null);
 
+  /// The oldest app version the API still serves, from GET /api/status or
+  /// a 426 APP_UPDATE_REQUIRED. Null means no minimum.
+  final ValueNotifier<String?> minAppVersion = ValueNotifier(null);
+
   /// [MaintenanceStatus.off] until the API says otherwise.
   final ValueNotifier<MaintenanceStatus> status = ValueNotifier(
     MaintenanceStatus.off,
@@ -168,6 +172,12 @@ class MaintenanceStatusService {
       if (next != null) status.value = next;
       final nextIntake = ReportIntakeStatus.fromJson(body);
       if (nextIntake != null) intake.value = nextIntake;
+      if (body.containsKey('minAppVersion')) {
+        final min = body['minAppVersion'];
+        minAppVersion.value = min is String && min.trim().isNotEmpty
+            ? min.trim()
+            : null;
+      }
     } catch (_) {}
   }
 
@@ -213,6 +223,15 @@ class MaintenanceStatusService {
         ? next
         : const MaintenanceStatus(maintenanceMode: true);
     blockedCount.value += 1;
+  }
+
+  /// Called by [ApiClient] when any request comes back 426
+  /// APP_UPDATE_REQUIRED.
+  void reportUpdateRequired(Map<String, dynamic> body) {
+    final min = body['minAppVersion'];
+    if (min is String && min.trim().isNotEmpty) {
+      minAppVersion.value = min.trim();
+    }
   }
 
   /// Called by [ApiClient] when a submission comes back 503 REPORTS_PAUSED.
