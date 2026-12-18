@@ -49,6 +49,9 @@ class SystemSettingsData {
     this.maintenanceWindowSupported = false,
     this.maintenanceWindowStart,
     this.maintenanceWindowEnd,
+    this.reportsPausedSupported = false,
+    this.reportsPaused = false,
+    this.reportsPausedMessage = '',
   });
 
   /// Limits on a planned window, matching civic_voice_api.
@@ -57,6 +60,19 @@ class SystemSettingsData {
 
   /// Max length of [maintenanceMessage], matching civic_voice_api.
   static const maintenanceMessageMax = 280;
+
+  /// Max length of [reportsPausedMessage], matching civic_voice_api.
+  static const reportsPausedMessageMax = 280;
+
+  /// True when the API's settings response carries `reportsPaused`.
+  final bool reportsPausedSupported;
+
+  /// Real when [reportsPausedSupported]: while on, nobody can send a new
+  /// report. Sign-in, tracking and confirming an existing issue still work.
+  final bool reportsPaused;
+
+  /// Shown to citizens while reports are paused. Empty means the default.
+  final String reportsPausedMessage;
 
   /// Real when [maintenanceSupported]: while on, only Super Admins can use
   /// CivicVoice (the API returns 503 MAINTENANCE to everyone else). Against
@@ -154,6 +170,14 @@ class SystemSettingsData {
             (rawEnd != null && rawEnd is! String))) {
       throw const FormatException('Maintenance window is invalid');
     }
+    final pausedSupported = json.containsKey('reportsPaused');
+    final reportsPaused = json['reportsPaused'];
+    final pausedMessage = json['reportsPausedMessage'];
+    if (pausedSupported &&
+        (reportsPaused is! bool ||
+            (pausedMessage != null && pausedMessage is! String))) {
+      throw const FormatException('Report pause settings are invalid');
+    }
     final windowStart = rawStart is String
         ? DateTime.tryParse(rawStart)?.toLocal()
         : null;
@@ -173,6 +197,11 @@ class SystemSettingsData {
       maintenanceWindowSupported: windowSupported,
       maintenanceWindowStart: windowLive ? windowStart : null,
       maintenanceWindowEnd: windowLive ? windowEnd : null,
+      reportsPausedSupported: pausedSupported,
+      reportsPaused: pausedSupported && reportsPaused == true,
+      reportsPausedMessage: pausedSupported && pausedMessage is String
+          ? pausedMessage
+          : '',
       sessionTimeout: sessionTimeout,
       auditLogging: auditLogging,
       publicStatusPage: false,
@@ -190,6 +219,8 @@ class SystemSettingsData {
     DateTime? maintenanceWindowStart,
     DateTime? maintenanceWindowEnd,
     bool clearMaintenanceWindow = false,
+    bool? reportsPaused,
+    String? reportsPausedMessage,
   }) {
     return SystemSettingsData(
       maintenanceMode: maintenanceMode ?? this.maintenanceMode,
@@ -207,6 +238,9 @@ class SystemSettingsData {
       maintenanceWindowEnd: clearMaintenanceWindow
           ? null
           : maintenanceWindowEnd ?? this.maintenanceWindowEnd,
+      reportsPausedSupported: reportsPausedSupported,
+      reportsPaused: reportsPaused ?? this.reportsPaused,
+      reportsPausedMessage: reportsPausedMessage ?? this.reportsPausedMessage,
     );
   }
 
@@ -221,7 +255,10 @@ class SystemSettingsData {
       other.maintenanceSupported == maintenanceSupported &&
       other.maintenanceMessage == maintenanceMessage &&
       other.maintenanceWindowSupported == maintenanceWindowSupported &&
-      sameMaintenanceWindow(other);
+      sameMaintenanceWindow(other) &&
+      other.reportsPausedSupported == reportsPausedSupported &&
+      other.reportsPaused == reportsPaused &&
+      other.reportsPausedMessage == reportsPausedMessage;
 
   @override
   int get hashCode => Object.hash(
@@ -235,6 +272,9 @@ class SystemSettingsData {
     maintenanceWindowSupported,
     maintenanceWindowStart,
     maintenanceWindowEnd,
+    reportsPausedSupported,
+    reportsPaused,
+    reportsPausedMessage,
   );
 }
 

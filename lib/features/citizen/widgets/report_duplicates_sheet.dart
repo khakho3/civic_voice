@@ -22,9 +22,14 @@ class ReportDuplicatesSheet extends StatefulWidget {
     super.key,
     required this.candidates,
     required this.confirm,
+    this.newReportsPaused = false,
   });
   final List<ReportDuplicateCandidate> candidates;
   final Future<void> Function(NearbySecondingReport) confirm;
+
+  /// Confirming an existing issue still works while new reports are
+  /// paused; reporting a different issue waits until they open again.
+  final bool newReportsPaused;
   @override
   State<ReportDuplicatesSheet> createState() => _ReportDuplicatesSheetState();
 }
@@ -177,8 +182,12 @@ class _ReportDuplicatesSheetState extends State<ReportDuplicatesSheet> {
               ),
             ),
           if (_error != null) Semantics(liveRegion: true, child: Text(_error!)),
+          if (widget.newReportsPaused)
+            const Text(
+              'New reports are paused, so a different issue has to wait. Your draft is saved.',
+            ),
           FilledButton(
-            onPressed: _busy
+            onPressed: _busy || widget.newReportsPaused
                 ? null
                 : () => Navigator.of(
                     context,
