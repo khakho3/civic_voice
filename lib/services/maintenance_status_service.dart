@@ -88,6 +88,41 @@ class MaintenanceStatus {
   );
 }
 
+/// Pause new reports, as GET /api/status and a 503 REPORTS_PAUSED report
+/// it. People can still sign in and track reports; only new submissions
+/// stop until a Super Admin resumes them.
+@immutable
+class ReportIntakeStatus {
+  const ReportIntakeStatus({required this.reportsPaused, this.message});
+
+  static const open = ReportIntakeStatus(reportsPaused: false);
+
+  final bool reportsPaused;
+  final String? message;
+
+  /// Null when [json] doesn't carry a boolean `reportsPaused`.
+  static ReportIntakeStatus? fromJson(Map<String, dynamic> json) {
+    final paused = json['reportsPaused'];
+    if (paused is! bool) return null;
+    final message = json['reportsPausedMessage'];
+    return ReportIntakeStatus(
+      reportsPaused: paused,
+      message: paused && message is String && message.trim().isNotEmpty
+          ? message.trim()
+          : null,
+    );
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is ReportIntakeStatus &&
+      other.reportsPaused == reportsPaused &&
+      other.message == message;
+
+  @override
+  int get hashCode => Object.hash(reportsPaused, message);
+}
+
 class MaintenanceStatusService {
   MaintenanceStatusService({
     Future<Map<String, dynamic>> Function()? readStatus,
@@ -114,6 +149,11 @@ class MaintenanceStatusService {
     MaintenanceStatus.off,
   );
 
+  /// [ReportIntakeStatus.open] until the API says reports are paused.
+  final ValueNotifier<ReportIntakeStatus> intake = ValueNotifier(
+    ReportIntakeStatus.open,
+  );
+
   /// Bumped on every 503 MAINTENANCE, so the gate can show the page again
   /// after someone started signing in as an administrator.
   final ValueNotifier<int> blockedCount = ValueNotifier(0);
@@ -123,8 +163,11 @@ class MaintenanceStatusService {
   /// open the same way).
   Future<void> refresh() async {
     try {
-      final next = MaintenanceStatus.fromJson(await _readStatus());
+      final body = await _readStatus();
+      final next = MaintenanceStatus.fromJson(body);
       if (next != null) status.value = next;
+      final nextIntake = ReportIntakeStatus.fromJson(body);
+      if (nextIntake != null) intake.value = nextIntake;
     } catch (_) {}
   }
 
@@ -170,5 +213,13 @@ class MaintenanceStatusService {
         ? next
         : const MaintenanceStatus(maintenanceMode: true);
     blockedCount.value += 1;
+  }
+
+  /// Called by [ApiClient] when a submission comes back 503 REPORTS_PAUSED.
+  void reportPaused(Map<String, dynamic> body) {
+    final next = ReportIntakeStatus.fromJson(body);
+    intake.value = next != null && next.reportsPaused
+        ? next
+        : const ReportIntakeStatus(reportsPaused: true);
   }
 }

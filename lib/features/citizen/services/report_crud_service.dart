@@ -204,7 +204,8 @@ class ReportCrudService implements ReportsRepository {
       // A first, definitive rejection did not save a report. Once a response
       // was uncertain, even a later rejection cannot discard that old intent.
       if (previous == null &&
-          const [400, 401, 403, 422, 429].contains(error.statusCode)) {
+          (const [400, 401, 403, 422, 429].contains(error.statusCode) ||
+              error.code == 'REPORTS_PAUSED')) {
         await store.acknowledge(owner, draft.submissionKey!);
       }
       rethrow;

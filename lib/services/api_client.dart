@@ -56,6 +56,20 @@ class ApiClient {
         message: 'The CivicVoice service returned an invalid response.',
       );
     }
+    // New reports are paused: the server refused this submission before
+    // saving anything, so the draft stays and can be sent later.
+    if (response.statusCode == 503 && decoded['code'] == 'REPORTS_PAUSED') {
+      MaintenanceStatusService.instance.reportPaused(decoded);
+      final message = decoded['reportsPausedMessage'];
+      final note = message is String && message.trim().isNotEmpty
+          ? ' ${message.trim()}'
+          : '';
+      throw ApiException(
+        statusCode: 503,
+        code: 'REPORTS_PAUSED',
+        message: 'New reports are paused for now.$note Your draft is saved.',
+      );
+    }
     if (response.statusCode == 503 && decoded['code'] == 'MAINTENANCE') {
       MaintenanceStatusService.instance.reportBlocked(decoded);
       final message = decoded['message'];
@@ -703,20 +717,37 @@ class ApiClient {
       _get('/api/admin/overview', idToken: idToken);
 
   Future<Map<String, dynamic>> adminRoutingQueue({
-    required String idToken, String query = '', String? cursor,
+    required String idToken,
+    String query = '',
+    String? cursor,
   }) {
-    final params = Uri(queryParameters: {'limit': '25',
-      if (query.isNotEmpty) 'q': query, 'cursor': ?cursor}).query;
+    final params = Uri(
+      queryParameters: {
+        'limit': '25',
+        if (query.isNotEmpty) 'q': query,
+        'cursor': ?cursor,
+      },
+    ).query;
     return _get('/api/admin/report-routing?$params', idToken: idToken);
   }
 
-  Future<Map<String, dynamic>> adminRoutingReport(String id, {
+  Future<Map<String, dynamic>> adminRoutingReport(
+    String id, {
     required String idToken,
-  }) => _get('/api/admin/report-routing/${Uri.encodeComponent(id)}', idToken: idToken);
+  }) => _get(
+    '/api/admin/report-routing/${Uri.encodeComponent(id)}',
+    idToken: idToken,
+  );
 
-  Future<Map<String, dynamic>> routeAdminReport(String id, {
-    required String idToken, required Map<String, dynamic> body,
-  }) => _patch('/api/admin/report-routing/${Uri.encodeComponent(id)}', body, idToken: idToken);
+  Future<Map<String, dynamic>> routeAdminReport(
+    String id, {
+    required String idToken,
+    required Map<String, dynamic> body,
+  }) => _patch(
+    '/api/admin/report-routing/${Uri.encodeComponent(id)}',
+    body,
+    idToken: idToken,
+  );
 
   Future<Map<String, dynamic>> adminAlerts({
     required String idToken,

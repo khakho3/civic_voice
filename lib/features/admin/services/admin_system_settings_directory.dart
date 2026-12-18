@@ -274,6 +274,12 @@ class AdminSystemSettingsDirectory {
             ? null
             : draft.maintenanceMessage.trim(),
       },
+      if (draft.reportsPausedSupported) ...{
+        'reportsPaused': draft.reportsPaused,
+        'reportsPausedMessage': draft.reportsPausedMessage.trim().isEmpty
+            ? null
+            : draft.reportsPausedMessage.trim(),
+      },
       // Only an explicit null cancels a window, so it is sent only when it
       // changed.
       if (draft.maintenanceWindowSupported &&
@@ -293,7 +299,9 @@ class AdminSystemSettingsDirectory {
     if (operation != _latestSaveOperation) return;
     if (parsed.maintenanceMode != previous.maintenanceMode ||
         parsed.maintenanceMessage != previous.maintenanceMessage ||
-        !parsed.sameMaintenanceWindow(previous)) {
+        !parsed.sameMaintenanceWindow(previous) ||
+        parsed.reportsPaused != previous.reportsPaused ||
+        parsed.reportsPausedMessage != previous.reportsPausedMessage) {
       unawaited(MaintenanceStatusService.instance.refresh());
     }
 
