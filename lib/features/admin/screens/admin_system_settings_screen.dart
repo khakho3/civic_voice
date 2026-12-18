@@ -955,6 +955,60 @@ class _SettingsForm extends StatelessWidget {
       title: 'Service Preferences',
       icon: AppIcons.globe,
       children: [
+        if (draft.evidenceLimitsSupported) ...[
+          _SystemPreferenceRow(
+            label: 'Photos per report',
+            description: 'Most photos a citizen can attach to one report.',
+            badge: const ProfileInfoButton(
+              title: 'Report photos',
+              message:
+                  'Lower these to save storage and data. They apply to new uploads only.',
+              items: [
+                'Citizens still need at least two photos per report.',
+                'The size limit also applies to completion photos from maintenance teams.',
+                'Reports already sent keep their photos.',
+              ],
+            ),
+            trailing: AppDropdownField<int>(
+              key: const ValueKey('max-report-photos'),
+              hint: '',
+              value: draft.maxReportPhotos,
+              expanded: false,
+              items: [
+                for (final count in kReportPhotoCountOptions)
+                  AppDropdownItem(value: count, label: 'Up to $count'),
+              ],
+              onChanged: isSaving
+                  ? null
+                  : (v) {
+                      if (v != null) {
+                        onUpdate((d) => d.copyWith(maxReportPhotos: v));
+                      }
+                    },
+            ),
+          ),
+          _SystemPreferenceRow(
+            label: 'Largest photo',
+            description: 'Photos bigger than this are refused.',
+            trailing: AppDropdownField<int>(
+              key: const ValueKey('max-photo-size'),
+              hint: '',
+              value: draft.maxPhotoSizeMb,
+              expanded: false,
+              items: [
+                for (final size in kPhotoSizeMbOptions)
+                  AppDropdownItem(value: size, label: '$size MB'),
+              ],
+              onChanged: isSaving
+                  ? null
+                  : (v) {
+                      if (v != null) {
+                        onUpdate((d) => d.copyWith(maxPhotoSizeMb: v));
+                      }
+                    },
+            ),
+          ),
+        ],
         _SystemPreferenceRow(
           label: 'Public status page',
           badge: const ComingSoonBadge(),

@@ -191,6 +191,12 @@ class MaintenanceStatusService {
   /// /api/status or a 503 SIGNUPS_PAUSED.
   final ValueNotifier<bool> signupsPaused = ValueNotifier(false);
 
+  /// Report photo limits a Super Admin set, from GET /api/status. The
+  /// API's fixed limits until it answers; the API checks every upload.
+  final ValueNotifier<EvidenceLimits> evidenceLimits = ValueNotifier(
+    EvidenceLimits.defaults,
+  );
+
   /// [ReportIntakeStatus.open] until the API says reports are paused.
   final ValueNotifier<ReportIntakeStatus> intake = ValueNotifier(
     ReportIntakeStatus.open,
@@ -212,6 +218,8 @@ class MaintenanceStatusService {
       if (nextIntake != null) intake.value = nextIntake;
       final signups = body['signupsPaused'];
       if (signups is bool) signupsPaused.value = signups;
+      final limits = EvidenceLimits.fromJson(body['evidenceLimits']);
+      if (limits != null) evidenceLimits.value = limits;
       if (body.containsKey('announcement')) {
         announcement.value = Announcement.fromJson(body['announcement']);
       }
@@ -293,4 +301,52 @@ class MaintenanceStatusService {
         ? next
         : const ReportIntakeStatus(reportsPaused: true);
   }
+}
+
+/// Photos per report and size per photo, as GET /api/status shares them.
+@immutable
+class EvidenceLimits {
+  const EvidenceLimits({
+    required this.minReportPhotos,
+    required this.maxReportPhotos,
+    required this.maxPhotoSizeMb,
+  });
+
+  static const defaults = EvidenceLimits(
+    minReportPhotos: 2,
+    maxReportPhotos: 5,
+    maxPhotoSizeMb: 10,
+  );
+
+  final int minReportPhotos;
+  final int maxReportPhotos;
+  final int maxPhotoSizeMb;
+
+  int get maxPhotoBytes => maxPhotoSizeMb * 1024 * 1024;
+
+  /// Null unless every value is a whole number within the API's ceilings.
+  static EvidenceLimits? fromJson(Object? json) {
+    if (json is! Map) return null;
+    final min = json['minReportPhotos'];
+    final max = json['maxReportPhotos'];
+    final size = json['maxPhotoSizeMb'];
+    if (min is! int || max is! int || size is! int) return null;
+    if (min < 1 || max < min || max > 5 || size < 1 || size > 10) return null;
+    return EvidenceLimits(
+      minReportPhotos: min,
+      maxReportPhotos: max,
+      maxPhotoSizeMb: size,
+    );
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is EvidenceLimits &&
+      other.minReportPhotos == minReportPhotos &&
+      other.maxReportPhotos == maxReportPhotos &&
+      other.maxPhotoSizeMb == maxPhotoSizeMb;
+
+  @override
+  int get hashCode =>
+      Object.hash(minReportPhotos, maxReportPhotos, maxPhotoSizeMb);
 }

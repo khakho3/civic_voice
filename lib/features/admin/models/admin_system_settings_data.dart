@@ -7,6 +7,13 @@ const List<String> kSessionTimeoutOptions = [
   '60 minutes',
 ];
 
+/// Report photo limits a Super Admin can choose. They can only go below the
+/// API's fixed ceilings of five photos and 10 MB.
+const int kMaxReportPhotosCeiling = 5;
+const int kMaxPhotoSizeMbCeiling = 10;
+const List<int> kReportPhotoCountOptions = [2, 3, 4, 5];
+const List<int> kPhotoSizeMbOptions = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+
 /// The outcome of a "Save Changes" attempt — separate from
 /// [AdminSystemSettingsViewState] (the screen's own load state) the same
 /// way Role Management's Validation/Success frames were kept out of its
@@ -59,6 +66,9 @@ class SystemSettingsData {
     this.sendAnnouncementPush = false,
     this.signupsPausedSupported = false,
     this.signupsPaused = false,
+    this.evidenceLimitsSupported = false,
+    this.maxReportPhotos = kMaxReportPhotosCeiling,
+    this.maxPhotoSizeMb = kMaxPhotoSizeMbCeiling,
   });
 
   /// Max length of [announcementMessage], matching civic_voice_api.
@@ -105,6 +115,15 @@ class SystemSettingsData {
   /// citizen account or start a guest session. Existing accounts keep
   /// working, and staff accounts follow [allowNewAccountCreation].
   final bool signupsPaused;
+
+  /// True when the API's settings response carries both photo limits.
+  final bool evidenceLimitsSupported;
+
+  /// Most photos a citizen can attach to one report (2 to 5).
+  final int maxReportPhotos;
+
+  /// Largest report or completion photo the API accepts, in MB (1 to 10).
+  final int maxPhotoSizeMb;
 
   /// True when the API's settings response carries `minAppVersion`.
   final bool minAppVersionSupported;
@@ -222,6 +241,18 @@ class SystemSettingsData {
     if (signupsSupported && signupsPaused is! bool) {
       throw const FormatException('Sign-up pause setting is invalid');
     }
+    final limitsSupported =
+        json.containsKey('maxReportPhotos') &&
+        json.containsKey('maxPhotoSizeMb');
+    final maxPhotos = json['maxReportPhotos'];
+    final maxSize = json['maxPhotoSizeMb'];
+    if (limitsSupported &&
+        (maxPhotos is! int ||
+            !kReportPhotoCountOptions.contains(maxPhotos) ||
+            maxSize is! int ||
+            !kPhotoSizeMbOptions.contains(maxSize))) {
+      throw const FormatException('Report photo limits are invalid');
+    }
     final announcementSupported = json.containsKey('announcementMessage');
     final announcementMessage = json['announcementMessage'];
     if (announcementSupported &&
@@ -260,6 +291,11 @@ class SystemSettingsData {
           : '',
       signupsPausedSupported: signupsSupported,
       signupsPaused: signupsSupported && signupsPaused == true,
+      evidenceLimitsSupported: limitsSupported,
+      maxReportPhotos: limitsSupported
+          ? maxPhotos as int
+          : kMaxReportPhotosCeiling,
+      maxPhotoSizeMb: limitsSupported ? maxSize as int : kMaxPhotoSizeMbCeiling,
       minAppVersionSupported: versionSupported,
       minAppVersion: versionSupported && minVersion is String ? minVersion : '',
       announcementSupported: announcementSupported,
@@ -289,6 +325,8 @@ class SystemSettingsData {
     String? announcementMessage,
     bool? sendAnnouncementPush,
     bool? signupsPaused,
+    int? maxReportPhotos,
+    int? maxPhotoSizeMb,
   }) {
     return SystemSettingsData(
       maintenanceMode: maintenanceMode ?? this.maintenanceMode,
@@ -316,6 +354,9 @@ class SystemSettingsData {
       sendAnnouncementPush: sendAnnouncementPush ?? this.sendAnnouncementPush,
       signupsPausedSupported: signupsPausedSupported,
       signupsPaused: signupsPaused ?? this.signupsPaused,
+      evidenceLimitsSupported: evidenceLimitsSupported,
+      maxReportPhotos: maxReportPhotos ?? this.maxReportPhotos,
+      maxPhotoSizeMb: maxPhotoSizeMb ?? this.maxPhotoSizeMb,
     );
   }
 
@@ -340,7 +381,10 @@ class SystemSettingsData {
       other.announcementMessage == announcementMessage &&
       other.sendAnnouncementPush == sendAnnouncementPush &&
       other.signupsPausedSupported == signupsPausedSupported &&
-      other.signupsPaused == signupsPaused;
+      other.signupsPaused == signupsPaused &&
+      other.evidenceLimitsSupported == evidenceLimitsSupported &&
+      other.maxReportPhotos == maxReportPhotos &&
+      other.maxPhotoSizeMb == maxPhotoSizeMb;
 
   @override
   int get hashCode => Object.hash(
@@ -363,7 +407,12 @@ class SystemSettingsData {
     announcementMessage,
     sendAnnouncementPush,
     signupsPausedSupported,
-    signupsPaused,
+    Object.hash(
+      signupsPaused,
+      evidenceLimitsSupported,
+      maxReportPhotos,
+      maxPhotoSizeMb,
+    ),
   );
 }
 
