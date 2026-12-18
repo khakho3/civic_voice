@@ -36,16 +36,42 @@ Future<void> _pump(WidgetTester tester, Size size) async {
 }
 
 void main() {
-  testWidgets('wide windows put Security & Access beside the other sections', (
+  testWidgets('wide windows show the section list beside one open section', (
     tester,
   ) async {
     await _pump(tester, const Size(1440, 900));
     expect(tester.takeException(), isNull);
     expect(find.byKey(const ValueKey('admin-settings-split')), findsOneWidget);
-    final general = tester.getTopLeft(find.text('General Configuration'));
-    final security = tester.getTopLeft(find.text('Security & Access'));
-    expect(security.dx, greaterThan(general.dx));
-    expect(security.dy, closeTo(general.dy, 1));
+    final list = tester.getTopLeft(
+      find.byKey(const ValueKey('settings-section-list')),
+    );
+    final open = tester.getTopLeft(
+      find.byKey(const ValueKey('settings-open-availability')),
+    );
+    expect(open.dx, greaterThan(list.dx));
+    expect(find.text('Audit logging'), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('settings-section-access')));
+    await tester.pump();
+    expect(find.text('Audit logging'), findsOneWidget);
+    // Audit logging is the first switch in Security & access.
+    await tester.tap(find.byType(Switch).first);
+    await tester.pump();
+    expect(
+      find.byKey(const ValueKey('settings-unsaved-access')),
+      findsOneWidget,
+    );
+    expect(find.text('Save Changes'), findsOneWidget);
+
+    await tester.tap(
+      find.byKey(const ValueKey('settings-section-availability')),
+    );
+    await tester.pump();
+    expect(find.text('Audit logging'), findsNothing);
+    expect(
+      find.byKey(const ValueKey('settings-unsaved-access')),
+      findsOneWidget,
+    );
   });
 
   testWidgets('phones keep the sections stacked', (tester) async {

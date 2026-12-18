@@ -3557,7 +3557,7 @@ void main() {
       );
       await tester.pump();
 
-      expect(find.text('General Configuration'), findsOneWidget);
+      expect(find.text('Availability'), findsOneWidget);
       expect(find.text('Session timeout'), findsOneWidget);
       expect(find.text('Audit logging'), findsOneWidget);
       expect(find.text('Allow new account creation'), findsOneWidget);
@@ -3619,12 +3619,10 @@ void main() {
       );
       await tester.pump();
 
-      expect(find.text('General Configuration'), findsOneWidget);
+      expect(find.text('Availability'), findsOneWidget);
       expect(find.text('System Preferences'), findsNothing);
-      expect(find.text('Security & Access'), findsOneWidget);
-      expect(find.text('Service Preferences'), findsOneWidget);
-      expect(find.text('Default Language'), findsOneWidget);
-      expect(find.text('English'), findsOneWidget);
+      expect(find.text('Security & access'), findsOneWidget);
+      expect(find.text('Default Language'), findsNothing);
       expect(find.text('Maintenance Mode'), findsOneWidget);
       expect(find.text('Enforce two-factor authentication'), findsNothing);
       expect(find.text('Session timeout'), findsOneWidget);
@@ -3633,11 +3631,11 @@ void main() {
       expect(find.text('Data Retention'), findsNothing);
       expect(find.text('Audit log retention'), findsNothing);
       expect(find.text('Backup schedule'), findsNothing);
-      expect(find.text('Public status page'), findsOneWidget);
+      expect(find.text('Public status page'), findsNothing);
 
-      // Default Language, Maintenance Mode, and Public status page all
-      // flag as not-yet-real.
-      expect(find.text('Coming Soon'), findsNWidgets(3));
+      // Default Language and the public status page were dropped (Dec 17);
+      // only Maintenance Mode flags as not yet real on this fixture.
+      expect(find.text('Coming Soon'), findsOneWidget);
 
       expect(find.text('Save Changes'), findsNothing);
       expect(find.text('Reset Changes'), findsNothing);
@@ -3663,11 +3661,9 @@ void main() {
     await tester.pump();
 
     final switches = tester.widgetList<Switch>(find.byType(Switch)).toList();
-    // Maintenance Mode (index 0) and Public status page (last) both have
-    // no onChanged at all — a disabled-looking Switch that's still live
-    // was the original bug.
+    // Maintenance Mode (index 0) has no onChanged at all — a
+    // disabled-looking Switch that's still live was the original bug.
     expect(switches.first.onChanged, isNull);
-    expect(switches.last.onChanged, isNull);
 
     await tester.tap(find.byType(Switch).first);
     await tester.pump();
@@ -3835,7 +3831,8 @@ void main() {
       expect(switches[0].onChanged, isNull);
       expect(switches[1].onChanged, isNotNull);
       expect(switches[2].onChanged, isNotNull);
-      expect(switches[3].onChanged, isNull);
+      // The disabled public status page switch was dropped (Dec 17).
+      expect(switches, hasLength(3));
     },
   );
 
@@ -4059,7 +4056,7 @@ void main() {
         ),
       );
       await tester.pump();
-      expect(find.text('General Configuration'), findsOneWidget);
+      expect(find.text('Availability'), findsOneWidget);
 
       directory.state.value = AdminSystemSettingsDirectoryState.failed;
       await tester.pump();
