@@ -187,6 +187,10 @@ class MaintenanceStatusService {
     MaintenanceStatus.off,
   );
 
+  /// True while the API says new citizen sign-ups are paused, from GET
+  /// /api/status or a 503 SIGNUPS_PAUSED.
+  final ValueNotifier<bool> signupsPaused = ValueNotifier(false);
+
   /// [ReportIntakeStatus.open] until the API says reports are paused.
   final ValueNotifier<ReportIntakeStatus> intake = ValueNotifier(
     ReportIntakeStatus.open,
@@ -206,6 +210,8 @@ class MaintenanceStatusService {
       if (next != null) status.value = next;
       final nextIntake = ReportIntakeStatus.fromJson(body);
       if (nextIntake != null) intake.value = nextIntake;
+      final signups = body['signupsPaused'];
+      if (signups is bool) signupsPaused.value = signups;
       if (body.containsKey('announcement')) {
         announcement.value = Announcement.fromJson(body['announcement']);
       }

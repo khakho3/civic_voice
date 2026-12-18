@@ -290,6 +290,7 @@ class AdminSystemSettingsDirectory {
             draft.announcementChangedFrom(previous))
           'sendAnnouncementPush': true,
       },
+      if (draft.signupsPausedSupported) 'signupsPaused': draft.signupsPaused,
       if (draft.minAppVersionSupported)
         'minAppVersion': draft.minAppVersion.trim().isEmpty
             ? null
@@ -317,7 +318,8 @@ class AdminSystemSettingsDirectory {
         parsed.reportsPaused != previous.reportsPaused ||
         parsed.reportsPausedMessage != previous.reportsPausedMessage ||
         parsed.minAppVersion != previous.minAppVersion ||
-        parsed.announcementMessage != previous.announcementMessage) {
+        parsed.announcementMessage != previous.announcementMessage ||
+        parsed.signupsPaused != previous.signupsPaused) {
       unawaited(MaintenanceStatusService.instance.refresh());
     }
 

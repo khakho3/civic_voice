@@ -12,6 +12,7 @@ class WelcomeScreen extends StatefulWidget {
     required this.onLogin,
     this.initialPage = 0,
     this.onOnboardingCompleted,
+    this.signupsPaused = false,
   });
 
   final VoidCallback onGetStarted;
@@ -19,6 +20,10 @@ class WelcomeScreen extends StatefulWidget {
   final VoidCallback onLogin;
   final int initialPage;
   final VoidCallback? onOnboardingCompleted;
+
+  /// While the API pauses new citizen sign-ups, Get Started and Continue as
+  /// Guest stay closed and a short note says why. Log in stays open.
+  final bool signupsPaused;
 
   @override
   State<WelcomeScreen> createState() => _WelcomeScreenState();
@@ -155,6 +160,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                     onGetStarted: widget.onGetStarted,
                     onContinueAsGuest: widget.onContinueAsGuest,
                     onLogin: widget.onLogin,
+                    signupsPaused: widget.signupsPaused,
                   ),
                 ],
               ),
@@ -352,8 +358,10 @@ class _OnboardingActions extends StatelessWidget {
     required this.onGetStarted,
     required this.onContinueAsGuest,
     required this.onLogin,
+    this.signupsPaused = false,
   });
 
+  final bool signupsPaused;
   final int currentPage;
   final VoidCallback onNext;
   final VoidCallback onPrevious;
@@ -395,6 +403,19 @@ class _OnboardingActions extends StatelessWidget {
                       onPressed: onPrevious,
                       child: const Text('Previous'),
                     )
+                  : _isFinalPage && signupsPaused
+                  ? Center(
+                      key: const ValueKey('signups-paused-note'),
+                      child: Text(
+                        'New sign-ups are paused for now. You can still log in.',
+                        textAlign: TextAlign.center,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    )
                   : const SizedBox.shrink(key: ValueKey('no-previous')),
             ),
           ),
@@ -402,7 +423,9 @@ class _OnboardingActions extends StatelessWidget {
           SizedBox(
             width: double.infinity,
             child: FilledButton(
-              onPressed: _isFinalPage ? onGetStarted : onNext,
+              onPressed: _isFinalPage
+                  ? (signupsPaused ? null : onGetStarted)
+                  : onNext,
               child: AnimatedSwitcher(
                 duration: fade,
                 switchInCurve: AppMotionCurve.standard,
@@ -431,7 +454,9 @@ class _OnboardingActions extends StatelessWidget {
                     SizedBox(
                       width: double.infinity,
                       child: TextButton(
-                        onPressed: _isFinalPage ? onContinueAsGuest : null,
+                        onPressed: _isFinalPage && !signupsPaused
+                            ? onContinueAsGuest
+                            : null,
                         style: TextButton.styleFrom(
                           foregroundColor: colorScheme.onSurface,
                           textStyle: theme.textTheme.labelLarge?.copyWith(

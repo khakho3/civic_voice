@@ -900,14 +900,20 @@ class _CivicVoiceAppState extends State<CivicVoiceApp>
               // _handleIdleTimeout below) — a device that's already
               // finished onboarding once never lands here again, so this
               // always starts at the first slide now.
-              AppRoutes.welcome: (context) => WelcomeScreen(
-                onOnboardingCompleted: () => unawaited(
-                  AppCacheService.instance.markOnboardingComplete(),
+              AppRoutes.welcome: (context) => ValueListenableBuilder<bool>(
+                valueListenable:
+                    MaintenanceStatusService.instance.signupsPaused,
+                builder: (context, signupsPaused, _) => WelcomeScreen(
+                  signupsPaused: signupsPaused,
+                  onOnboardingCompleted: () => unawaited(
+                    AppCacheService.instance.markOnboardingComplete(),
+                  ),
+                  onGetStarted: () =>
+                      Navigator.of(context).pushNamed(AppRoutes.registration),
+                  onContinueAsGuest: () => _continueAsGuest(context),
+                  onLogin: () =>
+                      Navigator.of(context).pushNamed(AppRoutes.login),
                 ),
-                onGetStarted: () =>
-                    Navigator.of(context).pushNamed(AppRoutes.registration),
-                onContinueAsGuest: () => _continueAsGuest(context),
-                onLogin: () => Navigator.of(context).pushNamed(AppRoutes.login),
               ),
               if (kDebugMode)
                 AppRoutes.testRoleSelector: (context) => TestRoleSelectorScreen(
@@ -2078,6 +2084,8 @@ Future<void> _continueAsGuest(BuildContext context) async {
         content: Text(
           error is AuthTransitionBusy
               ? 'A session change is in progress. Please wait.'
+              : error is ApiException && error.code == 'SIGNUPS_PAUSED'
+              ? error.message
               : 'Could not continue as guest. Please try again.',
         ),
       ),
