@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../core/theme/app_icons.dart';
 import '../core/theme/app_spacing.dart';
@@ -81,9 +82,8 @@ class _MaintenanceGateState extends State<MaintenanceGate> {
                   !dismissed.isAtSameMomentAs(status.upcomingStartsAt!))) {
             return _UpcomingNotice(
               status: status,
-              onDismiss: () => unawaited(
-                _service.dismissNotice(status.upcomingStartsAt!),
-              ),
+              onDismiss: () =>
+                  unawaited(_service.dismissNotice(status.upcomingStartsAt!)),
               child: widget.child,
             );
           }
@@ -148,11 +148,85 @@ class _MaintenancePage extends StatelessWidget {
                 onPrimaryAction: checking ? null : onRetry,
                 secondaryActionLabel: 'Administrator sign-in',
                 onSecondaryAction: onAdminSignIn,
+                details: status.hasSupport
+                    ? _SupportContact(
+                        email: status.supportEmail,
+                        phone: status.supportPhone,
+                      )
+                    : null,
               ),
             ),
           ),
         ),
       ),
+    );
+  }
+}
+
+/// The support contact a Super Admin set, as tappable mail and phone links,
+/// so people know who to reach while CivicVoice is down.
+class _SupportContact extends StatelessWidget {
+  const _SupportContact({this.email, this.phone});
+
+  final String? email;
+  final String? phone;
+
+  Future<void> _launch(BuildContext context, Uri uri) async {
+    // A device with no mail or phone handler throws rather than returning
+    // false; both show the same short message.
+    var launched = false;
+    try {
+      launched = await launchUrl(uri);
+    } catch (_) {
+      launched = false;
+    }
+    if (!launched && context.mounted) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(content: Text('Could not open ${uri.scheme} on this device.')),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    final email = this.email;
+    final phone = this.phone;
+    return Column(
+      key: const ValueKey('maintenance-support'),
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          'Need help?',
+          style: textTheme.bodySmall,
+          textAlign: TextAlign.center,
+        ),
+        Wrap(
+          alignment: WrapAlignment.center,
+          spacing: AppSpacing.xs,
+          children: [
+            if (email != null)
+              TextButton(
+                key: const ValueKey('maintenance-support-email'),
+                onPressed: () =>
+                    _launch(context, Uri(scheme: 'mailto', path: email)),
+                child: Text(email),
+              ),
+            if (phone != null)
+              TextButton(
+                key: const ValueKey('maintenance-support-phone'),
+                onPressed: () => _launch(
+                  context,
+                  Uri(
+                    scheme: 'tel',
+                    path: phone.replaceAll(RegExp(r'[^\d+]'), ''),
+                  ),
+                ),
+                child: Text(phone),
+              ),
+          ],
+        ),
+      ],
     );
   }
 }

@@ -17,6 +17,8 @@ class MaintenanceStatus {
     this.endsAt,
     this.upcomingStartsAt,
     this.upcomingEndsAt,
+    this.supportEmail,
+    this.supportPhone,
   });
 
   static const off = MaintenanceStatus(maintenanceMode: false);
@@ -33,7 +35,13 @@ class MaintenanceStatus {
   final DateTime? upcomingStartsAt;
   final DateTime? upcomingEndsAt;
 
+  /// The support contact a Super Admin set, shown on the maintenance page.
+  /// Only read while maintenance mode is on; either may be null.
+  final String? supportEmail;
+  final String? supportPhone;
+
   bool get hasUpcoming => upcomingStartsAt != null && upcomingEndsAt != null;
+  bool get hasSupport => supportEmail != null || supportPhone != null;
 
   /// The next moment the state changes on its own: a window starting or
   /// ending.
@@ -54,6 +62,9 @@ class MaintenanceStatus {
         : null;
     final hasUpcoming = upcomingStart != null && upcomingEnd != null;
     final message = json['message'];
+    final support = on ? json['support'] : null;
+    String? text(Object? value) =>
+        value is String && value.trim().isNotEmpty ? value.trim() : null;
     return MaintenanceStatus(
       maintenanceMode: on,
       message:
@@ -64,6 +75,8 @@ class MaintenanceStatus {
       endsAt: on ? time(json['endsAt']) : null,
       upcomingStartsAt: hasUpcoming ? upcomingStart : null,
       upcomingEndsAt: hasUpcoming ? upcomingEnd : null,
+      supportEmail: support is Map ? text(support['email']) : null,
+      supportPhone: support is Map ? text(support['phone']) : null,
     );
   }
 
@@ -75,7 +88,9 @@ class MaintenanceStatus {
       other.startedAt == startedAt &&
       other.endsAt == endsAt &&
       other.upcomingStartsAt == upcomingStartsAt &&
-      other.upcomingEndsAt == upcomingEndsAt;
+      other.upcomingEndsAt == upcomingEndsAt &&
+      other.supportEmail == supportEmail &&
+      other.supportPhone == supportPhone;
 
   @override
   int get hashCode => Object.hash(
@@ -85,6 +100,8 @@ class MaintenanceStatus {
     endsAt,
     upcomingStartsAt,
     upcomingEndsAt,
+    supportEmail,
+    supportPhone,
   );
 }
 
