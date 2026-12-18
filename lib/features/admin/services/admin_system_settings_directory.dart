@@ -291,6 +291,10 @@ class AdminSystemSettingsDirectory {
           'sendAnnouncementPush': true,
       },
       if (draft.signupsPausedSupported) 'signupsPaused': draft.signupsPaused,
+      if (draft.evidenceLimitsSupported) ...{
+        'maxReportPhotos': draft.maxReportPhotos,
+        'maxPhotoSizeMb': draft.maxPhotoSizeMb,
+      },
       if (draft.minAppVersionSupported)
         'minAppVersion': draft.minAppVersion.trim().isEmpty
             ? null
@@ -319,7 +323,9 @@ class AdminSystemSettingsDirectory {
         parsed.reportsPausedMessage != previous.reportsPausedMessage ||
         parsed.minAppVersion != previous.minAppVersion ||
         parsed.announcementMessage != previous.announcementMessage ||
-        parsed.signupsPaused != previous.signupsPaused) {
+        parsed.signupsPaused != previous.signupsPaused ||
+        parsed.maxReportPhotos != previous.maxReportPhotos ||
+        parsed.maxPhotoSizeMb != previous.maxPhotoSizeMb) {
       unawaited(MaintenanceStatusService.instance.refresh());
     }
 

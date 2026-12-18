@@ -10,6 +10,7 @@ import 'package:image_picker/image_picker.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../models/region.dart';
 import '../../../services/app_cache_service.dart';
+import '../../../services/maintenance_status_service.dart';
 import '../widgets/civic_glass_card.dart';
 import '../models/report_draft.dart';
 import '../models/photo_upload_view_state.dart';
@@ -57,8 +58,12 @@ class PhotoUploadScreen extends StatefulWidget {
 }
 
 class _PhotoUploadScreenState extends State<PhotoUploadScreen> {
-  static const int _maxPhotos = 5;
-  static const int _minPhotos = 2;
+  // Photos per report and size per photo, as a Super Admin set them. The
+  // API's fixed limits until the status check answers.
+  EvidenceLimits get _limits =>
+      MaintenanceStatusService.instance.evidenceLimits.value;
+  int get _maxPhotos => _limits.maxReportPhotos;
+  int get _minPhotos => _limits.minReportPhotos;
 
   final ImagePicker _picker = ImagePicker();
   late PhotoUploadViewState _state;
@@ -138,7 +143,9 @@ class _PhotoUploadScreenState extends State<PhotoUploadScreen> {
         maxWidth: 1600,
       );
       if (!mounted) return;
-      if (photo == null) {
+      final kept = photo == null ? const <XFile>[] : await _withinSize([photo]);
+      if (!mounted) return;
+      if (kept.isEmpty) {
         setState(
           () => _state = _photos.isEmpty
               ? PhotoUploadViewState.empty
@@ -147,7 +154,7 @@ class _PhotoUploadScreenState extends State<PhotoUploadScreen> {
         return;
       }
       setState(() {
-        _photos.add(photo);
+        _photos.add(kept.single);
         _photoIsFromCamera.add(true);
         _state = PhotoUploadViewState.uploadComplete;
       });
@@ -172,7 +179,9 @@ class _PhotoUploadScreenState extends State<PhotoUploadScreen> {
         limit: remaining,
       );
       if (!mounted) return;
-      if (selected.isEmpty) {
+      final kept = await _withinSize(selected);
+      if (!mounted) return;
+      if (kept.isEmpty) {
         setState(
           () => _state = _photos.isEmpty
               ? PhotoUploadViewState.empty
@@ -181,7 +190,7 @@ class _PhotoUploadScreenState extends State<PhotoUploadScreen> {
         return;
       }
       setState(() {
-        final selectedPhotos = selected.take(remaining).toList();
+        final selectedPhotos = kept.take(remaining).toList();
         _photos.addAll(selectedPhotos);
         _photoIsFromCamera.addAll(
           List<bool>.filled(selectedPhotos.length, false),
@@ -196,6 +205,29 @@ class _PhotoUploadScreenState extends State<PhotoUploadScreen> {
       if (!mounted) return;
       setState(() => _state = PhotoUploadViewState.uploadFailed);
     }
+  }
+
+  /// Leaves out photos over the size limit and says so. The API refuses
+  /// them anyway; this saves the citizen a failed upload.
+  Future<List<XFile>> _withinSize(List<XFile> photos) async {
+    final maxBytes = _limits.maxPhotoBytes;
+    final kept = <XFile>[];
+    for (final photo in photos) {
+      final size = await photo.length();
+      if (size <= maxBytes) kept.add(photo);
+    }
+    if (kept.length < photos.length && mounted) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(
+          key: const ValueKey('photo-too-large'),
+          content: Text(
+            'Each photo must be at most ${_limits.maxPhotoSizeMb} MB. '
+            'Larger photos were left out.',
+          ),
+        ),
+      );
+    }
+    return kept;
   }
 
   void _removePhoto(XFile photo) {
