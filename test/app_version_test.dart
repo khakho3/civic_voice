@@ -37,12 +37,40 @@ void main() {
   });
 
   group('app versions', () {
-    test('parse as numbers and ignore a build suffix', () {
-      expect(parseAppVersion('1.10.0'), [1, 10, 0]);
-      expect(parseAppVersion(' 1.4.0+12 '), [1, 4, 0]);
-      expect(parseAppVersion('1.4'), isNull);
-      expect(parseAppVersion('v1.4.0'), isNull);
+    test('parse as semver and ignore a build suffix', () {
+      expect(parseAppVersion('1.10.0')!.core, [1, 10, 0]);
+      expect(parseAppVersion(' 1.4.0+12 ')!.core, [1, 4, 0]);
+      expect(parseAppVersion('1.4.0-beta.2')!.prerelease, ['beta', '2']);
+      for (final bad in ['1.4', 'v1.4.0', '01.4.0', '1.04.0', '1.4.0-01']) {
+        expect(parseAppVersion(bad), isNull, reason: bad);
+      }
       expect(parseAppVersion(null), isNull);
+    });
+
+    test('prereleases sort before their release', () {
+      const ordered = [
+        '1.0.0-alpha',
+        '1.0.0-alpha.1',
+        '1.0.0-alpha.beta',
+        '1.0.0-beta',
+        '1.0.0-beta.2',
+        '1.0.0-beta.11',
+        '1.0.0-rc.1',
+        '1.0.0',
+      ];
+      for (var i = 1; i < ordered.length; i++) {
+        final older = parseAppVersion(ordered[i - 1])!;
+        final newer = parseAppVersion(ordered[i])!;
+        expect(older.compareTo(newer), isNegative, reason: ordered[i]);
+      }
+      expect(
+        appUpdateRequired(installed: '1.4.0-beta.3', minimum: '1.4.0'),
+        isTrue,
+      );
+      expect(
+        appUpdateRequired(installed: '1.4.1-beta.1', minimum: '1.4.0'),
+        isFalse,
+      );
     });
 
     test('only an older readable install has to update', () {
@@ -215,6 +243,8 @@ void main() {
       expect(minAppVersionError('1.4.0'), isNull);
       expect(minAppVersionError('1.4'), isNotNull);
       expect(minAppVersionError('1.4.0+3'), isNotNull);
+      expect(minAppVersionError('1.4.0-beta.1'), isNotNull);
+      expect(minAppVersionError('01.4.0'), isNotNull);
     });
 
     testWidgets('a bad version shows why and blocks Save', (tester) async {
