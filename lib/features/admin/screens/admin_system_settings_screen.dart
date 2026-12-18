@@ -1427,12 +1427,20 @@ class _SettingsDisclosureState extends State<_SettingsDisclosure> {
                                 style: theme.textTheme.bodyLarge,
                               ),
                               const SizedBox(height: 2),
-                              Text(
-                                widget.summary,
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  color: theme.colorScheme.onSurfaceVariant,
+                              // Each summary line that holds one long word,
+                              // such as an email, ends in "…" instead of
+                              // breaking mid-word.
+                              for (final line in widget.summary.split('\n'))
+                                Text(
+                                  line,
+                                  maxLines: line.contains(' ') ? null : 1,
+                                  overflow: line.contains(' ')
+                                      ? null
+                                      : TextOverflow.ellipsis,
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: theme.colorScheme.onSurfaceVariant,
+                                  ),
                                 ),
-                              ),
                             ],
                           ),
                         ),
