@@ -128,6 +128,7 @@ import 'services/notification_directory.dart';
 import 'widgets/glass_dialog_backdrop.dart';
 import 'widgets/in_app_notification_banner.dart';
 import 'widgets/app_update_gate.dart';
+import 'widgets/announcement_banner.dart';
 
 /// The store page to update from, when this platform has one.
 Uri? _appStoreUrl;
@@ -239,6 +240,11 @@ Future<void> _configurePushNotifications() async {
     if (!_pushListenersConfigured) {
       _pushListenersConfigured = true;
       FirebaseMessaging.onMessage.listen((message) async {
+        // An announcement arriving while the app is open shows its banner
+        // straight away rather than at the next status read.
+        if (message.data['type'] == 'ANNOUNCEMENT') {
+          unawaited(MaintenanceStatusService.instance.refresh());
+        }
         final owner = currentInboxOwner()?.key;
         if (owner == null) return;
         await NotificationInboxDirectory.instance.refresh(reset: true);
@@ -877,7 +883,9 @@ class _CivicVoiceAppState extends State<CivicVoiceApp>
               child: AppUpdateGate(
                 installedVersion: ApiClient.appVersion,
                 storeUrl: _appStoreUrl,
-                child: child ?? const SizedBox.shrink(),
+                child: AnnouncementBanner(
+                  child: child ?? const SizedBox.shrink(),
+                ),
               ),
             ),
             initialRoute: effectiveInitialRoute,

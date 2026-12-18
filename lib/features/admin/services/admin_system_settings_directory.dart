@@ -280,6 +280,16 @@ class AdminSystemSettingsDirectory {
             ? null
             : draft.reportsPausedMessage.trim(),
       },
+      if (draft.announcementSupported) ...{
+        'announcementMessage': draft.announcementMessage.trim().isEmpty
+            ? null
+            : draft.announcementMessage.trim(),
+        // Only a new or changed announcement can go to phones.
+        if (draft.sendAnnouncementPush &&
+            draft.announcementMessage.trim().isNotEmpty &&
+            draft.announcementChangedFrom(previous))
+          'sendAnnouncementPush': true,
+      },
       if (draft.minAppVersionSupported)
         'minAppVersion': draft.minAppVersion.trim().isEmpty
             ? null
@@ -306,7 +316,8 @@ class AdminSystemSettingsDirectory {
         !parsed.sameMaintenanceWindow(previous) ||
         parsed.reportsPaused != previous.reportsPaused ||
         parsed.reportsPausedMessage != previous.reportsPausedMessage ||
-        parsed.minAppVersion != previous.minAppVersion) {
+        parsed.minAppVersion != previous.minAppVersion ||
+        parsed.announcementMessage != previous.announcementMessage) {
       unawaited(MaintenanceStatusService.instance.refresh());
     }
 

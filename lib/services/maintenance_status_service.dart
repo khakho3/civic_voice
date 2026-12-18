@@ -123,6 +123,33 @@ class ReportIntakeStatus {
   int get hashCode => Object.hash(reportsPaused, message);
 }
 
+/// A Super Admin's announcement for everyone, from GET /api/status. The id
+/// is its post time, so a new or edited announcement shows again after the
+/// person closed the old one.
+@immutable
+class Announcement {
+  const Announcement({required this.id, required this.message});
+
+  final String id;
+  final String message;
+
+  static Announcement? fromJson(Object? value) {
+    if (value is! Map) return null;
+    final id = value['id'];
+    final message = value['message'];
+    if (id is! String || DateTime.tryParse(id) == null) return null;
+    if (message is! String || message.trim().isEmpty) return null;
+    return Announcement(id: id, message: message.trim());
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is Announcement && other.id == id && other.message == message;
+
+  @override
+  int get hashCode => Object.hash(id, message);
+}
+
 class MaintenanceStatusService {
   MaintenanceStatusService({
     Future<Map<String, dynamic>> Function()? readStatus,
@@ -133,6 +160,13 @@ class MaintenanceStatusService {
   }
 
   static const _dismissedKey = 'maintenance_notice_dismissed';
+  static const _announcementKey = 'announcement_dismissed';
+
+  /// The current announcement, or null when there is none.
+  final ValueNotifier<Announcement?> announcement = ValueNotifier(null);
+
+  /// Id of the announcement the person closed on this device.
+  final ValueNotifier<String?> dismissedAnnouncement = ValueNotifier(null);
 
   static MaintenanceStatusService instance = MaintenanceStatusService();
 
@@ -172,6 +206,9 @@ class MaintenanceStatusService {
       if (next != null) status.value = next;
       final nextIntake = ReportIntakeStatus.fromJson(body);
       if (nextIntake != null) intake.value = nextIntake;
+      if (body.containsKey('announcement')) {
+        announcement.value = Announcement.fromJson(body['announcement']);
+      }
       if (body.containsKey('minAppVersion')) {
         final min = body['minAppVersion'];
         minAppVersion.value = min is String && min.trim().isNotEmpty
@@ -199,6 +236,15 @@ class MaintenanceStatusService {
       final prefs = await SharedPreferences.getInstance();
       final value = prefs.getString(_dismissedKey);
       dismissedNotice.value = value == null ? null : DateTime.tryParse(value);
+      dismissedAnnouncement.value = prefs.getString(_announcementKey);
+    } catch (_) {}
+  }
+
+  Future<void> dismissAnnouncement(String id) async {
+    dismissedAnnouncement.value = id;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_announcementKey, id);
     } catch (_) {}
   }
 
