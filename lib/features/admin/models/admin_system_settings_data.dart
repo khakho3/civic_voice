@@ -57,6 +57,8 @@ class SystemSettingsData {
     this.announcementSupported = false,
     this.announcementMessage = '',
     this.sendAnnouncementPush = false,
+    this.signupsPausedSupported = false,
+    this.signupsPaused = false,
   });
 
   /// Max length of [announcementMessage], matching civic_voice_api.
@@ -95,6 +97,14 @@ class SystemSettingsData {
 
   /// Shown to citizens while reports are paused. Empty means the default.
   final String reportsPausedMessage;
+
+  /// True when the API's settings response carries `signupsPaused`.
+  final bool signupsPausedSupported;
+
+  /// Real when [signupsPausedSupported]: while on, nobody can create a
+  /// citizen account or start a guest session. Existing accounts keep
+  /// working, and staff accounts follow [allowNewAccountCreation].
+  final bool signupsPaused;
 
   /// True when the API's settings response carries `minAppVersion`.
   final bool minAppVersionSupported;
@@ -207,6 +217,11 @@ class SystemSettingsData {
             (pausedMessage != null && pausedMessage is! String))) {
       throw const FormatException('Report pause settings are invalid');
     }
+    final signupsSupported = json.containsKey('signupsPaused');
+    final signupsPaused = json['signupsPaused'];
+    if (signupsSupported && signupsPaused is! bool) {
+      throw const FormatException('Sign-up pause setting is invalid');
+    }
     final announcementSupported = json.containsKey('announcementMessage');
     final announcementMessage = json['announcementMessage'];
     if (announcementSupported &&
@@ -243,6 +258,8 @@ class SystemSettingsData {
       reportsPausedMessage: pausedSupported && pausedMessage is String
           ? pausedMessage
           : '',
+      signupsPausedSupported: signupsSupported,
+      signupsPaused: signupsSupported && signupsPaused == true,
       minAppVersionSupported: versionSupported,
       minAppVersion: versionSupported && minVersion is String ? minVersion : '',
       announcementSupported: announcementSupported,
@@ -271,6 +288,7 @@ class SystemSettingsData {
     String? minAppVersion,
     String? announcementMessage,
     bool? sendAnnouncementPush,
+    bool? signupsPaused,
   }) {
     return SystemSettingsData(
       maintenanceMode: maintenanceMode ?? this.maintenanceMode,
@@ -296,6 +314,8 @@ class SystemSettingsData {
       announcementSupported: announcementSupported,
       announcementMessage: announcementMessage ?? this.announcementMessage,
       sendAnnouncementPush: sendAnnouncementPush ?? this.sendAnnouncementPush,
+      signupsPausedSupported: signupsPausedSupported,
+      signupsPaused: signupsPaused ?? this.signupsPaused,
     );
   }
 
@@ -318,7 +338,9 @@ class SystemSettingsData {
       other.minAppVersion == minAppVersion &&
       other.announcementSupported == announcementSupported &&
       other.announcementMessage == announcementMessage &&
-      other.sendAnnouncementPush == sendAnnouncementPush;
+      other.sendAnnouncementPush == sendAnnouncementPush &&
+      other.signupsPausedSupported == signupsPausedSupported &&
+      other.signupsPaused == signupsPaused;
 
   @override
   int get hashCode => Object.hash(
@@ -340,6 +362,8 @@ class SystemSettingsData {
     announcementSupported,
     announcementMessage,
     sendAnnouncementPush,
+    signupsPausedSupported,
+    signupsPaused,
   );
 }
 

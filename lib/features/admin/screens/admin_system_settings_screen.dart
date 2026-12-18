@@ -235,6 +235,8 @@ class _AdminSystemSettingsScreenState extends State<AdminSystemSettingsScreen> {
         _draft.sendAnnouncementPush;
     final pausing = _draft.reportsPaused && !_original.reportsPaused;
     final resuming = !_draft.reportsPaused && _original.reportsPaused;
+    final pausingSignups = _draft.signupsPaused && !_original.signupsPaused;
+    final resumingSignups = !_draft.signupsPaused && _original.signupsPaused;
     final (title, message, confirmLabel) = turningOn
         ? (
             'Turn on maintenance mode?',
@@ -252,6 +254,18 @@ class _AdminSystemSettingsScreenState extends State<AdminSystemSettingsScreen> {
             'Take new reports again?',
             'Citizens can send new reports again straight away.',
             'Resume reports',
+          )
+        : pausingSignups
+        ? (
+            'Pause new sign-ups?',
+            'Nobody can create a citizen account or start a guest session until a Super Admin turns this off. Everyone who already has an account keeps using CivicVoice.',
+            'Pause sign-ups',
+          )
+        : resumingSignups
+        ? (
+            'Take new sign-ups again?',
+            'People can create citizen accounts and start guest sessions again as soon as you save.',
+            'Resume sign-ups',
           )
         : announcing && announcementText.isEmpty
         ? (
@@ -897,6 +911,28 @@ class _SettingsForm extends StatelessWidget {
                       onUpdate((d) => d.copyWith(allowNewAccountCreation: v)),
           ),
         ),
+        if (draft.signupsPausedSupported)
+          _SystemPreferenceRow(
+            label: 'Pause new sign-ups',
+            description: 'Stops new citizen accounts until you turn it off.',
+            badge: const ProfileInfoButton(
+              title: 'Pause new sign-ups',
+              message:
+                  'Stops new citizen accounts and new guest sessions, for a bot wave or while you look into something.',
+              items: [
+                'Everyone who already has an account, guests included, keeps signing in and reporting.',
+                'No sign-up text messages are sent while it is on.',
+                'Staff accounts follow Allow new account creation instead.',
+              ],
+            ),
+            trailing: Switch(
+              key: const ValueKey('signups-paused-switch'),
+              value: draft.signupsPaused,
+              onChanged: isSaving
+                  ? null
+                  : (v) => onUpdate((d) => d.copyWith(signupsPaused: v)),
+            ),
+          ),
         if (draft.minAppVersionSupported) ...[
           const _SystemPreferenceRow(
             label: 'Minimum app version',

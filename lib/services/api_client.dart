@@ -77,6 +77,15 @@ class ApiClient {
         message: 'New reports are paused for now.$note Your draft is saved.',
       );
     }
+    // New citizen sign-ups are paused; existing accounts sign in as usual.
+    if (response.statusCode == 503 && decoded['code'] == 'SIGNUPS_PAUSED') {
+      MaintenanceStatusService.instance.signupsPaused.value = true;
+      throw const ApiException(
+        statusCode: 503,
+        code: 'SIGNUPS_PAUSED',
+        message: signupsPausedMessage,
+      );
+    }
     // The API asks an app older than its minimum version to update first.
     if (response.statusCode == 426 &&
         decoded['code'] == 'APP_UPDATE_REQUIRED') {
@@ -979,6 +988,10 @@ class SyncedUser {
     );
   }
 }
+
+/// Shown when the API refuses a sign-up with 503 SIGNUPS_PAUSED.
+const signupsPausedMessage =
+    'New accounts are paused for now. If you already have an account, you can sign in.';
 
 class ApiException implements Exception {
   const ApiException({

@@ -24,6 +24,9 @@ String authFailureMessage(
       (error.statusCode == 401 || error.statusCode == 403)) {
     return 'This request could not be authorized. Sign in again or request a new code.';
   }
+  if (error is ApiException && error.code == 'SIGNUPS_PAUSED') {
+    return error.message;
+  }
   if (error is ApiException && error.statusCode >= 500) {
     return 'The service is unavailable. Please try again shortly.';
   }
