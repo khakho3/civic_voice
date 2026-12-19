@@ -8,6 +8,7 @@ import '../../../widgets/language_preference_row.dart';
 import '../../../widgets/profile_action_row.dart';
 import '../../../widgets/profile_field_row.dart';
 import '../../../widgets/profile_header_card.dart';
+import '../../../widgets/profile_layout.dart';
 import '../../../widgets/profile_name_edit_sheet.dart';
 import '../../../widgets/profile_section.dart';
 import '../../../widgets/profile_session_section.dart';
@@ -184,12 +185,18 @@ class _ProfileView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final padding = MediaQuery.paddingOf(context);
-    return ListView(
+    return ProfileLayout(
       padding: EdgeInsets.fromLTRB(
         AppSpacing.md,
         MunicipalDetailHeader.topInset(context) + AppSpacing.md,
         AppSpacing.md,
         padding.bottom + AppSpacing.md,
+      ),
+      header: ProfileHeaderCard(
+        name: profile.name,
+        subtitle: profile.role,
+        pills: [if (profile.verifiedOfficial) 'Verified Official'],
+        onEdit: onEdit,
       ),
       children: [
         if (state == MunicipalProfileViewState.offline) ...[
@@ -207,12 +214,6 @@ class _ProfileView extends StatelessWidget {
           ),
           const SizedBox(height: AppSpacing.md),
         ],
-        ProfileHeaderCard(
-          name: profile.name,
-          subtitle: profile.role,
-          pills: [if (profile.verifiedOfficial) 'Verified Official'],
-          onEdit: onEdit,
-        ),
         ProfileSection(
           title: 'Account',
           children: [
@@ -238,6 +239,7 @@ class _ProfileView extends StatelessWidget {
         ),
         const SizedBox(height: AppSpacing.lg),
         ProfileSection(
+          title: 'Help and security',
           children: [
             ProfileActionRow(
               icon: AppIcons.info,

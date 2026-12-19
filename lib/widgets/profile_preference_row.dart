@@ -71,12 +71,9 @@ class ProfilePreferenceRow extends StatelessWidget {
     horizontal: AppSpacing.md,
   );
 
-  /// The leading glyph every preference row uses: 24px, secondary ink.
-  static Widget leadingIcon(BuildContext context, IconData icon) => Icon(
-    icon,
-    size: AppIconSize.standard,
-    color: Theme.of(context).colorScheme.onSurfaceVariant,
-  );
+  /// The leading glyph every preference row uses, on a soft rounded tile.
+  static Widget leadingIcon(BuildContext context, IconData icon) =>
+      ProfileIconTile(icon);
 }
 
 /// A [ProfilePreferenceRow] whose trailing control is a switch. Built on

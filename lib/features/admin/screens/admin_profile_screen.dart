@@ -9,6 +9,7 @@ import '../../../widgets/language_preference_row.dart';
 import '../../../widgets/profile_action_row.dart';
 import '../../../widgets/profile_field_row.dart';
 import '../../../widgets/profile_header_card.dart';
+import '../../../widgets/profile_layout.dart';
 import '../../../widgets/profile_info_button.dart';
 import '../../../widgets/profile_name_edit_sheet.dart';
 import '../../../widgets/profile_section.dart';
@@ -308,16 +309,13 @@ class _ProfileBody extends StatelessWidget {
       ],
     );
     final about = ProfileSection(
+      title: 'Help and security',
       children: [
         ProfileActionRow(
           icon: AppIcons.info,
           label: 'About CivicVoice',
           onTap: onAbout,
         ),
-      ],
-    );
-    final password = ProfileSection(
-      children: [
         ProfileActionRow(
           icon: AppIcons.password,
           label: 'Change Password',
@@ -325,13 +323,19 @@ class _ProfileBody extends StatelessWidget {
         ),
       ],
     );
-    return ListView(
+    return ProfileLayout(
       padding: EdgeInsets.fromLTRB(
         AppSpacing.md,
         chromeInset.top + AppSpacing.md,
         AppSpacing.md,
         chromeInset.bottom + AppSpacing.md,
       ),
+      header: ProfileHeaderCard(
+        name: profile.fullName,
+        subtitle: 'Administrator account',
+        onEdit: onEdit,
+      ),
+      wideKey: const ValueKey('admin-profile-split'),
       children: [
         if (saveState == AdminProfileSaveState.saved) ...[
           const ProfileStatusBanner(
@@ -351,49 +355,11 @@ class _ProfileBody extends StatelessWidget {
           ),
           const SizedBox(height: AppSpacing.md),
         ],
-        ProfileHeaderCard(
-          name: profile.fullName,
-          subtitle: 'Administrator account',
-          onEdit: onEdit,
-        ),
-        LayoutBuilder(
-          builder: (context, constraints) {
-            if (constraints.maxWidth >= adminProfileSplitWidth) {
-              return Row(
-                key: const ValueKey('admin-profile-split'),
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(child: info),
-                  const SizedBox(width: AppSpacing.lg),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        preferences,
-                        const SizedBox(height: AppSpacing.lg),
-                        about,
-                        const SizedBox(height: AppSpacing.lg),
-                        password,
-                      ],
-                    ),
-                  ),
-                ],
-              );
-            }
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                info,
-                const SizedBox(height: AppSpacing.lg),
-                preferences,
-                const SizedBox(height: AppSpacing.lg),
-                about,
-                const SizedBox(height: AppSpacing.lg),
-                password,
-              ],
-            );
-          },
-        ),
+        info,
+        const SizedBox(height: AppSpacing.lg),
+        preferences,
+        const SizedBox(height: AppSpacing.lg),
+        about,
         ProfileSessionSection(onLogOut: onLogOut),
       ],
     );

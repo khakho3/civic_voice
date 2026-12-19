@@ -9,6 +9,7 @@ import '../../../widgets/language_preference_row.dart';
 import '../../../widgets/profile_action_row.dart';
 import '../../../widgets/profile_field_row.dart';
 import '../../../widgets/profile_header_card.dart';
+import '../../../widgets/profile_layout.dart';
 import '../../../widgets/profile_name_edit_sheet.dart';
 import '../../../widgets/profile_section.dart';
 import '../../../widgets/profile_session_section.dart';
@@ -263,13 +264,18 @@ class _ProfileContent extends StatelessWidget {
       opacity: disabled ? 0.5 : 1.0,
       child: IgnorePointer(
         ignoring: disabled,
-        child: ListView(
+        child: ProfileLayout(
           physics: const AlwaysScrollableScrollPhysics(),
           padding: EdgeInsets.fromLTRB(
             AppSpacing.md,
             chromeInset.top + AppSpacing.md,
             AppSpacing.md,
             chromeInset.bottom + AppSpacing.md,
+          ),
+          header: ProfileHeaderCard(
+            name: profile.fullName,
+            pills: ['Maintenance Team', if (_isCurrentLead) 'Team Lead'],
+            onEdit: onEdit,
           ),
           children: [
             if (MaintenanceSession.instance.authenticated &&
@@ -294,11 +300,6 @@ class _ProfileContent extends StatelessWidget {
               ),
               const SizedBox(height: AppSpacing.md),
             ],
-            ProfileHeaderCard(
-              name: profile.fullName,
-              pills: ['Maintenance Team', if (_isCurrentLead) 'Team Lead'],
-              onEdit: onEdit,
-            ),
             ProfileSection(
               title: 'Account',
               children: [
@@ -344,6 +345,7 @@ class _ProfileContent extends StatelessWidget {
             ),
             const SizedBox(height: AppSpacing.lg),
             ProfileSection(
+              title: 'Help and security',
               children: [
                 ProfileActionRow(
                   icon: AppIcons.info,

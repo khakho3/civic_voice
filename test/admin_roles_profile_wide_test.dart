@@ -1,6 +1,7 @@
 import 'package:civic_voice/core/theme/app_theme.dart';
 import 'package:civic_voice/features/admin/screens/admin_profile_screen.dart';
 import 'package:civic_voice/features/admin/screens/admin_role_management_screen.dart';
+import 'package:civic_voice/widgets/profile_header_card.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -42,16 +43,18 @@ void main() {
     expect(find.byKey(const ValueKey('admin-roles-split')), findsNothing);
   });
 
-  testWidgets('wide Admin Profile puts preferences beside the admin details', (
+  testWidgets('wide Admin Profile puts the identity card beside the groups', (
     tester,
   ) async {
     await _pump(tester, const Size(1440, 900), const AdminProfileScreen());
     expect(tester.takeException(), isNull);
     expect(find.byKey(const ValueKey('admin-profile-split')), findsOneWidget);
+    final avatar = tester.getTopLeft(find.byType(ProfileHeaderCard));
     final info = tester.getTopLeft(find.text('Administrator Information'));
     final prefs = tester.getTopLeft(find.text('System Preferences'));
-    expect(prefs.dx, greaterThan(info.dx));
-    expect(prefs.dy, closeTo(info.dy, 24));
+    expect(info.dx, greaterThan(avatar.dx + 200));
+    expect(prefs.dx, closeTo(info.dx, 1));
+    expect(prefs.dy, greaterThan(info.dy));
   });
 
   testWidgets('phone Admin Profile keeps one column', (tester) async {

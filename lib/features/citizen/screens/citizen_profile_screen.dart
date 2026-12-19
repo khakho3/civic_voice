@@ -9,6 +9,7 @@ import '../../../widgets/language_preference_row.dart';
 import '../../../widgets/profile_action_row.dart';
 import '../../../widgets/profile_field_row.dart';
 import '../../../widgets/profile_header_card.dart';
+import '../../../widgets/profile_layout.dart';
 import '../../../widgets/profile_name_edit_sheet.dart';
 import '../../../widgets/profile_section.dart';
 import '../../../widgets/profile_session_section.dart';
@@ -158,7 +159,7 @@ class _CitizenProfileScreenState extends State<CitizenProfileScreen>
                 final standing = guest
                     ? null
                     : widget.standing ?? profile.trustRating;
-                return ListView(
+                return ProfileLayout(
                   // One 16px inset each side and one 16px visible gap above
                   // the bottom navigation.
                   padding: EdgeInsets.fromLTRB(
@@ -166,6 +167,16 @@ class _CitizenProfileScreenState extends State<CitizenProfileScreen>
                     chromeInset.top + AppSpacing.md,
                     AppSpacing.md,
                     chromeInset.bottom + AppSpacing.md,
+                  ),
+                  header: ProfileHeaderCard(
+                    name: guest
+                        ? 'Guest'
+                        : (profile.fullName.isEmpty
+                              ? 'Citizen'
+                              : profile.fullName),
+                    subtitle: guest ? 'Browsing as guest' : null,
+                    pills: [guest ? 'Guest' : 'Verified citizen'],
+                    onEdit: guest ? null : () => _startEditing(profile),
                   ),
                   children: [
                     if (_showSaveSuccess) ...[
@@ -175,16 +186,6 @@ class _CitizenProfileScreenState extends State<CitizenProfileScreen>
                       ),
                       const SizedBox(height: AppSpacing.md),
                     ],
-                    ProfileHeaderCard(
-                      name: guest
-                          ? 'Guest'
-                          : (profile.fullName.isEmpty
-                                ? 'Citizen'
-                                : profile.fullName),
-                      subtitle: guest ? 'Browsing as guest' : null,
-                      pills: [guest ? 'Guest' : 'Verified citizen'],
-                      onEdit: guest ? null : () => _startEditing(profile),
-                    ),
                     if (guest) ...[
                       _GuestAccountCallout(onRegister: widget.onRegister),
                       const SizedBox(height: AppSpacing.lg),
@@ -209,6 +210,7 @@ class _CitizenProfileScreenState extends State<CitizenProfileScreen>
                     ],
                     if (!guest) ...[
                       ProfileSection(
+                        title: 'Account',
                         children: [
                           ProfileFieldRow(
                             label: 'Phone number',
@@ -232,6 +234,7 @@ class _CitizenProfileScreenState extends State<CitizenProfileScreen>
                     ),
                     const SizedBox(height: AppSpacing.lg),
                     ProfileSection(
+                      title: 'Help',
                       children: [
                         ProfileActionRow(
                           icon: AppIcons.info,
