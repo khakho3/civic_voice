@@ -68,11 +68,36 @@ class ProfileCrudService implements ProfileRepository {
     return profile.value;
   }
 
+  /// When this citizen's requested account deletion happens; null if none.
+  final ValueNotifier<DateTime?> scheduledDeletion = ValueNotifier(null);
+
+  /// Asks the API to delete this account in 30 days.
+  Future<DateTime> requestDeletion() async {
+    final uid = _sessionUid;
+    final token = await _credential();
+    if (token == null)
+      throw StateError('A verified profile session is required');
+    final at = await ApiClient.instance.requestAccountDeletion(idToken: token);
+    if (_sessionUid == uid) scheduledDeletion.value = at;
+    return at;
+  }
+
+  /// Cancels a pending deletion and keeps the account.
+  Future<void> cancelDeletion() async {
+    final uid = _sessionUid;
+    final token = await _credential();
+    if (token == null)
+      throw StateError('A verified profile session is required');
+    await ApiClient.instance.cancelAccountDeletion(idToken: token);
+    if (_sessionUid == uid) scheduledDeletion.value = null;
+  }
+
   void loadSignedInUser(SyncedUser user) {
     if (user.role != 'CITIZEN') {
       clearSession();
       return;
     }
+    scheduledDeletion.value = user.isGuest ? null : user.scheduledDeletionAt;
     ++_generation;
     ++_standingRead;
     _sessionUid = user.firebaseUid;
@@ -94,6 +119,7 @@ class ProfileCrudService implements ProfileRepository {
     ++_generation;
     ++_standingRead;
     _sessionUid = null;
+    scheduledDeletion.value = null;
     _publishProfile(_defaultProfile);
   }
 

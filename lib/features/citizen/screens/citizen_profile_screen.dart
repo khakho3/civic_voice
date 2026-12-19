@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_theme.dart';
+import '../../../widgets/account_deletion_section.dart';
 import '../../../widgets/biometric_lock_preference_row.dart';
 import '../../../widgets/confirm_dialog.dart';
 import '../../../widgets/haptics_preference_row.dart';
@@ -253,6 +254,15 @@ class _CitizenProfileScreenState extends State<CitizenProfileScreen>
                     ProfileSessionSection(
                       onLogOut: () => _confirmLogOut(guest),
                     ),
+                    if (!guest)
+                      ValueListenableBuilder<DateTime?>(
+                        valueListenable: _profileCrudService.scheduledDeletion,
+                        builder: (context, at, _) => AccountDeletionSection(
+                          scheduledAt: at,
+                          onRequest: _profileCrudService.requestDeletion,
+                          onCancel: _profileCrudService.cancelDeletion,
+                        ),
+                      ),
                   ],
                 );
               },
