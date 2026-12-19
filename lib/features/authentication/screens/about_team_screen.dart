@@ -54,8 +54,7 @@ class AboutTeamScreen extends StatelessWidget {
     ),
     (
       name: 'ERA AXIS',
-      detail:
-          'For hosting the CivicVoice backend and supporting its development.',
+      detail: 'For hosting and supporting CivicVoice.',
       uri: Uri.parse('https://eraaxis.com'),
     ),
   ];
