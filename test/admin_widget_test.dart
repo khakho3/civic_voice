@@ -4407,7 +4407,8 @@ void main() {
       expect(find.byTooltip('About Administrative Scope'), findsOneWidget);
       expect(find.text('Roles'), findsNothing);
       expect(find.text('Governance Level'), findsOneWidget);
-      expect(find.text('Approved administrator'), findsOneWidget);
+      // The governance level shows as the role tag and in its row.
+      expect(find.text('Approved administrator'), findsNWidgets(2));
       expect(find.text('Session'), findsNothing);
       expect(find.text('Last activity'), findsNothing);
       expect(find.text('Log out'), findsOneWidget);

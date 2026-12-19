@@ -34,6 +34,7 @@ class CitizenProfileScreen extends StatefulWidget {
     super.key,
     this.onAbout,
     this.onRegister,
+    this.onLogIn,
     this.onLogOut,
     this.standing,
   });
@@ -42,6 +43,9 @@ class CitizenProfileScreen extends StatefulWidget {
 
   final VoidCallback? onAbout;
   final VoidCallback? onRegister;
+
+  /// Guest only: sign in to an account that already exists.
+  final VoidCallback? onLogIn;
 
   /// Fired after the sign-out confirmation dialog is accepted.
   final VoidCallback? onLogOut;
@@ -187,7 +191,10 @@ class _CitizenProfileScreenState extends State<CitizenProfileScreen>
                       const SizedBox(height: AppSpacing.md),
                     ],
                     if (guest) ...[
-                      _GuestAccountCallout(onRegister: widget.onRegister),
+                      _GuestAccountCallout(
+                        onRegister: widget.onRegister,
+                        onLogIn: widget.onLogIn,
+                      ),
                       const SizedBox(height: AppSpacing.lg),
                     ],
                     if (standing != null) ...[
@@ -283,9 +290,10 @@ class _CitizenProfileScreenState extends State<CitizenProfileScreen>
 /// Guest-only Create Account callout: explains that this session's reports
 /// carry over to the new account and that standing starts counting.
 class _GuestAccountCallout extends StatelessWidget {
-  const _GuestAccountCallout({required this.onRegister});
+  const _GuestAccountCallout({required this.onRegister, this.onLogIn});
 
   final VoidCallback? onRegister;
+  final VoidCallback? onLogIn;
 
   @override
   Widget build(BuildContext context) {
@@ -307,8 +315,8 @@ class _GuestAccountCallout extends StatelessWidget {
             const SizedBox(height: AppSpacing.xs),
             Text(
               'Create a free account so reports from this guest session stay '
-              'tied to you across devices — and so your reporting standing '
-              'starts counting.',
+              'with you on any device, and your reporting standing starts '
+              'counting.',
               style: textTheme.bodyMedium?.copyWith(
                 color: colorScheme.onSurfaceVariant,
               ),
@@ -318,6 +326,21 @@ class _GuestAccountCallout extends StatelessWidget {
               onPressed: onRegister,
               child: const Text('Create Account'),
             ),
+            if (onLogIn != null) ...[
+              const SizedBox(height: AppSpacing.xs),
+              TextButton(
+                onPressed: onLogIn,
+                child: const Text('I already have an account'),
+              ),
+              Text(
+                "Reports from this guest session stay with it and don't "
+                'move to an account you log in to.',
+                textAlign: TextAlign.center,
+                style: textTheme.bodySmall?.copyWith(
+                  color: colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ],
           ],
         ),
       ),

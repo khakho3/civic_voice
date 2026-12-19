@@ -333,6 +333,7 @@ class _ProfileBody extends StatelessWidget {
       header: ProfileHeaderCard(
         name: profile.fullName,
         subtitle: 'Administrator account',
+        pills: [profile.governanceLevel],
         onEdit: onEdit,
       ),
       wideKey: const ValueKey('admin-profile-split'),

@@ -973,6 +973,7 @@ class _CivicVoiceAppState extends State<CivicVoiceApp>
                 onAbout: () => Navigator.of(context).pushNamed(AppRoutes.about),
                 onRegister: () =>
                     Navigator.of(context).pushNamed(AppRoutes.registration),
+                onLogIn: () => Navigator.of(context).pushNamed(AppRoutes.login),
                 onLogOut: () => signOut(context),
               ),
               AppRoutes.citizenReports: (_) => const CitizenReportsScreen(),
