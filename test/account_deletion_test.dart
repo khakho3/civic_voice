@@ -1,5 +1,9 @@
 import 'package:civic_voice/core/theme/app_theme.dart';
 import 'package:civic_voice/features/admin/models/admin_overview.dart';
+import 'package:civic_voice/features/citizen/screens/citizen_account_screen.dart';
+import 'package:civic_voice/features/citizen/screens/citizen_profile_screen.dart';
+import 'package:civic_voice/features/citizen/services/profile_crud_service.dart';
+import 'package:civic_voice/services/api_client.dart';
 import 'package:civic_voice/widgets/account_deletion_section.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -99,5 +103,37 @@ void main() {
       ],
     });
     expect(overview.jobWarnings, ['Account deletions has not run yet.']);
+  });
+
+  testWidgets('Profile keeps Delete account inside Manage account', (
+    tester,
+  ) async {
+    ProfileCrudService.instance.loadSignedInUser(
+      SyncedUser.fromJson({
+        'id': 'account-A',
+        'publicId': 'CIT-1',
+        'firebaseUid': 'uid-A',
+        'role': 'CITIZEN',
+        'fullName': 'Ama Mensah',
+        'phone': '+233240000000',
+        'isGuest': false,
+        'active': true,
+      }),
+    );
+    addTearDown(ProfileCrudService.instance.clearSession);
+    tester.view.physicalSize = const Size(428, 3000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      MaterialApp(theme: AppTheme.light, home: const CitizenProfileScreen()),
+    );
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Delete account'), findsNothing);
+    await tester.tap(find.text('Manage account'));
+    await tester.pumpAndSettle();
+    expect(find.byType(CitizenAccountScreen), findsOneWidget);
+    expect(find.text('Delete account'), findsOneWidget);
+    expect(find.text('+233240000000'), findsOneWidget);
   });
 }
