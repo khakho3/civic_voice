@@ -212,6 +212,35 @@ class ApiClient {
     'action': action,
   }, idToken: idToken);
 
+  /// Schedules the signed-in citizen's account for deletion in 30 days and
+  /// returns the date the API set.
+  Future<DateTime> requestAccountDeletion({required String idToken}) async {
+    final result = await _post('/api/account/deletion', {
+      'confirm': 'DELETE',
+    }, idToken: idToken);
+    final at = result['scheduledDeletionAt'];
+    final date = at is String ? DateTime.tryParse(at)?.toLocal() : null;
+    if (date == null) {
+      throw const ApiException(
+        statusCode: 502,
+        message: 'Could not confirm the deletion date.',
+      );
+    }
+    return date;
+  }
+
+  /// Cancels a pending account deletion.
+  Future<void> cancelAccountDeletion({required String idToken}) async {
+    _decode(
+      await _bounded(
+        http.delete(
+          Uri.parse('$baseUrl/api/account/deletion'),
+          headers: {..._versionHeader, 'Authorization': 'Bearer $idToken'},
+        ),
+      ),
+    );
+  }
+
   Future<void> deleteReport(String id, {required String idToken}) async {
     _decode(
       await _bounded(
@@ -940,6 +969,7 @@ class SyncedUser {
     required this.maintenanceTeamName,
     required this.maintenanceTeamLeadUserId,
     required this.isGuest,
+    this.scheduledDeletionAt,
     this.firebaseUid,
     this.active = false,
     this.trustRating,
@@ -962,6 +992,9 @@ class SyncedUser {
   final bool active;
   final TrustStandingData? trustRating;
 
+  /// When a citizen's requested account deletion happens; null if none.
+  final DateTime? scheduledDeletionAt;
+
   factory SyncedUser.fromJson(Map<String, dynamic> json) {
     return SyncedUser(
       id: json['id'] as String,
@@ -979,6 +1012,9 @@ class SyncedUser {
       isGuest: json['isGuest'] as bool? ?? false,
       firebaseUid: json['firebaseUid'] as String?,
       active: json['active'] == true,
+      scheduledDeletionAt: json['scheduledDeletionAt'] is String
+          ? DateTime.tryParse(json['scheduledDeletionAt'] as String)?.toLocal()
+          : null,
       trustRating:
           json['role'] == 'CITIZEN' &&
               json['isGuest'] != true &&

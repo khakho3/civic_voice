@@ -2,6 +2,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_theme.dart';
+import '../../../widgets/account_deletion_section.dart';
+import 'citizen_account_screen.dart';
 import '../../../widgets/biometric_lock_preference_row.dart';
 import '../../../widgets/confirm_dialog.dart';
 import '../../../widgets/haptics_preference_row.dart';
@@ -224,6 +226,24 @@ class _CitizenProfileScreenState extends State<CitizenProfileScreen>
                             value: profile.phone.isEmpty
                                 ? 'Not provided'
                                 : profile.phone,
+                          ),
+                          ValueListenableBuilder<DateTime?>(
+                            valueListenable:
+                                _profileCrudService.scheduledDeletion,
+                            builder: (context, at, _) => ProfileActionRow(
+                              key: const ValueKey('profile-manage-account'),
+                              icon: AppIcons.profile,
+                              label: 'Manage account',
+                              caption: at == null
+                                  ? null
+                                  : 'Deletion scheduled for '
+                                        '${formatDeletionDate(context, at)}',
+                              onTap: () => Navigator.of(context).push(
+                                MaterialPageRoute<void>(
+                                  builder: (_) => const CitizenAccountScreen(),
+                                ),
+                              ),
+                            ),
                           ),
                         ],
                       ),

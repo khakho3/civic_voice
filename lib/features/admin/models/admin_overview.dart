@@ -18,8 +18,13 @@ class AdminOverview {
     required this.collectionEnabled,
     required this.checkedAt,
     required this.recent,
+    this.jobWarnings = const [],
   });
   final int totalUsers, activeRoles, auditEvents24h, openAlerts;
+
+  /// Super Admins only: scheduled jobs that have gone quiet or failed, as
+  /// plain sentences from the server ("Account deletions has not run…").
+  final List<String> jobWarnings;
   final bool collectionEnabled;
   final DateTime checkedAt;
   final List<ActivityItem> recent;
@@ -70,6 +75,14 @@ class AdminOverview {
       collectionEnabled: raw['collectionEnabled'],
       checkedAt: checkedAt,
       recent: List.unmodifiable(recent),
+      jobWarnings: List.unmodifiable(
+        [
+          if (raw['scheduledJobWarnings'] is List)
+            for (final item in raw['scheduledJobWarnings'] as List)
+              if (item is Map && item['message'] is String)
+                (item['message'] as String).trim(),
+        ].where((message) => message.isNotEmpty),
+      ),
     );
   }
 }
