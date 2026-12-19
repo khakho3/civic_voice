@@ -10,6 +10,7 @@ import '../../../widgets/language_preference_row.dart';
 import '../../../widgets/profile_action_row.dart';
 import '../../../widgets/profile_field_row.dart';
 import '../../../widgets/profile_header_card.dart';
+import '../../../widgets/profile_layout.dart';
 import '../../../widgets/profile_info_button.dart';
 import '../../../widgets/profile_name_edit_sheet.dart';
 import '../../../widgets/profile_section.dart';
@@ -283,12 +284,18 @@ class _ProfileBody extends StatelessWidget {
   Widget build(BuildContext context) {
     final bottomInset = MediaQuery.paddingOf(context).bottom;
 
-    return ListView(
+    return ProfileLayout(
       padding: EdgeInsets.fromLTRB(
         AppSpacing.md,
         DetailHeader.topInset(context) + AppSpacing.md,
         AppSpacing.md,
         bottomInset + AppSpacing.md,
+      ),
+      header: ProfileHeaderCard(
+        name: profile.name,
+        subtitle: profile.ministry,
+        pills: [profile.role],
+        onEdit: onEdit,
       ),
       children: [
         if (showSuccessBanner) ...[
@@ -299,12 +306,6 @@ class _ProfileBody extends StatelessWidget {
           ),
           const SizedBox(height: AppSpacing.md),
         ],
-        ProfileHeaderCard(
-          name: profile.name,
-          subtitle: profile.ministry,
-          pills: [profile.role],
-          onEdit: onEdit,
-        ),
         ProfileSection(
           trailing: ProfileInfoButton(
             title: 'Account Access',
@@ -333,6 +334,7 @@ class _ProfileBody extends StatelessWidget {
         ),
         const SizedBox(height: AppSpacing.lg),
         ProfileSection(
+          title: 'Help and security',
           children: [
             ProfileActionRow(
               icon: AppIcons.info,

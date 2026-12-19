@@ -48,7 +48,7 @@ class ProfileActionRow extends StatelessWidget {
         padding: ProfileRowMetrics.padding,
         child: Row(
           children: [
-            Icon(icon, size: AppIconSize.standard, color: iconColor),
+            ProfileIconTile(icon, destructive: destructive),
             const SizedBox(width: AppSpacing.md),
             Expanded(
               child: Column(

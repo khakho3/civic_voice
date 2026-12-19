@@ -208,6 +208,12 @@ class MaintenanceStatusService {
   /// /api/status or a 503 SIGNUPS_PAUSED.
   final ValueNotifier<bool> signupsPaused = ValueNotifier(false);
 
+  /// The support contact a Super Admin set, read on every status check (not
+  /// only during maintenance) so About can offer Contact support and Report
+  /// a problem. Null when neither is set.
+  final ValueNotifier<({String? email, String? phone})?> supportContact =
+      ValueNotifier(null);
+
   /// Report photo limits a Super Admin set, from GET /api/status. The
   /// API's fixed limits until it answers; the API checks every upload.
   final ValueNotifier<EvidenceLimits> evidenceLimits = ValueNotifier(
@@ -235,6 +241,15 @@ class MaintenanceStatusService {
       if (nextIntake != null) intake.value = nextIntake;
       final signups = body['signupsPaused'];
       if (signups is bool) signupsPaused.value = signups;
+      final support = body['support'];
+      String? text(Object? value) =>
+          value is String && value.trim().isNotEmpty ? value.trim() : null;
+      final email = support is Map ? text(support['email']) : null;
+      final phone = support is Map ? text(support['phone']) : null;
+      final contact = email == null && phone == null
+          ? null
+          : (email: email, phone: phone);
+      if (supportContact.value != contact) supportContact.value = contact;
       final limits = EvidenceLimits.fromJson(body['evidenceLimits']);
       if (limits != null) evidenceLimits.value = limits;
       if (body.containsKey('announcement')) {

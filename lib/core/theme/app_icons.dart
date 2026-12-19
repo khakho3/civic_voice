@@ -101,6 +101,9 @@ abstract final class AppIcons {
   static const IconData sms = LucideIcons.messageSquareText;
   static const IconData password = LucideIcons.lock;
   static const IconData phone = LucideIcons.phone;
+  static const IconData bug = LucideIcons.bug;
+  static const IconData externalLink = LucideIcons.externalLink;
+  static const IconData thanks = LucideIcons.heartHandshake;
   static const IconData visibilityOn = LucideIcons.eye;
   static const IconData visibilityOff = LucideIcons.eyeOff;
   static const IconData idCard = LucideIcons.idCard;
