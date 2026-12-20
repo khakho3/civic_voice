@@ -855,37 +855,39 @@ class AuthBackButton extends StatelessWidget {
     final theme = Theme.of(context);
     final semantic = AppSemanticColors.of(context);
     final hero = variant == AuthBackVariant.hero;
-
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        boxShadow: AppShadow.level1,
+    final button = IconButton(
+      onPressed: onPressed,
+      tooltip: 'Go back',
+      constraints: BoxConstraints.tight(AppDimensions.touchTarget),
+      style: IconButton.styleFrom(
+        foregroundColor: theme.colorScheme.onSurface,
+        shape: const RoundedRectangleBorder(
+          borderRadius: AppComponentRadius.button,
+        ),
       ),
-      child: ClipOval(
-        child: BackdropFilter(
-          filter: ImageFilter.blur(
-            sigmaX: hero ? AppGlassBlur.large : AppGlassBlur.small,
-            sigmaY: hero ? AppGlassBlur.large : AppGlassBlur.small,
-          ),
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: hero ? semantic.glassCardSurface : semantic.glassSurface,
-              shape: BoxShape.circle,
-              border: Border.all(
-                color: semantic.glassBorder,
-                width: AppDimensions.borderWidthThin,
-              ),
-            ),
-            child: IconButton(
-              onPressed: onPressed,
-              tooltip: 'Go back',
-              constraints: BoxConstraints.tight(AppDimensions.touchTarget),
-              style: IconButton.styleFrom(
-                foregroundColor: theme.colorScheme.onSurface,
-              ),
-              icon: const Icon(AppIcons.back, size: AppIconSize.standard),
+      icon: const Icon(AppIcons.back, size: AppIconSize.standard),
+    );
+    // On the white auth screens the back control matches the rest of the
+    // app: a plain arrow. Over the flag photo it keeps a light frosted
+    // backing, in the same rounded-square shape, so it stays visible.
+    if (!hero) return button;
+    return ClipRRect(
+      borderRadius: AppComponentRadius.button,
+      child: BackdropFilter(
+        filter: ImageFilter.blur(
+          sigmaX: AppGlassBlur.large,
+          sigmaY: AppGlassBlur.large,
+        ),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: semantic.glassCardSurface,
+            borderRadius: AppComponentRadius.button,
+            border: Border.all(
+              color: semantic.glassBorder,
+              width: AppDimensions.borderWidthThin,
             ),
           ),
+          child: button,
         ),
       ),
     );

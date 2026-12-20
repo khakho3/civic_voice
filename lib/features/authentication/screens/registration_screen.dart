@@ -195,7 +195,6 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final semantic = theme.extension<AppSemanticColors>()!;
 
     return AuthScreenLayout(
       onBack: widget.onBack,
@@ -359,18 +358,15 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
 
             const SizedBox(height: AppSpacing.md),
 
-            Container(
+            SizedBox(
               key: const ValueKey('registration-policy-acknowledgement'),
               width: double.infinity,
-              padding: const EdgeInsets.all(AppSpacing.sm),
-              decoration: BoxDecoration(
-                border: Border.all(color: semantic.glassBorder),
-                borderRadius: AppComponentRadius.card,
-              ),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Checkbox(
+                    visualDensity: VisualDensity.compact,
+                    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                     value: _acceptedPolicy,
                     onChanged: _isDisabled
                         ? null
@@ -385,13 +381,13 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
 
                   Expanded(
                     child: Padding(
-                      padding: const EdgeInsets.only(top: AppSpacing.sm),
+                      padding: const EdgeInsets.only(top: AppSpacing.xs),
                       child: Wrap(
                         crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
                           Text(
                             'I agree to the ',
-                            style: theme.textTheme.bodySmall,
+                            style: theme.textTheme.labelSmall,
                           ),
                           TextButton(
                             onPressed: _isDisabled ? null : _showPrivacyPolicy,
@@ -400,7 +396,12 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
                               minimumSize: Size.zero,
                               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                             ),
-                            child: const Text('Privacy & Data Use Policy'),
+                            child: Text(
+                              'Privacy & Data Use Policy',
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                fontWeight: AppFontWeight.semiBold,
+                              ),
+                            ),
                           ),
                         ],
                       ),
