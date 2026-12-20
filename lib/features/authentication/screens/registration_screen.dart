@@ -386,22 +386,26 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
                         crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
                           Text(
-                            'I agree to the ',
+                            'I agree to the',
                             style: theme.textTheme.labelSmall,
                           ),
                           TextButton(
                             onPressed: _isDisabled ? null : _showPrivacyPolicy,
+                            // The design system's primary text button (gold
+                            // primary text from the theme), sized for the
+                            // caption line. No colour on the Text itself so the
+                            // theme's foreground applies (Franz, Dec 20).
                             style: TextButton.styleFrom(
-                              padding: EdgeInsets.zero,
-                              minimumSize: Size.zero,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: AppSpacing.xs,
+                              ),
+                              minimumSize: const Size(0, AppSpacing.xl),
                               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                            ),
-                            child: Text(
-                              'Privacy & Data Use Policy',
-                              style: theme.textTheme.labelSmall?.copyWith(
+                              textStyle: theme.textTheme.labelSmall?.copyWith(
                                 fontWeight: AppFontWeight.semiBold,
                               ),
                             ),
+                            child: const Text('Privacy & Data Use Policy'),
                           ),
                         ],
                       ),

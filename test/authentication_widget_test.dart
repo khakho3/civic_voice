@@ -921,7 +921,7 @@ void main() {
       const ValueKey('registration-policy-acknowledgement'),
     );
     expect(tester.widget(policy), isA<SizedBox>());
-    final agree = tester.widget<Text>(find.text('I agree to the '));
+    final agree = tester.widget<Text>(find.text('I agree to the'));
     expect(
       agree.style?.fontSize,
       Theme.of(tester.element(policy)).textTheme.labelSmall?.fontSize,
