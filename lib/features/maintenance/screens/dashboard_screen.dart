@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../widgets/team_status_card.dart';
 import 'package:civic_voice/core/theme/app_theme.dart';
 
 import '../../../core/widgets/ghana_refresh_indicator.dart';
@@ -296,6 +297,7 @@ class _DashboardContent extends StatelessWidget {
                     children: statCards,
                   ),
                   const SizedBox(height: AppSpacing.xl),
+                  const MaintenanceTeamStatusCard(),
                   if (wide)
                     Row(
                       key: const ValueKey('maintenance-home-split'),

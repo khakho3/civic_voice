@@ -1,0 +1,276 @@
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/material.dart';
+
+import '../../../core/theme/app_theme.dart';
+import '../../../services/api_client.dart';
+import '../../../utils/civic_date.dart';
+
+/// The team's status as the server works it out (API #16).
+class CrewTeamStatus {
+  const CrewTeamStatus({
+    required this.name,
+    required this.availability,
+    required this.openJobs,
+    required this.isLead,
+    this.offDutyUntil,
+  });
+
+  final String name;
+  final String availability; // AVAILABLE, BUSY or OFF_DUTY
+  final int openJobs;
+  final bool isLead;
+  final DateTime? offDutyUntil;
+
+  static CrewTeamStatus? fromApi(Map<String, dynamic>? json) {
+    final availability = json?['availability'];
+    if (json == null ||
+        json['name'] is! String ||
+        !const {'AVAILABLE', 'BUSY', 'OFF_DUTY'}.contains(availability)) {
+      return null;
+    }
+    return CrewTeamStatus(
+      name: json['name'] as String,
+      availability: availability as String,
+      openJobs: json['openJobs'] is int ? json['openJobs'] as int : 0,
+      isLead: json['isLead'] == true,
+      offDutyUntil: DateTime.tryParse(json['offDutyUntil'] as String? ?? ''),
+    );
+  }
+
+  bool get offDuty => availability == 'OFF_DUTY';
+
+  String get label => switch (availability) {
+    'OFF_DUTY' when offDutyUntil != null =>
+      'Off duty until ${formatCivicDate(offDutyUntil!.toLocal())}',
+    'OFF_DUTY' => 'Off duty',
+    'BUSY' when openJobs > 0 =>
+      'Busy · $openJobs open ${openJobs == 1 ? 'job' : 'jobs'}',
+    'BUSY' => 'Busy',
+    _ => 'Available',
+  };
+}
+
+typedef CrewTeamStatusLoader = Future<CrewTeamStatus?> Function();
+typedef CrewTeamStatusSaver =
+    Future<CrewTeamStatus?> Function(bool offDuty, DateTime? until);
+
+Future<String?> _token() async =>
+    FirebaseAuth.instance.currentUser?.getIdToken();
+
+Future<CrewTeamStatus?> _load() async {
+  final token = await _token();
+  if (token == null) return null;
+  return CrewTeamStatus.fromApi(
+    await ApiClient.instance.getTeamStatus(idToken: token),
+  );
+}
+
+Future<CrewTeamStatus?> _save(bool offDuty, DateTime? until) async {
+  final token = await _token();
+  if (token == null) return null;
+  return CrewTeamStatus.fromApi(
+    await ApiClient.instance.setTeamOffDuty(
+      offDuty: offDuty,
+      until: until,
+      idToken: token,
+    ),
+  );
+}
+
+/// Maintenance Home: the team's status for every crew member. Only the team
+/// lead can set Off duty (optionally until a date, when it ends by itself)
+/// or turn it back. Shows nothing if the status can't be loaded.
+class MaintenanceTeamStatusCard extends StatefulWidget {
+  const MaintenanceTeamStatusCard({super.key, this.loader, this.saver});
+
+  final CrewTeamStatusLoader? loader;
+  final CrewTeamStatusSaver? saver;
+
+  @visibleForTesting
+  static CrewTeamStatusLoader? debugLoader;
+
+  @override
+  State<MaintenanceTeamStatusCard> createState() =>
+      _MaintenanceTeamStatusCardState();
+}
+
+class _MaintenanceTeamStatusCardState extends State<MaintenanceTeamStatusCard> {
+  CrewTeamStatus? _status;
+  bool _busy = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _refresh();
+  }
+
+  Future<void> _refresh() async {
+    CrewTeamStatus? status;
+    try {
+      status =
+          await (widget.loader ??
+              MaintenanceTeamStatusCard.debugLoader ??
+              _load)();
+    } catch (_) {
+      status = null;
+    }
+    if (mounted) setState(() => _status = status);
+  }
+
+  Future<void> _set(bool offDuty, DateTime? until) async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    CrewTeamStatus? saved;
+    try {
+      saved = await (widget.saver ?? _save)(offDuty, until);
+    } catch (_) {
+      saved = null;
+    }
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      if (saved != null) {
+        _status = saved;
+      } else {
+        _error = 'The team status could not be saved. Try again.';
+      }
+    });
+  }
+
+  Future<void> _askOffDuty() async {
+    final now = DateTime.now();
+    // The return day is optional: the lead can keep Off duty until they turn it back.
+    final chosen = await showDialog<_OffDutyChoice>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Set the team Off duty?'),
+        content: const Text(
+          "Officers can't assign your team new work while it's Off duty. "
+          'You can pick a day it ends by itself, or keep it until you turn it back.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () =>
+                Navigator.pop(context, const _OffDutyChoice(pickDate: true)),
+            child: const Text('Pick a return day'),
+          ),
+          FilledButton(
+            onPressed: () =>
+                Navigator.pop(context, const _OffDutyChoice(pickDate: false)),
+            child: const Text('Until I turn it back'),
+          ),
+        ],
+      ),
+    );
+    if (chosen == null || !mounted) return;
+    DateTime? until;
+    if (chosen.pickDate) {
+      final day = await showDatePicker(
+        context: context,
+        firstDate: now.add(const Duration(days: 1)),
+        lastDate: now.add(const Duration(days: 89)),
+        initialDate: now.add(const Duration(days: 1)),
+      );
+      if (day == null) return;
+      until = DateTime(day.year, day.month, day.day, 8);
+    }
+    await _set(true, until);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final status = _status;
+    if (status == null) return const SizedBox.shrink();
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final semantic = theme.extension<AppSemanticColors>()!;
+    final stateColor = switch (status.availability) {
+      'BUSY' => semantic.warningText,
+      'OFF_DUTY' => colors.onSurfaceVariant,
+      _ => semantic.successText,
+    };
+    return Container(
+      key: const ValueKey('maintenance-team-status'),
+      margin: const EdgeInsets.only(bottom: AppSpacing.lg),
+      padding: const EdgeInsets.all(AppSpacing.md),
+      decoration: BoxDecoration(
+        color: colors.surface,
+        borderRadius: AppComponentRadius.card,
+        border: Border.all(
+          color: semantic.glassBorder,
+          width: AppDimensions.borderWidthThin,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: AppSpacing.md,
+            runSpacing: AppSpacing.sm,
+            children: [
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    status.name,
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      fontWeight: AppFontWeight.semiBold,
+                    ),
+                  ),
+                  Text(
+                    status.label,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: stateColor,
+                    ),
+                  ),
+                ],
+              ),
+              if (status.isLead)
+                status.offDuty
+                    ? FilledButton(
+                        onPressed: _busy ? null : () => _set(false, null),
+                        child: const Text('Back on duty'),
+                      )
+                    : OutlinedButton(
+                        onPressed: _busy ? null : _askOffDuty,
+                        child: const Text('Set Off duty'),
+                      ),
+            ],
+          ),
+          if (!status.isLead) ...[
+            const SizedBox(height: AppSpacing.xs),
+            Text(
+              'Busy and Available update on their own from your open jobs. '
+              'Your team lead can set Off duty.',
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: colors.onSurfaceVariant,
+              ),
+            ),
+          ],
+          if (_error != null) ...[
+            const SizedBox(height: AppSpacing.xs),
+            Text(
+              _error!,
+              style: theme.textTheme.bodySmall?.copyWith(color: colors.error),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _OffDutyChoice {
+  const _OffDutyChoice({required this.pickDate});
+  final bool pickDate;
+}

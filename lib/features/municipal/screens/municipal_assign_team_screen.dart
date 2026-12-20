@@ -581,9 +581,10 @@ class _NeutralTag extends StatelessWidget {
 }
 
 class _AvailabilityBadge extends StatelessWidget {
-  const _AvailabilityBadge({required this.availability});
+  const _AvailabilityBadge({required this.availability, required this.label});
 
   final TeamAvailability availability;
+  final String label;
 
   @override
   Widget build(BuildContext context) {
@@ -597,7 +598,7 @@ class _AvailabilityBadge extends StatelessWidget {
         borderRadius: AppRadius.allXl,
       ),
       child: Text(
-        availability.label,
+        label,
         style: Theme.of(context).textTheme.labelSmall?.copyWith(
           color: color,
           fontWeight: AppFontWeight.semiBold,
@@ -650,7 +651,10 @@ class _TeamCard extends StatelessWidget {
                     ],
                   ),
                 ),
-                _AvailabilityBadge(availability: team.availability),
+                _AvailabilityBadge(
+                  availability: team.availability,
+                  label: team.availabilityLabel,
+                ),
               ],
             ),
             const SizedBox(height: AppSpacing.sm),
