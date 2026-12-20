@@ -1,4 +1,5 @@
 import '../../../widgets/report_location_map_screen.dart';
+import 'package:civic_voice/widgets/journey_history.dart';
 import 'package:civic_voice/core/theme/app_map_style.dart';
 import 'dart:io';
 
@@ -167,6 +168,7 @@ class ReportTrackingDetails extends StatelessWidget {
       _CurrentStatusCard(report: report),
       const SizedBox(height: AppSpacing.md),
       _TrackingProgress(report: report),
+      ReportHistoryCard(reportId: report.id, reloadKey: report.status),
       const SizedBox(height: AppSpacing.lg),
       _LatestUpdateCard(report: report),
       const SizedBox(height: AppSpacing.lg),

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:civic_voice/widgets/journey_history.dart';
 
 import '../../../widgets/civic_filter_chip.dart';
 import '../../../widgets/search_filter_list.dart';
@@ -808,6 +809,8 @@ class _ReportPane extends StatelessWidget {
               ],
             ),
           ),
+          if (item.apiId != null)
+            ReportHistoryCard(reportId: item.apiId!, reloadKey: item.status),
           if (onViewReportInsights != null) ...[
             const SizedBox(height: AppSpacing.md),
             Align(

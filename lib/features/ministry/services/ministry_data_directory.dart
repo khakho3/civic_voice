@@ -218,6 +218,7 @@ class MinistryDataDirectory {
           category: report.category.label,
           status: report.status,
           dateLabel: report.timeAgo,
+          apiId: report.apiId,
         ),
     ],
   );

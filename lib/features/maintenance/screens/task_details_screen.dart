@@ -1,4 +1,5 @@
 import 'package:civic_voice/core/theme/app_map_style.dart';
+import 'package:civic_voice/widgets/journey_history.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import '../../../widgets/report_location_map_screen.dart';
@@ -223,6 +224,8 @@ class _TaskDetailsContent extends StatelessWidget {
             Text('Task Timeline', style: textTheme.titleSmall),
             const SizedBox(height: AppSpacing.sm),
             _StatusPipeline(task: task),
+            if (task.apiId != null)
+              ReportHistoryCard(reportId: task.apiId!, reloadKey: task.status),
             if (task.status == MaintenanceTaskStatus.pendingApproval) ...[
               const SizedBox(height: AppSpacing.md),
               const Text(
