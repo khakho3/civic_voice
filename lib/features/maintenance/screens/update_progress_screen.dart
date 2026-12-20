@@ -1,4 +1,5 @@
 import '../../../widgets/validation_attention.dart';
+import 'package:civic_voice/features/maintenance/widgets/team_status_card.dart';
 import '../../../widgets/evidence_image_viewer.dart';
 import 'dart:io';
 
@@ -385,54 +386,57 @@ class _UpdateProgressScreenState extends State<UpdateProgressScreen> {
         body: Stack(
           children: [
             Positioned.fill(
-              child: _UpdateProgressForm(
-                evidenceAttention: _evidenceAttention,
-                task: task,
-                disabled: readOnly,
-                selectedStatus: _selectedStatus,
-                notesController: _notesController,
-                minNotesLength: _minNotesLength,
-                validationError: _validationError,
-                saved: _saved,
-                submitting: _submitting,
-                notesFocus: _notesFocus,
-                onRemoveEvidence: (index) {
-                  if (_submitting || readOnly) return;
-                  setState(() {
-                    _evidencePhotos.removeAt(index);
-                    _saved = false;
-                    _evidenceError = null;
-                  });
-                },
-                onStatusChanged: readOnly || _submitting
-                    ? null
-                    : (status) {
-                        AppHaptics.activate();
-                        setState(() {
-                          _selectedStatus = status;
-                          _validationError = null;
-                          _evidenceError = null;
-                          _saved = false;
-                        });
-                      },
-                onNotesChanged: readOnly || _submitting
-                    ? null
-                    : (_) {
-                        setState(() {
-                          _saved = false;
-                          _validationError = null;
-                          _evidenceError = null;
-                        });
-                      },
-                evidencePhotos: _evidencePhotos,
-                requiredEvidencePhotos: _requiredEvidencePhotos,
-                evidenceError: _evidenceError,
-                onAttachEvidence: readOnly || _submitting
-                    ? null
-                    : _captureEvidencePhoto,
-                onSave: readOnly ? null : _handleSave,
-                onRefresh: _refreshTask,
-                onDiscard: readOnly || _submitting ? null : _handleDiscard,
+              child: CrewUpdateGate(
+                centered: true,
+                child: _UpdateProgressForm(
+                  evidenceAttention: _evidenceAttention,
+                  task: task,
+                  disabled: readOnly,
+                  selectedStatus: _selectedStatus,
+                  notesController: _notesController,
+                  minNotesLength: _minNotesLength,
+                  validationError: _validationError,
+                  saved: _saved,
+                  submitting: _submitting,
+                  notesFocus: _notesFocus,
+                  onRemoveEvidence: (index) {
+                    if (_submitting || readOnly) return;
+                    setState(() {
+                      _evidencePhotos.removeAt(index);
+                      _saved = false;
+                      _evidenceError = null;
+                    });
+                  },
+                  onStatusChanged: readOnly || _submitting
+                      ? null
+                      : (status) {
+                          AppHaptics.activate();
+                          setState(() {
+                            _selectedStatus = status;
+                            _validationError = null;
+                            _evidenceError = null;
+                            _saved = false;
+                          });
+                        },
+                  onNotesChanged: readOnly || _submitting
+                      ? null
+                      : (_) {
+                          setState(() {
+                            _saved = false;
+                            _validationError = null;
+                            _evidenceError = null;
+                          });
+                        },
+                  evidencePhotos: _evidencePhotos,
+                  requiredEvidencePhotos: _requiredEvidencePhotos,
+                  evidenceError: _evidenceError,
+                  onAttachEvidence: readOnly || _submitting
+                      ? null
+                      : _captureEvidencePhoto,
+                  onSave: readOnly ? null : _handleSave,
+                  onRefresh: _refreshTask,
+                  onDiscard: readOnly || _submitting ? null : _handleDiscard,
+                ),
               ),
             ),
             Align(

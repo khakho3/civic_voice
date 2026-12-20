@@ -38,6 +38,7 @@ class ProfileScreen extends StatefulWidget {
     super.key,
     this.onNavigateToDashboard,
     this.onNavigateToTasks,
+    this.onNavigateToTeam,
     this.onNotificationsTap,
     this.onChangePassword,
     this.onAbout,
@@ -49,6 +50,7 @@ class ProfileScreen extends StatefulWidget {
 
   final VoidCallback? onNavigateToDashboard;
   final VoidCallback? onNavigateToTasks;
+  final VoidCallback? onNavigateToTeam;
 
   /// Opens Maintenance Notifications — wired to the header's bell icon.
   final VoidCallback? onNotificationsTap;
@@ -158,6 +160,7 @@ class _ProfileScreenState extends State<ProfileScreen>
           widget.onNavigateToDashboard?.call();
         }
         if (tab == MaintenanceTab.tasks) widget.onNavigateToTasks?.call();
+        if (tab == MaintenanceTab.team) widget.onNavigateToTeam?.call();
       },
       body: _buildBody(context),
     );

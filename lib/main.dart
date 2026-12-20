@@ -80,6 +80,7 @@ import 'features/maintenance/screens/assigned_tasks_screen.dart'
 import 'features/maintenance/screens/dashboard_screen.dart'
     as maintenance_dashboard;
 import 'features/maintenance/screens/maintenance_notifications_screen.dart';
+import 'features/maintenance/screens/team_screen.dart' as maintenance_team;
 import 'features/maintenance/screens/profile_screen.dart'
     as maintenance_profile;
 import 'features/maintenance/screens/task_completed_screen.dart'
@@ -627,6 +628,7 @@ abstract final class AppRoutes {
   static const maintenanceUpdateProgress = '/maintenance/update-progress';
   static const maintenanceTaskCompleted = '/maintenance/task-completed';
   static const maintenanceProfile = '/maintenance/profile';
+  static const maintenanceTeam = '/maintenance/team';
   static const maintenanceNotifications = '/maintenance/notifications';
 }
 
@@ -1096,6 +1098,7 @@ class _CivicVoiceAppState extends State<CivicVoiceApp>
                     ),
                   ),
               AppRoutes.maintenanceProfile: _maintenanceProfile,
+              AppRoutes.maintenanceTeam: _maintenanceTeam,
               AppRoutes.maintenanceNotifications: _maintenanceNotifications,
             },
             onGenerateRoute: (settings) {
@@ -3241,6 +3244,7 @@ Widget _maintenanceDashboard(BuildContext context) {
           _replaceWith(context, AppRoutes.maintenanceAssignedTasks),
       onNavigateToProfile: () =>
           Navigator.of(context).pushNamed(AppRoutes.maintenanceProfile),
+      onNavigateToTeam: () => _replaceWith(context, AppRoutes.maintenanceTeam),
       onNotificationsTap: () =>
           Navigator.of(context).pushNamed(AppRoutes.maintenanceNotifications),
       onOpenTaskDetails: (taskId) =>
@@ -3255,6 +3259,7 @@ Widget _maintenanceAssignedTasks(BuildContext context) {
         _replaceWith(context, AppRoutes.maintenanceDashboard),
     onNavigateToProfile: () =>
         Navigator.of(context).pushNamed(AppRoutes.maintenanceProfile),
+    onNavigateToTeam: () => _replaceWith(context, AppRoutes.maintenanceTeam),
     onNotificationsTap: () =>
         Navigator.of(context).pushNamed(AppRoutes.maintenanceNotifications),
     onOpenTaskDetails: (taskId) => _pushMaintenanceTaskDetails(context, taskId),
@@ -3318,6 +3323,19 @@ Widget _maintenanceTaskCompleted(BuildContext context, String? taskId) {
   );
 }
 
+Widget _maintenanceTeam(BuildContext context) {
+  return maintenance_team.TeamScreen(
+    onNavigateToDashboard: () =>
+        _replaceWith(context, AppRoutes.maintenanceDashboard),
+    onNavigateToTasks: () =>
+        _replaceWith(context, AppRoutes.maintenanceAssignedTasks),
+    onNavigateToProfile: () =>
+        _replaceWith(context, AppRoutes.maintenanceProfile),
+    onNotificationsTap: () =>
+        Navigator.of(context).pushNamed(AppRoutes.maintenanceNotifications),
+  );
+}
+
 Widget _maintenanceProfile(BuildContext context) {
   return maintenance_profile.ProfileScreen(
     onRefresh: MaintenanceSession.instance.refresh,
@@ -3325,6 +3343,7 @@ Widget _maintenanceProfile(BuildContext context) {
         _replaceWith(context, AppRoutes.maintenanceDashboard),
     onNavigateToTasks: () =>
         _replaceWith(context, AppRoutes.maintenanceAssignedTasks),
+    onNavigateToTeam: () => _replaceWith(context, AppRoutes.maintenanceTeam),
     onNotificationsTap: () =>
         Navigator.of(context).pushNamed(AppRoutes.maintenanceNotifications),
     onChangePassword: () =>

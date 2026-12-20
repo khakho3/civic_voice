@@ -21,12 +21,14 @@ class DashboardScreen extends StatefulWidget {
     this.refreshTasks,
     this.onNavigateToTasks,
     this.onNavigateToProfile,
+    this.onNavigateToTeam,
     this.onNotificationsTap,
     this.onOpenTaskDetails,
   });
 
   final VoidCallback? onNavigateToTasks;
   final VoidCallback? onNavigateToProfile;
+  final VoidCallback? onNavigateToTeam;
 
   /// Opens Maintenance Notifications — wired to the header's bell icon.
   final VoidCallback? onNotificationsTap;
@@ -56,6 +58,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       onTabSelected: (tab) {
         if (tab == MaintenanceTab.tasks) widget.onNavigateToTasks?.call();
         if (tab == MaintenanceTab.profile) widget.onNavigateToProfile?.call();
+        if (tab == MaintenanceTab.team) widget.onNavigateToTeam?.call();
       },
       body: GhanaRefreshIndicator(
         onRefresh: _reload,

@@ -12,8 +12,13 @@ class CrewTeamStatus {
     required this.availability,
     required this.openJobs,
     required this.isLead,
+    this.canUpdate = false,
     this.offDutyUntil,
   });
+
+  /// Whether the viewer may update the team's reports: the admin-set lead
+  /// always can, others once the lead allows them.
+  final bool canUpdate;
 
   final String name;
   final String availability; // AVAILABLE, BUSY or OFF_DUTY
@@ -33,6 +38,7 @@ class CrewTeamStatus {
       availability: availability as String,
       openJobs: json['openJobs'] is int ? json['openJobs'] as int : 0,
       isLead: json['isLead'] == true,
+      canUpdate: json['canUpdate'] == true,
       offDutyUntil: DateTime.tryParse(json['offDutyUntil'] as String? ?? ''),
     );
   }
@@ -57,7 +63,7 @@ typedef CrewTeamStatusSaver =
 Future<String?> _token() async =>
     FirebaseAuth.instance.currentUser?.getIdToken();
 
-Future<CrewTeamStatus?> _load() async {
+Future<CrewTeamStatus?> loadCrewTeamStatus() async {
   final token = await _token();
   if (token == null) return null;
   return CrewTeamStatus.fromApi(
@@ -111,7 +117,7 @@ class _MaintenanceTeamStatusCardState extends State<MaintenanceTeamStatusCard> {
       status =
           await (widget.loader ??
               MaintenanceTeamStatusCard.debugLoader ??
-              _load)();
+              loadCrewTeamStatus)();
     } catch (_) {
       status = null;
     }
@@ -211,30 +217,29 @@ class _MaintenanceTeamStatusCardState extends State<MaintenanceTeamStatusCard> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: AppSpacing.md,
-            runSpacing: AppSpacing.sm,
+          Row(
             children: [
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    status.name,
-                    style: theme.textTheme.titleSmall?.copyWith(
-                      fontWeight: AppFontWeight.semiBold,
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      status.name,
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: AppFontWeight.semiBold,
+                      ),
                     ),
-                  ),
-                  Text(
-                    status.label,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: stateColor,
+                    Text(
+                      status.label,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: stateColor,
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
+              const SizedBox(width: AppSpacing.md),
               if (status.isLead)
                 status.offDuty
                     ? FilledButton(
@@ -273,4 +278,92 @@ class _MaintenanceTeamStatusCardState extends State<MaintenanceTeamStatusCard> {
 class _OffDutyChoice {
   const _OffDutyChoice({required this.pickDate});
   final bool pickDate;
+}
+
+/// The plain message for crew who may not update the team's reports.
+const notDelegatedMessage =
+    "Only your team lead and the members they choose can update this team's reports. Ask your team lead if you need to.";
+
+/// Shows [child] (the Update Progress action) only when the viewer may
+/// update the team's reports, and a short note otherwise. While the answer
+/// is unknown the child stays usable: the server checks as well.
+class CrewUpdateGate extends StatefulWidget {
+  const CrewUpdateGate({
+    super.key,
+    required this.child,
+    this.loader,
+    this.centered = false,
+  });
+
+  final Widget child;
+
+  /// Centre the note on a full page instead of showing it inline.
+  final bool centered;
+  final CrewTeamStatusLoader? loader;
+
+  @override
+  State<CrewUpdateGate> createState() => _CrewUpdateGateState();
+}
+
+class _CrewUpdateGateState extends State<CrewUpdateGate> {
+  bool? _canUpdate;
+
+  @override
+  void initState() {
+    super.initState();
+    _check();
+  }
+
+  Future<void> _check() async {
+    CrewTeamStatus? status;
+    try {
+      status =
+          await (widget.loader ??
+              MaintenanceTeamStatusCard.debugLoader ??
+              loadCrewTeamStatus)();
+    } catch (_) {
+      status = null;
+    }
+    if (mounted && status != null)
+      setState(() => _canUpdate = status!.canUpdate);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_canUpdate != false) return widget.child;
+    final theme = Theme.of(context);
+    final note = Container(
+      key: const ValueKey('crew-not-delegated'),
+      width: double.infinity,
+      padding: const EdgeInsets.all(AppSpacing.md),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surfaceContainer,
+        borderRadius: AppComponentRadius.card,
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(
+            AppIcons.permissionDenied,
+            size: AppIconSize.md,
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+          const SizedBox(width: AppSpacing.sm),
+          Expanded(
+            child: Text(notDelegatedMessage, style: theme.textTheme.bodySmall),
+          ),
+        ],
+      ),
+    );
+    if (!widget.centered) return note;
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.lg),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 480),
+          child: note,
+        ),
+      ),
+    );
+  }
 }

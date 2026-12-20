@@ -20,6 +20,7 @@ class AssignedTasksScreen extends StatefulWidget {
     this.refreshTasks,
     this.onNavigateToDashboard,
     this.onNavigateToProfile,
+    this.onNavigateToTeam,
     this.onNotificationsTap,
     this.onOpenTaskDetails,
     this.initialState = AppScreenState.success,
@@ -27,6 +28,7 @@ class AssignedTasksScreen extends StatefulWidget {
 
   final VoidCallback? onNavigateToDashboard;
   final VoidCallback? onNavigateToProfile;
+  final VoidCallback? onNavigateToTeam;
 
   /// Opens Maintenance Notifications — wired to the header's bell icon.
   final VoidCallback? onNotificationsTap;
@@ -59,6 +61,7 @@ class _AssignedTasksScreenState extends State<AssignedTasksScreen> {
           widget.onNavigateToDashboard?.call();
         }
         if (tab == MaintenanceTab.profile) widget.onNavigateToProfile?.call();
+        if (tab == MaintenanceTab.team) widget.onNavigateToTeam?.call();
       },
       body: GhanaRefreshIndicator(
         onRefresh: _reload,
