@@ -61,21 +61,21 @@ void main() {
             find.descendant(of: card, matching: find.text('CivicVoice')),
             findsNothing,
           );
-          await tester.enterText(find.byType(TextField), '1234');
+          await tester.enterText(find.byType(TextField), '123456');
           final verify = find.text('Verify Code');
           await tester.ensureVisible(verify);
           await tester.pumpAndSettle();
           expect(tester.getRect(verify).bottom, lessThanOrEqualTo(600));
           await tester.tap(verify);
           await tester.pumpAndSettle();
-          expect(code, '1234');
+          expect(code, '123456');
           expect(
             find.descendant(of: card, matching: find.text('Incorrect Code')),
             findsOneWidget,
           );
           expect(
             tester.widget<TextField>(find.byType(TextField)).controller!.text,
-            '1234',
+            '123456',
           );
           final resend = find.text('Resend Code');
           await tester.ensureVisible(resend);

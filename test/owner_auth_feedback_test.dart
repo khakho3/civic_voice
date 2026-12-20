@@ -67,7 +67,7 @@ void main() {
         ),
       ),
     );
-    await tester.enterText(find.byType(TextField), '1234');
+    await tester.enterText(find.byType(TextField), '123456');
     await tester.pump();
     await tester.tap(find.widgetWithText(FilledButton, 'Verify Code'));
     await tester.pumpAndSettle();

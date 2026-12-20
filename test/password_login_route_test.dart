@@ -355,7 +355,7 @@ void main() {
           ),
         ),
       );
-      await tester.enterText(find.byType(TextField), '1234');
+      await tester.enterText(find.byType(TextField), '123456');
       await tester.testTextInput.receiveAction(TextInputAction.done);
       await tester.pumpAndSettle();
       expect(find.text('Unable to Verify'), findsOneWidget);

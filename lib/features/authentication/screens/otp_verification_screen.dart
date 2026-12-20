@@ -9,6 +9,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import 'package:civic_voice/core/theme/app_theme.dart';
 import 'package:civic_voice/features/authentication/widgets/auth_presentation.dart';
+import 'package:civic_voice/features/authentication/services/sms_code_listener.dart';
 import 'package:civic_voice/widgets/busy_indicator.dart';
 
 enum OtpPurpose { registration, forgotPassword, changePassword }
@@ -24,11 +25,17 @@ class OtpVerificationScreen extends StatefulWidget {
     this.onBack,
     this.resendCooldownDuration = _defaultResendCooldown,
     this.groupHeadingWithForm = false,
+    this.smsCodeListener = listenForSmsCode,
+    this.stopSmsCodeListener = stopListeningForSmsCode,
   });
 
   static const _defaultResendCooldown = Duration(minutes: 2);
 
   final bool groupHeadingWithForm;
+
+  /// Reads the code from the SMS where the platform allows; tests replace it.
+  final SmsCodeListener smsCodeListener;
+  final Future<void> Function() stopSmsCodeListener;
   final String phoneNumber;
   final OtpPurpose purpose;
   final DateTime? expiresAt;
@@ -63,17 +70,35 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
   bool get _canResend =>
       widget.onResend != null && !_resending && _resendCooldown.inSeconds <= 0;
   bool get _canVerify =>
-      !_expired && !_verifying && _codeController.text.trim().length == 4;
+      !_expired &&
+      !_verifying &&
+      _codeController.text.trim().length == otpLength;
 
   @override
   void initState() {
     super.initState();
     _codeController.addListener(() => setState(() {}));
     _timer = Timer.periodic(const Duration(seconds: 1), (_) => _tick());
+    _listenForSms();
+  }
+
+  /// Fills the code from the SMS once the platform hands it over, then
+  /// verifies it, as if the person typed it and pressed Verify.
+  Future<void> _listenForSms() async {
+    String? code;
+    try {
+      code = await widget.smsCodeListener();
+    } catch (_) {
+      return;
+    }
+    if (!mounted || code == null || _verifying || _expired) return;
+    _codeController.text = code;
+    await _verify();
   }
 
   @override
   void dispose() {
+    unawaited(widget.stopSmsCodeListener().catchError((_) {}));
     _timer?.cancel();
     _codeController.dispose();
     super.dispose();
@@ -107,6 +132,7 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
         _codeController.clear();
         _resendCooldown = widget.resendCooldownDuration;
       });
+      _listenForSms();
     } catch (error) {
       if (!mounted) return;
       setState(() {
@@ -170,7 +196,8 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
             enabled: !_verifying && !_expired,
             keyboardType: TextInputType.number,
             textInputAction: TextInputAction.done,
-            maxLength: 4,
+            maxLength: otpLength,
+            autofillHints: const [AutofillHints.oneTimeCode],
             textAlign: TextAlign.center,
             style: theme.textTheme.headlineSmall?.copyWith(
               letterSpacing: AppSpacing.xs,
@@ -178,13 +205,13 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
             ),
             inputFormatters: [
               FilteringTextInputFormatter.digitsOnly,
-              LengthLimitingTextInputFormatter(4),
+              LengthLimitingTextInputFormatter(otpLength),
             ],
             onSubmitted: (_) => _verify(),
             decoration:
                 authInputDecoration(
                   context,
-                  hintText: '0000',
+                  hintText: '000000',
                   prefixIcon: AppIcons.sms,
                 ).copyWith(
                   counterText: '',
