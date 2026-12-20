@@ -316,33 +316,39 @@ class _BottomNavItem extends StatelessWidget {
           AppHaptics.activate();
           onTap();
         },
+        // Tab labels stop growing at 1.3x text: past that, icon and label
+        // no longer fit the fixed-height bar (at 1.5x the label overflowed).
+        // The tooltip still gives the full label at any size.
         child: SizedBox(
           height: compact ? 52 : 56,
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              UnreadDotBadge(
-                show: showDot,
-                child: Icon(
-                  icon,
-                  color: color,
-                  size: compact ? AppIconSize.md : AppIconSize.standard,
+          child: MediaQuery.withClampedTextScaling(
+            maxScaleFactor: 1.3,
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                UnreadDotBadge(
+                  show: showDot,
+                  child: Icon(
+                    icon,
+                    color: color,
+                    size: compact ? AppIconSize.md : AppIconSize.standard,
+                  ),
                 ),
-              ),
-              SizedBox(height: compact ? 2 : AppSpacing.xs),
-              Text(
-                label,
-                style: theme.textTheme.labelSmall?.copyWith(
-                  color: color,
-                  fontSize: compact ? 10 : null,
-                  fontWeight: selected
-                      ? AppFontWeight.semiBold
-                      : AppFontWeight.medium,
+                SizedBox(height: compact ? 2 : AppSpacing.xs),
+                Text(
+                  label,
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: color,
+                    fontSize: compact ? 10 : null,
+                    fontWeight: selected
+                        ? AppFontWeight.semiBold
+                        : AppFontWeight.medium,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
