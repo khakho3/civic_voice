@@ -79,6 +79,7 @@ abstract final class AppIcons {
   static const IconData statusPendingApproval = LucideIcons.clipboardCheck;
   static const IconData statusResolved = LucideIcons.circleCheckBig;
   static const IconData statusRejected = LucideIcons.circleX;
+  static const IconData statusSentBack = LucideIcons.undo2;
 
   // Feedback & notification types — §19.17.
   static const IconData success = LucideIcons.circleCheck;

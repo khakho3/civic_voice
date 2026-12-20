@@ -91,6 +91,47 @@ class JourneyStep {
     _ => 'Status updated',
   };
 
+  /// Updates inside a stage (progress, notes, a problem on site) don't move
+  /// the report on, so they show as a small dot; every other step is a stage
+  /// change and gets its own icon (Franz, Dec 20).
+  bool get isStage =>
+      kind != 'STAGE' && kind != 'WORK_NOTE' && kind != 'FIELD_ISSUE';
+
+  /// Index of the latest stage change, the report's current stage, which is
+  /// drawn larger. -1 when there is none.
+  static int currentStageIndex(List<JourneyStep> steps) {
+    for (var i = steps.length - 1; i >= 0; i--) {
+      if (steps[i].isStage) return i;
+    }
+    return -1;
+  }
+
+  IconData get icon => switch (kind) {
+    'SUBMITTED' => AppIcons.statusSubmitted,
+    'ROUTED' => AppIcons.municipality,
+    'REVIEW_STARTED' => AppIcons.statusUnderReview,
+    'ASSIGNED' => AppIcons.statusAssigned,
+    'WORK_STARTED' => AppIcons.statusInProgress,
+    'COMPLETION_SUBMITTED' => AppIcons.statusPendingApproval,
+    'SENT_BACK' => AppIcons.statusSentBack,
+    'RESOLVED' => AppIcons.statusResolved,
+    'REJECTED' => AppIcons.statusRejected,
+    _ => AppIcons.info,
+  };
+
+  /// Ink for the stage icon, matching the status badges.
+  Color ink(AppSemanticColors c, ColorScheme scheme) => switch (kind) {
+    'SUBMITTED' || 'ROUTED' => c.statusSubmittedText,
+    'REVIEW_STARTED' => c.statusUnderReviewText,
+    'ASSIGNED' => c.statusAssignedText,
+    'WORK_STARTED' => c.statusInProgressText,
+    'COMPLETION_SUBMITTED' => c.statusPendingApprovalText,
+    'SENT_BACK' => c.warningText,
+    'RESOLVED' => c.statusResolvedText,
+    'REJECTED' => c.statusRejectedText,
+    _ => scheme.onSurfaceVariant,
+  };
+
   String? get by => switch (actorRole) {
     'CITIZEN' => 'Reporter',
     'MUNICIPAL' => 'Municipal officer',
@@ -196,6 +237,7 @@ class JourneyHistoryView extends StatelessWidget {
     final colors = theme.colorScheme;
     final semantic = theme.extension<AppSemanticColors>()!;
     final latest = steps.last;
+    final currentStage = JourneyStep.currentStageIndex(steps);
     final count = steps.length == 1 ? '1 step' : '${steps.length} steps';
     return Container(
       key: const ValueKey('report-history-card'),
@@ -272,7 +314,11 @@ class JourneyHistoryView extends StatelessWidget {
                     child: Column(
                       children: [
                         for (var i = 0; i < steps.length; i++)
-                          _StepRow(step: steps[i], last: i == steps.length - 1),
+                          _StepRow(
+                            step: steps[i],
+                            last: i == steps.length - 1,
+                            current: i == currentStage,
+                          ),
                       ],
                     ),
                   )
@@ -284,44 +330,89 @@ class JourneyHistoryView extends StatelessWidget {
   }
 }
 
+/// Marker column width: the current stage's icon size, so icons, dots and
+/// the connecting line share one centre.
+const double _markerWidth = AppSpacing.xxl;
+const double _iconSize = AppSpacing.xl;
+
 class _StepRow extends StatelessWidget {
-  const _StepRow({required this.step, required this.last});
+  const _StepRow({
+    required this.step,
+    required this.last,
+    required this.current,
+  });
 
   final JourneyStep step;
   final bool last;
+
+  /// The latest stage change: drawn larger, title in semibold.
+  final bool current;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final semantic = theme.extension<AppSemanticColors>()!;
-    final dot = switch (step.kind) {
-      'RESOLVED' => semantic.success,
-      'REJECTED' || 'SENT_BACK' || 'FIELD_ISSUE' => semantic.warning,
-      _ => last ? colors.primary : colors.onSurfaceVariant,
-    };
     final meta = [formatCivicTimestamp(step.at), ?step.by].join(' · ');
+    final Widget marker;
+    final double markerHeight;
+    if (step.isStage) {
+      final ink = step.ink(semantic, colors);
+      final size = current ? _markerWidth : _iconSize;
+      markerHeight = size;
+      marker = Container(
+        key: ValueKey(
+          current ? 'journey-current-stage' : 'journey-stage-${step.kind}',
+        ),
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: Color.alphaBlend(ink.withValues(alpha: 0.14), colors.surface),
+          boxShadow: current
+              ? [
+                  BoxShadow(
+                    color: ink.withValues(alpha: 0.22),
+                    spreadRadius: AppSpacing.xs * 0.66,
+                  ),
+                ]
+              : null,
+        ),
+        child: Icon(
+          step.icon,
+          size: current ? AppIconSize.md : AppIconSize.sm,
+          color: ink,
+        ),
+      );
+    } else {
+      markerHeight = AppSpacing.md;
+      marker = Padding(
+        padding: const EdgeInsets.only(top: AppSpacing.xs + 3),
+        child: Container(
+          key: const ValueKey('journey-sub-dot'),
+          width: AppSpacing.sm,
+          height: AppSpacing.sm,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: step.kind == 'FIELD_ISSUE'
+                ? semantic.warning
+                : colors.onSurfaceVariant,
+          ),
+        ),
+      );
+    }
     return IntrinsicHeight(
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           SizedBox(
-            width: AppSpacing.lg,
+            width: _markerWidth,
             child: Column(
               children: [
-                const SizedBox(height: AppSpacing.xs + 2),
-                Container(
-                  width: 10,
-                  height: 10,
-                  decoration: BoxDecoration(color: dot, shape: BoxShape.circle),
-                ),
+                SizedBox(height: markerHeight, child: marker),
                 if (!last)
                   Expanded(
-                    child: Container(
-                      width: 2,
-                      margin: const EdgeInsets.only(top: AppSpacing.xs),
-                      color: semantic.glassBorder,
-                    ),
+                    child: Container(width: 2, color: semantic.glassBorder),
                   ),
               ],
             ),
@@ -333,10 +424,14 @@ class _StepRow extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  if (step.isStage)
+                    SizedBox(height: (markerHeight - AppSpacing.lg) / 2),
                   Text(
                     step.title,
                     style: theme.textTheme.bodyMedium?.copyWith(
-                      fontWeight: AppFontWeight.medium,
+                      fontWeight: current
+                          ? AppFontWeight.semiBold
+                          : AppFontWeight.medium,
                     ),
                   ),
                   Text(
