@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:custom_refresh_indicator/custom_refresh_indicator.dart';
 import 'package:flutter/material.dart';
 
+import '../constants/app_assets.dart';
 import '../theme/app_theme.dart';
 
 /// A custom pull-to-refresh indicator that uses the Ghana Black Star during the
@@ -83,6 +84,8 @@ class _GhanaRefreshIndicatorState extends State<GhanaRefreshIndicator> {
     }
   }
 
+  bool _markCached = false;
+
   @override
   void dispose() {
     _controller.dispose();
@@ -91,6 +94,12 @@ class _GhanaRefreshIndicatorState extends State<GhanaRefreshIndicator> {
 
   @override
   Widget build(BuildContext context) {
+    if (!_markCached) {
+      // The mark has to be decoded before the first pull, or it pops in a
+      // frame late on the very first reveal.
+      _markCached = true;
+      precacheImage(const AssetImage(AppAssets.logoApp), context);
+    }
     final reduceMotion = AppMotion.reduceMotion(context);
     final topOffset = widget.topOffset;
 
@@ -141,26 +150,19 @@ class _GhanaRefreshIndicatorState extends State<GhanaRefreshIndicator> {
 
         return Stack(
           children: [
-            // Phase A: The Mascot (Black Star) that pulls down.
+            // Phase A: a dark panel opens in the gap the pull reveals, with
+            // the CivicVoice mark peeking up out of it (Snapchat-style).
             if (showStar)
               Positioned(
                 top: topOffset,
                 left: 0,
                 right: 0,
                 height: _indicatorHeight * pullFraction,
-                child: Center(
-                  child: OverflowBox(
-                    minWidth: 0,
-                    minHeight: 0,
-                    maxWidth: _PullStar.extent,
-                    maxHeight: _PullStar.extent,
-                    child: _PullStar(
-                      progress: pullFraction,
-                      rawValue: controller.value,
-                      armed: controller.isArmed || controller.isSettling,
-                      reduceMotion: reduceMotion,
-                    ),
-                  ),
+                child: _PullPanel(
+                  progress: pullFraction,
+                  rawValue: controller.value,
+                  armed: controller.isArmed || controller.isSettling,
+                  reduceMotion: reduceMotion,
                 ),
               ),
 
@@ -305,21 +307,28 @@ class GhanaPullPhysics extends ScrollPhysics {
   }
 }
 
-/// The Black Star on a Ghana-gold disc that grows with the pull.
+/// The dark panel the pull reveals above the content, with the CivicVoice
+/// mark rising out of its bottom edge.
 ///
-/// Below the threshold the disc is a faint gold wash; once armed it turns
-/// solid gold with a black star, the flag's own center. The armed change is
-/// an implicit tween, so disarming mid-change reverses from wherever it is.
-class _PullStar extends StatelessWidget {
-  const _PullStar({
+/// Dark in both themes, so the gold mark reads the same in light and dark,
+/// as Snapchat's pull shows its ghost on a solid panel. A short pull shows
+/// only the top of the mark; at the threshold the whole mark is out, and
+/// once armed it pops slightly with a gold glow. The mark carries the flag's
+/// Black Star on gold, so it replaces the separate star disc. A thin
+/// red-gold-green stripe runs along the panel's bottom edge, the same three
+/// colors as the loading bar that takes over when the refresh starts.
+class _PullPanel extends StatelessWidget {
+  const _PullPanel({
     required this.progress,
     required this.rawValue,
     required this.armed,
     required this.reduceMotion,
   });
 
-  static const double extent = 44;
-  static const double _starSize = 26;
+  /// Near-black, the same in light and dark.
+  static const Color panelColor = Color(0xFF121212);
+  static const double markSize = 48;
+  static const double _stripe = 3;
 
   final double progress;
   final double rawValue;
@@ -328,12 +337,6 @@ class _PullStar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Plain black reads as a void on a dark background — Ghana Gold keeps
-    // the star clearly a star before the disc fills in dark mode. Once the
-    // disc is solid gold, black is the flag's star in both themes.
-    final restingStar = Theme.of(context).brightness == Brightness.dark
-        ? AppColors.ghanaGold
-        : Colors.black;
     return TweenAnimationBuilder<double>(
       tween: Tween<double>(end: armed ? 1.0 : 0.0),
       duration: reduceMotion
@@ -341,39 +344,87 @@ class _PullStar extends StatelessWidget {
           : AppMotionDuration.fast + const Duration(milliseconds: 40),
       curve: AppMotionCurve.decelerate,
       builder: (context, armedT, _) {
-        final disc = Color.lerp(
-          AppColors.ghanaGold.withValues(alpha: 0.28 * progress),
-          AppColors.ghanaGold,
-          armedT,
-        )!;
-        final star = Color.lerp(restingStar, Colors.black, armedT)!;
-        return Transform.scale(
-          scale: progress,
-          child: SizedBox.square(
-            dimension: extent,
-            child: DecoratedBox(
-              decoration: BoxDecoration(color: disc, shape: BoxShape.circle),
-              child: Center(
-                child: Transform.rotate(
-                  // Raw (unclamped) value on purpose: overpulling past
-                  // armed keeps turning it as tactile feedback. Decorative,
-                  // so reduced motion holds it upright.
-                  angle: reduceMotion ? 0 : rawValue * 2 * math.pi,
-                  // A hand-drawn 5-pointed star, not Icons.star — the
-                  // Material glyph is rounded/generic and doesn't read as the
-                  // flag's Black Star specifically.
-                  child: SizedBox.square(
-                    dimension: _starSize,
-                    child: CustomPaint(painter: _StarPainter(color: star)),
+        // Bottom of the mark measured up from the panel's bottom edge: about
+        // half hidden behind the content at the start of a pull, centered in
+        // the full 80px panel at the threshold.
+        final restingLift =
+            (GhanaRefreshIndicator.indicatorHeight - markSize) / 2;
+        final lift =
+            -markSize * 0.55 + (restingLift + markSize * 0.55) * progress;
+        // A small sway with the finger while pulling; decorative, so reduced
+        // motion holds it still.
+        final sway = reduceMotion
+            ? 0.0
+            : math.sin(rawValue * math.pi * 2) * 0.06;
+        return ClipRect(
+          child: ColoredBox(
+            color: panelColor,
+            child: Stack(
+              clipBehavior: Clip.hardEdge,
+              children: [
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: lift,
+                  child: Center(
+                    child: Transform.rotate(
+                      angle: sway,
+                      child: Transform.scale(
+                        scale: 1 + 0.1 * armedT,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            boxShadow: [
+                              BoxShadow(
+                                color: AppColors.ghanaGold.withValues(
+                                  alpha: 0.45 * armedT,
+                                ),
+                                blurRadius: 18,
+                                spreadRadius: 1,
+                              ),
+                            ],
+                          ),
+                          child: Image.asset(
+                            AppAssets.logoApp,
+                            width: markSize,
+                            height: markSize,
+                            gaplessPlayback: true,
+                            excludeFromSemantics: true,
+                          ),
+                        ),
+                      ),
+                    ),
                   ),
                 ),
-              ),
+                const Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  height: _stripe,
+                  child: _FlagStripe(),
+                ),
+              ],
             ),
           ),
         );
       },
     );
   }
+}
+
+/// The flag's three bands, still: the panel's bottom edge while pulling.
+class _FlagStripe extends StatelessWidget {
+  const _FlagStripe();
+
+  @override
+  Widget build(BuildContext context) => const Row(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Expanded(child: ColoredBox(color: AppColors.ghanaRed)),
+      Expanded(child: ColoredBox(color: AppColors.ghanaGold)),
+      Expanded(child: ColoredBox(color: AppColors.ghanaGreen)),
+    ],
+  );
 }
 
 /// Positions [child] under the pull indicator.
@@ -573,47 +624,4 @@ class _GhanaLinearProgressState extends State<_GhanaLinearProgress>
       },
     );
   }
-}
-
-/// A plain 5-pointed star (tip up), filled solid — CustomPainter instead
-/// of an image asset, so this costs nothing in app size and scales/rotates
-/// cleanly at any size instead of shipping a raster. Black in light mode
-/// (the flag's actual Black Star); Ghana Gold in dark mode, where black
-/// would all but vanish against the background.
-class _StarPainter extends CustomPainter {
-  const _StarPainter({required this.color});
-
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final center = Offset(size.width / 2, size.height / 2);
-    final outerRadius = size.shortestSide / 2;
-    // ~0.4x outer is a bold, simple point — closer to how a small national
-    // Black Star mark actually reads at 36px than a slender golden-ratio
-    // star (~0.38x) that thins out to nearly invisible tips at this size.
-    final innerRadius = outerRadius * 0.4;
-    const points = 5;
-    const angleStep = math.pi / points;
-    final path = Path();
-    for (var i = 0; i < points * 2; i++) {
-      final radius = i.isEven ? outerRadius : innerRadius;
-      final angle = -math.pi / 2 + i * angleStep;
-      final point = Offset(
-        center.dx + radius * math.cos(angle),
-        center.dy + radius * math.sin(angle),
-      );
-      if (i == 0) {
-        path.moveTo(point.dx, point.dy);
-      } else {
-        path.lineTo(point.dx, point.dy);
-      }
-    }
-    path.close();
-    canvas.drawPath(path, Paint()..color = color);
-  }
-
-  @override
-  bool shouldRepaint(covariant _StarPainter oldDelegate) =>
-      color != oldDelegate.color;
 }

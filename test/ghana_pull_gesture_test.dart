@@ -199,22 +199,51 @@ void main() {
     expect(h.refreshes, 0);
   });
 
-  testWidgets('armed disc turns solid Ghana gold', (tester) async {
+  testWidgets('a pull opens the dark panel with the CivicVoice mark', (
+    tester,
+  ) async {
+    final h = _Harness(tester);
+    await h.pump();
+    final g = await h.grab();
+    await h.move(g, 40);
+    await tester.pump();
+    final indicator = find.byType(CustomRefreshIndicator);
+    expect(
+      tester
+          .widgetList<ColoredBox>(
+            find.descendant(of: indicator, matching: find.byType(ColoredBox)),
+          )
+          .any((box) => box.color == const Color(0xFF121212)),
+      isTrue,
+    );
+    expect(
+      find.descendant(of: indicator, matching: find.byType(Image)),
+      findsOneWidget,
+    );
+    await g.up();
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('armed mark glows Ghana gold', (tester) async {
     final h = _Harness(tester);
     await h.pump();
     final g = await h.grab();
     await h.move(g, 260);
     await tester.pump(const Duration(milliseconds: 300));
-    final discs = tester.widgetList<DecoratedBox>(
+    final boxes = tester.widgetList<DecoratedBox>(
       find.descendant(
         of: find.byType(CustomRefreshIndicator),
         matching: find.byType(DecoratedBox),
       ),
     );
     expect(
-      discs.any(
-        (d) => (d.decoration as BoxDecoration?)?.color == AppColors.ghanaGold,
-      ),
+      boxes.any((d) {
+        final shadows = (d.decoration as BoxDecoration?)?.boxShadow;
+        return shadows != null &&
+            shadows.isNotEmpty &&
+            shadows.first.color.a > 0.4 &&
+            shadows.first.color.withValues(alpha: 1) == AppColors.ghanaGold;
+      }),
       isTrue,
     );
     await g.up();
