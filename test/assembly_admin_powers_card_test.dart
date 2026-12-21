@@ -5,10 +5,16 @@ import 'package:flutter_test/flutter_test.dart';
 
 Map<String, dynamic> _data(bool deactivate) => {
   'assemblyAdminPowers': [
-    {'id': 'createStaff', 'label': 'Create staff accounts', 'on': true},
+    {
+      'id': 'createStaff',
+      'title': 'Create staff accounts',
+      'label': 'Create Municipal and Maintenance accounts',
+      'on': true,
+    },
     {
       'id': 'deactivateStaff',
-      'label': 'Switch staff on or off',
+      'title': 'Switch staff on or off',
+      'label': 'Switch local staff accounts on or off',
       'on': deactivate,
     },
   ],
@@ -49,7 +55,8 @@ void main() {
       },
     );
     expect(find.text('Assembly Admin powers'), findsOneWidget);
-    await tester.tap(find.text('Switch staff on or off'));
+    expect(find.text('Switch local staff accounts on or off'), findsOneWidget);
+    await tester.tap(find.byType(Switch).at(1));
     await tester.pumpAndSettle();
     expect(find.text('Type ALLOW to confirm'), findsOneWidget);
     await tester.enterText(find.byType(TextField), 'allow');
@@ -59,10 +66,7 @@ void main() {
     expect(saved, [
       {'deactivateStaff': true},
     ]);
-    final tile = tester.widget<SwitchListTile>(
-      find.widgetWithText(SwitchListTile, 'Switch staff on or off'),
-    );
-    expect(tile.value, isTrue);
+    expect(tester.widget<Switch>(find.byType(Switch).at(1)).value, isTrue);
   });
 
   testWidgets('turning a power off is a plain confirm', (tester) async {
@@ -75,7 +79,7 @@ void main() {
         return {};
       },
     );
-    await tester.tap(find.text('Create staff accounts'));
+    await tester.tap(find.byType(Switch).first);
     await tester.pumpAndSettle();
     expect(find.byType(TextField), findsNothing);
     await tester.tap(find.widgetWithText(FilledButton, 'Turn off'));

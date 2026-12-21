@@ -88,10 +88,14 @@ class SettingsRow extends StatelessWidget {
     required this.trailing,
     this.description,
     this.badge,
+    this.centerTrailing = false,
   });
 
   final String label;
   final Widget trailing;
+
+  /// Keeps a switch vertically centred even when a description wraps.
+  final bool centerTrailing;
   final String? description;
 
   /// Shown inline after [label] — typically a [ComingSoonBadge] for a
@@ -103,7 +107,7 @@ class SettingsRow extends StatelessWidget {
     final textTheme = Theme.of(context).textTheme;
     final colorScheme = Theme.of(context).colorScheme;
     return Row(
-      crossAxisAlignment: description == null
+      crossAxisAlignment: description == null || centerTrailing
           ? CrossAxisAlignment.center
           : CrossAxisAlignment.start,
       children: [
