@@ -6,6 +6,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../services/api_client.dart';
 import '../widgets/maintenance_scaffold.dart';
 import '../widgets/team_status_card.dart';
+import '../../../widgets/stat_cell.dart';
 
 /// One person on the crew's own team (API #17).
 class CrewMember {
@@ -218,6 +219,34 @@ class _TeamScreenState extends State<TeamScreen> {
         ).add(const EdgeInsets.symmetric(horizontal: AppSpacing.md)),
         children: [
           const MaintenanceTeamStatusCard(),
+          KeyedSubtree(
+            key: const ValueKey('crew-team-totals'),
+            child: StatCellGrid(
+              columns: 3,
+              cells: [
+                StatCell(
+                  value: '${team.members.length}',
+                  label: 'Members',
+                  icon: AppIcons.team,
+                  accent: theme.colorScheme.primary,
+                ),
+                StatCell(
+                  value:
+                      '${team.members.where((m) => m.isLead || m.canUpdate).length}',
+                  label: 'Can update',
+                  icon: AppIcons.edit,
+                  accent: AppSemanticColors.of(context).statusAssigned,
+                ),
+                StatCell(
+                  value: '${team.status.openJobs}',
+                  label: 'Open jobs',
+                  icon: AppIcons.task,
+                  accent: AppSemanticColors.of(context).statusInProgress,
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: AppSpacing.lg),
           Text('Members', style: theme.textTheme.titleMedium),
           const SizedBox(height: AppSpacing.xs),
           Text(

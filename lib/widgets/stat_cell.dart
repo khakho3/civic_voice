@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../core/theme/app_theme.dart';
+import 'glass_card.dart';
 
 /// One figure in a stats card, in the Municipal home arrangement every stats
 /// card uses (Franz, Dec 21): big number top left, a tinted rounded-square
@@ -125,5 +126,40 @@ class StatCell extends StatelessWidget {
     );
     if (onTap == null) return labelled;
     return InkWell(onTap: onTap, child: labelled);
+  }
+}
+
+/// Several [StatCell]s in one card, split by thin dividers, two to a row
+/// (or [columns]). Rows are padded out with empty cells.
+class StatCellGrid extends StatelessWidget {
+  const StatCellGrid({super.key, required this.cells, this.columns = 2});
+
+  final List<Widget> cells;
+  final int columns;
+
+  @override
+  Widget build(BuildContext context) {
+    final semantic = AppSemanticColors.of(context);
+    final divider = BorderSide(
+      color: semantic.glassBorder.withValues(
+        alpha: semantic.glassBorder.a * 0.6,
+      ),
+      width: AppDimensions.borderWidthThin,
+    );
+    final padded = [
+      ...cells,
+      for (var i = 0; i < (columns - cells.length % columns) % columns; i++)
+        const SizedBox.shrink(),
+    ];
+    return GlassCard(
+      padding: EdgeInsets.zero,
+      child: Table(
+        border: TableBorder(horizontalInside: divider, verticalInside: divider),
+        children: [
+          for (var i = 0; i < padded.length; i += columns)
+            TableRow(children: padded.sublist(i, i + columns)),
+        ],
+      ),
+    );
   }
 }
