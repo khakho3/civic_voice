@@ -99,6 +99,7 @@ class IncomingReportItem {
     this.completionSubmittedAt,
     this.approvedAt,
     this.sendBackReason,
+    this.sendBackCount = 0,
     this.rejectionCategory,
   });
 
@@ -148,6 +149,9 @@ class IncomingReportItem {
   final DateTime? completionSubmittedAt;
   final DateTime? approvedAt;
   final String? sendBackReason;
+
+  /// How many times a completion was returned to the team for rework.
+  final int sendBackCount;
   final String? rejectionCategory;
 
   final String? maintenanceFailureNotes;
@@ -221,6 +225,9 @@ class IncomingReportItem {
       ),
       approvedAt: DateTime.tryParse(json['approvedAt'] as String? ?? ''),
       sendBackReason: json['sendBackReason'] as String?,
+      sendBackCount: json['sendBackCount'] is int
+          ? (json['sendBackCount'] as int).clamp(0, 1 << 20)
+          : 0,
       rejectionCategory: json['rejectionCategory'] as String?,
       maintenanceFailureNotes: json['maintenanceFailureNotes'] as String?,
       maintenanceFailedAt: DateTime.tryParse(
@@ -296,6 +303,7 @@ class IncomingReportItem {
       sendBackReason: clearSendBack
           ? null
           : sendBackReason ?? this.sendBackReason,
+      sendBackCount: sendBackReason != null ? sendBackCount + 1 : sendBackCount,
       rejectionCategory: rejectionCategory,
       maintenanceFailureNotes: maintenanceFailureNotes,
       maintenanceFailedAt: maintenanceFailedAt,
