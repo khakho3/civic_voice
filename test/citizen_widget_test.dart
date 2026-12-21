@@ -671,20 +671,32 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    final nearbyIssues = find.text('Nearby Issues').first;
     final dashboardScrollable = find.byWidgetPredicate(
       (widget) =>
           widget is Scrollable &&
           widget.physics is AlwaysScrollableScrollPhysics,
     );
     expect(dashboardScrollable, findsOneWidget);
+    // Near you sits above the quick actions for citizens with reports.
+    await tester.scrollUntilVisible(
+      find.text('Nearby Issues'),
+      200,
+      scrollable: find
+          .descendant(
+            of: dashboardScrollable,
+            matching: find.byType(Scrollable),
+            matchRoot: true,
+          )
+          .first,
+    );
+    await tester.drag(dashboardScrollable, const Offset(0, -200));
+    await tester.pumpAndSettle();
+    final nearbyIssues = find.text('Nearby Issues').first;
     final nearbyIssuesAction = find.ancestor(
       of: nearbyIssues,
       matching: find.byType(GestureDetector),
     );
     expect(nearbyIssuesAction, findsOneWidget);
-    await tester.drag(dashboardScrollable, const Offset(0, -400));
-    await tester.pumpAndSettle();
     await tester.tap(nearbyIssuesAction);
     await tester.pumpAndSettle();
 

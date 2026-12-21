@@ -1,0 +1,201 @@
+import 'package:civic_voice/core/theme/app_theme.dart';
+import 'package:civic_voice/features/citizen/models/civic_report.dart';
+import 'package:civic_voice/features/citizen/screens/citizen_dashboard_screen.dart';
+import 'package:civic_voice/features/citizen/services/location_service.dart';
+import 'package:civic_voice/features/citizen/services/report_crud_service.dart';
+import 'package:civic_voice/features/citizen/widgets/near_you_section.dart';
+import 'package:civic_voice/features/citizen/widgets/nearby_seconding_card.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:geolocator/geolocator.dart';
+
+class _Location extends LocationService {
+  const _Location(this.status);
+  final LocationAccessStatus status;
+
+  @override
+  Future<LocationAccessStatus> checkAccessStatus({
+    required bool requestPermission,
+  }) async => status;
+
+  @override
+  Future<LocationAccessResult> requestCurrentPosition() async =>
+      LocationAccessResult(
+        status: status,
+        position: status == LocationAccessStatus.ready
+            ? Position(
+                longitude: -0.2,
+                latitude: 5.6,
+                timestamp: DateTime.now(),
+                accuracy: 5,
+                altitude: 0,
+                altitudeAccuracy: 0,
+                heading: 0,
+                headingAccuracy: 0,
+                speed: 0,
+                speedAccuracy: 0,
+              )
+            : null,
+      );
+}
+
+const _nearby = [
+  NearbySecondingReport(
+    id: 'near-1',
+    reference: 'CV-2026-000101',
+    title: 'Broken streetlight',
+    category: 'Street Lighting',
+    distanceMeters: 80,
+    seconderCount: 2,
+    latitude: 5.6006,
+    longitude: -0.2002,
+  ),
+  NearbySecondingReport(
+    id: 'near-2',
+    reference: 'CV-2026-000102',
+    title: 'Blocked drain',
+    category: 'Drainage',
+    distanceMeters: 210,
+    seconderCount: 0,
+    latitude: 5.5990,
+    longitude: -0.1985,
+  ),
+];
+
+const _ownReport = CivicReport(
+  id: 'own-1',
+  referenceNumber: 'CV-2026-OWN',
+  title: 'Pothole on Ring Road',
+  location: 'Ring Road',
+  timeLabel: 'Today',
+  status: ReportStatus.submitted,
+);
+
+Future<void> _pumpHome(
+  WidgetTester tester, {
+  required LocationAccessStatus status,
+  required List<CivicReport> reports,
+}) async {
+  final crud = ReportCrudService.instance;
+  final previous = crud.reports.value;
+  addTearDown(() => crud.reports.value = previous);
+  crud.reports.value = reports;
+  await tester.pumpWidget(
+    MaterialApp(
+      theme: AppTheme.light,
+      home: CitizenDashboardScreen(
+        locationService: _Location(status),
+        nearbySecondingLoader: (_, _) async => _nearby,
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  testWidgets('Near you takes the big card for citizens with reports', (
+    tester,
+  ) async {
+    await _pumpHome(
+      tester,
+      status: LocationAccessStatus.ready,
+      reports: const [_ownReport],
+    );
+
+    expect(find.text('Near you'), findsOneWidget);
+    expect(find.text('Broken streetlight'), findsOneWidget);
+    expect(find.text('Street Lighting · 80 m · 2 backing'), findsOneWidget);
+    expect(find.text('See all'), findsOneWidget);
+    expect(find.text('Report a Community Issue'), findsNothing);
+    // The single confirm card would repeat what Near you lists.
+    expect(find.byType(NearbySecondingCard), findsNothing);
+  });
+
+  testWidgets('New citizens keep the big report card', (tester) async {
+    await _pumpHome(
+      tester,
+      status: LocationAccessStatus.ready,
+      reports: const [],
+    );
+
+    expect(find.text('Report a Community Issue'), findsOneWidget);
+    expect(find.text('Near you'), findsNothing);
+  });
+
+  testWidgets('Blocked location shows in the card with Open settings', (
+    tester,
+  ) async {
+    await _pumpHome(
+      tester,
+      status: LocationAccessStatus.permissionDeniedForever,
+      reports: const [_ownReport],
+    );
+    // The dashboard's own location dialog opens first; close it.
+    await tester.tap(find.text('Not Now').last, warnIfMissed: false);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Location is blocked'), findsOneWidget);
+    expect(find.text('Open settings'), findsOneWidget);
+    expect(find.text('Broken streetlight'), findsNothing);
+  });
+
+  Widget section(NearYouStatus status, VoidCallback onFix) => MaterialApp(
+    theme: AppTheme.dark,
+    home: Scaffold(
+      body: SingleChildScrollView(
+        child: NearYouSection(
+          status: status,
+          reports: _nearby,
+          onOpen: (_) {},
+          onSeeAll: () {},
+          onFix: onFix,
+        ),
+      ),
+    ),
+  );
+
+  for (final (status, title, action) in [
+    (NearYouStatus.ask, 'Location is off', 'Allow location'),
+    (NearYouStatus.gpsOff, 'Location is off', 'Turn on location'),
+    (NearYouStatus.blocked, 'Location is blocked', 'Open settings'),
+    (NearYouStatus.failed, "We couldn't find you", 'Try again'),
+  ]) {
+    testWidgets('Near you $status keeps the card and its one action', (
+      tester,
+    ) async {
+      var fixed = 0;
+      await tester.pumpWidget(section(status, () => fixed++));
+
+      expect(find.text(title), findsOneWidget);
+      expect(find.text('See all'), findsNothing);
+      await tester.tap(find.text(action));
+      expect(fixed, 1);
+    });
+  }
+
+  testWidgets('Near you fits a small phone at large text', (tester) async {
+    tester.view.physicalSize = const Size(320, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MediaQuery(
+        data: const MediaQueryData(
+          size: Size(320, 900),
+          textScaler: TextScaler.linear(1.3),
+        ),
+        child: section(NearYouStatus.loaded, () {}),
+      ),
+    );
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(
+      MediaQuery(
+        data: const MediaQueryData(
+          size: Size(320, 900),
+          textScaler: TextScaler.linear(1.3),
+        ),
+        child: section(NearYouStatus.blocked, () {}),
+      ),
+    );
+    expect(tester.takeException(), isNull);
+  });
+}

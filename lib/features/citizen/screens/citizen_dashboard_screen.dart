@@ -24,6 +24,7 @@ import '../../../widgets/status_badge.dart';
 import '../widgets/civic_app_chrome.dart';
 import '../widgets/nearby_seconding_card.dart';
 import '../widgets/nearby_reports_sheet.dart';
+import '../widgets/near_you_section.dart';
 import 'citizen_tab_routes.dart';
 import 'report_tracking_screen.dart';
 
@@ -67,6 +68,19 @@ class _CitizenDashboardScreenState extends State<CitizenDashboardScreen>
   NearbySecondingReport? _nearbySecondingReport;
   bool _secondingBusy = false;
   bool _loadingNearbySeconding = false;
+
+  // Home's Near you: every open report nearby (not only the one the
+  // confirm card asks about) and the fix they were found from.
+  NearYouStatus _nearYouStatus = NearYouStatus.loading;
+  List<NearbySecondingReport> _nearbyReports = const [];
+  double? _nearbyOriginLatitude;
+  double? _nearbyOriginLongitude;
+
+  void _setNearYou(NearYouStatus status) {
+    if (mounted && _nearYouStatus != status) {
+      setState(() => _nearYouStatus = status);
+    }
+  }
 
   @override
   void initState() {
@@ -128,6 +142,13 @@ class _CitizenDashboardScreenState extends State<CitizenDashboardScreen>
       );
       if (!mounted) return;
 
+      _setNearYou(switch (status) {
+        LocationAccessStatus.gpsDisabled => NearYouStatus.gpsOff,
+        LocationAccessStatus.permissionDenied => NearYouStatus.ask,
+        LocationAccessStatus.permissionDeniedForever => NearYouStatus.blocked,
+        LocationAccessStatus.unavailable => NearYouStatus.failed,
+        LocationAccessStatus.ready => NearYouStatus.loading,
+      });
       switch (status) {
         case LocationAccessStatus.gpsDisabled:
           _showLocationDialog(
@@ -176,6 +197,7 @@ class _CitizenDashboardScreenState extends State<CitizenDashboardScreen>
     } catch (_) {
       // In tests or unsupported platforms the plugin can be unavailable; keep
       // the dashboard usable instead of blocking the app.
+      _setNearYou(NearYouStatus.failed);
     }
   }
 
@@ -189,20 +211,27 @@ class _CitizenDashboardScreenState extends State<CitizenDashboardScreen>
     try {
       final override = widget.nearbySecondingLoader;
       List<NearbySecondingReport> reports;
+      double originLatitude, originLongitude;
       if (override != null) {
         final location = await widget.locationService.requestCurrentPosition();
         final position = location.position;
         if (location.status != LocationAccessStatus.ready || position == null) {
+          _setNearYou(NearYouStatus.failed);
           return;
         }
         if (!mounted || account != AppCacheService.instance.activeAccountId) {
           return;
         }
         reports = await override(position.latitude, position.longitude);
+        originLatitude = position.latitude;
+        originLongitude = position.longitude;
       } else {
-        reports = await NearbyReportsService(
+        final found = await NearbyReportsService(
           locationService: widget.locationService,
-        ).discover();
+        ).discoverAround();
+        reports = found.reports;
+        originLatitude = found.origin.latitude;
+        originLongitude = found.origin.longitude;
       }
       if (!mounted ||
           account != AppCacheService.instance.activeAccountId ||
@@ -217,13 +246,68 @@ class _CitizenDashboardScreenState extends State<CitizenDashboardScreen>
           break;
         }
       }
-      if (mounted) setState(() => _nearbySecondingReport = next);
+      if (mounted) {
+        setState(() {
+          _nearbySecondingReport = next;
+          _nearbyReports = reports;
+          _nearbyOriginLatitude = originLatitude;
+          _nearbyOriginLongitude = originLongitude;
+          _nearYouStatus = NearYouStatus.loaded;
+        });
+      }
     } catch (_) {
       // Nearby confirmation is optional; location/network failures must never
-      // block or replace the citizen dashboard.
+      // block or replace the citizen dashboard. Near you says so in place.
+      _setNearYou(NearYouStatus.failed);
     } finally {
       _loadingNearbySeconding = false;
     }
+  }
+
+  /// Near you's own action for each location state.
+  void _fixNearYou() {
+    switch (_nearYouStatus) {
+      case NearYouStatus.gpsOff:
+        widget.locationService.openLocationSettings();
+      case NearYouStatus.blocked:
+        widget.locationService.openAppSettings();
+      case NearYouStatus.ask || NearYouStatus.failed:
+        _setNearYou(NearYouStatus.loading);
+        _checkLocationAccess(requestPermission: true);
+      case NearYouStatus.loading || NearYouStatus.loaded:
+        break;
+    }
+  }
+
+  Future<void> _openNearbySheet([NearbySecondingReport? report]) async {
+    final service = NearbyReportsService(
+      locationService: widget.locationService,
+    );
+    await showCivicBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (_) => NearbyReportsSheet(
+        load: service.discover,
+        confirm: service.confirm,
+        initialReportId: report?.id,
+      ),
+    );
+    // A report backed in the sheet drops off the list.
+    if (mounted) unawaited(_loadNearbySeconding());
+  }
+
+  Widget? _nearYouSection() {
+    if (!AppCacheService.instance.nearbySecondingEnabled) return null;
+    return NearYouSection(
+      status: _nearYouStatus,
+      reports: _nearbyReports,
+      originLatitude: _nearbyOriginLatitude,
+      originLongitude: _nearbyOriginLongitude,
+      onOpen: _openNearbySheet,
+      onSeeAll: _openNearbySheet,
+      onFix: _fixNearYou,
+    );
   }
 
   Future<void> _dismissNearbySeconding() async {
@@ -386,6 +470,7 @@ class _CitizenDashboardScreenState extends State<CitizenDashboardScreen>
                             onOpenSettings:
                                 widget.locationService.openAppSettings,
                             nearbySecondingReport: _nearbySecondingReport,
+                            nearYou: _nearYouSection(),
                             secondingBusy: _secondingBusy,
                             onConfirmNearby: _confirmNearbySeconding,
                             onDismissNearby: _dismissNearbySeconding,
@@ -452,11 +537,13 @@ class _DashboardBody extends StatelessWidget {
     required this.onCreateReport,
     required this.onViewReports,
     required this.nearbySecondingReport,
+    this.nearYou,
     required this.secondingBusy,
     required this.onConfirmNearby,
     required this.onDismissNearby,
   });
 
+  final Widget? nearYou;
   final DashboardViewState state;
   final List<CivicReport> reports;
   final String displayName;
@@ -474,6 +561,11 @@ class _DashboardBody extends StatelessWidget {
     final reportState = switch (state) {
       DashboardViewState.content || DashboardViewState.empty =>
         reports.isEmpty ? DashboardViewState.empty : DashboardViewState.content,
+      // Citizens with reports see the location state inside Near you, so
+      // Home stays usable rather than giving way to the permission panel.
+      DashboardViewState.permissionRequired
+          when reports.isNotEmpty && nearYou != null =>
+        DashboardViewState.content,
       _ => state,
     };
 
@@ -485,6 +577,7 @@ class _DashboardBody extends StatelessWidget {
           reports: reports,
           displayName: displayName,
           onViewReports: onViewReports,
+          nearYou: nearYou,
           nearbySecondingReport: nearbySecondingReport,
           secondingBusy: secondingBusy,
           onConfirmNearby: onConfirmNearby,
@@ -585,6 +678,7 @@ class _DashboardContent extends StatelessWidget {
     required this.displayName,
     required this.onViewReports,
     this.actionsDisabled = false,
+    this.nearYou,
     required this.nearbySecondingReport,
     required this.secondingBusy,
     required this.onConfirmNearby,
@@ -595,6 +689,11 @@ class _DashboardContent extends StatelessWidget {
   final String displayName;
   final VoidCallback? onViewReports;
   final bool actionsDisabled;
+
+  /// Citizens with reports see Near you where new citizens see the big
+  /// "Report a Community Issue" card; it also carries the nearby reports, so
+  /// the single confirm card stays away.
+  final Widget? nearYou;
   final NearbySecondingReport? nearbySecondingReport;
   final bool secondingBusy;
   final VoidCallback onConfirmNearby;
@@ -615,13 +714,14 @@ class _DashboardContent extends StatelessWidget {
         final wide = constraints.maxWidth >= citizenHomeSplitWidth;
 
         final hero = <Widget>[
-          _ReportHeroCard(
-            actionsDisabled: actionsDisabled,
-            onReportNow: () => Navigator.of(
-              context,
-            ).push(citizenCreateReportTabRoute(context)),
-            onViewReports: onViewReports,
-          ),
+          nearYou ??
+              _ReportHeroCard(
+                actionsDisabled: actionsDisabled,
+                onReportNow: () => Navigator.of(
+                  context,
+                ).push(citizenCreateReportTabRoute(context)),
+                onViewReports: onViewReports,
+              ),
           const SizedBox(height: AppSpacing.xl),
           if (actionsDisabled) ...[
             const _InlineStateBanner(
@@ -638,7 +738,7 @@ class _DashboardContent extends StatelessWidget {
           _GuestDashboardNotice(),
         ];
         final rest = <Widget>[
-          if (nearbySecondingReport != null) ...[
+          if (nearYou == null && nearbySecondingReport != null) ...[
             NearbySecondingCard(
               report: nearbySecondingReport!,
               busy: secondingBusy,
