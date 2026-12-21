@@ -90,12 +90,17 @@ void main() {
         await tester.pump(const Duration(milliseconds: 600));
         expect(calls, 2);
         final bar = find.byWidgetPredicate(
-          (w) => w.runtimeType.toString() == '_GhanaLinearProgress',
+          (w) => w.runtimeType.toString() == '_PullPanel',
         );
         expect(bar, findsOneWidget);
         expect(tester.getTopLeft(bar).dy, closeTo(barBottom, 0.1));
         expect(tester.element(report), same(element));
-        expect(tester.getRect(report), position);
+        expect(
+          tester.getRect(report),
+          position.shift(
+            const Offset(0, GhanaRefreshIndicator.indicatorHeight),
+          ),
+        );
         expect(find.byType(GhanaLoadingIndicator), findsNothing);
         pending.complete(page);
         await tester.pumpAndSettle();
@@ -154,7 +159,7 @@ void main() {
         await tester.pump(const Duration(milliseconds: 600));
         expect(calls, 2);
         final bar = find.byWidgetPredicate(
-          (w) => w.runtimeType.toString() == '_GhanaLinearProgress',
+          (w) => w.runtimeType.toString() == '_PullPanel',
         );
         expect(
           tester.getTopLeft(bar).dy,
@@ -221,7 +226,7 @@ void main() {
         expect(tester.getSize(find.byType(GhanaLoadingIndicator)).height, 0);
         expect(
           find.byWidgetPredicate(
-            (w) => w.runtimeType.toString() == '_GhanaLinearProgress',
+            (w) => w.runtimeType.toString() == '_PullPanel',
           ),
           findsOneWidget,
         );

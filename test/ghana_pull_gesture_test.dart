@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:civic_voice/core/theme/app_theme.dart';
@@ -199,7 +200,35 @@ void main() {
     expect(h.refreshes, 0);
   });
 
-  testWidgets('a pull opens the dark panel with the CivicVoice mark', (
+  Iterable<CustomPaint> stars(WidgetTester tester) => tester
+      .widgetList<CustomPaint>(
+        find.descendant(
+          of: find.byType(CustomRefreshIndicator),
+          matching: find.byType(CustomPaint),
+        ),
+      )
+      .where((p) => p.painter.runtimeType.toString() == '_StarPainter');
+
+  double starTurn(WidgetTester tester) {
+    final star = find
+        .descendant(
+          of: find.byType(CustomRefreshIndicator),
+          matching: find.byType(CustomPaint),
+        )
+        .evaluate()
+        .firstWhere(
+          (e) =>
+              (e.widget as CustomPaint).painter.runtimeType.toString() ==
+              '_StarPainter',
+        );
+    final turn = star
+        .findAncestorWidgetOfExactType<Transform>()!
+        .transform
+        .getRotation();
+    return math.atan2(turn.entry(1, 0), turn.entry(0, 0));
+  }
+
+  testWidgets('a pull opens the dark panel with the green star, no logo', (
     tester,
   ) async {
     final h = _Harness(tester);
@@ -216,37 +245,88 @@ void main() {
           .any((box) => box.color == const Color(0xFF121212)),
       isTrue,
     );
+    expect(stars(tester), hasLength(1));
     expect(
       find.descendant(of: indicator, matching: find.byType(Image)),
-      findsOneWidget,
+      findsNothing,
     );
     await g.up();
     await tester.pumpAndSettle();
   });
 
-  testWidgets('armed mark glows Ghana gold', (tester) async {
+  testWidgets('the star turns with the finger', (tester) async {
     final h = _Harness(tester);
     await h.pump();
     final g = await h.grab();
-    await h.move(g, 260);
-    await tester.pump(const Duration(milliseconds: 300));
-    final boxes = tester.widgetList<DecoratedBox>(
-      find.descendant(
-        of: find.byType(CustomRefreshIndicator),
-        matching: find.byType(DecoratedBox),
-      ),
-    );
-    expect(
-      boxes.any((d) {
-        final shadows = (d.decoration as BoxDecoration?)?.boxShadow;
-        return shadows != null &&
-            shadows.isNotEmpty &&
-            shadows.first.color.a > 0.4 &&
-            shadows.first.color.withValues(alpha: 1) == AppColors.ghanaGold;
-      }),
-      isTrue,
-    );
+    await h.move(g, 30);
+    final early = starTurn(tester);
+    await h.move(g, 30);
+    final later = starTurn(tester);
+    expect(later.abs(), greaterThan(early.abs()));
     await g.up();
     await tester.pumpAndSettle();
+  });
+
+  testWidgets('panel stays open and the star spins while refreshing, then '
+      'eases back without a snap', (tester) async {
+    final done = Completer<void>();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        home: Scaffold(
+          body: GhanaRefreshIndicator(
+            onRefresh: () => done.future,
+            child: ListView.builder(
+              physics: const AlwaysScrollableScrollPhysics(),
+              itemCount: 60,
+              itemBuilder: (_, i) =>
+                  SizedBox(height: 56, child: Text('Row $i')),
+            ),
+          ),
+        ),
+      ),
+    );
+    final g = await tester.startGesture(
+      tester.getCenter(find.byType(ListView)),
+    );
+    for (var i = 0; i < 20; i++) {
+      await g.moveBy(const Offset(0, 13));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    await g.up();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(const Duration(milliseconds: 16));
+    double offset() => tester
+        .widget<Transform>(find.byKey(const ValueKey('ghana-refresh-content')))
+        .transform
+        .getTranslation()
+        .y;
+    expect(offset(), closeTo(GhanaRefreshIndicator.indicatorHeight, 0.5));
+    final a = starTurn(tester);
+    await tester.pump(const Duration(milliseconds: 300));
+    final b = starTurn(tester);
+    expect(b, isNot(closeTo(a, 1e-3)));
+    // Still fully open while the refresh runs.
+    expect(offset(), closeTo(GhanaRefreshIndicator.indicatorHeight, 0.5));
+
+    done.complete();
+    await tester.pump();
+    final steps = <double>[];
+    for (var i = 0; i < 40; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+      steps.add(offset());
+    }
+    await tester.pumpAndSettle();
+    expect(offset(), 0);
+    // It comes back over several frames, and never jumps more than a third
+    // of the panel in one frame.
+    expect(steps.where((y) => y > 0 && y < 60).length, greaterThan(4));
+    var biggest = 0.0;
+    var last = GhanaRefreshIndicator.indicatorHeight;
+    for (final y in steps) {
+      biggest = math.max(biggest, last - y);
+      last = y;
+    }
+    expect(biggest, lessThan(GhanaRefreshIndicator.indicatorHeight / 3));
   });
 }

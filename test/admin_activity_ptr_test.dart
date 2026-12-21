@@ -14,8 +14,12 @@ import 'package:civic_voice/widgets/search_filter_list.dart';
 import 'package:civic_voice/widgets/civic_filter_chip.dart';
 import 'admin_activity_contract_test.dart' show auditPageFixture;
 
+/// While a refresh runs the dark panel stays open (Snapchat-style), so the
+/// content sits one panel height lower until it eases back.
+const _open = Offset(0, GhanaRefreshIndicator.indicatorHeight);
+
 Finder activityProgressBars() => find.byWidgetPredicate(
-  (widget) => widget.runtimeType.toString() == '_GhanaLinearProgress',
+  (widget) => widget.runtimeType.toString() == '_PullPanel',
 );
 
 Finder activityStars() => find.byWidgetPredicate(
@@ -81,7 +85,7 @@ void main() {
             closeTo(appBarBottom, 0.1),
             reason: 'PTR belongs before search/filter chrome, as on Admin Home',
           );
-          expect(tester.getRect(rail), restingRail);
+          expect(tester.getRect(rail), restingRail.shift(_open));
           expect(tester.element(rail), same(railElement));
           expect(
             tester.element(find.text('Account access updated')),
@@ -127,7 +131,7 @@ void main() {
             )
             .controller;
         expect(controller.isLoading, true);
-        expect(activityStars(), findsNothing);
+        expect(activityStars(), findsOneWidget);
         expect(find.byType(GhanaLoadingIndicator), findsOneWidget);
         expect(find.text('Loading activity'), findsNothing);
         expect(tester.getSize(find.byType(GhanaLoadingIndicator)).height, 0);
@@ -315,7 +319,7 @@ void main() {
         }
         expect(indicator.controller.isLoading, isTrue);
         expect(activityProgressBars(), findsOneWidget);
-        expect(tester.getRect(card), cardRect);
+        expect(tester.getRect(card), cardRect.shift(_open));
         refresh.complete(auditPageFixture());
         await tester.pumpAndSettle();
         expect(tester.getRect(card), cardRect);
@@ -349,9 +353,12 @@ void main() {
           await pullActivity(tester);
           expect(activityProgressBars(), findsOneWidget);
           expect(find.byType(GhanaLoadingIndicator), findsNothing);
-          expect(activityStars(), findsNothing);
+          expect(activityStars(), findsOneWidget);
           expect(find.text('Updating activity…'), findsNothing);
-          expect(tester.getRect(find.text('Account access updated')), cardRect);
+          expect(
+            tester.getRect(find.text('Account access updated')),
+            cardRect.shift(_open),
+          );
           expect(tester.element(find.byType(SearchFilterList)), same(rail));
           expect(
             tester.element(find.text('Account access updated')),
