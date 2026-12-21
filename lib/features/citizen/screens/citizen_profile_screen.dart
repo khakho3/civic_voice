@@ -342,12 +342,8 @@ class _GuestAccountCallout extends StatelessWidget {
               ),
             ),
             const SizedBox(height: AppSpacing.md),
-            FilledButton(
-              onPressed: onRegister,
-              child: const Text('Create Account'),
-            ),
+            // Main action last: Create Account sits at the bottom.
             if (onLogIn != null) ...[
-              const SizedBox(height: AppSpacing.xs),
               TextButton(
                 onPressed: onLogIn,
                 child: const Text('I already have an account'),
@@ -360,7 +356,12 @@ class _GuestAccountCallout extends StatelessWidget {
                   color: colorScheme.onSurfaceVariant,
                 ),
               ),
+              const SizedBox(height: AppSpacing.sm),
             ],
+            FilledButton(
+              onPressed: onRegister,
+              child: const Text('Create Account'),
+            ),
           ],
         ),
       ),

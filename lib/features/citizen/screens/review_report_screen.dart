@@ -713,6 +713,11 @@ class _SubmitCard extends StatelessWidget {
             style: theme.textTheme.bodyMedium,
           ),
           const SizedBox(height: AppSpacing.lg),
+          OutlinedButton(
+            onPressed: submitting ? null : onBack,
+            child: Text(pending ? 'My Reports' : 'Back to Photos'),
+          ),
+          const SizedBox(height: AppSpacing.sm),
           FilledButton(
             onPressed: submitting || paused ? null : onSubmit,
             child: BusyLabel(
@@ -727,11 +732,6 @@ class _SubmitCard extends StatelessWidget {
                 ],
               ),
             ),
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          OutlinedButton(
-            onPressed: submitting ? null : onBack,
-            child: Text(pending ? 'My Reports' : 'Back to Photos'),
           ),
         ],
       ),

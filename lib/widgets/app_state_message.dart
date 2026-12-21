@@ -86,8 +86,24 @@ class AppStateMessage extends StatelessWidget {
           const SizedBox(height: AppSpacing.sm),
           details!,
         ],
-        if (primaryActionLabel != null) ...[
+        // Main action last: at the bottom of the stack (Franz, Dec 21).
+        if (secondaryActionLabel != null) ...[
           const SizedBox(height: AppSpacing.lg),
+          SizedBox(
+            width: double.infinity,
+            child: AsyncActionButton(
+              label: secondaryActionLabel!,
+              kind: AsyncActionKind.outlined,
+              onPressed: onSecondaryAction,
+            ),
+          ),
+        ],
+        if (primaryActionLabel != null) ...[
+          SizedBox(
+            height: secondaryActionLabel != null
+                ? AppSpacing.sm
+                : AppSpacing.lg,
+          ),
           SizedBox(
             width: double.infinity,
             child: AsyncActionButton(
@@ -99,17 +115,6 @@ class AppStateMessage extends StatelessWidget {
                       foregroundColor: semantic.onFillFor(primaryActionColor!),
                     ),
               onPressed: onPrimaryAction,
-            ),
-          ),
-        ],
-        if (secondaryActionLabel != null) ...[
-          const SizedBox(height: AppSpacing.sm),
-          SizedBox(
-            width: double.infinity,
-            child: AsyncActionButton(
-              label: secondaryActionLabel!,
-              kind: AsyncActionKind.outlined,
-              onPressed: onSecondaryAction,
             ),
           ),
         ],

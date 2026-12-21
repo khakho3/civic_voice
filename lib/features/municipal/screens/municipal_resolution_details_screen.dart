@@ -555,21 +555,21 @@ class _ActionBar extends StatelessWidget {
         children: [
           SizedBox(
             width: double.infinity,
-            child: FilledButton.icon(
-              onPressed: () => _shareSummary(context),
-              icon: const Icon(AppIcons.share, size: AppIconSize.sm + 2),
-              label: const Text('Share Summary'),
-            ),
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          SizedBox(
-            width: double.infinity,
             child: OutlinedButton(
               onPressed: null,
               child: const Tooltip(
                 message: 'Archiving is not available in this release.',
                 child: Text('Archive Report'),
               ),
+            ),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton.icon(
+              onPressed: () => _shareSummary(context),
+              icon: const Icon(AppIcons.share, size: AppIconSize.sm + 2),
+              label: const Text('Share Summary'),
             ),
           ),
         ],

@@ -143,30 +143,10 @@ class _ReportDuplicatesSheetState extends State<ReportDuplicatesSheet> {
                         Wrap(
                           spacing: AppSpacing.sm,
                           runSpacing: AppSpacing.xs,
+                          alignment: WrapAlignment.end,
                           crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
-                            if (item.ownedByMe)
-                              OutlinedButton(
-                                style: _dense,
-                                onPressed: _busy
-                                    ? null
-                                    : () => Navigator.of(context).pop(
-                                        DuplicateDecision(
-                                          DuplicateChoice.ownReport,
-                                          item,
-                                        ),
-                                      ),
-                                child: const Text('View my report'),
-                              )
-                            else if (item.canSecond)
-                              FilledButton(
-                                style: _dense,
-                                onPressed: _busy || _uncertain
-                                    ? null
-                                    : () => _second(item),
-                                child: const Text('Same issue'),
-                              )
-                            else
+                            if (!item.ownedByMe && !item.canSecond)
                               Text(
                                 item.resolvedAt != null
                                     ? 'Back again? Report it below.'
@@ -192,6 +172,27 @@ class _ReportDuplicatesSheetState extends State<ReportDuplicatesSheet> {
                                     : 'View on map',
                               ),
                             ),
+                            if (item.ownedByMe)
+                              OutlinedButton(
+                                style: _dense,
+                                onPressed: _busy
+                                    ? null
+                                    : () => Navigator.of(context).pop(
+                                        DuplicateDecision(
+                                          DuplicateChoice.ownReport,
+                                          item,
+                                        ),
+                                      ),
+                                child: const Text('View my report'),
+                              )
+                            else if (item.canSecond)
+                              FilledButton(
+                                style: _dense,
+                                onPressed: _busy || _uncertain
+                                    ? null
+                                    : () => _second(item),
+                                child: const Text('Same issue'),
+                              ),
                           ],
                         ),
                         if (_map == item.report.id) ...[
@@ -256,6 +257,10 @@ class _ReportDuplicatesSheetState extends State<ReportDuplicatesSheet> {
                 ),
               ),
             const SizedBox(height: AppSpacing.xs),
+            TextButton(
+              onPressed: _busy ? null : () => Navigator.of(context).pop(),
+              child: const Text('Back to my draft'),
+            ),
             OutlinedButton(
               onPressed: _busy || widget.newReportsPaused
                   ? null
@@ -267,10 +272,6 @@ class _ReportDuplicatesSheetState extends State<ReportDuplicatesSheet> {
                 busyLabel: 'Checking confirmation',
                 child: const Text('Mine is a different issue'),
               ),
-            ),
-            TextButton(
-              onPressed: _busy ? null : () => Navigator.of(context).pop(),
-              child: const Text('Back to my draft'),
             ),
           ],
         ),

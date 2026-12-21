@@ -38,17 +38,16 @@ class ReportSubmittedScreen extends StatefulWidget {
 
 class _ReportSubmittedScreenState extends State<ReportSubmittedScreen> {
   void _returnToDashboard() {
-    Navigator.of(context).pushAndRemoveUntil(
-      citizenDashboardTabRoute(context),
-      (route) => false,
-    );
+    Navigator.of(
+      context,
+    ).pushAndRemoveUntil(citizenDashboardTabRoute(context), (route) => false);
   }
 
   void _openReports() {
     if (widget.returnToReports) {
-      Navigator.of(context).popUntil(
-        (route) => route.settings.name == '/citizen/reports',
-      );
+      Navigator.of(
+        context,
+      ).popUntil((route) => route.settings.name == '/citizen/reports');
       return;
     }
     Navigator.of(context).pushAndRemoveUntil(
@@ -104,8 +103,8 @@ class _ReportSubmittedScreenState extends State<ReportSubmittedScreen> {
                 ),
                 if (hasConfirmedSubmission &&
                     (widget.hasMunicipalCoverage == false ||
-                    (widget.reportId != null &&
-                        widget.hasMunicipalCoverage == null))) ...[
+                        (widget.reportId != null &&
+                            widget.hasMunicipalCoverage == null))) ...[
                   const SizedBox(height: AppSpacing.md),
                   PendingCoverageNotice(
                     coverageUnknown: widget.hasMunicipalCoverage == null,
@@ -115,15 +114,17 @@ class _ReportSubmittedScreenState extends State<ReportSubmittedScreen> {
                 if (hasConfirmedSubmission) const _NextInfoCard(),
                 const SizedBox(height: AppSpacing.lg),
                 _ActionCard(
-                  onTrack: hasConfirmedSubmission ? () {
-                    Navigator.of(context).pushReplacement(
-                      MaterialPageRoute<void>(
-                        builder: (_) => ReportTrackingScreen(
-                          reportId: widget.reportId!,
-                        ),
-                      ),
-                    );
-                  } : null,
+                  onTrack: hasConfirmedSubmission
+                      ? () {
+                          Navigator.of(context).pushReplacement(
+                            MaterialPageRoute<void>(
+                              builder: (_) => ReportTrackingScreen(
+                                reportId: widget.reportId!,
+                              ),
+                            ),
+                          );
+                        }
+                      : null,
                   onDashboard: _returnToDashboard,
                   onAnother: _submitAnother,
                 ),
@@ -379,21 +380,22 @@ class _ActionCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (onTrack != null) ...[
-            FilledButton(
-              onPressed: onTrack!,
-              child: const Text('Track My Report'),
-            ),
-            const SizedBox(height: AppSpacing.sm),
-          ],
-          OutlinedButton(
-            onPressed: onDashboard,
-            child: const Text('Return to Dashboard'),
-          ),
+          // Main action last: at the bottom of the stack (Franz, Dec 21).
           TextButton(
             onPressed: onAnother,
             child: const Text('Submit Another Report'),
           ),
+          OutlinedButton(
+            onPressed: onDashboard,
+            child: const Text('Return to Dashboard'),
+          ),
+          if (onTrack != null) ...[
+            const SizedBox(height: AppSpacing.sm),
+            FilledButton(
+              onPressed: onTrack!,
+              child: const Text('Track My Report'),
+            ),
+          ],
         ],
       ),
     );
