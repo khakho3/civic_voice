@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 
+import '../../../widgets/stat_cell.dart';
+
 import '../../../utils/civic_date.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../widgets/app_state_message.dart';
@@ -319,6 +321,9 @@ class _AdminOverviewScreenState extends State<AdminOverviewScreen>
                                             'Total users',
                                             data.totalUsers,
                                             widget.onUsers,
+                                            icon: AppIcons.team,
+                                            accent: (c) =>
+                                                Theme.of(c).colorScheme.primary,
                                             detail:
                                                 'Registered accounts in your scope',
                                           ),
@@ -328,6 +333,10 @@ class _AdminOverviewScreenState extends State<AdminOverviewScreen>
                                             'Active roles',
                                             data.activeRoles,
                                             widget.onUsers,
+                                            icon: AppIcons.roleManagement,
+                                            accent: (c) => AppSemanticColors.of(
+                                              c,
+                                            ).statusAssigned,
                                             detail:
                                                 'Among active registered accounts',
                                           ),
@@ -343,6 +352,10 @@ class _AdminOverviewScreenState extends State<AdminOverviewScreen>
                                             'Audit events',
                                             data.auditEvents24h,
                                             widget.onActivity,
+                                            icon: AppIcons.activityLog,
+                                            accent: (c) => AppSemanticColors.of(
+                                              c,
+                                            ).statusInProgress,
                                             detail: 'Last 24 hours',
                                           ),
                                         ),
@@ -351,6 +364,10 @@ class _AdminOverviewScreenState extends State<AdminOverviewScreen>
                                             'Open alerts',
                                             data.openAlerts,
                                             widget.onAlerts,
+                                            icon: AppIcons.warning,
+                                            accent: (c) => AppSemanticColors.of(
+                                              c,
+                                            ).statusUnderReview,
                                             warning: true,
                                             detail:
                                                 'Includes acknowledged · excludes resolved',
@@ -528,57 +545,25 @@ class _Metric extends StatelessWidget {
     this.value,
     this.onTap, {
     required this.detail,
+    required this.icon,
+    required this.accent,
     this.warning = false,
   });
   final String label, detail;
   final int value;
   final VoidCallback onTap;
+  final IconData icon;
+  final Color Function(BuildContext) accent;
   final bool warning;
   @override
-  Widget build(BuildContext context) => InkWell(
+  Widget build(BuildContext context) => StatCell(
+    value: '$value',
+    label: label,
+    note: detail,
+    icon: icon,
+    accent: accent(context),
     onTap: onTap,
-    child: Padding(
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.md,
-        vertical: AppSpacing.lg,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            label,
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              fontSize: 14,
-              letterSpacing: 0,
-              height: 1.2,
-              fontWeight: FontWeight.w500,
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
-            ),
-          ),
-          const SizedBox(height: AppSpacing.xs),
-          Text(
-            '$value',
-            style: Theme.of(context).textTheme.headlineLarge?.copyWith(
-              fontSize: 32,
-              letterSpacing: 0,
-              height: 1.4,
-              fontWeight: FontWeight.w600,
-              color: warning ? AppSemanticColors.of(context).warningText : null,
-            ),
-          ),
-          const SizedBox(height: AppSpacing.xs),
-          Text(
-            detail,
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              fontSize: 12,
-              letterSpacing: 0,
-              height: 1.5,
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
-            ),
-          ),
-        ],
-      ),
-    ),
+    valueColor: warning ? AppSemanticColors.of(context).warningText : null,
   );
 }
 
