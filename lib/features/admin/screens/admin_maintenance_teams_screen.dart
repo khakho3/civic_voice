@@ -1003,6 +1003,7 @@ class _TeamDetailsBody extends StatelessWidget {
                             '${team.name} will be removed from maintenance team management.',
                         confirmLabel: 'Delete',
                         destructive: true,
+                        confirmWord: 'DELETE',
                       );
                       if (!confirmed || !context.mounted) return;
                       try {
