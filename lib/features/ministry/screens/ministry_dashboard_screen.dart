@@ -397,7 +397,7 @@ class _StatsGrid extends StatelessWidget {
         value: _formatCount(stats.openWork),
       ),
       StatTile(
-        icon: AppIcons.success,
+        icon: AppIcons.statusResolved,
         iconColor: AppColors.statusResolved,
         label: 'Resolved',
         value: _formatCount(stats.resolved),

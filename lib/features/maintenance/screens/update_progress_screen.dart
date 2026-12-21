@@ -555,7 +555,7 @@ class _UpdateProgressForm extends StatelessWidget {
       const SizedBox(height: AppSpacing.sm),
       _StatusOption(
         label: 'In Progress',
-        icon: AppIcons.activityPulse,
+        icon: AppIcons.statusInProgress,
         color: AppColors.statusInProgress,
         selected: selectedStatus == MaintenanceTaskStatus.inProgress,
         onTap: onStatusChanged == null
@@ -671,8 +671,24 @@ class _UpdateProgressForm extends StatelessWidget {
         ],
       ],
     ];
+    // Main action last, as on web: Discard Draft, then Save / Submit.
     final actions = <Widget>[
       const SizedBox(height: AppSpacing.xl),
+      if (validationError != null) ...[
+        TextButton(
+          onPressed: submitting ? null : onRefresh,
+          child: const Text('Refresh task'),
+        ),
+        const SizedBox(height: AppSpacing.sm),
+      ],
+      SizedBox(
+        width: double.infinity,
+        child: TextButton(
+          onPressed: onDiscard,
+          child: const Text('Discard Draft'),
+        ),
+      ),
+      const SizedBox(height: AppSpacing.sm),
       SizedBox(
         width: double.infinity,
         child: FilledButton(
@@ -688,21 +704,6 @@ class _UpdateProgressForm extends StatelessWidget {
                   : 'Save Update',
             ),
           ),
-        ),
-      ),
-      if (validationError != null) ...[
-        const SizedBox(height: AppSpacing.sm),
-        TextButton(
-          onPressed: submitting ? null : onRefresh,
-          child: const Text('Refresh task'),
-        ),
-      ],
-      const SizedBox(height: AppSpacing.sm),
-      SizedBox(
-        width: double.infinity,
-        child: TextButton(
-          onPressed: onDiscard,
-          child: const Text('Discard Draft'),
         ),
       ),
     ];

@@ -509,7 +509,7 @@ class _ReportsStatsRow extends StatelessWidget {
           const SizedBox(width: AppSpacing.sm),
           tile(
             DashboardStatCard(
-              icon: AppIcons.activityPulse,
+              icon: AppIcons.statusInProgress,
               label: 'Active',
               value: '$activeCount',
               accentColor: semantic.statusInProgress,
