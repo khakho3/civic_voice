@@ -296,7 +296,7 @@ class _NavItem extends StatelessWidget {
       borderRadius: BorderRadius.circular(999),
       onTap: onTap,
       child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+        padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
@@ -316,12 +316,16 @@ class _NavItem extends StatelessWidget {
                         ),
                         child: Icon(
                           tab.icon,
-                          size: AppIconSize.md,
+                          size: AppIconSize.standard,
                           color: foreground,
                         ),
                       ),
                     )
-                  : Icon(tab.icon, size: AppIconSize.md, color: foreground),
+                  : Icon(
+                      tab.icon,
+                      size: AppIconSize.standard,
+                      color: foreground,
+                    ),
             ),
             const SizedBox(height: AppSpacing.xs),
             Text(

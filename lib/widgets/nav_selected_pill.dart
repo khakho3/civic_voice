@@ -30,6 +30,10 @@ class NavPillIcon extends StatefulWidget {
 
   static const duration = Duration(milliseconds: 240);
 
+  /// The selected pill's size, the same as web's (48 + 8 by 32).
+  static const double pillWidth = 56;
+  static const double pillHeight = 32;
+
   // The bar's last switch, shared by every bar instance.
   static Object? _current;
   static Object? _previous;
@@ -103,20 +107,25 @@ class _NavPillIconState extends State<NavPillIcon>
       alignment: Alignment.center,
       clipBehavior: Clip.none,
       children: [
+        // Same pill as web's bottom nav: 56 x 32, centred on the icon.
         Positioned.fill(
-          left: -20,
-          right: -20,
-          top: -4,
-          bottom: -4,
-          child: Opacity(
-            opacity: (open * 2).clamp(0.0, 1.0),
-            child: Transform(
-              alignment: Alignment.center,
-              transform: Matrix4.diagonal3Values(0.3 + 0.7 * open, 1, 1),
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: surface,
-                  borderRadius: BorderRadius.circular(999),
+          child: Center(
+            child: OverflowBox(
+              minWidth: NavPillIcon.pillWidth,
+              maxWidth: NavPillIcon.pillWidth,
+              minHeight: NavPillIcon.pillHeight,
+              maxHeight: NavPillIcon.pillHeight,
+              child: Opacity(
+                opacity: (open * 2).clamp(0.0, 1.0),
+                child: Transform(
+                  alignment: Alignment.center,
+                  transform: Matrix4.diagonal3Values(0.3 + 0.7 * open, 1, 1),
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: surface,
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                  ),
                 ),
               ),
             ),
