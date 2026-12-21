@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../widgets/civic_filter_chip.dart';
 
 import '../../../widgets/search_filter_list.dart';
+import '../../../widgets/dashboard_stat_card.dart';
 import '../../../widgets/focused_search.dart';
 
 import '../../../core/theme/app_theme.dart';
@@ -20,7 +21,11 @@ enum _ReportFilter {
   underReview('Under Review'),
   inProgress('In Progress'),
   resolved('Resolved'),
-  rejected('Rejected');
+  rejected('Rejected'),
+
+  /// Set by the Active total, not a chip: open reports (not resolved or
+  /// rejected).
+  active('Active');
 
   const _ReportFilter(this.label);
 
@@ -31,6 +36,12 @@ enum _ReportFilter {
 /// same threshold as the other Flutter split screens.
 @visibleForTesting
 const double citizenReportsSplitWidth = 880;
+
+/// Height of each My Reports total at 1x text: the icon badge and padding
+/// stay fixed, the number and label grow with the text size.
+@visibleForTesting
+const double citizenReportsStatHeight = 116;
+const double _statFixedHeight = 60;
 
 class CitizenReportsScreen extends StatefulWidget {
   const CitizenReportsScreen({super.key});
@@ -77,6 +88,9 @@ class _CitizenReportsScreenState extends State<CitizenReportsScreen> {
               report.status == ReportStatus.submitted,
         _ReportFilter.resolved => report.status == ReportStatus.resolved,
         _ReportFilter.rejected => report.status == ReportStatus.rejected,
+        _ReportFilter.active =>
+          report.status != ReportStatus.resolved &&
+              report.status != ReportStatus.rejected,
       };
 
       if (!matchesFilter) return false;
@@ -181,6 +195,12 @@ class _CitizenReportsScreenState extends State<CitizenReportsScreen> {
                                       ),
                               ),
                           ],
+                          intro: _ReportsStatsRow(
+                            reports: reports,
+                            filter: _filter,
+                            onFilter: (filter) =>
+                                setState(() => _filter = filter),
+                          ),
                           filters: _ReportFilterBar(
                             selected: _filter,
                             onSelected: (filter) =>
@@ -199,10 +219,6 @@ class _CitizenReportsScreenState extends State<CitizenReportsScreen> {
                             chromeInset.bottom + AppSpacing.xl,
                           ),
                           children: [
-                            const _ReportsIntro(),
-                            const SizedBox(height: AppSpacing.lg),
-                            _ReportsStatsRow(reports: reports),
-                            const SizedBox(height: AppSpacing.lg),
                             if (reports.isEmpty)
                               _ReportsEmptyState(
                                 onCreateReport: _openCreateReport,
@@ -297,7 +313,9 @@ class _ReportFilterBar extends StatelessWidget {
         scrollDirection: Axis.horizontal,
         child: Row(
           children: [
-            for (final filter in _ReportFilter.values) ...[
+            for (final filter in _ReportFilter.values.where(
+              (filter) => filter != _ReportFilter.active,
+            )) ...[
               CivicFilterChip(
                 selected: selected == filter,
                 onTap: () => onSelected(filter),
@@ -447,41 +465,23 @@ class _ReportHistoryCard extends StatelessWidget {
   }
 }
 
-class _ReportsIntro extends StatelessWidget {
-  const _ReportsIntro();
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          'Your reports',
-          style: theme.textTheme.headlineSmall?.copyWith(
-            fontWeight: AppFontWeight.bold,
-          ),
-        ),
-        const SizedBox(height: AppSpacing.xs),
-        Text(
-          'Only reports submitted from your citizen account are shown.',
-          style: theme.textTheme.bodySmall?.copyWith(
-            color: theme.colorScheme.secondary,
-          ),
-        ),
-      ],
-    );
-  }
-}
-
+/// My Reports totals in the Maintenance home arrangement (icon, number,
+/// label). Each tile also filters the list: Submitted shows everything,
+/// Active and Resolved narrow it, and tapping them again clears it.
 class _ReportsStatsRow extends StatelessWidget {
-  const _ReportsStatsRow({required this.reports});
+  const _ReportsStatsRow({
+    required this.reports,
+    required this.filter,
+    required this.onFilter,
+  });
 
   final List<CivicReport> reports;
+  final _ReportFilter filter;
+  final ValueChanged<_ReportFilter> onFilter;
 
   @override
   Widget build(BuildContext context) {
+    final semantic = AppSemanticColors.of(context);
     final resolvedCount = reports
         .where((report) => report.status == ReportStatus.resolved)
         .length;
@@ -492,87 +492,54 @@ class _ReportsStatsRow extends StatelessWidget {
               report.status != ReportStatus.rejected,
         )
         .length;
+    void toggle(_ReportFilter value) =>
+        onFilter(filter == value ? _ReportFilter.all : value);
+
+    final height =
+        _statFixedHeight +
+        MediaQuery.textScalerOf(
+          context,
+        ).scale(citizenReportsStatHeight - _statFixedHeight);
+    Widget tile(Widget child) => Expanded(
+      child: SizedBox(height: height, child: child),
+    );
 
     return Row(
+      key: const ValueKey('citizen-reports-totals'),
       children: [
-        Expanded(
-          child: _ReportsStatCard(
-            label: 'REPORTS',
-            value: reports.length.toString(),
-            subtitle: 'Submitted',
+        tile(
+          DashboardStatCard(
+            icon: AppIcons.report,
+            label: 'Submitted',
+            value: '${reports.length}',
+            accentColor: Theme.of(context).colorScheme.primary,
+            selected: filter == _ReportFilter.all,
+            onTap: () => onFilter(_ReportFilter.all),
           ),
         ),
         const SizedBox(width: AppSpacing.sm),
-        Expanded(
-          child: _ReportsStatCard(
-            label: 'RESOLVED',
-            value: resolvedCount.toString(),
-            subtitle: 'Closed',
+        tile(
+          DashboardStatCard(
+            icon: AppIcons.activityPulse,
+            label: 'Active',
+            value: '$activeCount',
+            accentColor: semantic.statusInProgress,
+            selected: filter == _ReportFilter.active,
+            onTap: () => toggle(_ReportFilter.active),
           ),
         ),
         const SizedBox(width: AppSpacing.sm),
-        Expanded(
-          child: _ReportsStatCard(
-            label: 'ACTIVE',
-            value: activeCount.toString(),
-            subtitle: 'In progress',
+        tile(
+          DashboardStatCard(
+            icon: AppIcons.statusResolved,
+            label: 'Resolved',
+            value: '$resolvedCount',
+            accentColor: semantic.success,
+            selected: filter == _ReportFilter.resolved,
+            onTap: () => toggle(_ReportFilter.resolved),
           ),
         ),
       ],
-    );
-  }
-}
-
-class _ReportsStatCard extends StatelessWidget {
-  const _ReportsStatCard({
-    required this.label,
-    required this.value,
-    required this.subtitle,
-  });
-
-  final String label;
-  final String value;
-  final String subtitle;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-
-    return CivicGlassCard(
-      padding: const EdgeInsets.all(AppSpacing.md),
-      borderRadius: AppRadius.allLg,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: theme.textTheme.labelSmall?.copyWith(
-              color: theme.colorScheme.secondary,
-              fontWeight: AppFontWeight.bold,
-            ),
-          ),
-          const SizedBox(height: AppSpacing.xs),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
-            child: Text(
-              value,
-              style: theme.textTheme.headlineSmall?.copyWith(
-                fontWeight: AppFontWeight.bold,
-              ),
-            ),
-          ),
-          Text(
-            subtitle,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: theme.textTheme.labelSmall,
-          ),
-        ],
-      ),
     );
   }
 }

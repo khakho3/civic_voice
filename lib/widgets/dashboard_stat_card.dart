@@ -11,6 +11,8 @@ class DashboardStatCard extends StatelessWidget {
     required this.label,
     required this.value,
     required this.accentColor,
+    this.onTap,
+    this.selected = false,
   });
 
   final IconData icon;
@@ -18,11 +20,21 @@ class DashboardStatCard extends StatelessWidget {
   final String value;
   final Color accentColor;
 
+  /// When set the card is a toggle: it filters the list under it, and
+  /// [selected] draws the gold outline and reports the state to screen
+  /// readers.
+  final VoidCallback? onTap;
+  final bool selected;
+
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
-    return GlassCard(
+    final card = GlassCard(
       padding: const EdgeInsets.all(AppSpacing.sm),
+      onTap: onTap,
+      border: selected
+          ? Border.all(color: Theme.of(context).colorScheme.primary, width: 2)
+          : null,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -56,6 +68,14 @@ class DashboardStatCard extends StatelessWidget {
           ),
         ],
       ),
+    );
+    if (onTap == null) return card;
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: '$label, $value',
+      excludeSemantics: true,
+      child: card,
     );
   }
 }
