@@ -297,7 +297,8 @@ class GhanaPullPhysics extends ScrollPhysics {
 /// Dark in both themes, like Snapchat's solid pull panel. The star grows in
 /// with the pull and turns with the finger; once armed it settles at full
 /// size, and while the refresh runs it keeps turning on its own. A thin
-/// red-gold-green stripe runs along the panel's bottom edge.
+/// red-gold-green stripe fades in along the panel's bottom edge once the
+/// pull is let go.
 class _PullPanel extends StatelessWidget {
   const _PullPanel({
     required this.progress,
@@ -353,12 +354,23 @@ class _PullPanel extends StatelessWidget {
                 ),
               ),
             ),
-            const Positioned(
+            // The flag stripe is the after effect: hidden while the finger
+            // pulls, it fades in once the pull is let go and stays through
+            // the refresh and the slide back.
+            Positioned(
               left: 0,
               right: 0,
               bottom: 0,
               height: _stripe,
-              child: _FlagStripe(),
+              child: AnimatedOpacity(
+                key: const ValueKey('ghana-refresh-stripe'),
+                opacity: spinning ? 1 : 0,
+                duration: reduceMotion
+                    ? Duration.zero
+                    : const Duration(milliseconds: 200),
+                curve: Curves.easeOut,
+                child: const _FlagStripe(),
+              ),
             ),
           ],
         ),

@@ -246,6 +246,15 @@ void main() {
       isTrue,
     );
     expect(stars(tester), hasLength(1));
+    // The flag stripe waits for the release.
+    expect(
+      tester
+          .widget<AnimatedOpacity>(
+            find.byKey(const ValueKey('ghana-refresh-stripe')),
+          )
+          .opacity,
+      0,
+    );
     expect(
       find.descendant(of: indicator, matching: find.byType(Image)),
       findsNothing,
@@ -302,6 +311,15 @@ void main() {
         .getTranslation()
         .y;
     expect(offset(), closeTo(GhanaRefreshIndicator.indicatorHeight, 0.5));
+    // Released: the flag stripe is showing.
+    expect(
+      tester
+          .widget<AnimatedOpacity>(
+            find.byKey(const ValueKey('ghana-refresh-stripe')),
+          )
+          .opacity,
+      1,
+    );
     final a = starTurn(tester);
     await tester.pump(const Duration(milliseconds: 300));
     final b = starTurn(tester);
