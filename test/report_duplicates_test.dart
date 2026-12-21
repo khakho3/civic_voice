@@ -103,7 +103,7 @@ void main() {
   for (final mutation in <String, Object?>{
     'canSecond': 'yes',
     'latitude': double.nan,
-    'distanceMeters': 101,
+    'distanceMeters': 201,
     'status': 'RESOLVED',
     'publicReference': '',
   }.entries) {
@@ -121,6 +121,28 @@ void main() {
       },
     );
   }
+  test(
+    'API #20: matches up to 200 m and recently fixed reports are kept, rejected ones never',
+    () {
+      final far = ReportDuplicateCandidate.fromApi({
+        ...candidate(),
+        'distanceMeters': 180,
+      });
+      expect(far.report.distanceMeters, 180);
+      final fixed = ReportDuplicateCandidate.fromApi({
+        ...candidate(status: 'RESOLVED', eligible: false),
+        'resolvedAt': '2026-12-12T09:00:00.000Z',
+      });
+      expect(fixed.resolvedAt, DateTime.utc(2026, 12, 12, 9).toLocal());
+      expect(fixed.canSecond, isFalse);
+      expect(
+        () => ReportDuplicateCandidate.fromApi(
+          candidate(status: 'REJECTED', eligible: false),
+        ),
+        throwsFormatException,
+      );
+    },
+  );
   test(
     'own, already-seconded and work-started reports cannot claim eligibility',
     () {
@@ -249,12 +271,12 @@ void main() {
         expect(find.byType(ReportDuplicatesSheet), findsOneWidget);
         expect(find.byType(PhotoUploadScreen), findsNothing);
         if (second) {
-          await tester.tap(find.text('This is the same issue'));
+          await tester.tap(find.text('Same issue'));
           await tester.pump();
           await tester.pump(const Duration(milliseconds: 300));
-          await tester.tap(find.text('Confirm existing issue'));
+          await tester.tap(find.text('Confirm'));
         } else {
-          await tester.tap(find.text('Report a different issue'));
+          await tester.tap(find.text('Mine is a different issue'));
         }
         await tester.pumpAndSettle();
         await tester.pump(const Duration(milliseconds: 500));
@@ -318,11 +340,11 @@ void main() {
         result: (value) => result = value,
       );
       expect(
-        find.text('You have already confirmed this report.'),
+        find.text('You already confirmed this.'),
         findsOneWidget,
       );
-      expect(find.text('This is the same issue'), findsNothing);
-      await tester.tap(find.text('Report a different issue'));
+      expect(find.text('Same issue'), findsNothing);
+      await tester.tap(find.text('Mine is a different issue'));
       await tester.pumpAndSettle();
       expect(result!.choice, DuplicateChoice.different);
     },
@@ -337,20 +359,20 @@ void main() {
         calls++;
         return response.future;
       }, result: (value) => result = value);
-      await tester.tap(find.text('This is the same issue'));
+      await tester.tap(find.text('Same issue'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
       expect(calls, 0);
-      await tester.tap(find.text('Confirm existing issue'));
+      await tester.tap(find.text('Confirm'));
       await tester.pump(const Duration(milliseconds: 300));
       expect(calls, 1);
       expect(result, isNull);
       expect(
         tester
-            .widget<OutlinedButton>(
+            .widget<FilledButton>(
               find.ancestor(
-                of: find.text('This is the same issue'),
-                matching: find.byType(OutlinedButton),
+                of: find.text('Same issue'),
+                matching: find.byType(FilledButton),
               ),
             )
             .onPressed,
@@ -368,18 +390,18 @@ void main() {
       await openSheet(tester, [
         candidate(),
       ], () async => throw StateError('connection lost'));
-      await tester.tap(find.text('This is the same issue'));
+      await tester.tap(find.text('Same issue'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
-      await tester.tap(find.text('Confirm existing issue'));
+      await tester.tap(find.text('Confirm'));
       await tester.pumpAndSettle();
       expect(find.textContaining('could not verify whether'), findsOneWidget);
       expect(
         tester
-            .widget<OutlinedButton>(
+            .widget<FilledButton>(
               find.ancestor(
-                of: find.text('This is the same issue'),
-                matching: find.byType(OutlinedButton),
+                of: find.text('Same issue'),
+                matching: find.byType(FilledButton),
               ),
             )
             .onPressed,

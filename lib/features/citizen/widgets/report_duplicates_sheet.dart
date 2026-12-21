@@ -7,6 +7,9 @@ import '../../../services/api_client.dart';
 import '../../../widgets/busy_indicator.dart';
 import '../../../widgets/confirm_dialog.dart';
 import '../services/report_duplicates_service.dart';
+import '../../../core/theme/app_radius.dart';
+import '../../../core/theme/app_spacing.dart';
+import '../../../models/report_status.dart';
 import 'nearby_seconding_card.dart';
 
 enum DuplicateChoice { different, seconded, ownReport }
@@ -46,10 +49,10 @@ class _ReportDuplicatesSheetState extends State<ReportDuplicatesSheet> {
     try {
       final accepted = await showConfirmDialog(
         context,
-        title: 'Confirm this existing issue?',
+        title: 'Confirm this issue?',
         message:
-            'Confirm only if you can see the issue is still present. We will check your current location. This records your confirmation instead of creating another report.',
-        confirmLabel: 'Confirm existing issue',
+            "Only if you can see it's still there. We'll check you're within 300 m, and you'll follow this report instead of sending another.",
+        confirmLabel: 'Confirm',
       );
       if (!mounted || !accepted) return;
       await widget.confirm(item.report);
@@ -77,133 +80,244 @@ class _ReportDuplicatesSheetState extends State<ReportDuplicatesSheet> {
   }
 
   @override
-  Widget build(BuildContext context) => PopScope(
-    canPop: !_busy,
-    child: SizedBox(
-      height: MediaQuery.sizeOf(context).height * .78,
-      child: ListView(
-        padding: const EdgeInsets.all(20),
-        children: [
-          Text(
-            'Could this already be reported?',
-            style: Theme.of(context).textTheme.titleLarge,
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final muted = theme.colorScheme.onSurfaceVariant;
+    return PopScope(
+      canPop: !_busy,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.sizeOf(context).height * .85,
+        ),
+        child: ListView(
+          shrinkWrap: true,
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.lg,
+            AppSpacing.sm,
+            AppSpacing.lg,
+            AppSpacing.lg,
           ),
-          const SizedBox(height: 8),
-          const Text(
-            'These open reports are near your selected issue pin. Confirm only an issue you can personally see is still present.',
-          ),
-          for (final item in widget.candidates)
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Text(
-                      item.report.title,
-                      style: Theme.of(context).textTheme.titleMedium,
+          children: [
+            Text(
+              'Is this already reported?',
+              style: theme.textTheme.titleLarge,
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            Text(
+              'Reports near your pin. Confirm one only if you can see the issue yourself.',
+              style: theme.textTheme.bodyMedium?.copyWith(color: muted),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            for (final item in widget.candidates)
+              Padding(
+                key: ValueKey('duplicate-${item.report.id}'),
+                padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: theme.colorScheme.surface,
+                    borderRadius: AppRadius.allMd,
+                    border: Border.all(color: theme.colorScheme.outlineVariant),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      AppSpacing.md,
+                      AppSpacing.sm,
+                      AppSpacing.md,
+                      AppSpacing.sm,
                     ),
-                    Text('${item.report.reference} · ${item.report.category}'),
-                    Text(
-                      '${item.status.label} · ${item.report.distanceMeters.round()} m from your issue pin',
-                    ),
-                    TextButton(
-                      onPressed: _busy
-                          ? null
-                          : () => setState(
-                              () => _map = _map == item.report.id
-                                  ? null
-                                  : item.report.id,
-                            ),
-                      child: Text(
-                        _map == item.report.id
-                            ? 'Hide location'
-                            : 'View location',
-                      ),
-                    ),
-                    if (_map == item.report.id)
-                      SizedBox(
-                        height: 180,
-                        child: GoogleMap(
-                          style: AppMapStyle.of(context),
-                          liteModeEnabled: true,
-                          zoomControlsEnabled: false,
-                          initialCameraPosition: CameraPosition(
-                            target: LatLng(
-                              item.report.latitude!,
-                              item.report.longitude!,
-                            ),
-                            zoom: 16,
-                          ),
-                          markers: {
-                            Marker(
-                              markerId: MarkerId(item.report.id),
-                              position: LatLng(
-                                item.report.latitude!,
-                                item.report.longitude!,
-                              ),
-                            ),
-                          },
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(
+                          item.report.title,
+                          style: theme.textTheme.titleMedium,
                         ),
-                      ),
-                    if (_map == item.report.id)
-                      ReportLocationPreviewAction(
-                        latitude: item.report.latitude,
-                        longitude: item.report.longitude,
-                        label: item.report.title,
-                      ),
-                    if (item.ownedByMe)
-                      TextButton(
-                        onPressed: _busy
-                            ? null
-                            : () => Navigator.of(context).pop(
-                                DuplicateDecision(
-                                  DuplicateChoice.ownReport,
-                                  item,
+                        const SizedBox(height: 2),
+                        Text(
+                          duplicateMeta(item),
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: muted,
+                          ),
+                        ),
+                        const SizedBox(height: AppSpacing.sm),
+                        Wrap(
+                          spacing: AppSpacing.sm,
+                          runSpacing: AppSpacing.xs,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            if (item.ownedByMe)
+                              OutlinedButton(
+                                style: _dense,
+                                onPressed: _busy
+                                    ? null
+                                    : () => Navigator.of(context).pop(
+                                        DuplicateDecision(
+                                          DuplicateChoice.ownReport,
+                                          item,
+                                        ),
+                                      ),
+                                child: const Text('View my report'),
+                              )
+                            else if (item.canSecond)
+                              FilledButton(
+                                style: _dense,
+                                onPressed: _busy || _uncertain
+                                    ? null
+                                    : () => _second(item),
+                                child: const Text('Same issue'),
+                              )
+                            else
+                              Text(
+                                item.resolvedAt != null
+                                    ? 'Back again? Report it below.'
+                                    : item.secondedByMe
+                                    ? 'You already confirmed this.'
+                                    : 'Not taking confirmations.',
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: muted,
                                 ),
                               ),
-                        child: const Text('View my existing report'),
-                      )
-                    else if (item.canSecond)
-                      OutlinedButton(
-                        onPressed: _busy || _uncertain
-                            ? null
-                            : () => _second(item),
-                        child: const Text('This is the same issue'),
-                      )
-                    else
-                      Text(
-                        item.secondedByMe
-                            ? 'You have already confirmed this report.'
-                            : 'This report is not accepting confirmations.',
-                      ),
-                  ],
+                            TextButton(
+                              style: _dense,
+                              onPressed: _busy
+                                  ? null
+                                  : () => setState(
+                                      () => _map = _map == item.report.id
+                                          ? null
+                                          : item.report.id,
+                                    ),
+                              child: Text(
+                                _map == item.report.id
+                                    ? 'Hide map'
+                                    : 'View on map',
+                              ),
+                            ),
+                          ],
+                        ),
+                        if (_map == item.report.id) ...[
+                          const SizedBox(height: AppSpacing.sm),
+                          ClipRRect(
+                            borderRadius: AppRadius.allSm,
+                            child: SizedBox(
+                              height: 160,
+                              child: GoogleMap(
+                                style: AppMapStyle.of(context),
+                                liteModeEnabled: true,
+                                zoomControlsEnabled: false,
+                                initialCameraPosition: CameraPosition(
+                                  target: LatLng(
+                                    item.report.latitude!,
+                                    item.report.longitude!,
+                                  ),
+                                  zoom: 16,
+                                ),
+                                markers: {
+                                  Marker(
+                                    markerId: MarkerId(item.report.id),
+                                    position: LatLng(
+                                      item.report.latitude!,
+                                      item.report.longitude!,
+                                    ),
+                                  ),
+                                },
+                              ),
+                            ),
+                          ),
+                          ReportLocationPreviewAction(
+                            latitude: item.report.latitude,
+                            longitude: item.report.longitude,
+                            label: item.report.title,
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
                 ),
               ),
+            if (_error != null)
+              Semantics(
+                liveRegion: true,
+                child: Padding(
+                  padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                  child: Text(
+                    _error!,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.error,
+                    ),
+                  ),
+                ),
+              ),
+            if (widget.newReportsPaused)
+              Padding(
+                padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                child: Text(
+                  'New reports are paused, so a different issue has to wait. Your draft is saved.',
+                  style: theme.textTheme.bodySmall?.copyWith(color: muted),
+                ),
+              ),
+            const SizedBox(height: AppSpacing.xs),
+            OutlinedButton(
+              onPressed: _busy || widget.newReportsPaused
+                  ? null
+                  : () => Navigator.of(
+                      context,
+                    ).pop(const DuplicateDecision(DuplicateChoice.different)),
+              child: BusyLabel(
+                busy: _busy,
+                busyLabel: 'Checking confirmation',
+                child: const Text('Mine is a different issue'),
+              ),
             ),
-          if (_error != null) Semantics(liveRegion: true, child: Text(_error!)),
-          if (widget.newReportsPaused)
-            const Text(
-              'New reports are paused, so a different issue has to wait. Your draft is saved.',
+            TextButton(
+              onPressed: _busy ? null : () => Navigator.of(context).pop(),
+              child: const Text('Back to my draft'),
             ),
-          FilledButton(
-            onPressed: _busy || widget.newReportsPaused
-                ? null
-                : () => Navigator.of(
-                    context,
-                  ).pop(const DuplicateDecision(DuplicateChoice.different)),
-            child: BusyLabel(
-              busy: _busy,
-              busyLabel: 'Checking confirmation',
-              child: const Text('Report a different issue'),
-            ),
-          ),
-          TextButton(
-            onPressed: _busy ? null : () => Navigator.of(context).pop(),
-            child: const Text('Back to my draft'),
-          ),
-        ],
+          ],
+        ),
       ),
+    );
+  }
+
+  // Card actions are dense (40 px tall), with a 48 px tap area kept by
+  // Material's default tap target size.
+  static final _dense = ButtonStyle(
+    minimumSize: const WidgetStatePropertyAll(Size(0, 40)),
+    padding: const WidgetStatePropertyAll(
+      EdgeInsets.symmetric(horizontal: AppSpacing.md),
     ),
   );
 }
+
+const _statusLabels = {
+  ReportStatus.submitted: 'Submitted',
+  ReportStatus.underReview: 'Under review',
+  ReportStatus.assigned: 'Assigned',
+  ReportStatus.inProgress: 'In progress',
+  ReportStatus.pendingApproval: 'Awaiting confirmation',
+  ReportStatus.resolved: 'Resolved',
+};
+
+/// "CV-1041 · 38 m away · Under review", or "Fixed on 12 Dec" for a match
+/// that was fixed recently.
+String duplicateMeta(ReportDuplicateCandidate item) {
+  final resolved = item.resolvedAt;
+  final state = resolved != null
+      ? 'Fixed on ${resolved.day} ${_months[resolved.month - 1]}'
+      : _statusLabels[item.status] ?? 'Open';
+  return '${item.report.reference} · ${item.report.distanceMeters.round()} m away · $state';
+}
+
+const _months = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
+];

@@ -732,6 +732,44 @@ class ApiClient {
     return _decode(response)['team'] as Map<String, dynamic>;
   }
 
+  /// Possible originals for a report an officer is reviewing (API #20).
+  Future<List<Map<String, dynamic>>> duplicateSuggestions(
+    String id, {
+    required String idToken,
+  }) async {
+    final result = await _get(
+      '/api/reports/$id/duplicate-suggestions',
+      idToken: idToken,
+    );
+    return (result['reports'] as List? ?? const [])
+        .whereType<Map<String, dynamic>>()
+        .toList();
+  }
+
+  /// "Different issue": the suggestion stops coming back for this report.
+  Future<void> dismissDuplicate(
+    String id,
+    String otherId, {
+    required String idToken,
+  }) async {
+    await _post(
+      '/api/reports/$id/duplicate-suggestions/$otherId/dismiss',
+      const {},
+      idToken: idToken,
+    );
+  }
+
+  /// Closes [id] as a duplicate of [originalId]; its reporter follows it.
+  Future<void> combineReport(
+    String id,
+    String originalId, {
+    required String idToken,
+  }) async {
+    await _post('/api/reports/$id/combine', {
+      'originalId': originalId,
+    }, idToken: idToken);
+  }
+
   Future<Map<String, dynamic>> claimReportReview(
     String id, {
     required String idToken,

@@ -341,13 +341,16 @@ class _ReportHistoryCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final statusColor = report.status.color;
+    // A combined report is closed as a duplicate, not rejected: neutral tone.
+    final statusColor = report.isCombined
+        ? Theme.of(context).colorScheme.onSurfaceVariant
+        : report.status.color;
     final reference = report.referenceNumber.isEmpty
         ? 'Reference pending'
         : report.referenceNumber;
     final semanticLabel =
         'Open report ${report.title}. Location: ${report.location}. '
-        'Status: ${report.status.label}. '
+        'Status: ${report.statusLabel}. '
         'Progress: ${report.status.progressPercent}%. Reference: $reference.';
 
     return Semantics(
@@ -409,7 +412,7 @@ class _ReportHistoryCard extends StatelessWidget {
                         ],
                       ),
                     ),
-                    _StatusPill(label: report.status.label, color: statusColor),
+                    _StatusPill(label: report.statusLabel, color: statusColor),
                   ],
                 ),
                 const SizedBox(height: AppSpacing.md),

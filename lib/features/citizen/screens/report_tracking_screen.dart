@@ -164,8 +164,19 @@ class ReportTrackingDetails extends StatelessWidget {
           coverageUnknown: report.hasMunicipalCoverage == null,
         ),
       ],
-      const SizedBox(height: AppSpacing.md),
-      _CurrentStatusCard(report: report),
+      if (report.combinedInto != null) ...[
+        const SizedBox(height: AppSpacing.md),
+        _CombinedNotice(original: report.combinedInto!),
+        ReportHistoryCard(
+          key: const ValueKey('combined-original-history'),
+          reportId: report.combinedInto!.id,
+          reloadKey: report.combinedInto!.status,
+        ),
+      ],
+      if (report.combinedInto == null) ...[
+        const SizedBox(height: AppSpacing.md),
+        _CurrentStatusCard(report: report),
+      ],
       if (report.status == ReportStatus.inProgress &&
           report.sendBackReason?.trim().isNotEmpty == true) ...[
         const SizedBox(height: AppSpacing.md),
@@ -251,7 +262,11 @@ class _ReportSummaryCard extends StatelessWidget {
             ),
           ),
           const SizedBox(width: AppSpacing.sm),
-          _SmallStatusPill(status: report.status),
+          _SmallStatusPill(
+            status: report.status,
+            label: report.statusLabel,
+            combined: report.isCombined,
+          ),
         ],
       ),
     );
@@ -304,7 +319,7 @@ class _CurrentStatusCard extends StatelessWidget {
               const SizedBox(width: AppSpacing.sm),
               Expanded(
                 child: Text(
-                  report.status.label,
+                  report.statusLabel,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.titleLarge?.copyWith(
@@ -357,6 +372,8 @@ class _TrackingProgress extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
 
+    // A combined report shows the original it follows instead (above).
+    if (report.isCombined) return const SizedBox.shrink();
     if (report.status == ReportStatus.rejected) {
       return CivicGlassCard(
         borderRadius: AppRadius.allLg,
@@ -549,7 +566,7 @@ class _TimelineStep extends StatelessWidget {
                           ),
                         ),
                         const SizedBox(width: AppSpacing.sm),
-                        _SmallStatusPill(status: status),
+                        _SmallStatusPill(status: status, label: status.label),
                       ],
                     ),
                     const SizedBox(height: AppSpacing.xs),
@@ -609,6 +626,8 @@ class _LatestUpdateCard extends StatelessWidget {
       ReportStatus.pendingApproval =>
         'Repair work is complete and awaiting municipal confirmation.',
       ReportStatus.resolved => 'The report has been resolved and closed.',
+      ReportStatus.rejected when report.isCombined =>
+        'An officer found this is the same issue as another report. You get its updates.',
       ReportStatus.rejected =>
         report.rejectionReason?.trim().isNotEmpty == true
             ? 'Rejected: ${report.rejectionReason}'
@@ -835,13 +854,23 @@ class _TrackingLocation extends StatelessWidget {
 }
 
 class _SmallStatusPill extends StatelessWidget {
-  const _SmallStatusPill({required this.status});
+  const _SmallStatusPill({
+    required this.status,
+    required this.label,
+    this.combined = false,
+  });
 
   final ReportStatus status;
+  final String label;
+
+  /// A combined report is closed as a duplicate, not rejected: neutral tone.
+  final bool combined;
 
   @override
   Widget build(BuildContext context) {
-    final color = status.color;
+    final color = combined
+        ? Theme.of(context).colorScheme.onSurfaceVariant
+        : status.color;
 
     return Container(
       padding: const EdgeInsets.symmetric(
@@ -853,7 +882,7 @@ class _SmallStatusPill extends StatelessWidget {
         borderRadius: AppRadius.allXl,
       ),
       child: Text(
-        status.label,
+        label,
         style: Theme.of(context).textTheme.labelSmall?.copyWith(
           color: color,
           fontWeight: AppFontWeight.bold,
@@ -974,6 +1003,65 @@ class _MissingReportState extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// The original a combined report now follows (API #20): its reference,
+/// status and progress. Nothing about who filed it.
+class _CombinedNotice extends StatelessWidget {
+  const _CombinedNotice({required this.original});
+
+  final CombinedOriginal original;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final progress = original.progressPercent;
+    return CivicGlassCard(
+      key: const ValueKey('citizen-combined-notice'),
+      borderRadius: AppRadius.allLg,
+      backgroundColor: theme.colorScheme.surface,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Combined with ${original.referenceNumber}',
+            style: theme.textTheme.titleSmall?.copyWith(
+              fontWeight: AppFontWeight.bold,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            'An officer found this is the same issue as '
+            '${original.referenceNumber}. You get its updates from now on.',
+            style: theme.textTheme.bodySmall,
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          Row(
+            children: [
+              Icon(
+                original.status.icon,
+                color: original.status.color,
+                size: 20,
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: Text(
+                  original.status.label,
+                  style: theme.textTheme.titleSmall,
+                ),
+              ),
+              if (progress != null)
+                Text('$progress%', style: theme.textTheme.titleSmall),
+            ],
+          ),
+          if (progress != null) ...[
+            const SizedBox(height: AppSpacing.xs),
+            LinearProgressIndicator(value: progress / 100),
+          ],
+        ],
+      ),
     );
   }
 }

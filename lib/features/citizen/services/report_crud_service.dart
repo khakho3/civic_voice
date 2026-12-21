@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -11,6 +12,7 @@ import 'citizen_data_repository.dart';
 import '../../../services/api_client.dart';
 import '../../../models/region.dart';
 import 'report_submission_store.dart';
+import 'duplicate_check_memory.dart';
 import '../../../services/app_cache_service.dart';
 
 export '../models/report_draft.dart';
@@ -188,6 +190,10 @@ class ReportCrudService implements ReportsRepository {
                   'submissionLatitude': '$submissionLatitude',
                 if (submissionLongitude != null)
                   'submissionLongitude': '$submissionLongitude',
+                if (shownDuplicateIds(owner, draft).isNotEmpty)
+                  'duplicateCheckShownIds': jsonEncode(
+                    shownDuplicateIds(owner, draft),
+                  ),
                 'hasLiveCameraPhoto':
                     '${draft.photoIsFromCamera.any((isFromCamera) => isFromCamera)}',
                 if (photoExif != null) ...{
@@ -212,6 +218,7 @@ class ReportCrudService implements ReportsRepository {
     }
     checkAccount();
     final report = _fromApi(raw);
+    forgetShown(owner);
     // Clear the editable source first: a crash between these operations must
     // leave a replayable receipt, never an old draft eligible for a new key.
     await AppCacheService.instance.clearReportDraft(expectedAccount: owner);
@@ -356,6 +363,8 @@ class ReportCrudService implements ReportsRepository {
       approvedAt: DateTime.tryParse(json['approvedAt'] as String? ?? ''),
       sendBackReason: json['sendBackReason'] as String?,
       hasMunicipalCoverage: json['hasMunicipalCoverage'] as bool?,
+      duplicateOfId: json['duplicateOfId'] as String?,
+      combinedInto: CombinedOriginal.fromApi(json['combinedInto']),
     );
   }
 }

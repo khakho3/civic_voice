@@ -251,7 +251,7 @@ void main() {
       await tester.tap(find.text('Open'));
       await tester.pumpAndSettle();
       await tester.scrollUntilVisible(
-        find.text('Report a different issue'),
+        find.text('Mine is a different issue'),
         120,
         scrollable: find.byType(Scrollable).last,
       );
@@ -261,24 +261,24 @@ void main() {
       );
       expect(
         tester
-            .widget<FilledButton>(
+            .widget<OutlinedButton>(
               find.ancestor(
-                of: find.text('Report a different issue'),
-                matching: find.byType(FilledButton),
+                of: find.text('Mine is a different issue'),
+                matching: find.byType(OutlinedButton),
               ),
             )
             .onPressed,
         isNull,
       );
       await tester.scrollUntilVisible(
-        find.text('This is the same issue'),
+        find.text('Same issue'),
         -120,
         scrollable: find.byType(Scrollable).last,
       );
-      await tester.tap(find.text('This is the same issue'));
+      await tester.tap(find.text('Same issue'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
-      await tester.tap(find.text('Confirm existing issue'));
+      await tester.tap(find.text('Confirm'));
       await tester.pumpAndSettle();
       expect(confirms, 1);
       expect(result!.choice, DuplicateChoice.seconded);

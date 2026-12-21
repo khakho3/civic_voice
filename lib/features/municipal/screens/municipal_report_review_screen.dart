@@ -8,6 +8,7 @@ import 'package:google_maps_flutter/google_maps_flutter.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../models/report_status.dart';
 import '../models/report_review_data.dart';
+import '../widgets/duplicate_suggestions_panel.dart';
 import '../services/municipal_report_directory.dart';
 import '../widgets/dashed_border_box.dart';
 import '../../../widgets/glass_card.dart';
@@ -78,6 +79,10 @@ class _MunicipalReportReviewScreenState
     extends State<MunicipalReportReviewScreen> {
   late MunicipalReportReviewViewState _state = widget.initialState;
   late ReportReviewData _data;
+
+  String? get _apiId => MunicipalReportDirectory.instance
+      .byReferenceId(widget.referenceId)
+      ?.apiId;
   bool _claiming = false;
   bool _claimFailed = false;
   final ReportReviewData _noEvidenceData = ReportReviewData.mock(
@@ -187,12 +192,16 @@ class _MunicipalReportReviewScreenState
                         const GhanaLoadingIndicator(),
                       MunicipalReportReviewViewState.loaded => _ReviewBody(
                         data: _data,
+                        reportApiId: _apiId,
+                        onCombined: _retry,
                       ),
                       MunicipalReportReviewViewState.noEvidence => _ReviewBody(
                         data: _noEvidenceData,
                       ),
                       MunicipalReportReviewViewState.offline => _ReviewBody(
                         data: _data,
+                        reportApiId: _apiId,
+                        onCombined: _retry,
                       ),
                       MunicipalReportReviewViewState.error => AppStateMessage(
                         icon: AppIcons.warning,
@@ -305,9 +314,13 @@ class _OfflineBanner extends StatelessWidget {
 // ---------------------------------------------------------------------------
 
 class _ReviewBody extends StatelessWidget {
-  const _ReviewBody({required this.data});
+  const _ReviewBody({required this.data, this.reportApiId, this.onCombined});
 
   final ReportReviewData data;
+
+  /// The report's API id, when it came from the API (not a preview).
+  final String? reportApiId;
+  final VoidCallback? onCombined;
 
   /// Adds the standard gap between cards in one column.
   static List<Widget> _spaced(List<Widget> cards) => [
@@ -351,6 +364,21 @@ class _ReviewBody extends StatelessWidget {
             data.canCurrentOfficerReview
                 ? 'You are the reviewing officer for this report.'
                 : '${data.officerName} is currently reviewing this report. You can still view all updates.',
+          ),
+        ),
+      if (reportApiId != null &&
+          (data.status == ReportStatus.submitted ||
+              data.status == ReportStatus.underReview))
+        DuplicateSuggestionsPanel(
+          reportId: reportApiId!,
+          canAct:
+              data.status == ReportStatus.underReview &&
+              data.canCurrentOfficerReview,
+          onCombined: onCombined,
+          wrap: (child) => _SectionCard(
+            icon: AppIcons.copy,
+            title: 'Possible duplicates',
+            child: child,
           ),
         ),
       _SectionCard(
