@@ -797,12 +797,10 @@ void main() {
     );
     await tester.pump();
 
-    await tester.tap(
-      find.descendant(
-        of: find.byKey(const ValueKey('admin-overview-activity')),
-        matching: find.text('See all'),
-      ),
-    );
+    final seeAll = find.widgetWithText(TextButton, 'See all');
+    expect(seeAll, findsOneWidget);
+    await tester.ensureVisible(seeAll);
+    await tester.tap(seeAll);
     await tester.pump();
 
     expect(activityTapped, isTrue);
