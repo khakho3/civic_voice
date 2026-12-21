@@ -6,10 +6,12 @@ import 'package:civic_voice/core/theme/app_theme.dart';
 import 'package:civic_voice/features/authentication/widgets/auth_presentation.dart';
 import 'package:civic_voice/widgets/busy_indicator.dart';
 
-/// The full Privacy Notice has no public page yet. Build with
-/// --dart-define=PRIVACY_NOTICE_URL=https://... once it does, and the sign-up
-/// overview links to it.
-const privacyNoticeUrl = String.fromEnvironment('PRIVACY_NOTICE_URL');
+/// The full Privacy Notice on the public site, outside the web app (Franz,
+/// Dec 21). Override with --dart-define=PRIVACY_NOTICE_URL=... if it moves.
+const privacyNoticeUrl = String.fromEnvironment(
+  'PRIVACY_NOTICE_URL',
+  defaultValue: 'https://civicvoice.eraaxis.com/privacy',
+);
 
 /// The short Privacy & Data Use overview shown at sign-up.
 const privacyPoints = <(String, String)>[
