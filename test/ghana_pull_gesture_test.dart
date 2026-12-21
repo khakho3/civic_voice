@@ -246,15 +246,8 @@ void main() {
       isTrue,
     );
     expect(stars(tester), hasLength(1));
-    // The flag stripe waits for the release.
-    expect(
-      tester
-          .widget<AnimatedOpacity>(
-            find.byKey(const ValueKey('ghana-refresh-stripe')),
-          )
-          .opacity,
-      0,
-    );
+    // The flag bar waits for the release.
+    expect(find.byKey(const ValueKey('ghana-refresh-bar')), findsNothing);
     expect(
       find.descendant(of: indicator, matching: find.byType(Image)),
       findsNothing,
@@ -276,8 +269,8 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  testWidgets('panel stays open and the star spins while refreshing, then '
-      'eases back without a snap', (tester) async {
+  testWidgets('on release the content eases back while the star spins, and '
+      'the flag bar runs pinned under the top bar until done', (tester) async {
     final done = Completer<void>();
     await tester.pumpWidget(
       MaterialApp(
@@ -295,6 +288,12 @@ void main() {
         ),
       ),
     );
+    double offset() => tester
+        .widget<Transform>(find.byKey(const ValueKey('ghana-refresh-content')))
+        .transform
+        .getTranslation()
+        .y;
+    final bar = find.byKey(const ValueKey('ghana-refresh-bar'));
     final g = await tester.startGesture(
       tester.getCenter(find.byType(ListView)),
     );
@@ -302,49 +301,35 @@ void main() {
       await g.moveBy(const Offset(0, 13));
       await tester.pump(const Duration(milliseconds: 16));
     }
+    expect(bar, findsNothing);
     await g.up();
-    await tester.pump(const Duration(milliseconds: 400));
-    await tester.pump(const Duration(milliseconds: 16));
-    double offset() => tester
-        .widget<Transform>(find.byKey(const ValueKey('ghana-refresh-content')))
-        .transform
-        .getTranslation()
-        .y;
-    expect(offset(), closeTo(GhanaRefreshIndicator.indicatorHeight, 0.5));
-    // Released: the flag stripe is showing.
-    expect(
-      tester
-          .widget<AnimatedOpacity>(
-            find.byKey(const ValueKey('ghana-refresh-stripe')),
-          )
-          .opacity,
-      1,
-    );
-    final a = starTurn(tester);
-    await tester.pump(const Duration(milliseconds: 300));
-    final b = starTurn(tester);
-    expect(b, isNot(closeTo(a, 1e-3)));
-    // Still fully open while the refresh runs.
-    expect(offset(), closeTo(GhanaRefreshIndicator.indicatorHeight, 0.5));
-
-    done.complete();
-    await tester.pump();
+    // Settle, then the return: sample every frame.
     final steps = <double>[];
+    final turns = <double>[];
     for (var i = 0; i < 40; i++) {
       await tester.pump(const Duration(milliseconds: 16));
       steps.add(offset());
+      if (stars(tester).isNotEmpty) turns.add(starTurn(tester));
     }
-    await tester.pumpAndSettle();
-    expect(offset(), 0);
-    // It comes back over several frames, and never jumps more than a third
-    // of the panel in one frame.
-    expect(steps.where((y) => y > 0 && y < 60).length, greaterThan(4));
+    expect(offset(), 0, reason: 'content is back under the top bar');
     var biggest = 0.0;
-    var last = GhanaRefreshIndicator.indicatorHeight;
-    for (final y in steps) {
-      biggest = math.max(biggest, last - y);
-      last = y;
+    for (var i = 1; i < steps.length; i++) {
+      biggest = math.max(biggest, steps[i - 1] - steps[i]);
     }
     expect(biggest, lessThan(GhanaRefreshIndicator.indicatorHeight / 3));
+    expect(steps.where((y) => y > 0 && y < 70).length, greaterThan(4));
+    // The star kept turning while the panel closed over it.
+    expect(turns.toSet().length, greaterThan(3));
+    // The bar runs pinned at the top while the refresh is still going.
+    expect(bar, findsOneWidget);
+    expect(tester.getTopLeft(bar).dy, 0);
+    expect(tester.widget<Opacity>(bar).opacity, 1);
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(tester.getTopLeft(bar).dy, 0);
+
+    done.complete();
+    await tester.pumpAndSettle();
+    expect(bar, findsNothing);
+    expect(offset(), 0);
   });
 }
