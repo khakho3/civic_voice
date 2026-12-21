@@ -115,6 +115,7 @@ import 'models/assembly.dart';
 import 'models/ghana_assemblies_data.dart';
 import 'models/region.dart';
 import 'services/api_client.dart';
+import 'services/app_check_service.dart';
 import 'services/password_session_service.dart';
 import 'services/password_change_session.dart';
 import 'services/auth_transitions.dart';
@@ -143,6 +144,8 @@ Future<void> main() async {
     ], await rootBundle.loadString(AppAssets.interLicense));
   });
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+  await AppCheckService.activate();
+  ApiClient.appCheckToken = AppCheckService.limitedUseToken;
   try {
     final info = await PackageInfo.fromPlatform();
     ApiClient.appVersion = info.version;

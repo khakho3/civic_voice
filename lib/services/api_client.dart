@@ -20,6 +20,39 @@ class ApiClient {
   Map<String, String> get _versionHeader =>
       appVersion == null ? const {} : {'X-CivicVoice-App-Version': appVersion!};
 
+  /// Returns a single-use App Check token for the bot-checked requests, or
+  /// null. Set once at startup (see AppCheckService); tests can replace it.
+  static Future<String?> Function()? appCheckToken;
+
+  /// Requests the API runs a bot check on: sending an SMS code and password
+  /// sign-in.
+  static const humanCheckPaths = {
+    '/api/auth/registration-otp',
+    '/api/auth/forgot-password-otp',
+    '/api/auth/password-login',
+  };
+
+  static const humanCheckFailedMessage =
+      "We couldn't confirm this request came from the CivicVoice app. "
+      'Try again, or update the app.';
+
+  static bool _isHumanCheckRefusal(String body) {
+    try {
+      final decoded = jsonDecode(body);
+      return decoded is Map && decoded['code'] == 'HUMAN_CHECK_REQUIRED';
+    } on FormatException {
+      return false;
+    }
+  }
+
+  Future<Map<String, String>> _humanCheckHeader(String path) async {
+    if (!humanCheckPaths.contains(path)) return const {};
+    final token = await appCheckToken?.call();
+    return token == null || token.isEmpty
+        ? const {}
+        : {'X-Firebase-AppCheck': token};
+  }
+
   static final ApiClient instance = ApiClient._();
   static const _requestTimeout = Duration(seconds: 20);
   static const _uploadTimeout = Duration(seconds: 75);
@@ -61,6 +94,14 @@ class ApiClient {
       throw const ApiException(
         statusCode: 502,
         message: 'The CivicVoice service returned an invalid response.',
+      );
+    }
+    if (response.statusCode == 403 &&
+        decoded['code'] == 'HUMAN_CHECK_REQUIRED') {
+      throw const ApiException(
+        statusCode: 403,
+        code: 'HUMAN_CHECK_REQUIRED',
+        message: humanCheckFailedMessage,
       );
     }
     // New reports are paused: the server refused this submission before
@@ -147,11 +188,13 @@ class ApiClient {
     Map<String, dynamic> body, {
     String? idToken,
   }) async {
+    final humanCheck = await _humanCheckHeader(path);
     final response = await _bounded(
       http.post(
         Uri.parse('$baseUrl$path'),
         headers: {
           ..._versionHeader,
+          ...humanCheck,
           'Content-Type': 'application/json',
           if (idToken != null) 'Authorization': 'Bearer $idToken',
         },
@@ -375,13 +418,25 @@ class ApiClient {
     required String phone,
     required String password,
   }) async {
+    final humanCheck = await _humanCheckHeader('/api/auth/password-login');
     final response = await _bounded(
       http.post(
         Uri.parse('$baseUrl/api/auth/password-login'),
-        headers: {..._versionHeader, 'Content-Type': 'application/json'},
+        headers: {
+          ..._versionHeader,
+          ...humanCheck,
+          'Content-Type': 'application/json',
+        },
         body: jsonEncode({'phone': phone, 'password': password}),
       ),
     );
+    if (response.statusCode == 403 && _isHumanCheckRefusal(response.body)) {
+      throw const ApiException(
+        statusCode: 403,
+        code: 'HUMAN_CHECK_REQUIRED',
+        message: humanCheckFailedMessage,
+      );
+    }
     if (response.statusCode < 200 || response.statusCode >= 300) {
       // Do not mistake an HTML proxy error or a missing endpoint for a bad
       // password, and do not render arbitrary upstream error bodies.
