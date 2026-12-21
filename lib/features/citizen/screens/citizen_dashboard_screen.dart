@@ -307,6 +307,8 @@ class _CitizenDashboardScreenState extends State<CitizenDashboardScreen>
       onOpen: _openNearbySheet,
       onSeeAll: _openNearbySheet,
       onFix: _fixNearYou,
+      onReport: () =>
+          Navigator.of(context).push(citizenCreateReportTabRoute(context)),
     );
   }
 

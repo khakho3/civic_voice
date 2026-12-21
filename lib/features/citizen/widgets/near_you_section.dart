@@ -40,6 +40,7 @@ class NearYouSection extends StatelessWidget {
     required this.onOpen,
     required this.onSeeAll,
     required this.onFix,
+    this.onReport,
     this.originLatitude,
     this.originLongitude,
     this.limit = 3,
@@ -54,6 +55,9 @@ class NearYouSection extends StatelessWidget {
 
   /// The location state's own action: allow, turn on, open settings or retry.
   final VoidCallback onFix;
+
+  /// Opens a new report; offered when nothing is open nearby.
+  final VoidCallback? onReport;
   final int limit;
 
   bool get _off =>
@@ -117,6 +121,7 @@ class NearYouSection extends StatelessWidget {
                 reports: shown,
                 originLatitude: originLatitude,
                 originLongitude: originLongitude,
+                muted: status == NearYouStatus.loaded && shown.isEmpty,
               ),
               const SizedBox(height: AppSpacing.sm),
               if (status == NearYouStatus.loading)
@@ -127,10 +132,34 @@ class NearYouSection extends StatelessWidget {
                     style: theme.textTheme.bodySmall,
                   ),
                 )
+              // Location works but nothing is open nearby: say so plainly
+              // and offer the one useful next step. Same as web.
               else if (shown.isEmpty)
-                Text(
-                  'Nothing open near you right now.',
-                  style: theme.textTheme.bodySmall,
+                Semantics(
+                  liveRegion: true,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(
+                        'Nothing reported near you',
+                        style: theme.textTheme.titleSmall,
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        'No open reports from other people within 300 metres. Seen a problem? Report it.',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                      if (onReport != null) ...[
+                        const SizedBox(height: AppSpacing.sm),
+                        OutlinedButton(
+                          onPressed: onReport,
+                          child: const Text('Report an issue'),
+                        ),
+                      ],
+                    ],
+                  ),
                 )
               else
                 for (var index = 0; index < shown.length; index++) ...[
@@ -339,8 +368,11 @@ class NearYouMap extends StatelessWidget {
     required this.reports,
     this.originLatitude,
     this.originLongitude,
+    this.muted = false,
   });
 
+  /// Nothing nearby: rings and scale fade back, the You dot stays.
+  final bool muted;
   final List<NearbySecondingReport> reports;
   final double? originLatitude;
   final double? originLongitude;
@@ -369,13 +401,17 @@ class NearYouMap extends StatelessWidget {
                 alpha: 0.35,
               ),
               grid: theme.colorScheme.outlineVariant.withValues(alpha: 0.35),
-              ring: theme.colorScheme.onSurface.withValues(alpha: 0.18),
+              ring: theme.colorScheme.onSurface.withValues(
+                alpha: muted ? 0.1 : 0.18,
+              ),
               // Same as web: blue "You" dot with a surface ring.
               you: semantic.statusInProgress,
               youRing: theme.colorScheme.surface,
               pin: semantic.actionFill,
               onPin: semantic.onAction,
-              label: theme.colorScheme.onSurfaceVariant,
+              label: theme.colorScheme.onSurfaceVariant.withValues(
+                alpha: muted ? 0.55 : 1,
+              ),
               textStyle: theme.textTheme.labelSmall ?? const TextStyle(),
             ),
           ),

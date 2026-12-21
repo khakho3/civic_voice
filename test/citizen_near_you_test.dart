@@ -198,4 +198,33 @@ void main() {
     );
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('nothing nearby says so and offers Report an issue', (
+    tester,
+  ) async {
+    var reported = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: NearYouSection(
+              status: NearYouStatus.loaded,
+              reports: const [],
+              onOpen: (_) {},
+              onSeeAll: () {},
+              onFix: () {},
+              onReport: () => reported++,
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(find.text('Nothing reported near you'), findsOneWidget);
+    expect(find.text('See all'), findsNothing);
+    expect(find.byType(NearYouMap), findsOneWidget);
+    await tester.ensureVisible(find.text('Report an issue'));
+    await tester.tap(find.text('Report an issue'));
+    expect(reported, 1);
+  });
 }
