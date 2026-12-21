@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 
+import '../../../widgets/recent_activity_card.dart';
 import '../../../widgets/stat_cell.dart';
 
 import '../../../utils/civic_date.dart';
@@ -443,89 +444,18 @@ class _AdminOverviewScreenState extends State<AdminOverviewScreen>
                           const SizedBox(height: AppSpacing.xl),
                           _DashboardCard(
                             key: const ValueKey('admin-overview-activity'),
-                            onTap: widget.onActivity,
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(
-                                  children: [
-                                    Expanded(
-                                      child: Text(
-                                        'Activity Monitoring',
-                                        style: Theme.of(
-                                          context,
-                                        ).textTheme.titleMedium,
-                                      ),
-                                    ),
-                                    Icon(
-                                      AppIcons.activityLog,
-                                      color: Theme.of(
-                                        context,
-                                      ).colorScheme.onSurfaceVariant,
-                                    ),
-                                  ],
-                                ),
-                                const SizedBox(height: AppSpacing.md),
-                                if (!data.collectionEnabled)
-                                  const Text(
-                                    'Audit collection is off. Existing history remains available.',
-                                  ),
-                                if (data.recent.isEmpty)
-                                  const Text('No recent activity.'),
-                                for (var i = 0; i < data.recent.length; i++)
-                                  Padding(
-                                    padding: EdgeInsets.only(
-                                      top: i == 0 ? 0 : AppSpacing.md,
-                                    ),
-                                    child: Row(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        CircleAvatar(
-                                          radius: 14,
-                                          backgroundColor: Theme.of(
-                                            context,
-                                          ).colorScheme.surfaceContainerLow,
-                                          child: Text(
-                                            '${i + 1}',
-                                            style: Theme.of(
-                                              context,
-                                            ).textTheme.labelSmall,
-                                          ),
-                                        ),
-                                        const SizedBox(width: AppSpacing.sm),
-                                        Expanded(
-                                          child: Column(
-                                            crossAxisAlignment:
-                                                CrossAxisAlignment.start,
-                                            children: [
-                                              Text(
-                                                data.recent[i].title,
-                                                style: Theme.of(
-                                                  context,
-                                                ).textTheme.titleSmall,
-                                              ),
-                                              Text(
-                                                '${data.recent[i].tag} · ${data.recent[i].severity.label}',
-                                                style: Theme.of(
-                                                  context,
-                                                ).textTheme.bodySmall,
-                                              ),
-                                              Text(
-                                                formatCivicTimestamp(
-                                                  data.recent[i].timestamp,
-                                                ),
-                                                style: Theme.of(
-                                                  context,
-                                                ).textTheme.labelSmall,
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                              ],
+                            child: RecentActivityCard(
+                              events: data.activityAllowed
+                                  ? data.recent
+                                  : const [],
+                              note: !data.activityAllowed
+                                  ? 'A Super Admin has turned off activity history for Assembly Admins.'
+                                  : !data.collectionEnabled
+                                  ? 'Audit collection is off. Existing history remains available.'
+                                  : null,
+                              onSeeAll: data.activityAllowed
+                                  ? widget.onActivity
+                                  : null,
                             ),
                           ),
                         ],

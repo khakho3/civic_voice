@@ -20,14 +20,6 @@ class AdminDashboardStats {
   final int? alertEvents;
 }
 
-/// A read-only dashboard preview row derived from authorized audit records.
-class AdminActivityItem {
-  const AdminActivityItem({required this.title, required this.caption});
-
-  final String title;
-  final String caption;
-}
-
 /// Data backing ADM-001 Admin Dashboard's loaded state.
 class AdminDashboardData {
   const AdminDashboardData({
@@ -37,7 +29,9 @@ class AdminDashboardData {
   });
 
   final AdminDashboardStats stats;
-  final List<AdminActivityItem> activity;
+
+  /// The latest events for Home's Recent activity card, newest first.
+  final List<ActivityItem> activity;
   final bool activityAvailable;
 
   /// Builds only from independently authorized, live snapshots. Dashboard
@@ -83,13 +77,7 @@ class AdminDashboardData {
             : null,
       ),
       activityAvailable: activityAvailable,
-      activity: [
-        for (final item in visibleActivity.take(3))
-          AdminActivityItem(
-            title: item.title,
-            caption: '${item.tag} · ${item.severity.label}',
-          ),
-      ],
+      activity: List.unmodifiable(visibleActivity.take(5)),
     );
   }
 }

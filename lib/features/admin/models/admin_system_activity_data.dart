@@ -78,9 +78,15 @@ class ActivityItem {
     required this.category,
     required this.tag,
     this.assembly,
+    this.actorName,
+    this.actorRole,
   });
 
   final String? id;
+
+  /// Who did it, when the server knows: their name and role (ADMIN,
+  /// MUNICIPAL, MAINTENANCE, MINISTRY or CITIZEN). Null for system events.
+  final String? actorName, actorRole;
 
   final String title;
   final String description;
@@ -153,6 +159,13 @@ class ActivityItem {
           : ActivityCategory.userModification,
       tag: json['tag'] as String? ?? 'Administration',
       assembly: assembly,
+      actorName: switch (json['actorName']) {
+        final String name when name.trim().isNotEmpty => name.trim(),
+        _ => null,
+      },
+      actorRole: json['actorRole'] is String
+          ? json['actorRole'] as String
+          : null,
     );
   }
 }

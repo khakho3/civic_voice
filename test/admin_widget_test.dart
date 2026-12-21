@@ -143,8 +143,8 @@ void _preserveAdminSystemActivityDirectory() {
   });
 }
 
-AdminDashboardData adminDashboardFixture() => const AdminDashboardData(
-  stats: AdminDashboardStats(
+AdminDashboardData adminDashboardFixture() => AdminDashboardData(
+  stats: const AdminDashboardStats(
     totalUsers: 8,
     activeRoles: 4,
     adminActions: 5,
@@ -152,9 +152,14 @@ AdminDashboardData adminDashboardFixture() => const AdminDashboardData(
   ),
   activityAvailable: true,
   activity: [
-    AdminActivityItem(
+    ActivityItem(
+      id: 'audit-1',
       title: 'Authorized audit event',
-      caption: 'Security · Critical',
+      description: '',
+      timestamp: DateTime.now().subtract(const Duration(minutes: 5)),
+      severity: ActivitySeverity.critical,
+      category: ActivityCategory.userModification,
+      tag: 'Security',
     ),
   ],
 );
@@ -393,9 +398,11 @@ void main() {
       expect(find.text('Review privileges and access groups'), findsOneWidget);
       expect(find.text('Governance-approved configuration'), findsOneWidget);
 
-      expect(find.text('Activity Monitoring'), findsOneWidget);
+      expect(find.text('Recent activity'), findsOneWidget);
       expect(find.text('Authorized audit event'), findsOneWidget);
-      expect(find.text('Security · Critical'), findsOneWidget);
+      // Critical events carry a pill; the meta line is who and when.
+      expect(find.text('Critical'), findsOneWidget);
+      expect(find.textContaining('System · '), findsOneWidget);
     },
   );
 
@@ -448,10 +455,7 @@ void main() {
 
       expect(find.text('0'), findsNWidgets(4));
       expect(find.text('Unavailable'), findsNothing);
-      expect(
-        find.text('No authorized activity is available for this scope.'),
-        findsOneWidget,
-      );
+      expect(find.text('No activity yet.'), findsOneWidget);
     },
   );
 
@@ -774,31 +778,35 @@ void main() {
     expect(tapCount, 1);
   });
 
-  testWidgets(
-    'Admin Dashboard Activity Monitoring card opens System Activity',
-    (WidgetTester tester) async {
-      tester.view.physicalSize = const Size(428, 2600);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
+  testWidgets('Admin Dashboard Recent activity See all opens System Activity', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(428, 2600);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
 
-      var activityTapped = false;
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.light,
-          home: AdminDashboardScreen(
-            onNavigateToActivity: () => activityTapped = true,
-          ),
+    var activityTapped = false;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        home: AdminDashboardScreen(
+          onNavigateToActivity: () => activityTapped = true,
         ),
-      );
-      await tester.pump();
+      ),
+    );
+    await tester.pump();
 
-      await tester.tap(find.text('Activity Monitoring'));
-      await tester.pump();
+    await tester.tap(
+      find.descendant(
+        of: find.byKey(const ValueKey('admin-overview-activity')),
+        matching: find.text('See all'),
+      ),
+    );
+    await tester.pump();
 
-      expect(activityTapped, isTrue);
-    },
-  );
+    expect(activityTapped, isTrue);
+  });
 
   testWidgets(
     'Admin routes connect Dashboard, Users, User Details, and Roles',
@@ -5717,7 +5725,7 @@ void main() {
       final alerts = tester.getTopLeft(find.text('Alert events'));
       expect(alerts.dy, closeTo(users.dy, 1));
       final management = tester.getTopLeft(find.text('Management'));
-      final activity = tester.getTopLeft(find.text('Activity Monitoring'));
+      final activity = tester.getTopLeft(find.text('Recent activity'));
       expect(activity.dx, greaterThan(management.dx));
     },
   );

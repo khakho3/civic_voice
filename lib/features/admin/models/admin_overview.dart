@@ -19,7 +19,15 @@ class AdminOverview {
     required this.checkedAt,
     required this.recent,
     this.jobWarnings = const [],
+    this.activityAllowed = true,
   });
+
+  /// Rows on Home's Recent activity card.
+  static const recentLimit = 5;
+
+  /// False when a Super Admin has turned off activity history for Assembly
+  /// Admins; the server then sends no rows.
+  final bool activityAllowed;
   final int totalUsers, activeRoles, auditEvents24h, openAlerts;
 
   /// Super Admins only: scheduled jobs that have gone quiet or failed, as
@@ -39,7 +47,8 @@ class AdminOverview {
         ].every((key) => adminCount(raw[key])) ||
         raw['collectionEnabled'] is! bool ||
         raw['recentActivity'] is! List ||
-        (raw['recentActivity'] as List).length > 3 ||
+        (raw['recentActivity'] as List).length > recentLimit ||
+        (raw['activityAllowed'] != null && raw['activityAllowed'] is! bool) ||
         raw['window'] is! Map ||
         raw['activeRoles'] > 5 ||
         raw['activeRoles'] > raw['totalUsers'] ||
@@ -75,6 +84,7 @@ class AdminOverview {
       collectionEnabled: raw['collectionEnabled'],
       checkedAt: checkedAt,
       recent: List.unmodifiable(recent),
+      activityAllowed: raw['activityAllowed'] != false,
       jobWarnings: List.unmodifiable(
         [
           if (raw['scheduledJobWarnings'] is List)
