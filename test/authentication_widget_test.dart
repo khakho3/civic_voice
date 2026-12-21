@@ -930,6 +930,33 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('Privacy overview is short labelled points, no notice link yet', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      MaterialApp(theme: AppTheme.light, home: const RegistrationScreen()),
+    );
+    await tester.pump();
+    await tester.ensureVisible(find.text('Privacy & Data Use Policy'));
+    await tester.tap(find.text('Privacy & Data Use Policy'));
+    await tester.pumpAndSettle();
+    for (final label in [
+      'Your account',
+      'Your reports',
+      'Your location',
+      'Duplicate check',
+    ]) {
+      expect(find.text(label), findsOneWidget);
+    }
+    expect(find.text('Read the full Privacy Notice'), findsNothing);
+    expect(find.text('Close'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('Only Login and Registration use the illustration hero', (
     WidgetTester tester,
   ) async {

@@ -1,9 +1,47 @@
 import 'package:civic_voice/widgets/validation_attention.dart';
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import 'package:civic_voice/core/theme/app_theme.dart';
 import 'package:civic_voice/features/authentication/widgets/auth_presentation.dart';
 import 'package:civic_voice/widgets/busy_indicator.dart';
+
+/// The full Privacy Notice has no public page yet. Build with
+/// --dart-define=PRIVACY_NOTICE_URL=https://... once it does, and the sign-up
+/// overview links to it.
+const privacyNoticeUrl = String.fromEnvironment('PRIVACY_NOTICE_URL');
+
+/// The short Privacy & Data Use overview shown at sign-up.
+const privacyPoints = <(String, String)>[
+  (
+    'Your account',
+    'Your phone number signs you in and keeps your account secure.',
+  ),
+  (
+    'Your reports',
+    'The location, photos and details you send go to the civic teams handling the issue, and only to them.',
+  ),
+  (
+    'Your location',
+    'Read only when you allow it: to place a report, or to show nearby reports while Nearby Reports is on.',
+  ),
+  (
+    'Duplicate check',
+    'When you file, we look for the same issue near the pin you placed. It uses the pin, not your location, and never shows who sent the other report.',
+  ),
+  (
+    'On this device',
+    'Drafts, photos, permission choices and guest reports are kept here so nothing is lost. Guest reports made on this phone link to your account when you register.',
+  ),
+  (
+    'Never sold',
+    "We don't sell your information or share it with unrelated organizations.",
+  ),
+  (
+    'Your choice',
+    'Change location, camera, photo and notification access any time in your device settings.',
+  ),
+];
 
 /// Approved states for AUTH-004 Registration Screen.
 enum RegistrationViewState {
@@ -166,24 +204,49 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
   }
 
   Future<void> _showPrivacyPolicy() async {
+    final theme = Theme.of(context);
+    final muted = theme.colorScheme.onSurfaceVariant;
     await showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
-        // Opaque, not the theme's glass default — this is a long,
-        // multi-paragraph scrollable policy, exactly the "long-form
-        // content" §19.10 prohibits glass on.
-        backgroundColor: Theme.of(context).colorScheme.surface,
+        // Opaque, not the theme's glass default: a scrolling list of points
+        // is long-form content, which §19.10 keeps off glass.
+        backgroundColor: theme.colorScheme.surface,
         title: const Text('Privacy & Data Use'),
-        content: const SingleChildScrollView(
-          child: Text(
-            'Civic Voice uses your phone number to secure your account and may use your location, photos, and report details to route and investigate civic issues.\n\n'
-            'The app may temporarily cache report drafts, photos, permission choices, and guest submissions on this device so your work is not lost. Guest reports made on this phone will be linked to your account when you register.\n\n'
-            'Your information is protected and is used only to operate Civic Voice and handle submitted reports. We do not sell your information or share it with unrelated organizations. Authorized civic teams may access the report information required to investigate and resolve an issue.\n\n'
-            'Your own location is read only when you allow it: to place a report, or to suggest nearby reports on your dashboard while Nearby Reports is on in your profile. When you file a report, Civic Voice always checks whether the same issue was already reported near the pin you placed. That check uses the issue\'s pin, not your location, and never shows who sent the other report.\n\n'
-            'You can review or change location, camera, photo, and notification permissions at any time in your device settings.',
+        content: SizedBox(
+          width: double.maxFinite,
+          child: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  'How Civic Voice uses your information, in short.',
+                  style: theme.textTheme.bodyMedium?.copyWith(color: muted),
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                for (final (index, point) in privacyPoints.indexed) ...[
+                  if (index > 0) const Divider(height: AppSpacing.md),
+                  Text(point.$1, style: theme.textTheme.titleSmall),
+                  const SizedBox(height: 2),
+                  Text(
+                    point.$2,
+                    style: theme.textTheme.bodyMedium?.copyWith(color: muted),
+                  ),
+                ],
+              ],
+            ),
           ),
         ),
         actions: [
+          if (privacyNoticeUrl.isNotEmpty)
+            TextButton(
+              onPressed: () => launchUrl(
+                Uri.parse(privacyNoticeUrl),
+                mode: LaunchMode.externalApplication,
+              ),
+              child: const Text('Read the full Privacy Notice'),
+            ),
           TextButton(
             onPressed: () => Navigator.of(context).pop(),
             child: const Text('Close'),
