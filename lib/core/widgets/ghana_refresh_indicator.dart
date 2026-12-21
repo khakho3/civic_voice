@@ -255,8 +255,8 @@ class GhanaPullPhysics extends ScrollPhysics {
 /// content, with the green star turning in it. On release the star keeps
 /// spinning and, once the refresh starts, the content eases back up to the
 /// top bar over [_returnDuration], closing the panel over the star. As it
-/// returns, the flag bar fades in, pinned under the top bar (it never moves
-/// with the content), and runs until the refresh is done, then fades out.
+/// returns, the flag bar grows in, pinned under the top bar (it never moves
+/// with the content), and runs until the refresh is done, then shrinks away.
 class _PullStage extends StatefulWidget {
   const _PullStage({
     required this.controller,
@@ -323,8 +323,8 @@ class _PullStageState extends State<_PullStage>
             : 0.0;
         final open = _running ? 1.0 - back : pull;
         final height = _height * open;
-        // The bar fades in as the content returns, then fades out with the
-        // package's finalize step once the refresh is done.
+        // The bar grows in as the content returns, then shrinks away with
+        // the package's finalize step once the refresh is done.
         final bar = !_running
             ? 0.0
             : c.isFinalizing
@@ -356,10 +356,16 @@ class _PullStageState extends State<_PullStage>
                 top: widget.topOffset,
                 left: 0,
                 right: 0,
-                child: Opacity(
+                // Grows in and out by height, never by opacity: a half
+                // transparent bar over a light page turns pastel and looks
+                // foggy, while over a dark page it only looks dim.
+                child: ClipRect(
                   key: const ValueKey('ghana-refresh-bar'),
-                  opacity: bar,
-                  child: const _GhanaLinearProgress(),
+                  child: Align(
+                    alignment: Alignment.topCenter,
+                    heightFactor: bar,
+                    child: const _GhanaLinearProgress(),
+                  ),
                 ),
               ),
           ],

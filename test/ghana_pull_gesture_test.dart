@@ -323,7 +323,12 @@ void main() {
     // The bar runs pinned at the top while the refresh is still going.
     expect(bar, findsOneWidget);
     expect(tester.getTopLeft(bar).dy, 0);
-    expect(tester.widget<Opacity>(bar).opacity, 1);
+    expect(tester.getSize(bar).height, 4);
+    // Never see-through: no Opacity between the bar and the page.
+    expect(
+      find.ancestor(of: bar, matching: find.byType(Opacity)),
+      findsNothing,
+    );
     await tester.pump(const Duration(milliseconds: 500));
     expect(tester.getTopLeft(bar).dy, 0);
 
