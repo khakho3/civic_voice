@@ -4,6 +4,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../widgets/app_state_message.dart';
 import '../../../widgets/glass_card.dart';
 import '../models/admin_role_management_data.dart';
+import '../widgets/assembly_admin_powers_card.dart';
 import '../widgets/admin_scaffold.dart';
 
 /// Content width at which the permission comparison moves beside the tiers.
@@ -174,7 +175,14 @@ class _RoleManagementBody extends StatelessWidget {
         const SizedBox(height: AppSpacing.lg),
         switch (state) {
           AdminRoleManagementViewState.loading ||
-          AdminRoleManagementViewState.loaded => const _LoadedContent(),
+          AdminRoleManagementViewState.loaded => const Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _LoadedContent(),
+              SizedBox(height: AppSpacing.lg),
+              AssemblyAdminPowersCard(),
+            ],
+          ),
           AdminRoleManagementViewState.offline => const AppStateMessage(
             icon: AppIcons.offline,
             badgeColor: AppColors.error,
