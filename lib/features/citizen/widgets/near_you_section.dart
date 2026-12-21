@@ -80,8 +80,9 @@ class NearYouSection extends StatelessWidget {
                 Container(
                   width: 36,
                   height: 36,
+                  // Gold-tinted badge, as on web.
                   decoration: BoxDecoration(
-                    color: semantic.iconBadgeSurface,
+                    color: AppColors.primary.withValues(alpha: 0.14),
                     borderRadius: AppRadius.allMd,
                   ),
                   child: Icon(
@@ -132,12 +133,15 @@ class NearYouSection extends StatelessWidget {
                   style: theme.textTheme.bodySmall,
                 )
               else
-                for (var index = 0; index < shown.length; index++)
+                for (var index = 0; index < shown.length; index++) ...[
+                  if (index > 0)
+                    Divider(height: 1, color: theme.colorScheme.outlineVariant),
                   _NearYouRow(
                     index: index,
                     report: shown[index],
                     onTap: () => onOpen(shown[index]),
                   ),
+                ],
             ],
           ],
         ),
@@ -365,8 +369,10 @@ class NearYouMap extends StatelessWidget {
                 alpha: 0.35,
               ),
               grid: theme.colorScheme.outlineVariant.withValues(alpha: 0.35),
-              ring: theme.colorScheme.outline.withValues(alpha: 0.45),
-              you: semantic.actionText,
+              ring: theme.colorScheme.onSurface.withValues(alpha: 0.18),
+              // Same as web: blue "You" dot with a surface ring.
+              you: semantic.statusInProgress,
+              youRing: theme.colorScheme.surface,
               pin: semantic.actionFill,
               onPin: semantic.onAction,
               label: theme.colorScheme.onSurfaceVariant,
@@ -417,6 +423,7 @@ class _NearYouMapPainter extends CustomPainter {
     required this.grid,
     required this.ring,
     required this.you,
+    required this.youRing,
     required this.pin,
     required this.onPin,
     required this.label,
@@ -428,6 +435,7 @@ class _NearYouMapPainter extends CustomPainter {
   final Color grid;
   final Color ring;
   final Color you;
+  final Color youRing;
   final Color pin;
   final Color onPin;
   final Color label;
@@ -453,8 +461,14 @@ class _NearYouMapPainter extends CustomPainter {
       ..color = ring
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.2;
+    // Dashed rings, 3 on and 4 off, as on web.
     for (var r = 1; r <= 3; r++) {
-      canvas.drawCircle(center, radius * r / 3, ringPaint);
+      final ringRadius = radius * r / 3;
+      final rect = Rect.fromCircle(center: center, radius: ringRadius);
+      final step = 7 / ringRadius;
+      for (var a = 0.0; a < math.pi * 2; a += step) {
+        canvas.drawArc(rect, a, 3 / ringRadius, false, ringPaint);
+      }
     }
     _text(
       canvas,
@@ -464,6 +478,7 @@ class _NearYouMapPainter extends CustomPainter {
     );
 
     canvas.drawCircle(center, 11, Paint()..color = you.withValues(alpha: 0.2));
+    canvas.drawCircle(center, 6, Paint()..color = youRing);
     canvas.drawCircle(center, 5, Paint()..color = you);
 
     final pinPaint = Paint()..color = pin;
@@ -481,6 +496,13 @@ class _NearYouMapPainter extends CustomPainter {
         ..close();
       canvas.drawShadow(path, Colors.black, 2, false);
       canvas.drawPath(path, pinPaint);
+      canvas.drawPath(
+        path,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1
+          ..color = Color.lerp(pin, Colors.black, 0.45)!,
+      );
       _text(
         canvas,
         '${i + 1}',
@@ -514,5 +536,6 @@ class _NearYouMapPainter extends CustomPainter {
       old.surface != surface ||
       old.pin != pin ||
       old.you != you ||
+      old.youRing != youRing ||
       old.ring != ring;
 }
