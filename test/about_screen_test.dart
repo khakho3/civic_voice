@@ -43,14 +43,15 @@ void main() {
       ),
       findsOneWidget,
     );
+    // Dec 22 redesign: three steps and one short line on the principle.
+    for (final step in ['Report', 'Track', 'Resolved']) {
+      expect(find.text(step), findsOneWidget);
+    }
     expect(
-      find.textContaining('CivicVoice is a civic issue reporting platform'),
+      find.textContaining('Every report is judged on its evidence'),
       findsOneWidget,
     );
-    expect(
-      find.textContaining('Every report is judged on verifiable evidence'),
-      findsOneWidget,
-    );
+    expect(find.text('Privacy Notice'), findsOneWidget);
     expect(find.textContaining('\u2014'), findsNothing);
     expect(find.text('Team and thanks'), findsOneWidget);
     // With no support contact set there are no help rows to offer.
