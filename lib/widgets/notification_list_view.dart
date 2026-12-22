@@ -9,7 +9,7 @@ import '../features/citizen/services/notification_permission_service.dart';
 import 'app_state_message.dart';
 import 'civic_filter_chip.dart';
 import 'confirm_dialog.dart';
-import 'glass_card.dart';
+import 'notification_card.dart';
 
 /// Shared notification list content for every module's notification
 /// screen (Admin, Municipal, Maintenance, Ministry, and Citizen Alerts).
@@ -227,7 +227,7 @@ class _NotificationListViewState extends State<NotificationListView>
               Dismissible(
                 key: ValueKey(notifications[index].id),
                 direction: DismissDirection.endToStart,
-                background: const _DismissBackground(),
+                background: const NotificationDismissBackground(),
                 // Same dismissal ledger "Clear all" uses — a single-id
                 // clearAll, not a second delete mechanism. If the underlying
                 // report/task/account later changes status, a fresh id is
@@ -304,123 +304,15 @@ class _NotificationCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-    final colorScheme = Theme.of(context).colorScheme;
-    final semantic = AppSemanticColors.of(context);
-    final isUnread = !notification.read;
-
-    return GlassCard(
+    return NotificationCard(
+      title: notification.title,
+      message: notification.message,
+      timeLabel: notification.timeLabel,
+      unread: !notification.read,
+      icon: notification.icon,
+      color: notification.color,
+      category: notification.category,
       onTap: onTap,
-      border: isUnread
-          ? Border.all(color: notification.color.withValues(alpha: 0.4))
-          : null,
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            width: AppIconSize.xl,
-            height: AppIconSize.xl,
-            decoration: BoxDecoration(
-              color: notification.color.withValues(alpha: 0.12),
-              shape: BoxShape.circle,
-            ),
-            child: Icon(
-              notification.icon,
-              color: semantic.foregroundFor(notification.color),
-            ),
-          ),
-          const SizedBox(width: AppSpacing.md),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      child: Text(
-                        notification.title,
-                        style: textTheme.titleSmall,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                    const SizedBox(width: AppSpacing.xs),
-                    Text(
-                      notification.timeLabel,
-                      style: textTheme.labelSmall?.copyWith(
-                        color: colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                    if (isUnread) ...[
-                      const SizedBox(width: AppSpacing.xs),
-                      Semantics(
-                        label: 'Unread',
-                        child: Container(
-                          width: 8,
-                          height: 8,
-                          decoration: BoxDecoration(
-                            color: semantic.actionFill,
-                            shape: BoxShape.circle,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  notification.message,
-                  style: textTheme.bodySmall?.copyWith(
-                    color: colorScheme.onSurfaceVariant,
-                  ),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                const SizedBox(height: AppSpacing.xs),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpacing.sm,
-                    vertical: 2,
-                  ),
-                  decoration: BoxDecoration(
-                    color: notification.color.withValues(alpha: 0.12),
-                    borderRadius: AppRadius.allXl,
-                  ),
-                  child: Text(
-                    notification.category,
-                    style: textTheme.labelSmall?.copyWith(
-                      color: notification.color,
-                      fontWeight: AppFontWeight.semiBold,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _DismissBackground extends StatelessWidget {
-  const _DismissBackground();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      alignment: Alignment.centerRight,
-      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
-      decoration: BoxDecoration(
-        color: AppColors.error.withValues(alpha: 0.12),
-        borderRadius: AppComponentRadius.card,
-      ),
-      child: Icon(
-        AppIcons.delete,
-        color: AppSemanticColors.of(context).errorText,
-        size: AppIconSize.standard,
-      ),
     );
   }
 }

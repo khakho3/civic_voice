@@ -8,6 +8,7 @@ import 'package:civic_voice/models/app_role.dart';
 import 'package:civic_voice/services/notification_inbox_directory.dart';
 import 'package:civic_voice/widgets/notification_inbox_panel.dart';
 import 'notification_inbox_directory_test.dart' show page, row;
+import 'package:civic_voice/widgets/notification_card.dart';
 
 void main() {
   const channel = MethodChannel('flutter.baseflow.com/permissions/methods');
@@ -148,10 +149,10 @@ void main() {
         find.textContaining('This change could not be confirmed'),
         findsOneWidget,
       );
-      final read = tester.widget<TextButton>(
-        find.widgetWithText(TextButton, 'Mark read'),
+      final more = tester.widget<PopupMenuButton<String>>(
+        find.byType(PopupMenuButton<String>).first,
       );
-      expect(read.onPressed, isNull);
+      expect(more.enabled, isFalse);
       await tester.scrollUntilVisible(
         find.text('Retry'),
         150,
@@ -327,7 +328,14 @@ void main() {
         await mount(tester, theme: dark ? AppTheme.dark : AppTheme.light);
         expect(find.text('Report one'), findsOneWidget);
         expect(tester.takeException(), isNull);
-        final card = tester.widget<Card>(find.byType(Card));
+        final card = tester.widget<Material>(
+          find
+              .descendant(
+                of: find.byType(NotificationCard),
+                matching: find.byType(Material),
+              )
+              .first,
+        );
         expect(card.elevation, 0);
         expect(card.color!.a, 1);
       },

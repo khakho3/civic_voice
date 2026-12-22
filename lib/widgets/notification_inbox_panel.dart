@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 
 import 'civic_filter_chip.dart';
 
-import '../utils/civic_date.dart';
 import '../core/theme/app_theme.dart';
 import '../core/widgets/ghana_refresh_indicator.dart';
 import '../models/app_role.dart';
@@ -12,6 +11,8 @@ import '../services/notification_inbox_directory.dart';
 import '../services/notification_navigation.dart';
 import 'notification_list_view.dart' show NotificationDeviceSettings;
 import 'confirm_dialog.dart';
+import 'notification_card.dart';
+import '../utils/time_ago.dart';
 
 /// All five live roles use the same verified inbox, independent of push permission.
 class NotificationInboxPanel extends StatefulWidget {
@@ -278,18 +279,7 @@ class _NotificationInboxPanelState extends State<NotificationInboxPanel>
                       direction: blocked
                           ? DismissDirection.none
                           : DismissDirection.endToStart,
-                      background: Container(
-                        alignment: AlignmentDirectional.centerEnd,
-                        padding: const EdgeInsets.all(AppSpacing.md),
-                        decoration: BoxDecoration(
-                          color: AppColors.error.withValues(alpha: .12),
-                          borderRadius: BorderRadius.circular(16),
-                        ),
-                        child: Icon(
-                          AppIcons.delete,
-                          color: AppSemanticColors.of(context).errorText,
-                        ),
-                      ),
+                      background: const NotificationDismissBackground(),
                       // Only the verified server refresh removes a card. A failed,
                       // partial or uncertain write leaves it available for recovery.
                       confirmDismiss: (_) async {
@@ -303,6 +293,9 @@ class _NotificationInboxPanelState extends State<NotificationInboxPanel>
                         onRead: () => _inbox.act([
                           item.id,
                         ], item.read ? 'unread' : 'read'),
+                        onDelete: () {
+                          unawaited(_inbox.act([item.id], 'dismiss'));
+                        },
                       ),
                     ),
                   ),
@@ -410,120 +403,23 @@ class _InboxCard extends StatelessWidget {
     required this.blocked,
     required this.onOpen,
     required this.onRead,
+    required this.onDelete,
   });
   final InboxNotification item;
   final bool blocked;
-  final VoidCallback onOpen, onRead;
+  final VoidCallback onOpen, onRead, onDelete;
   @override
   Widget build(BuildContext context) {
-    final semantic = AppSemanticColors.of(context), theme = Theme.of(context);
-    return Card(
+    return NotificationCard(
       key: ValueKey('notification-card-${item.id}'),
-      elevation: 0,
-      margin: EdgeInsets.zero,
-      color: theme.colorScheme.surface,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: BorderSide(
-          color: item.read
-              ? semantic.glassBorder
-              : semantic.actionText.withValues(alpha: .4),
-        ),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Semantics(
-            button: true,
-            label: '${item.read ? '' : 'Unread. '}${item.title}. ${item.body}',
-            child: InkWell(
-              onTap: blocked ? null : onOpen,
-              child: Padding(
-                padding: const EdgeInsets.all(AppSpacing.sm),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Container(
-                      width: 40,
-                      height: 40,
-                      decoration: BoxDecoration(
-                        color: semantic.actionFill.withValues(alpha: .12),
-                        shape: BoxShape.circle,
-                      ),
-                      child: Icon(
-                        AppIcons.notifications,
-                        color: semantic.actionText,
-                        size: 20,
-                      ),
-                    ),
-                    const SizedBox(width: AppSpacing.sm),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  item.title,
-                                  style: theme.textTheme.titleSmall,
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                              if (!item.read)
-                                Padding(
-                                  padding: const EdgeInsets.only(
-                                    left: AppSpacing.sm,
-                                  ),
-                                  child: Semantics(
-                                    label: 'Unread',
-                                    child: Container(
-                                      width: 8,
-                                      height: 8,
-                                      decoration: BoxDecoration(
-                                        color: semantic.actionFill,
-                                        shape: BoxShape.circle,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                            ],
-                          ),
-                          Text(
-                            item.body,
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: theme.colorScheme.onSurfaceVariant,
-                            ),
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            formatCivicTimestamp(item.createdAt),
-                            style: theme.textTheme.labelSmall?.copyWith(
-                              color: theme.colorScheme.onSurfaceVariant,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-          Wrap(
-            children: [
-              TextButton(
-                onPressed: blocked ? null : onRead,
-                child: Text(item.read ? 'Mark unread' : 'Mark read'),
-              ),
-            ],
-          ),
-        ],
-      ),
+      title: item.title,
+      message: item.body,
+      timeLabel: timeAgo(item.createdAt),
+      unread: !item.read,
+      category: item.reportId != null ? 'Report' : null,
+      onTap: blocked ? null : onOpen,
+      onToggleRead: onRead,
+      onDelete: onDelete,
     );
   }
 }
