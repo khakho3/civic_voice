@@ -87,13 +87,15 @@ class _BioLockScreenState extends State<BioLockScreen> {
   }
 
   String get _failureMessage => switch (_failureReason) {
-    BiometricAuthFailureReason.canceled => 'Verification was cancelled.',
+    BiometricAuthFailureReason.canceled => 'Not unlocked. Try again.',
     BiometricAuthFailureReason.lockedOut =>
-      'Too many attempts. Wait a moment and try again, or log out.',
-    BiometricAuthFailureReason.unavailable =>
-      'Biometric authentication is no longer available on this device.',
-    BiometricAuthFailureReason.other => 'Something went wrong.',
+      'Too many tries. Wait a moment, then try again.',
+    BiometricAuthFailureReason.unavailable => _unavailableMessage,
+    BiometricAuthFailureReason.other => "That didn't work. Try again.",
   };
+
+  static const _unavailableMessage =
+      'Biometrics are no longer available on this device.';
 
   @override
   Widget build(BuildContext context) {
@@ -114,39 +116,49 @@ class _BioLockScreenState extends State<BioLockScreen> {
                       constraints: const BoxConstraints(
                         maxWidth: AppBreakpoints.standardMobile,
                       ),
+                      // One steady header for every state, one short
+                      // status line, then the actions: Log Out above the
+                      // main action (main action last).
                       child: Column(
                         mainAxisAlignment: MainAxisAlignment.center,
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          AuthBrandHeader(
-                            title: _phase == _LockPhase.prompting
-                                ? 'Verify Identity'
-                                : 'App Lock',
-                            supportingText: _phase == _LockPhase.prompting
-                                ? "Confirm it's you to continue using CivicVoice."
-                                : 'Protect your CivicVoice account with your device biometrics.',
+                          const AuthBrandHeader(
+                            title: 'CivicVoice is locked',
+                            supportingText:
+                                'Unlock with your fingerprint or face.',
                           ),
                           const SizedBox(height: AppSpacing.xl),
                           _LockContent(
                             phase: _phase,
                             failureMessage: _failureMessage,
-                            onContinue: _continueWithoutBiometrics,
-                            onRetry: _authenticate,
+                            unavailableMessage: _unavailableMessage,
                           ),
-                          const SizedBox(height: AppSpacing.lg),
-                          OutlinedButton.icon(
+                          const SizedBox(height: AppSpacing.xl),
+                          TextButton.icon(
                             onPressed: () {
                               if (_scope.isCurrent) widget.onLogOut();
                             },
-                            style: OutlinedButton.styleFrom(
+                            style: TextButton.styleFrom(
                               foregroundColor: AppColors.error,
-                              side: BorderSide(
-                                color: AppColors.error.withValues(alpha: 0.4),
-                              ),
                             ),
                             icon: const Icon(AppIcons.logOut),
                             label: const Text('Log Out'),
                           ),
+                          if (_phase == _LockPhase.failed) ...[
+                            const SizedBox(height: AppSpacing.sm),
+                            FilledButton.icon(
+                              onPressed: _authenticate,
+                              icon: const Icon(AppIcons.biometricLock),
+                              label: const Text('Unlock'),
+                            ),
+                          ] else if (_phase == _LockPhase.unavailable) ...[
+                            const SizedBox(height: AppSpacing.sm),
+                            FilledButton(
+                              onPressed: _continueWithoutBiometrics,
+                              child: const Text('Continue'),
+                            ),
+                          ],
                         ],
                       ),
                     ),
@@ -161,70 +173,60 @@ class _BioLockScreenState extends State<BioLockScreen> {
   }
 }
 
+/// The fingerprint badge and one short line saying where things stand.
 class _LockContent extends StatelessWidget {
   const _LockContent({
     required this.phase,
     required this.failureMessage,
-    required this.onContinue,
-    required this.onRetry,
+    required this.unavailableMessage,
   });
 
   final _LockPhase phase;
   final String failureMessage;
-  final VoidCallback onContinue;
-  final VoidCallback onRetry;
+  final String unavailableMessage;
 
   @override
   Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-    final onSurfaceVariant = Theme.of(context).colorScheme.onSurfaceVariant;
-
-    return switch (phase) {
-      _LockPhase.checkingAvailability => const Center(
-        child: Text('Checking app lock…'),
-      ),
-      _LockPhase.unavailable => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            'Biometric authentication is no longer available on this device.',
-            textAlign: TextAlign.center,
-            style: textTheme.bodyLarge,
-          ),
-          const SizedBox(height: AppSpacing.lg),
-          FilledButton(onPressed: onContinue, child: const Text('Continue')),
-        ],
-      ),
-      _LockPhase.prompting => Column(
-        children: [
-          Icon(
-            AppIcons.biometricLock,
-            size: AppIconSize.xl,
-            color: AppSemanticColors.of(context).actionText,
-          ),
-          const SizedBox(height: AppSpacing.md),
-          Text(
-            'Waiting for verification…',
-            style: textTheme.bodyMedium?.copyWith(color: onSurfaceVariant),
-          ),
-        ],
-      ),
-      _LockPhase.failed => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            failureMessage,
-            textAlign: TextAlign.center,
-            style: textTheme.bodyLarge,
-          ),
-          const SizedBox(height: AppSpacing.lg),
-          FilledButton.icon(
-            onPressed: onRetry,
-            icon: const Icon(AppIcons.biometricLock),
-            label: const Text('Verify Identity'),
-          ),
-        ],
-      ),
+    final theme = Theme.of(context);
+    final semantic = AppSemanticColors.of(context);
+    final problem =
+        phase == _LockPhase.failed || phase == _LockPhase.unavailable;
+    final status = switch (phase) {
+      _LockPhase.checkingAvailability => 'Checking app lock…',
+      _LockPhase.prompting => 'Waiting for your fingerprint or face…',
+      _LockPhase.failed => failureMessage,
+      _LockPhase.unavailable => unavailableMessage,
     };
+    return Column(
+      children: [
+        Container(
+          width: 72,
+          height: 72,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: (problem ? semantic.warning : theme.colorScheme.primary)
+                .withValues(alpha: 0.14),
+          ),
+          child: Icon(
+            AppIcons.biometricLock,
+            size: AppIconSize.lg,
+            color: problem ? semantic.warningText : semantic.actionText,
+          ),
+        ),
+        const SizedBox(height: AppSpacing.md),
+        Semantics(
+          liveRegion: true,
+          child: Text(
+            status,
+            textAlign: TextAlign.center,
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: problem
+                  ? theme.colorScheme.onSurface
+                  : theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ),
+      ],
+    );
   }
 }

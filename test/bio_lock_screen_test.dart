@@ -36,9 +36,7 @@ void main() {
     await tester.pump();
 
     expect(
-      find.text(
-        'Biometric authentication is no longer available on this device.',
-      ),
+      find.text('Biometrics are no longer available on this device.'),
       findsOneWidget,
     );
     expect(find.text('Log Out'), findsOneWidget);
