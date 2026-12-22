@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../../widgets/ranked_bar.dart';
 import '../../../widgets/civic_filter_chip.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/ghana_refresh_indicator.dart';
 import '../../../widgets/app_dropdown_field.dart';
 import '../../../widgets/app_state_message.dart';
 import '../../../widgets/collapsible_list_header.dart';
@@ -142,7 +143,10 @@ class _MinistryAnalyticsScreenState extends State<MinistryAnalyticsScreen> {
         if (tab == MinistryTab.reports) widget.onNavigateToReports?.call();
       },
       body: (switch (displayState) {
-        MinistryAnalyticsViewState.loading => const _LoadingSkeleton(),
+        MinistryAnalyticsViewState.loading => Padding(
+          padding: MinistryScaffold.contentPadding(context),
+          child: const GhanaLoadingIndicator(label: 'Loading analytics…'),
+        ),
         MinistryAnalyticsViewState.loaded => Padding(
           padding: EdgeInsets.only(
             top: MinistryScaffold.contentPadding(context).top,
@@ -839,99 +843,6 @@ class _StatusDonutPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant _StatusDonutPainter oldDelegate) =>
       oldDelegate.slices != slices;
-}
-
-// ---------------------------------------------------------------------------
-// Loading skeleton
-// ---------------------------------------------------------------------------
-
-class _LoadingSkeleton extends StatefulWidget {
-  const _LoadingSkeleton();
-
-  @override
-  State<_LoadingSkeleton> createState() => _LoadingSkeletonState();
-}
-
-class _LoadingSkeletonState extends State<_LoadingSkeleton>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 1000),
-  )..repeat(reverse: true);
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final base = Theme.of(context).colorScheme.surfaceContainer;
-    final highlight = Theme.of(context).colorScheme.surfaceContainerLow;
-    final reduceMotion =
-        MediaQuery.maybeOf(context)?.disableAnimations ?? false;
-    final chromeInset = MinistryScaffold.contentPadding(context);
-
-    Widget block({double? width, double height = 16, double? radius}) {
-      return AnimatedBuilder(
-        animation: _controller,
-        builder: (context, _) {
-          return Container(
-            width: width,
-            height: height,
-            decoration: BoxDecoration(
-              color: Color.lerp(
-                base,
-                highlight,
-                reduceMotion ? 0.5 : _controller.value,
-              ),
-              borderRadius: BorderRadius.circular(radius ?? 4),
-            ),
-          );
-        },
-      );
-    }
-
-    return ListView(
-      padding: EdgeInsets.fromLTRB(
-        AppSpacing.md,
-        chromeInset.top + AppSpacing.md,
-        AppSpacing.md,
-        chromeInset.bottom + AppSpacing.xl,
-      ),
-      children: [
-        block(height: 48, radius: 12),
-        const SizedBox(height: AppSpacing.sm),
-        Row(
-          children: [
-            block(width: 72, height: 32, radius: 20),
-            const SizedBox(width: AppSpacing.xs),
-            block(width: 72, height: 32, radius: 20),
-            const SizedBox(width: AppSpacing.xs),
-            block(width: 88, height: 32, radius: 20),
-          ],
-        ),
-        const SizedBox(height: AppSpacing.lg),
-        IntrinsicHeight(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Expanded(child: block(height: 88, radius: 12)),
-              const SizedBox(width: AppSpacing.sm),
-              Expanded(child: block(height: 88, radius: 12)),
-            ],
-          ),
-        ),
-        const SizedBox(height: AppSpacing.md),
-        block(height: 200, radius: 12),
-        const SizedBox(height: AppSpacing.md),
-        block(height: 160, radius: 12),
-        const SizedBox(height: AppSpacing.md),
-        block(height: 160, radius: 12),
-      ],
-    );
-  }
 }
 
 /// Content width at which Analytics puts Report Trends beside the

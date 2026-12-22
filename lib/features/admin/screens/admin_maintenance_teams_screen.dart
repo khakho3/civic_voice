@@ -148,7 +148,7 @@ class _AdminMaintenanceTeamsScreenState
 
   Widget _buildBody(BuildContext context, bool chromeEnabled) {
     return switch (_state) {
-      AdminMaintenanceTeamsViewState.loading => const _LoadingSkeleton(),
+      AdminMaintenanceTeamsViewState.loading => const _PageLoading(),
       AdminMaintenanceTeamsViewState.loaded => GhanaRefreshIndicator(
         onRefresh: MaintenanceTeamDirectory.instance.refreshForAdmin,
         // The header paints on top of this content (a later sibling in
@@ -174,7 +174,7 @@ class _AdminMaintenanceTeamsScreenState
                   }
                   if (directoryState == MaintenanceTeamDirectoryState.loading &&
                       teams.isEmpty) {
-                    return const _LoadingSkeleton();
+                    return const _PageLoading();
                   }
                   return _TeamListView(
                     teams: AdminSession.instance.visibleTeams(teams),
@@ -1798,45 +1798,19 @@ class _IconLine extends StatelessWidget {
   }
 }
 
-class _LoadingSkeleton extends StatelessWidget {
-  const _LoadingSkeleton();
-
-  @override
-  Widget build(BuildContext context) {
-    return ListView(
-      padding: EdgeInsets.fromLTRB(
-        AppSpacing.md,
-        AdminScaffold.contentPadding(context).top + AppSpacing.md,
-        AppSpacing.md,
-        AdminScaffold.contentPadding(context).bottom + AppSpacing.xl,
-      ),
-      children: const [
-        _SkeletonBlock(),
-        SizedBox(height: AppSpacing.sm),
-        _SkeletonBlock(),
-        SizedBox(height: AppSpacing.sm),
-        _SkeletonBlock(),
-      ],
-    );
-  }
-}
-
-class _SkeletonBlock extends StatelessWidget {
-  const _SkeletonBlock();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      height: AppSpacing.xxxxl,
-      decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surfaceContainer,
-        borderRadius: AppComponentRadius.card,
-      ),
-    );
-  }
-}
-
 bool _sameIds(Set<String> left, List<String> right) {
   final rightSet = right.toSet();
   return left.length == rightSet.length && left.containsAll(rightSet);
+}
+
+class _PageLoading extends StatelessWidget {
+  const _PageLoading();
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: AdminScaffold.contentPadding(context),
+      child: const GhanaLoadingIndicator(label: 'Loading teams…'),
+    );
+  }
 }
