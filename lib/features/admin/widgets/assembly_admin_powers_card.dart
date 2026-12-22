@@ -5,6 +5,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../services/api_client.dart';
 import '../../../widgets/confirm_dialog.dart';
 import '../../../widgets/settings_section.dart';
+import '../../../widgets/profile_info_button.dart';
 
 /// One Role Management switch: what every Assembly Admin may do.
 class AssemblyAdminPower {
@@ -158,13 +159,12 @@ class _AssemblyAdminPowersCardState extends State<AssemblyAdminPowersCard> {
       key: const ValueKey('assembly-admin-powers'),
       icon: AppIcons.roleManagement,
       title: 'Assembly Admin powers',
+      info: const ProfileInfoButton(
+        title: 'Assembly Admin powers',
+        message:
+            'These apply to every Assembly Admin, only inside their own assembly. Super Admins keep every power, and each change is recorded in Activity.',
+      ),
       children: [
-        Text(
-          'These apply to every Assembly Admin, only inside their own assembly. Super Admins keep every power, and each change is recorded in Activity.',
-          style: theme.textTheme.bodySmall?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
-          ),
-        ),
         for (final power in powers)
           SettingsRow(
             label: power.title ?? power.label,

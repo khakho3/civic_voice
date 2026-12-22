@@ -17,6 +17,7 @@ import '../../../widgets/search_filter_list.dart';
 import '../models/admin_report_routing.dart';
 import '../services/admin_resource.dart';
 import '../services/admin_routing_repository.dart';
+import '../../../widgets/info_title.dart';
 
 class AdminReportRoutingScreen extends StatefulWidget {
   const AdminReportRoutingScreen({super.key, this.repository});
@@ -108,13 +109,10 @@ class _AdminReportRoutingScreenState extends State<AdminReportRoutingScreen> {
               physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.all(AppSpacing.md),
               children: [
-                Text(
-                  'Reports needing a locality',
-                  style: Theme.of(context).textTheme.titleLarge,
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                const Text(
-                  'Check the issue pin, address and evidence to confirm its region and assembly. Officer availability does not determine geography.',
+                const InfoTitle(
+                  title: 'Reports needing a locality',
+                  message:
+                      'Check the issue pin, address and evidence to confirm its region and assembly. Officer availability does not determine geography.',
                 ),
                 const SizedBox(height: AppSpacing.md),
                 if (_source.loading && page == null)

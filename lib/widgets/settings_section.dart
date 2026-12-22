@@ -12,11 +12,15 @@ class SettingsSection extends StatelessWidget {
     required this.icon,
     required this.title,
     required this.children,
+    this.info,
   });
 
   final IconData icon;
   final String title;
   final List<Widget> children;
+
+  /// Optional info button shown right after the title.
+  final Widget? info;
 
   @override
   Widget build(BuildContext context) {
@@ -41,6 +45,7 @@ class SettingsSection extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
               ),
             ),
+            ?info,
           ],
         ),
         const SizedBox(height: AppSpacing.sm),

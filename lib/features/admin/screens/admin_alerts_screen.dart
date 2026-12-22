@@ -15,6 +15,7 @@ import '../../../widgets/search_filter_list.dart';
 import '../models/admin_overview.dart';
 import '../services/admin_overview_directory.dart';
 import '../services/admin_resource.dart';
+import '../../../widgets/info_title.dart';
 
 typedef AlertPageFactory =
     AdminResource<AdminAlertPage> Function(
@@ -285,13 +286,10 @@ class _AdminAlertsScreenState extends State<AdminAlertsScreen> {
             child: ListView(
               padding: const EdgeInsets.all(AppSpacing.md),
               children: [
-                Text(
-                  'Alert follow-up',
-                  style: Theme.of(context).textTheme.titleLarge,
-                ),
-                const SizedBox(height: 8),
-                const Text(
-                  'Review alerts and record how they were handled. Acknowledged alerts stay open until resolved. Resolving an alert leaves the original event and report unchanged.',
+                const InfoTitle(
+                  title: 'Alert follow-up',
+                  message:
+                      'Review alerts and record how they were handled. Acknowledged alerts stay open until resolved. Resolving an alert leaves the original event and report unchanged.',
                 ),
                 const SizedBox(height: 16),
                 if (_source.loading && !updating)
@@ -559,12 +557,10 @@ class _AdminAlertReviewScreenState extends State<AdminAlertReviewScreen> {
                   secondary: [
                     _AlertCard(
                       children: [
-                        Text(
-                          'Alert follow-up',
-                          style: Theme.of(context).textTheme.titleLarge,
-                        ),
-                        const Text(
-                          'Record who is reviewing this alert and how it was handled. Resolving an alert leaves the original event and report unchanged.',
+                        const InfoTitle(
+                          title: 'Alert follow-up',
+                          message:
+                              'Record who is reviewing this alert and how it was handled. Resolving an alert leaves the original event and report unchanged.',
                         ),
                         TextField(
                           controller: _note,
