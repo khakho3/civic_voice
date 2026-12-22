@@ -1,5 +1,17 @@
 import 'incoming_report.dart';
 
+/// Checklist keys in the order the screen shows them. Must match the API's
+/// `reportVerification.js`. The first [requiredVerificationChecks] complete
+/// verification; `citizenContacted` is optional.
+const reportVerificationKeys = [
+  'issueConfirmed',
+  'photosReviewed',
+  'locationValidated',
+  'notDuplicate',
+  'citizenContacted',
+];
+const requiredVerificationChecks = 4;
+
 /// A single item in the Verification Checklist — static content (label +
 /// description); completion state is tracked separately by the screen.
 class ChecklistItem {

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../../../models/report_status.dart';
+import '../../../services/api_client.dart';
 import '../models/incoming_report.dart';
 import '../models/verification_data.dart';
 import '../services/municipal_report_directory.dart';
@@ -79,7 +80,17 @@ class _MunicipalVerificationScreenState
   QuickRejectionReason? _selectedQuickReason;
   bool _submitting = false;
 
-  bool get _allConfirmed => _checked.length == _data.checklist.length;
+  /// What failed and how to recover, so "Try again" repeats the right action
+  /// and a revision conflict reloads instead of resending stale checks.
+  _VerificationAction? _failedAction;
+  String? _failureMessage;
+  bool _failureNeedsReload = false;
+
+  /// The API completes verification on the first four checks;
+  /// "Citizen contacted" is optional.
+  bool get _requiredConfirmed => Iterable<int>.generate(
+    requiredVerificationChecks,
+  ).every(_checked.contains);
 
   @override
   void initState() {
@@ -93,10 +104,52 @@ class _MunicipalVerificationScreenState
     if (!drafts.containsKey(draftKey) && drafts.length >= 100) {
       drafts.remove(drafts.keys.first);
     }
-    _checked = drafts.putIfAbsent(draftKey, () => <int>{});
+    _checked = drafts.putIfAbsent(
+      draftKey,
+      () => _savedChecks(report?.verificationChecklist),
+    );
     _data = report?.apiId == null
         ? VerificationData.mock()
         : VerificationData.fromReport(report!);
+  }
+
+  static Set<int> _savedChecks(Map<String, bool>? checklist) => {
+    for (var i = 0; i < reportVerificationKeys.length; i++)
+      if (checklist?[reportVerificationKeys[i]] == true) i,
+  };
+
+  void _fail(_VerificationAction action, Object error) {
+    final status = error is ApiException ? error.statusCode : null;
+    setState(() {
+      _submitting = false;
+      _failedAction = action;
+      _failureNeedsReload = status == 409;
+      _failureMessage = switch (status) {
+        409 =>
+          'This report changed on another device or session. Reload it to '
+              'see the latest checklist and status.',
+        400 || 403 || 404 => (error as ApiException).message,
+        _ => null,
+      };
+      _state = MunicipalVerificationViewState.failed;
+    });
+  }
+
+  Future<void> _retryFailed() async {
+    if (_failureNeedsReload) {
+      await _retryLoad(reseedChecks: true);
+      return;
+    }
+    final action = _failedAction;
+    setState(() => _state = MunicipalVerificationViewState.loaded);
+    switch (action) {
+      case _VerificationAction.verify:
+        await _submitVerify();
+      case _VerificationAction.reject:
+        await _submitReject();
+      case null:
+        break;
+    }
   }
 
   @override
@@ -121,27 +174,34 @@ class _MunicipalVerificationScreenState
   Future<void> _submitVerify() async {
     if (_submitting ||
         _state != MunicipalVerificationViewState.loaded ||
-        !_allConfirmed) {
+        !_requiredConfirmed) {
       return;
     }
     setState(() => _submitting = true);
     try {
-      await MunicipalReportDirectory.instance.verifyOnServer(
+      final verified = await MunicipalReportDirectory.instance.saveVerification(
         widget.referenceId,
+        _checked,
       );
-      if (mounted) {
-        setState(() {
-          _submitting = false;
-          _state = MunicipalVerificationViewState.verified;
-        });
+      if (!mounted) return;
+      if (!verified) {
+        _fail(
+          _VerificationAction.verify,
+          const ApiException(
+            statusCode: 400,
+            message:
+                'The checklist was saved but not marked verified. Reload the '
+                'report and check the four required items.',
+          ),
+        );
+        return;
       }
-    } catch (_) {
-      if (mounted) {
-        setState(() {
-          _submitting = false;
-          _state = MunicipalVerificationViewState.failed;
-        });
-      }
+      setState(() {
+        _submitting = false;
+        _state = MunicipalVerificationViewState.verified;
+      });
+    } catch (error) {
+      if (mounted) _fail(_VerificationAction.verify, error);
     }
   }
 
@@ -182,17 +242,12 @@ class _MunicipalVerificationScreenState
           _state = MunicipalVerificationViewState.rejected;
         });
       }
-    } catch (_) {
-      if (mounted) {
-        setState(() {
-          _submitting = false;
-          _state = MunicipalVerificationViewState.failed;
-        });
-      }
+    } catch (error) {
+      if (mounted) _fail(_VerificationAction.reject, error);
     }
   }
 
-  Future<void> _retryLoad() async {
+  Future<void> _retryLoad({bool reseedChecks = false}) async {
     // Keep the retry view in place; its action owns busy feedback.
     try {
       await MunicipalReportDirectory.instance.refresh();
@@ -202,6 +257,14 @@ class _MunicipalVerificationScreenState
       if (!mounted) return;
       setState(() {
         if (report?.apiId != null) _data = VerificationData.fromReport(report!);
+        if (reseedChecks) {
+          _checked
+            ..clear()
+            ..addAll(_savedChecks(report?.verificationChecklist));
+        }
+        _failedAction = null;
+        _failureMessage = null;
+        _failureNeedsReload = false;
         _state = report == null
             ? MunicipalVerificationViewState.error
             : MunicipalVerificationViewState.loaded;
@@ -259,6 +322,7 @@ class _MunicipalVerificationScreenState
                           onToggle: _toggleChecklistItem,
                           reasonController: _reasonController,
                           onQuickReasonSelected: _selectQuickReason,
+                          selectedQuickReason: _selectedQuickReason,
                         ),
                       MunicipalVerificationViewState.offline =>
                         _VerificationForm(
@@ -268,6 +332,7 @@ class _MunicipalVerificationScreenState
                           onToggle: _toggleChecklistItem,
                           reasonController: _reasonController,
                           onQuickReasonSelected: _selectQuickReason,
+                          selectedQuickReason: _selectedQuickReason,
                           disabledCaption: 'Checklist disabled while offline.',
                         ),
                       MunicipalVerificationViewState.disabled => _VerificationForm(
@@ -277,6 +342,7 @@ class _MunicipalVerificationScreenState
                         onToggle: _toggleChecklistItem,
                         reasonController: _reasonController,
                         onQuickReasonSelected: _selectQuickReason,
+                        selectedQuickReason: _selectedQuickReason,
                         // The approved frame reuses the Offline caption verbatim
                         // here too, which reads as a copy/paste leftover (this
                         // state shows no offline banner) — using accurate, generic
@@ -314,12 +380,17 @@ class _MunicipalVerificationScreenState
                         icon: AppIcons.warning,
                         badgeColor: AppColors.error,
                         primaryActionColor: AppColors.error,
-                        title: 'Verification Failed',
+                        title: _failedAction == _VerificationAction.reject
+                            ? 'Rejection Failed'
+                            : 'Verification Failed',
                         message:
-                            'We couldn\'t submit the verification. Check your '
-                            'connection and try again.',
-                        primaryActionLabel: 'Try again',
-                        onPrimaryAction: _submitVerify,
+                            _failureMessage ??
+                            'We couldn\'t submit this decision. Check your '
+                                'connection and try again.',
+                        primaryActionLabel: _failureNeedsReload
+                            ? 'Reload report'
+                            : 'Try again',
+                        onPrimaryAction: _retryFailed,
                         secondaryActionLabel: 'Back to Report',
                         onSecondaryAction: () => setState(
                           () => _state = MunicipalVerificationViewState.loaded,
@@ -357,7 +428,7 @@ class _MunicipalVerificationScreenState
                   if (showActionBar)
                     _ActionBar(
                       busy: _submitting,
-                      canVerify: formEnabled && _allConfirmed,
+                      canVerify: formEnabled && _requiredConfirmed,
                       canReject: formEnabled,
                       onVerify: _submitVerify,
                       onReject: _submitReject,
@@ -432,6 +503,7 @@ class _VerificationForm extends StatelessWidget {
     required this.onToggle,
     required this.reasonController,
     required this.onQuickReasonSelected,
+    this.selectedQuickReason,
     this.disabledCaption,
   });
 
@@ -441,6 +513,7 @@ class _VerificationForm extends StatelessWidget {
   final ValueChanged<int> onToggle;
   final TextEditingController reasonController;
   final ValueChanged<QuickRejectionReason> onQuickReasonSelected;
+  final QuickRejectionReason? selectedQuickReason;
   final String? disabledCaption;
 
   @override
@@ -612,7 +685,7 @@ class _VerificationForm extends StatelessWidget {
             separatorBuilder: (_, _) => const SizedBox(width: AppSpacing.xs),
             itemBuilder: (context, index) {
               final reason = QuickRejectionReason.values[index];
-              final selected = reasonController.text == reason.label;
+              final selected = selectedQuickReason == reason;
               return _QuickReasonChip(
                 label: reason.label,
                 selected: selected,
@@ -883,3 +956,5 @@ class _ActionBar extends StatelessWidget {
     );
   }
 }
+
+enum _VerificationAction { verify, reject }

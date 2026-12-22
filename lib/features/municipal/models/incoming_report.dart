@@ -101,6 +101,9 @@ class IncomingReportItem {
     this.sendBackReason,
     this.sendBackCount = 0,
     this.rejectionCategory,
+    this.verificationRevision = 0,
+    this.verificationChecklist,
+    this.verifiedAt,
   });
 
   /// Internal database identifier used for API calls. [referenceId] remains
@@ -153,6 +156,13 @@ class IncomingReportItem {
   /// How many times a completion was returned to the team for rework.
   final int sendBackCount;
   final String? rejectionCategory;
+
+  /// Server-saved verification checklist (`PUT /api/reports/:id/verification`).
+  /// [verificationRevision] is sent back as `expectedRevision` on the next
+  /// save. [verifiedAt] is set once the four required checks are saved.
+  final int verificationRevision;
+  final Map<String, bool>? verificationChecklist;
+  final DateTime? verifiedAt;
 
   final String? maintenanceFailureNotes;
   final DateTime? maintenanceFailedAt;
@@ -256,7 +266,20 @@ class IncomingReportItem {
           ? ReportConfidence.fromApi(json['confidence'] as Map<String, dynamic>)
           : null,
       citizenLowTrust: json['citizenLowTrust'] as bool? ?? false,
+      verificationRevision:
+          (json['verificationRevision'] as num?)?.toInt() ?? 0,
+      verificationChecklist: _checklistFromApi(json['verificationChecklist']),
+      verifiedAt: DateTime.tryParse(json['verifiedAt'] as String? ?? ''),
     );
+  }
+
+  static Map<String, bool>? _checklistFromApi(Object? value) {
+    if (value is! Map) return null;
+    return {
+      for (final entry in value.entries)
+        if (entry.key is String && entry.value is bool)
+          entry.key as String: entry.value as bool,
+    };
   }
 
   IncomingReportItem copyWith({
@@ -269,6 +292,9 @@ class IncomingReportItem {
     String? sendBackReason,
     DateTime? approvedAt,
     bool clearSendBack = false,
+    int? verificationRevision,
+    Map<String, bool>? verificationChecklist,
+    DateTime? verifiedAt,
   }) {
     return IncomingReportItem(
       apiId: apiId,
@@ -318,6 +344,10 @@ class IncomingReportItem {
       maintenanceContactPhone: maintenanceContactPhone,
       confidence: confidence,
       citizenLowTrust: citizenLowTrust,
+      verificationRevision: verificationRevision ?? this.verificationRevision,
+      verificationChecklist:
+          verificationChecklist ?? this.verificationChecklist,
+      verifiedAt: verifiedAt ?? this.verifiedAt,
     );
   }
 
