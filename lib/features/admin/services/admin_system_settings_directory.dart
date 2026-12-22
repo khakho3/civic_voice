@@ -274,11 +274,26 @@ class AdminSystemSettingsDirectory {
             ? null
             : draft.maintenanceMessage.trim(),
       },
+      // Only an explicit null cancels a window, so it is sent only when it
+      // changed.
+      if (draft.maintenanceWindowSupported &&
+          !draft.sameMaintenanceWindow(previous))
+        'maintenanceWindow':
+            draft.maintenanceWindowStart == null ||
+                draft.maintenanceWindowEnd == null
+            ? null
+            : {
+                'startsAt': draft.maintenanceWindowStart!
+                    .toUtc()
+                    .toIso8601String(),
+                'endsAt': draft.maintenanceWindowEnd!.toUtc().toIso8601String(),
+              },
     });
     final parsed = SystemSettingsData.fromApi(response);
     if (operation != _latestSaveOperation) return;
     if (parsed.maintenanceMode != previous.maintenanceMode ||
-        parsed.maintenanceMessage != previous.maintenanceMessage) {
+        parsed.maintenanceMessage != previous.maintenanceMessage ||
+        !parsed.sameMaintenanceWindow(previous)) {
       unawaited(MaintenanceStatusService.instance.refresh());
     }
 
