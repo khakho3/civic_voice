@@ -660,6 +660,20 @@ class _AmbientOrb extends StatelessWidget {
   );
 }
 
+/// Text links on the sign-in screens (Forgot Password?, Register, Login,
+/// Back to Login, Resend Code): the primary text colour, semibold, the
+/// same as web's sign-in links. Disabled links keep the theme's muted look.
+ButtonStyle authLinkStyle(BuildContext context, {EdgeInsetsGeometry? padding}) {
+  final theme = Theme.of(context);
+  return TextButton.styleFrom(
+    foregroundColor: AppSemanticColors.of(context).actionText,
+    textStyle: theme.textTheme.labelLarge?.copyWith(
+      fontWeight: AppFontWeight.semiBold,
+    ),
+    padding: padding,
+  );
+}
+
 /// CivicVoice logo (40px, AppSpacing.xxl) beside the name: the brand row
 /// above every sign-in screen, the same size and layout as web's AuthBrand.
 class AuthBrandMark extends StatelessWidget {
@@ -850,24 +864,22 @@ class AuthBackButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final semantic = AppSemanticColors.of(context);
     final hero = variant == AuthBackVariant.hero;
     final button = IconButton(
       onPressed: onPressed,
       tooltip: 'Go back',
       constraints: BoxConstraints.tight(AppDimensions.touchTarget),
       style: IconButton.styleFrom(
-        foregroundColor: theme.colorScheme.onSurface,
-        shape: const RoundedRectangleBorder(borderRadius: AppRadius.allSm),
+        foregroundColor: hero ? AppColors.onPhoto : theme.colorScheme.onSurface,
+        shape: const CircleBorder(),
       ),
       icon: const Icon(AppIcons.back, size: AppIconSize.standard),
     );
     // On the white auth screens the back control matches the rest of the
-    // app: a plain arrow. Over the flag photo it keeps a light frosted
-    // backing, in the same rounded-square shape, so it stays visible.
+    // app: a plain arrow. Over the flag photo it sits on a round, glassy
+    // dark backing with a white arrow, the same as web's (Franz, Dec 22).
     if (!hero) return button;
-    return ClipRRect(
-      borderRadius: AppRadius.allSm,
+    return ClipOval(
       child: BackdropFilter(
         filter: ImageFilter.blur(
           sigmaX: AppGlassBlur.large,
@@ -875,10 +887,10 @@ class AuthBackButton extends StatelessWidget {
         ),
         child: DecoratedBox(
           decoration: BoxDecoration(
-            color: semantic.glassCardSurface,
-            borderRadius: AppRadius.allSm,
+            color: AppColors.scrimStrong.withValues(alpha: 0.28),
+            shape: BoxShape.circle,
             border: Border.all(
-              color: semantic.glassBorder,
+              color: AppColors.onPhoto.withValues(alpha: 0.32),
               width: AppDimensions.borderWidthThin,
             ),
           ),

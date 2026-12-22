@@ -188,7 +188,7 @@ class _LoginScreenState extends State<LoginScreen> with SecureScreenMixin {
               alignment: Alignment.centerRight,
               child: TextButton(
                 onPressed: _isDisabled ? null : widget.onForgotPassword,
-                style: TextButton.styleFrom(padding: EdgeInsets.zero),
+                style: authLinkStyle(context, padding: EdgeInsets.zero),
                 child: const Text('Forgot Password?'),
               ),
             ),
@@ -218,6 +218,7 @@ class _LoginScreenState extends State<LoginScreen> with SecureScreenMixin {
             Text("Don't have an account?", style: theme.textTheme.bodySmall),
             TextButton(
               onPressed: _isDisabled ? null : widget.onRegister,
+              style: authLinkStyle(context),
               child: const Text('Register'),
             ),
           ],

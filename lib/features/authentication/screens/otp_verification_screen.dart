@@ -298,6 +298,7 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen>
           Center(
             child: TextButton(
               onPressed: _canResend ? _resend : null,
+              style: authLinkStyle(context),
               child: Text(
                 _resending
                     ? 'Resending...'

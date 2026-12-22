@@ -1006,12 +1006,14 @@ void main() {
             widget.color == resolvedSemantic.glassCardSurface,
       );
       expect(glassSheet, findsOneWidget);
+      // Back button over the photo: round, dark glass, like web's.
       final glassBackSurface = find.byWidgetPredicate(
         (widget) =>
             widget is DecoratedBox &&
             widget.decoration is BoxDecoration &&
+            (widget.decoration as BoxDecoration).shape == BoxShape.circle &&
             (widget.decoration as BoxDecoration).color ==
-                resolvedSemantic.glassCardSurface,
+                AppColors.scrimStrong.withValues(alpha: 0.28),
       );
       expect(glassBackSurface, findsOneWidget);
       expect(tester.takeException(), isNull);
