@@ -81,9 +81,21 @@ class AdminUserManagementScreen extends StatefulWidget {
     this.onOpenProfile,
     this.onNotificationsTap,
     this.onCreateUser,
+    this.detailsPaneBuilder,
+    this.initialSelectedUser,
   });
 
   final AdminUserManagementViewState initialState;
+
+  /// Builds the details pane shown beside the list at
+  /// [adminUsersSplitWidth] and wider. `onClose` clears the selection.
+  /// Without it, wide layouts open details the same way phones do.
+  final Widget Function(AdminUserItem user, VoidCallback onClose)?
+  detailsPaneBuilder;
+
+  /// Pre-selects a user in the wide split, used when a deep link to one
+  /// user's details opens on a wide screen.
+  final AdminUserItem? initialSelectedUser;
 
   /// Wired by the app shell so the bottom nav can switch tabs.
   final VoidCallback? onNavigateToDashboard;
@@ -113,8 +125,23 @@ class AdminUserManagementScreen extends StatefulWidget {
       _AdminUserManagementScreenState();
 }
 
+/// Width at which the user list and one user's details sit side by side.
+const double adminUsersSplitWidth = 880;
+
 class _AdminUserManagementScreenState extends State<AdminUserManagementScreen> {
   late AdminUserManagementViewState _state = widget.initialState;
+  late AdminUserItem? _selected = widget.initialSelectedUser;
+  bool _split = false;
+
+  /// On the wide split, picking a user fills the pane instead of pushing
+  /// the details route; phones keep the full-page details.
+  ValueChanged<AdminUserItem>? get _openDetails {
+    if (_split && widget.detailsPaneBuilder != null) {
+      return (user) => setState(() => _selected = user);
+    }
+    return widget.onOpenUserDetails;
+  }
+
   final TextEditingController _searchController = TextEditingController();
   AdminUserFilter _filter = AdminUserFilter.all;
   String _query = '';
@@ -154,7 +181,8 @@ class _AdminUserManagementScreenState extends State<AdminUserManagementScreen> {
       return switch (directoryState) {
         AdminUserDirectoryState.loading => AdminUserManagementViewState.loading,
         AdminUserDirectoryState.failed => AdminUserManagementViewState.error,
-        AdminUserDirectoryState.loaded => AdminUserManagementViewState.unavailable,
+        AdminUserDirectoryState.loaded =>
+          AdminUserManagementViewState.unavailable,
         AdminUserDirectoryState.unavailable =>
           AdminUserManagementViewState.unavailable,
       };
@@ -165,10 +193,12 @@ class _AdminUserManagementScreenState extends State<AdminUserManagementScreen> {
             ? AdminUserManagementViewState.empty
             : AdminUserManagementViewState.loaded,
       // Keep a previously confirmed list visible after a failed refresh.
-      AdminUserDirectoryState.failed => directory.users.value.isEmpty
-          ? AdminUserManagementViewState.empty
-          : AdminUserManagementViewState.loaded,
-      AdminUserDirectoryState.unavailable => AdminUserManagementViewState.unavailable,
+      AdminUserDirectoryState.failed =>
+        directory.users.value.isEmpty
+            ? AdminUserManagementViewState.empty
+            : AdminUserManagementViewState.loaded,
+      AdminUserDirectoryState.unavailable =>
+        AdminUserManagementViewState.unavailable,
     };
   }
 
@@ -257,68 +287,98 @@ class _AdminUserManagementScreenState extends State<AdminUserManagementScreen> {
       valueListenable: AdminUserDirectory.instance.state,
       builder: (context, directoryState, _) {
         final viewState = _directoryViewState(directoryState);
-    // Empty/No Results keep the chrome fixed (not collapsible) rather than
-    // wrapping it in CollapsibleListHeader like Loaded does: their content
-    // is a short, centered state card with nothing to scroll, so there's no
-    // scroll gesture to drive a collapse in the first place. Offline/Error/
-    // Unauthorized go a step further and disable the chrome entirely.
-    final chromeEnabled =
-        viewState == AdminUserManagementViewState.empty ||
-        viewState == AdminUserManagementViewState.noResults;
+        // Empty/No Results keep the chrome fixed (not collapsible) rather than
+        // wrapping it in CollapsibleListHeader like Loaded does: their content
+        // is a short, centered state card with nothing to scroll, so there's no
+        // scroll gesture to drive a collapse in the first place. Offline/Error/
+        // Unauthorized go a step further and disable the chrome entirely.
+        final chromeEnabled =
+            viewState == AdminUserManagementViewState.empty ||
+            viewState == AdminUserManagementViewState.noResults;
 
-    // The approved Default frame's own subtitle ("Manage citizen access and
-    // administrative permissions.") is wrong on its own terms: citizens
-    // self-register and aren't managed here at all — every user this
-    // screen actually lists (Admin/Moderator/Support/Auditor) is
-    // admin-provisioned platform staff, the same population Dashboard's own
-    // "User Management" row already describes accurately. Reused that
-    // copy here instead, and dropped the frame's separate short-vs-long
-    // subtitle split along with it — one accurate line beats two, one of
-    // which was wrong.
-    const subtitle = 'Manage administrator and staff accounts.';
+        // The approved Default frame's own subtitle ("Manage citizen access and
+        // administrative permissions.") is wrong on its own terms: citizens
+        // self-register and aren't managed here at all — every user this
+        // screen actually lists (Admin/Moderator/Support/Auditor) is
+        // admin-provisioned platform staff, the same population Dashboard's own
+        // "User Management" row already describes accurately. Reused that
+        // copy here instead, and dropped the frame's separate short-vs-long
+        // subtitle split along with it — one accurate line beats two, one of
+        // which was wrong.
+        const subtitle = 'Manage administrator and staff accounts.';
 
-    return AdminScaffold(
-      selectedTab: AdminTab.users,
-      onNotificationsTap: widget.onNotificationsTap,
-      onTabSelected: (tab) {
-        if (tab == AdminTab.dashboard) widget.onNavigateToDashboard?.call();
-        if (tab == AdminTab.activity) widget.onNavigateToActivity?.call();
-        if (tab == AdminTab.maintenance) {
-          widget.onNavigateToMaintenanceTeams?.call();
-        }
-        if (tab == AdminTab.settings) widget.onNavigateToSettings?.call();
-      },
-      onOpenRoleManagement: widget.onNavigateToRoles,
-      onOpenMaintenanceTeams: widget.onNavigateToMaintenanceTeams,
-      onOpenProfile: widget.onOpenProfile,
-      body: Stack(
-        children: [
-          Positioned.fill(
-            child: _wrapWithRefresh(
-              context,
-              _buildBody(
-                context,
-                viewState,
-                chromeEnabled,
-                subtitle,
-                showStale: directoryState == AdminUserDirectoryState.failed &&
-                    AdminUserDirectory.instance.hasLiveSnapshot,
-              ),
-            ),
+        return AdminScaffold(
+          selectedTab: AdminTab.users,
+          onNotificationsTap: widget.onNotificationsTap,
+          onTabSelected: (tab) {
+            if (tab == AdminTab.dashboard) widget.onNavigateToDashboard?.call();
+            if (tab == AdminTab.activity) widget.onNavigateToActivity?.call();
+            if (tab == AdminTab.maintenance) {
+              widget.onNavigateToMaintenanceTeams?.call();
+            }
+            if (tab == AdminTab.settings) widget.onNavigateToSettings?.call();
+          },
+          onOpenRoleManagement: widget.onNavigateToRoles,
+          onOpenMaintenanceTeams: widget.onNavigateToMaintenanceTeams,
+          onOpenProfile: widget.onOpenProfile,
+          body: LayoutBuilder(
+            builder: (context, constraints) {
+              _split =
+                  widget.detailsPaneBuilder != null &&
+                  constraints.maxWidth >= adminUsersSplitWidth;
+              final listArea = Stack(
+                children: [
+                  Positioned.fill(
+                    child: _wrapWithRefresh(
+                      context,
+                      _buildBody(
+                        context,
+                        viewState,
+                        chromeEnabled,
+                        subtitle,
+                        showStale:
+                            directoryState == AdminUserDirectoryState.failed &&
+                            AdminUserDirectory.instance.hasLiveSnapshot,
+                      ),
+                    ),
+                  ),
+                  if (widget.onCreateUser != null)
+                    Positioned(
+                      right: AppSpacing.md,
+                      bottom:
+                          AdminScaffold.contentPadding(context).bottom +
+                          AppSpacing.md,
+                      child: GlassFab(
+                        tooltip: 'Add user',
+                        onPressed: widget.onCreateUser,
+                        icon: AppIcons.add,
+                      ),
+                    ),
+                ],
+              );
+              if (!_split) return listArea;
+              final selected = _selected;
+              return Row(
+                key: const ValueKey('admin-users-split'),
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(flex: 2, child: listArea),
+                  Expanded(
+                    flex: 3,
+                    child: selected == null
+                        ? const _PickUserPlaceholder()
+                        : KeyedSubtree(
+                            key: ValueKey('admin-user-pane-${selected.userId}'),
+                            child: widget.detailsPaneBuilder!(
+                              selected,
+                              () => setState(() => _selected = null),
+                            ),
+                          ),
+                  ),
+                ],
+              );
+            },
           ),
-          if (widget.onCreateUser != null)
-            Positioned(
-              right: AppSpacing.md,
-              bottom:
-                  AdminScaffold.contentPadding(context).bottom + AppSpacing.md,
-              child: GlassFab(
-                tooltip: 'Add user',
-                onPressed: widget.onCreateUser,
-                icon: AppIcons.add,
-              ),
-            ),
-        ],
-      ),
         );
       },
     );
@@ -366,9 +426,9 @@ class _AdminUserManagementScreenState extends State<AdminUserManagementScreen> {
                   FocusedSearchResult(
                     title: item.name,
                     subtitle: item.userId,
-                    onSelected: widget.onOpenUserDetails == null
+                    onSelected: _openDetails == null
                         ? null
-                        : () => widget.onOpenUserDetails!(item),
+                        : () => _openDetails!(item),
                   ),
             ],
           ),
@@ -388,20 +448,21 @@ class _AdminUserManagementScreenState extends State<AdminUserManagementScreen> {
                 ),
               Expanded(
                 child: ValueListenableBuilder<List<AdminUserItem>>(
-            valueListenable: AdminUserDirectory.instance.users,
-            builder: (context, users, _) {
-              return _UserList(
-                users: AdminSession.instance.visibleUsers(users),
-                query: _query,
-                filter: _filter,
-                onClearFilters: _clearFilters,
-                onToggleActive: _toggleActive,
-                onDelete: _deleteUser,
-                canDeactivate: AdminSession.instance.canDeactivateUsers,
-                canDelete: AdminSession.instance.isSuperAdmin,
-                onOpenUserDetails: widget.onOpenUserDetails,
-              );
-            },
+                  valueListenable: AdminUserDirectory.instance.users,
+                  builder: (context, users, _) {
+                    return _UserList(
+                      users: AdminSession.instance.visibleUsers(users),
+                      query: _query,
+                      filter: _filter,
+                      onClearFilters: _clearFilters,
+                      onToggleActive: _toggleActive,
+                      onDelete: _deleteUser,
+                      canDeactivate: AdminSession.instance.canDeactivateUsers,
+                      canDelete: AdminSession.instance.isSuperAdmin,
+                      onOpenUserDetails: _openDetails,
+                      selectedUserId: _split ? _selected?.userId : null,
+                    );
+                  },
                 ),
               ),
             ],
@@ -570,7 +631,6 @@ class _FilterChrome extends StatelessWidget {
   );
 }
 
-
 // ---------------------------------------------------------------------------
 // User list
 // ---------------------------------------------------------------------------
@@ -586,9 +646,13 @@ class _UserList extends StatelessWidget {
     required this.canDeactivate,
     required this.canDelete,
     this.onOpenUserDetails,
+    this.selectedUserId,
   });
 
   final List<AdminUserItem> users;
+
+  /// The user open in the wide split's pane, highlighted in the list.
+  final String? selectedUserId;
   final String query;
   final AdminUserFilter filter;
   final VoidCallback onClearFilters;
@@ -638,9 +702,11 @@ class _UserList extends StatelessWidget {
                   padding: const EdgeInsets.only(bottom: AppSpacing.sm),
                   child: _UserCard(
                     user: user,
+                    selected: user.userId == selectedUserId,
                     onToggleActive: () => onToggleActive(user),
                     onDelete: () => onDelete(user),
-                    canDeactivate: canDeactivate &&
+                    canDeactivate:
+                        canDeactivate &&
                         !AdminUserDirectory.instance.isOwnAccount(user),
                     canDelete:
                         canDelete &&
@@ -654,6 +720,31 @@ class _UserList extends StatelessWidget {
             ],
           ),
       ],
+    );
+  }
+}
+
+/// Fills the wide split's details pane until a user is picked.
+class _PickUserPlaceholder extends StatelessWidget {
+  const _PickUserPlaceholder();
+
+  @override
+  Widget build(BuildContext context) {
+    final inset = AdminScaffold.contentPadding(context);
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        AppSpacing.md,
+        inset.top,
+        AppSpacing.md,
+        inset.bottom + AppSpacing.md,
+      ),
+      child: const AppStateMessage(
+        icon: AppIcons.team,
+        badgeColor: AppColors.primary,
+        title: 'Pick a user',
+        message: 'Their account details and access open here.',
+        bordered: true,
+      ),
     );
   }
 }
@@ -744,9 +835,11 @@ class _UserCard extends StatelessWidget {
     required this.canDeactivate,
     required this.canDelete,
     this.onOpenDetails,
+    this.selected = false,
   });
 
   final AdminUserItem user;
+  final bool selected;
   final VoidCallback onToggleActive;
   final VoidCallback onDelete;
 
@@ -772,6 +865,9 @@ class _UserCard extends StatelessWidget {
       // alongside the kebab menu's own. One tap target for details, one for
       // the quick inline action — not two competing for the same job.
       onTap: onOpenDetails,
+      border: selected
+          ? Border.all(color: AppColors.primary, width: 1.5)
+          : null,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

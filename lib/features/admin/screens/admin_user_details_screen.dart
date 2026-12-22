@@ -66,9 +66,15 @@ class AdminUserDetailsScreen extends StatefulWidget {
     this.onOpenProfile,
     this.onNotificationsTap,
     this.onSaveChanges,
+    this.embedded = false,
   });
 
   final AdminUserItem user;
+
+  /// Renders only the details body, with no [AdminScaffold], so the screen
+  /// can sit beside the user list on wide layouts. Saving keeps the pane
+  /// open with the success banner; Cancel still calls [onNavigateToUsers].
+  final bool embedded;
   final AdminUserDetailsViewState initialState;
 
   final VoidCallback? onNavigateToDashboard;
@@ -279,11 +285,11 @@ class _AdminUserDetailsScreenState extends State<AdminUserDetailsScreen> {
     setState(() {
       _useRecord(saved);
       _saving = false;
-      _showSuccess = widget.onNavigateToUsers == null;
+      _showSuccess = widget.embedded || widget.onNavigateToUsers == null;
     });
     widget.onSaveChanges?.call(saved);
     final returnToUsers = widget.onNavigateToUsers;
-    if (returnToUsers != null) {
+    if (returnToUsers != null && !widget.embedded) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Changes to ${saved.name} were saved.')),
       );
@@ -295,6 +301,7 @@ class _AdminUserDetailsScreenState extends State<AdminUserDetailsScreen> {
   @override
   Widget build(BuildContext context) {
     final ownAccount = AdminUserDirectory.instance.isOwnAccount(_user);
+    if (widget.embedded) return _buildBody(context, ownAccount);
     return AdminScaffold(
       selectedTab: AdminTab.users,
       headerTitle: 'User Details',
