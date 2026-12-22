@@ -2,8 +2,10 @@ import '../../../services/auth_failure_message.dart';
 import '../../../widgets/validation_attention.dart';
 import 'dart:async';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import 'package:civic_voice/core/theme/app_theme.dart';
 import 'package:civic_voice/features/authentication/widgets/auth_presentation.dart';
@@ -296,16 +298,61 @@ Duration? _remainingUntil(DateTime? expiresAt) {
   return remaining.isNegative ? Duration.zero : remaining;
 }
 
-class _UssdFallbackNotice extends StatelessWidget {
+class _UssdFallbackNotice extends StatefulWidget {
   const _UssdFallbackNotice();
 
   static const message =
       'SMS delayed? Dial *920*331# from your phone to view your code instantly.';
+  static const code = '*920*331#';
+
+  /// The code as a dial link. '#' must be sent as %23, or the dialler
+  /// treats everything from it on as a fragment and drops it.
+  static final dialUri = Uri.parse('tel:*920*331%23');
+
+  @override
+  State<_UssdFallbackNotice> createState() => _UssdFallbackNoticeState();
+}
+
+class _UssdFallbackNoticeState extends State<_UssdFallbackNotice> {
+  late final TapGestureRecognizer _dial = TapGestureRecognizer()
+    ..onTap = _openDialler;
+
+  Future<void> _openDialler() async {
+    // No dialler (desktop, some tablets, or no plugin in tests) throws or
+    // returns false: say so instead of failing silently.
+    var launched = false;
+    try {
+      launched = await launchUrl(_UssdFallbackNotice.dialUri);
+    } catch (_) {
+      launched = false;
+    }
+    if (!launched && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Could not open the dialler. Dial *920*331# from your phone.',
+          ),
+        ),
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    _dial.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final semantic = theme.extension<AppSemanticColors>()!;
+    final base = theme.textTheme.bodySmall?.copyWith(
+      color: theme.colorScheme.onSurfaceVariant,
+    );
+    const message = _UssdFallbackNotice.message;
+    const code = _UssdFallbackNotice.code;
+    final at = message.indexOf(code);
 
     return Container(
       key: const ValueKey('otp-ussd-fallback'),
@@ -325,10 +372,28 @@ class _UssdFallbackNotice extends StatelessWidget {
           Icon(AppIcons.info, size: AppIconSize.sm, color: semantic.info),
           const SizedBox(width: AppSpacing.xs),
           Expanded(
-            child: Text(
-              message,
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
+            child: Text.rich(
+              TextSpan(
+                style: base,
+                children: [
+                  TextSpan(text: message.substring(0, at)),
+                  TextSpan(
+                    text: code,
+                    recognizer: _dial,
+                    mouseCursor: SystemMouseCursors.click,
+                    style: TextStyle(
+                      // Same colour as the app's other inline text links.
+                      color:
+                          theme.textButtonTheme.style?.foregroundColor?.resolve(
+                            const {},
+                          ) ??
+                          theme.colorScheme.primary,
+                      fontWeight: AppFontWeight.semiBold,
+                      decoration: TextDecoration.underline,
+                    ),
+                  ),
+                  TextSpan(text: message.substring(at + code.length)),
+                ],
               ),
             ),
           ),

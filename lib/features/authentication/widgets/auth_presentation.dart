@@ -101,6 +101,18 @@ class AuthScreenLayout extends StatelessWidget {
       body: LayoutBuilder(
         builder: (context, constraints) {
           if (constraints.maxWidth < wideSplitWidth) return _phone();
+          // Login and Create Account keep the full-screen flag photo on wide
+          // screens too, with the form floating over it (as on web), so the
+          // photo is never pushed into a side column.
+          if (showIllustrationHero) {
+            return _WideHeroAuthLayout(
+              onBack: onBack,
+              title: title,
+              supportingText: supportingText,
+              form: form,
+              footer: footer,
+            );
+          }
           return Row(
             key: const ValueKey('auth-wide-split'),
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -165,6 +177,105 @@ class AuthScreenLayout extends StatelessWidget {
                     useRecoveryGlass: useRecoveryGlass,
                   ),
           );
+  }
+}
+
+/// Wide Login and Create Account: the full-screen photo with the form in a
+/// floating card on the right, so the card only covers part of the photo.
+class _WideHeroAuthLayout extends StatelessWidget {
+  const _WideHeroAuthLayout({
+    required this.onBack,
+    required this.title,
+    required this.supportingText,
+    required this.form,
+    required this.footer,
+  });
+
+  final VoidCallback? onBack;
+  final String title;
+  final String supportingText;
+  final Widget form;
+  final Widget? footer;
+
+  /// Width of the floating form card.
+  static const double cardWidth = 440;
+
+  @override
+  Widget build(BuildContext context) {
+    final semantic = Theme.of(context).extension<AppSemanticColors>()!;
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.light,
+      child: Stack(
+        key: const ValueKey('auth-wide-hero'),
+        fit: StackFit.expand,
+        children: [
+          const AuthIllustrationHero(),
+          SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.all(AppSpacing.xl),
+              child: Stack(
+                children: [
+                  if (onBack != null)
+                    Align(
+                      alignment: Alignment.topLeft,
+                      child: AuthBackButton(
+                        onPressed: onBack!,
+                        variant: AuthBackVariant.hero,
+                      ),
+                    ),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: SizedBox(
+                      key: const ValueKey('auth-wide-hero-card'),
+                      width: cardWidth,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(AppSpacing.xl),
+                          boxShadow: AppShadow.level2,
+                        ),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(AppSpacing.xl),
+                          child: BackdropFilter(
+                            filter: ImageFilter.blur(
+                              sigmaX: AppGlassBlur.large,
+                              sigmaY: AppGlassBlur.large,
+                            ),
+                            child: ColoredBox(
+                              color: semantic.glassCardSurface,
+                              child: SingleChildScrollView(
+                                padding: const EdgeInsets.all(AppSpacing.xl),
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    AuthBrandHeader(
+                                      title: title,
+                                      supportingText: supportingText,
+                                      showLogo: false,
+                                    ),
+                                    const SizedBox(height: AppSpacing.lg),
+                                    form,
+                                    if (footer != null) ...[
+                                      const SizedBox(height: AppSpacing.lg),
+                                      footer!,
+                                    ],
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }
 

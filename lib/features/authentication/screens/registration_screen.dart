@@ -402,7 +402,6 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
                             ),
                             child: const Text('Privacy & Data Use Policy'),
                           ),
-                          Text('.', style: theme.textTheme.bodySmall),
                         ],
                       ),
                     ),

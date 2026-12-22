@@ -1,5 +1,9 @@
 import 'package:civic_voice/core/theme/app_theme.dart';
 import 'package:civic_voice/features/authentication/screens/forgot_password_screen.dart';
+import 'package:civic_voice/features/authentication/screens/login_screen.dart';
+import 'package:civic_voice/features/authentication/screens/otp_verification_screen.dart';
+import 'package:civic_voice/features/authentication/screens/registration_screen.dart';
+import 'package:flutter/gestures.dart';
 import 'package:civic_voice/features/authentication/widgets/auth_presentation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -36,5 +40,60 @@ void main() {
       await pumpAt(tester, width);
       expect(find.byKey(const ValueKey('auth-wide-split')), findsNothing);
     }
+  });
+
+  for (final (name, screen) in [
+    ('Login', LoginScreen(onBack: () {})),
+    ('Create Account', RegistrationScreen(onBack: () {})),
+  ]) {
+    testWidgets('wide $name keeps the flag photo full screen behind the form', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(1440, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(MaterialApp(theme: AppTheme.light, home: screen));
+      await tester.pump();
+      expect(find.byKey(const ValueKey('auth-wide-split')), findsNothing);
+      expect(find.byKey(const ValueKey('auth-wide-hero')), findsOne);
+      expect(tester.getRect(find.byType(AuthIllustrationHero)).width, 1440);
+      final card = tester.getRect(
+        find.byKey(const ValueKey('auth-wide-hero-card')),
+      );
+      expect(card.width, lessThan(1440 / 2));
+      expect(card.right, lessThanOrEqualTo(1440));
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('the SMS-delayed code is a tap-to-dial link', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        home: OtpVerificationScreen(
+          phoneNumber: '0554624062',
+          purpose: OtpPurpose.registration,
+          onVerify: (_) async => true,
+          expiresAt: DateTime.now().add(const Duration(minutes: 10)),
+        ),
+      ),
+    );
+    await tester.pump();
+    final text = tester.widget<Text>(
+      find.descendant(
+        of: find.byKey(const ValueKey('otp-ussd-fallback')),
+        matching: find.byType(Text),
+      ),
+    );
+    final spans = <InlineSpan>[];
+    text.textSpan!.visitChildren((span) {
+      spans.add(span);
+      return true;
+    });
+    final link = spans.whereType<TextSpan>().singleWhere(
+      (span) => span.recognizer != null,
+    );
+    expect(link.text, '*920*331#');
+    expect(link.recognizer, isA<TapGestureRecognizer>());
   });
 }
