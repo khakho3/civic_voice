@@ -14,6 +14,7 @@ import '../../../widgets/app_dropdown_field.dart';
 import '../../../widgets/app_state_message.dart';
 import '../../../widgets/busy_indicator.dart';
 import '../../../widgets/compact_records.dart';
+import '../../../widgets/role_sidebar.dart';
 import '../../../widgets/confirm_dialog.dart';
 import '../../../widgets/evidence_image_viewer.dart';
 import '../../../widgets/focused_search.dart';
@@ -23,6 +24,7 @@ import '../../../widgets/search_filter_list.dart';
 import '../../../widgets/wide_split_layout.dart';
 import '../models/admin_audit.dart';
 import '../models/admin_report_routing.dart';
+import '../widgets/admin_scaffold.dart';
 import '../services/admin_resource.dart';
 import '../services/admin_routing_repository.dart';
 
@@ -159,7 +161,9 @@ class _AdminReportRoutingScreenState extends State<AdminReportRoutingScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) => AdminPage(
+    title: 'Report Routing',
+    destination: AdminDrawerDestination.reportRouting,
     appBar: AppBar(title: const Text('Report Routing')),
     body: LayoutBuilder(
       builder: (context, constraints) {
@@ -337,11 +341,15 @@ class _AdminReportRoutingDetailScreenState
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: ValueListenableBuilder(
-        valueListenable: _reference,
-        builder: (context, reference, _) => Column(
+  Widget build(BuildContext context) => ValueListenableBuilder(
+    valueListenable: _reference,
+    builder: (context, reference, review) => AdminPage(
+      title: reference == null ? 'Route report' : 'Route report · $reference',
+      parent: 'Report Routing',
+      destination: AdminDrawerDestination.reportRouting,
+      onBack: Navigator.of(context).maybePop,
+      appBar: AppBar(
+        title: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -356,8 +364,9 @@ class _AdminReportRoutingDetailScreenState
           ],
         ),
       ),
+      body: review!,
     ),
-    body: AdminRoutingReview(
+    child: AdminRoutingReview(
       id: widget.id,
       repository: widget.repository,
       reference: _reference,
@@ -532,9 +541,9 @@ class _AdminRoutingReviewState extends State<AdminRoutingReview> {
               onRefresh: _reload,
               child: SingleChildScrollView(
                 physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.fromLTRB(
+                padding: EdgeInsets.fromLTRB(
                   AppSpacing.md,
-                  AppSpacing.sm,
+                  WideContent.topOf(context),
                   AppSpacing.md,
                   AppSpacing.xl,
                 ),
@@ -582,7 +591,7 @@ class _AdminRoutingReviewState extends State<AdminRoutingReview> {
             );
     }
     return WideSplitLayout(
-      breakpoint: 680,
+      breakpoint: 640,
       even: true,
       gap: AppSpacing.lg,
       spacing: AppSpacing.md,

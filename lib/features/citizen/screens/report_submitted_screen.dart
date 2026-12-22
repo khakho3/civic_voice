@@ -109,7 +109,7 @@ class _ReportSubmittedScreenState extends State<ReportSubmittedScreen> {
         nav: nav,
         child: Stack(
           children: [
-            Positioned.fill(
+            CivicPageBody(
               child: ListView(
                 padding: EdgeInsets.fromLTRB(
                   horizontalPadding,

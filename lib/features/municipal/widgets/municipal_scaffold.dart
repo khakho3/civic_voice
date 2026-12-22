@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import '../../../widgets/account_menu_button.dart';
 import '../../../widgets/nav_selected_pill.dart';
+import '../../../widgets/count_badge.dart';
+import '../../../widgets/wide_top_bar.dart';
 import '../../../widgets/role_sidebar.dart';
 
 import '../../../services/app_haptics.dart';
@@ -10,6 +12,7 @@ import '../../../services/notification_directory.dart';
 import '../../../widgets/glass_bar.dart';
 import '../../../widgets/unread_dot_badge.dart';
 import '../services/municipal_report_directory.dart';
+import '../services/municipal_session.dart';
 
 /// Primary bottom-navigation destinations for the Municipal Officer module —
 /// exactly the four shown in the approved Figma frames. Do not add
@@ -152,12 +155,25 @@ class MunicipalScaffold extends StatelessWidget {
         behavior: HitTestBehavior.translucent,
         child: RoleShellLayout(
           body: body,
-          header: _Header(
-            tab: selectedTab,
-            subtitle: headerSubtitle,
-            onNotificationsTap: onNotificationsTap,
-            onProfileTap: onProfileTap,
-          ),
+          header: RoleSidebar.showsFor(context)
+              ? WideTopBar(
+                  title: selectedTab == MunicipalTab.dashboard
+                      ? selectedTab.label
+                      : selectedTab.headerTitle,
+                  unread: _unread,
+                  onNotifications: onNotificationsTap,
+                  account: AccountName(
+                    MunicipalSession.instance.profile,
+                    () => MunicipalSession.instance.profile.value.name,
+                  ),
+                  onProfile: onProfileTap,
+                )
+              : _Header(
+                  tab: selectedTab,
+                  subtitle: headerSubtitle,
+                  onNotificationsTap: onNotificationsTap,
+                  onProfileTap: onProfileTap,
+                ),
           bottomNav: !keyboardVisible
               ? _BottomNav(selected: selectedTab, onSelected: onTabSelected)
               : null,
@@ -173,7 +189,7 @@ class MunicipalScaffold extends StatelessWidget {
                         AppHaptics.activate();
                         onTabSelected!(tab);
                       },
-                decorateIcon: tab == MunicipalTab.inbox ? _navDot : null,
+                count: tab == MunicipalTab.inbox ? _unread : null,
               ),
           ],
         ),
@@ -181,16 +197,13 @@ class MunicipalScaffold extends StatelessWidget {
     );
   }
 
-  static Widget _navDot(Widget icon) => AnimatedBuilder(
-    animation: Listenable.merge([
+  static final _unread = LiveCount(
+    Listenable.merge([
       MunicipalReportDirectory.instance.reports,
       NotificationDirectory.instance.readIds,
     ]),
-    builder: (context, _) => UnreadDotBadge(
-      show: NotificationDirectory.instance.hasUnread(
-        NotificationDirectory.instance.forMunicipal(),
-      ),
-      child: icon,
+    () => NotificationDirectory.instance.unreadCount(
+      NotificationDirectory.instance.forMunicipal(),
     ),
   );
 }

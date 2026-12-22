@@ -11,6 +11,7 @@ import '../../../widgets/app_state_message.dart';
 import '../../../widgets/busy_indicator.dart';
 import '../../../widgets/civic_filter_chip.dart';
 import '../../../widgets/compact_records.dart';
+import '../../../widgets/role_sidebar.dart';
 import '../../../widgets/confirm_dialog.dart';
 import '../../../widgets/focused_search.dart';
 import '../../../widgets/list_detail_layout.dart';
@@ -18,6 +19,7 @@ import '../../../widgets/search_filter_list.dart';
 import '../../../widgets/wide_split_layout.dart';
 import '../models/admin_audit.dart';
 import '../models/admin_overview.dart';
+import '../widgets/admin_scaffold.dart';
 import '../services/admin_overview_directory.dart';
 import '../services/admin_resource.dart';
 import '../services/admin_session.dart';
@@ -238,7 +240,9 @@ class _AdminAlertsScreenState extends State<AdminAlertsScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) => AdminPage(
+    title: 'Alerts',
+    destination: AdminDrawerDestination.alerts,
     appBar: AppBar(title: const Text('Alerts')),
     body: LayoutBuilder(
       builder: (context, constraints) {
@@ -261,7 +265,10 @@ class _AdminAlertsScreenState extends State<AdminAlertsScreen> {
                       resourceFactory: widget.detailFactory,
                       drafts: _drafts,
                       busy: _reviewBusy,
-                      onSaved: _refresh,
+                      onSaved: () {
+                        _refresh();
+                        AdminOverviewDirectory.instance.load();
+                      },
                     ),
             );
           },
@@ -435,7 +442,11 @@ class AdminAlertReviewScreen extends StatelessWidget {
   final AlertReviewSave? save;
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) => AdminPage(
+    title: 'Alert review',
+    parent: 'Alerts',
+    destination: AdminDrawerDestination.alerts,
+    onBack: Navigator.of(context).maybePop,
     appBar: AppBar(title: const Text('Alert review')),
     body: AdminAlertReview(
       id: id,
@@ -596,9 +607,9 @@ class _AdminAlertReviewState extends State<AdminAlertReview> {
       child: LayoutBuilder(
         builder: (context, constraints) => SingleChildScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.fromLTRB(
+          padding: EdgeInsets.fromLTRB(
             AppSpacing.md,
-            AppSpacing.sm,
+            WideContent.topOf(context),
             AppSpacing.md,
             AppSpacing.xl,
           ),
@@ -625,7 +636,7 @@ class _AdminAlertReviewState extends State<AdminAlertReview> {
       );
     }
     return WideSplitLayout(
-      breakpoint: 680,
+      breakpoint: 640,
       even: true,
       gap: AppSpacing.lg,
       spacing: AppSpacing.md,
@@ -999,7 +1010,11 @@ class _OriginalAlertEvent extends StatelessWidget {
   const _OriginalAlertEvent({required this.alert});
   final AdminAlert alert;
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) => AdminPage(
+    title: 'Audit event',
+    parent: 'Alerts',
+    destination: AdminDrawerDestination.alerts,
+    onBack: Navigator.of(context).maybePop,
     appBar: AppBar(title: const Text('Audit event')),
     body: ListView(
       padding: const EdgeInsets.all(AppSpacing.md),

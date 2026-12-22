@@ -6,8 +6,10 @@ import '../../../widgets/app_state_message.dart';
 import '../../../core/widgets/press_scale.dart';
 import '../../../utils/civic_date.dart';
 import '../../../widgets/compact_records.dart';
+import '../../../widgets/role_sidebar.dart';
 import '../../../widgets/wide_split_layout.dart';
 import '../models/admin_audit.dart';
+import '../widgets/admin_scaffold.dart';
 import '../services/admin_activity_repository.dart';
 import '../services/admin_read_failure.dart';
 import '../services/admin_resource.dart';
@@ -92,16 +94,24 @@ class _AdminActivityDetailScreenState extends State<AdminActivityDetailScreen> {
     onPopInvokedWithResult: (didPop, _) {
       if (!didPop) _back();
     },
-    child: Scaffold(
-      appBar: AppBar(
-        title: const Text('Audit event'),
-        leading: IconButton(
-          tooltip: 'Back to Activity',
-          onPressed: _back,
-          icon: const Icon(AppIcons.back),
+    child: ListenableBuilder(
+      listenable: _source,
+      builder: (context, body) => AdminPage(
+        title: _source.data?.event?.item.title ?? 'Audit event',
+        parent: 'System Activity',
+        tab: AdminTab.activity,
+        onBack: _back,
+        body: body!,
+        appBar: AppBar(
+          title: const Text('Audit event'),
+          leading: IconButton(
+            tooltip: 'Back to Activity',
+            onPressed: _back,
+            icon: const Icon(AppIcons.back),
+          ),
         ),
       ),
-      body: AnimatedBuilder(
+      child: AnimatedBuilder(
         animation: Listenable.merge([
           _source,
           AdminActivityRepository.sessionChanges,
@@ -276,9 +286,9 @@ class _EventDetail extends StatelessWidget {
       ];
       return ListView(
         key: const PageStorageKey('audit-event-detail'),
-        padding: const EdgeInsets.fromLTRB(
+        padding: EdgeInsets.fromLTRB(
           AppSpacing.md,
-          AppSpacing.sm,
+          WideContent.topOf(context),
           AppSpacing.md,
           AppSpacing.xl,
         ),

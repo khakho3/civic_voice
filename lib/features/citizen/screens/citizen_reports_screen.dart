@@ -158,7 +158,7 @@ class _CitizenReportsScreenState extends State<CitizenReportsScreen> {
         nav: nav,
         child: Stack(
           children: [
-            Positioned.fill(
+            CivicPageBody(
               child: GhanaRefreshIndicator(
                 onRefresh: ReportCrudService.instance.refresh,
                 // CivicTopBar paints on top of this Positioned.fill (a later

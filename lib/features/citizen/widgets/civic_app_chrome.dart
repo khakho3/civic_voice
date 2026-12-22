@@ -5,8 +5,11 @@ import '../../../services/app_haptics.dart';
 import '../../../services/notification_directory.dart';
 import '../../../widgets/glass_bar.dart';
 import '../../../widgets/nav_selected_pill.dart';
+import '../../../widgets/count_badge.dart';
+import '../../../widgets/wide_top_bar.dart';
 import '../../../widgets/role_sidebar.dart';
 import '../../../widgets/unread_dot_badge.dart';
+import '../services/profile_crud_service.dart';
 import '../services/report_crud_service.dart';
 
 /// Header chrome for citizen screens — a [GlassBar] floating in a [Stack]
@@ -41,6 +44,21 @@ class CivicTopBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final nav = _CivicNavScope.of(context);
+    if (nav != null) {
+      final profile = ProfileCrudService.instance.profile;
+      return WideTopBar(
+        title: isHomeTab ? 'Home' : title,
+        onBack: onBack,
+        unread: _citizenUnread,
+        onNotifications: () => nav(3),
+        account: AccountName(
+          profile,
+          () => profile.value.isGuest ? '' : profile.value.fullName,
+        ),
+        onProfile: () => nav(4),
+      );
+    }
     final semantic = Theme.of(context).extension<AppSemanticColors>()!;
     final textTheme = Theme.of(context).textTheme;
 
@@ -133,6 +151,42 @@ EdgeInsets civicContentPadding(BuildContext context) {
   );
 }
 
+final _citizenUnread = LiveCount(
+  Listenable.merge([
+    ReportCrudService.instance.reports,
+    NotificationDirectory.instance.readIds,
+  ]),
+  () => NotificationDirectory.instance.unreadCount(
+    NotificationDirectory.instance.forCitizen(),
+  ),
+);
+
+/// Lets [CivicTopBar] reach the sidebar's destinations. Only there on wide
+/// screens inside a [CivicNavFrame].
+class _CivicNavScope extends InheritedWidget {
+  const _CivicNavScope({required this.go, required super.child});
+
+  final ValueChanged<int> go;
+
+  static ValueChanged<int>? of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_CivicNavScope>()?.go;
+
+  @override
+  bool updateShouldNotify(_CivicNavScope oldWidget) => go != oldWidget.go;
+}
+
+/// A Citizen page's scrolling content: fills the page's [Stack] on phones,
+/// and lines up with the top bar's title beside the sidebar.
+class CivicPageBody extends StatelessWidget {
+  const CivicPageBody({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) =>
+      Positioned.fill(child: WideContent(child: child));
+}
+
 /// Puts a Citizen screen beside the shared [RoleSidebar] on tablets and up,
 /// using the same destinations as [nav]; phones get [child] as is, with
 /// [nav] still floating at the bottom of it. [CivicBottomNav] hides itself
@@ -155,6 +209,11 @@ class CivicNavFrame extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         RoleSidebar(
+          action: RoleSidebarAction(
+            icon: AppIcons.add,
+            label: 'Create report',
+            onTap: () => go(2),
+          ),
           items: [
             RoleSidebarItem(
               icon: AppIcons.home,
@@ -164,33 +223,16 @@ class CivicNavFrame extends StatelessWidget {
             ),
             RoleSidebarItem(
               icon: AppIcons.report,
-              label: 'Reports',
+              label: 'My Reports',
               selected: nav.selectedIndex == 1,
               onTap: () => go(1),
             ),
             RoleSidebarItem(
-              icon: AppIcons.add,
-              label: 'Create',
-              selected: nav.selectedIndex == 2,
-              onTap: () => go(2),
-            ),
-            RoleSidebarItem(
               icon: AppIcons.notifications,
-              label: 'Alerts',
+              label: 'Notifications',
               selected: nav.selectedIndex == 3,
               onTap: () => go(3),
-              decorateIcon: (icon) => AnimatedBuilder(
-                animation: Listenable.merge([
-                  ReportCrudService.instance.reports,
-                  NotificationDirectory.instance.readIds,
-                ]),
-                builder: (context, _) => UnreadDotBadge(
-                  show: NotificationDirectory.instance.hasUnread(
-                    NotificationDirectory.instance.forCitizen(),
-                  ),
-                  child: icon,
-                ),
-              ),
+              count: _citizenUnread,
             ),
             RoleSidebarItem(
               icon: AppIcons.profile,
@@ -200,7 +242,9 @@ class CivicNavFrame extends StatelessWidget {
             ),
           ],
         ),
-        Expanded(child: child),
+        Expanded(
+          child: _CivicNavScope(go: go, child: child),
+        ),
       ],
     );
   }

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../core/theme/app_theme.dart';
 import 'collapsible_list_header.dart';
 import 'focused_search.dart';
+import 'role_sidebar.dart';
 
 /// One contract for a list's expanded search, compact rail and focused mode.
 /// Filters remain reachable in both modes; summaries belong in [child].
@@ -89,9 +90,9 @@ class SearchFilterHeader extends StatelessWidget {
       },
     );
     return Padding(
-      padding: const EdgeInsets.fromLTRB(
+      padding: EdgeInsets.fromLTRB(
         AppSpacing.md,
-        AppSpacing.sm,
+        compact ? AppSpacing.sm : WideContent.topOf(context),
         AppSpacing.md,
         AppSpacing.sm,
       ),

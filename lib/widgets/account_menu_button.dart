@@ -39,7 +39,12 @@ class AccountMenuButton extends StatefulWidget {
     this.onProfile,
     this.onSignOut,
     this.showProfile = true,
+    this.initials,
   });
+
+  /// Wide screens show these in a circle with a chevron instead of the three
+  /// dots; empty shows a person icon. Null keeps the dots.
+  final String? initials;
   final VoidCallback? onProfile;
   final Future<void> Function(BuildContext)? onSignOut;
   final bool showProfile;
@@ -65,6 +70,9 @@ class _AccountMenuButtonState extends State<AccountMenuButton> {
     child: KebabMenuButton<String>(
       enabled: !_pending,
       tooltip: 'Account options',
+      trigger: widget.initials == null
+          ? null
+          : _AccountAvatar(initials: widget.initials!),
       onSelected: (value) {
         if (value == 'profile') {
           widget.onProfile?.call();
@@ -106,6 +114,56 @@ class _AccountMenuButtonState extends State<AccountMenuButton> {
       ],
     ),
   );
+}
+
+class _AccountAvatar extends StatelessWidget {
+  const _AccountAvatar({required this.initials});
+
+  final String initials;
+
+  @override
+  Widget build(BuildContext context) {
+    final semantic = AppSemanticColors.of(context);
+    return SizedBox(
+      height: AppDimensions.controlHeightStandard,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: AppIconSize.lg,
+            height: AppIconSize.lg,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: semantic.iconBadgeSurface,
+              shape: BoxShape.circle,
+            ),
+            child: initials.isEmpty
+                ? Icon(
+                    AppIcons.profile,
+                    size: AppIconSize.md,
+                    color: semantic.actionText,
+                  )
+                : ExcludeSemantics(
+                    child: Text(
+                      initials,
+                      textScaler: TextScaler.noScaling,
+                      style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                        color: semantic.actionText,
+                        fontWeight: AppFontWeight.semiBold,
+                      ),
+                    ),
+                  ),
+          ),
+          const SizedBox(width: AppSpacing.xs),
+          Icon(
+            AppIcons.chevronDown,
+            size: AppIconSize.sm,
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 /// Pinned drawer action, sharing the profile page's confirmation and teardown.

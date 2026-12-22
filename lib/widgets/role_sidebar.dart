@@ -1,9 +1,8 @@
 import 'package:flutter/material.dart';
 
-import '../core/theme/app_breakpoints.dart';
 import '../core/theme/app_theme.dart';
-import 'glass_bar.dart';
-import 'nav_selected_pill.dart';
+import '../core/widgets/press_scale.dart';
+import 'count_badge.dart';
 
 /// One destination in a [RoleSidebar].
 class RoleSidebarItem {
@@ -12,7 +11,7 @@ class RoleSidebarItem {
     required this.label,
     required this.selected,
     this.onTap,
-    this.decorateIcon,
+    this.count,
     this.group,
   });
 
@@ -21,9 +20,9 @@ class RoleSidebarItem {
   final bool selected;
   final VoidCallback? onTap;
 
-  /// Wraps the icon, e.g. in an unread dot badge, the same way the role's
-  /// bottom nav does.
-  final Widget Function(Widget icon)? decorateIcon;
+  /// A red number at the end of the row (on the icon in the narrow rail),
+  /// e.g. open alerts or unread notifications. Zero shows nothing.
+  final LiveCount? count;
 
   /// Optional heading this item sits under, e.g. Admin's Overview, People
   /// and Account (web #20). Consecutive items with the same group share one
@@ -31,20 +30,33 @@ class RoleSidebarItem {
   final String? group;
 }
 
-/// Tablet and desktop navigation shared by every role's scaffold.
+/// The one gold action above the destinations: Citizen's Create report.
+class RoleSidebarAction {
+  const RoleSidebarAction({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+}
+
+/// Tablet and desktop navigation shared by every role's scaffold
+/// (Figma 4:136 and 16:38).
 ///
-/// Design System §19.10 puts Sidebar Navigation at [AppBreakpoints.tablet]
-/// and up, and web #20 uses a sidebar on desktop. From 768 to 1023 it is a
-/// compact rail (icon over label); from [extendedBreakpoint] it widens to
-/// icon-and-label rows. The selected item uses the same [NavSelectedPill]
-/// as the bottom nav, so both bars read as one pattern.
+/// From 768 to 1023 it is a 72 px icon rail with the labels as tooltips; from
+/// [extendedBreakpoint] it is a 240 px sidebar with the brand on top. The
+/// selected row is a neutral pill with a gold icon and plain text.
 class RoleSidebar extends StatelessWidget {
-  const RoleSidebar({super.key, required this.items});
+  const RoleSidebar({super.key, required this.items, this.action});
 
   final List<RoleSidebarItem> items;
+  final RoleSidebarAction? action;
 
-  static const double railWidth = 88;
-  static const double extendedWidth = 232;
+  static const double railWidth = 72;
+  static const double extendedWidth = 240;
   static const double extendedBreakpoint = 1024;
 
   /// True when a role scaffold should show this sidebar instead of its
@@ -55,40 +67,121 @@ class RoleSidebar extends StatelessWidget {
   Widget build(BuildContext context) {
     final extended = MediaQuery.sizeOf(context).width >= extendedBreakpoint;
     final semantic = AppSemanticColors.of(context);
-    return GlassBar(
-      border: Border(right: BorderSide(color: semantic.glassBorder)),
+    final action = this.action;
+    return Material(
+      color: Theme.of(context).colorScheme.surface,
+      shape: Border(right: BorderSide(color: semantic.glassBorder)),
       child: SafeArea(
         right: false,
         child: SizedBox(
           width: extended ? extendedWidth : railWidth,
-          child: ListView(
-            // The page's list keeps the primary scroll controller, so a
-            // status-bar tap scrolls the content, not the sidebar.
-            primary: false,
-            padding: EdgeInsets.fromLTRB(
-              AppSpacing.sm,
-              AppDimensions.headerHeight + AppSpacing.sm,
-              AppSpacing.sm,
-              AppSpacing.lg,
-            ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              for (var i = 0; i < items.length; i++) ...[
-                if (items[i].group != null &&
-                    (i == 0 || items[i - 1].group != items[i].group))
-                  _GroupHeading(
-                    label: items[i].group!,
-                    extended: extended,
-                    first: i == 0,
+              _SidebarBrand(extended: extended),
+              Expanded(
+                child: ListView(
+                  // The page's list keeps the primary scroll controller, so a
+                  // status-bar tap scrolls the content, not the sidebar.
+                  primary: false,
+                  padding: EdgeInsets.fromLTRB(
+                    extended ? AppSpacing.md : AppSpacing.sm,
+                    AppSpacing.md,
+                    extended ? AppSpacing.md : AppSpacing.sm,
+                    AppSpacing.lg,
                   ),
-                _SidebarItem(item: items[i], extended: extended),
-                const SizedBox(height: AppSpacing.xs),
-              ],
+                  children: [
+                    if (action != null) ...[
+                      _SidebarAction(action: action, extended: extended),
+                      const SizedBox(height: AppSpacing.md),
+                    ],
+                    for (var i = 0; i < items.length; i++) ...[
+                      if (items[i].group != null &&
+                          (i == 0 || items[i - 1].group != items[i].group))
+                        _GroupHeading(
+                          label: items[i].group!,
+                          extended: extended,
+                          first: i == 0,
+                        ),
+                      _SidebarItem(item: items[i], extended: extended),
+                    ],
+                  ],
+                ),
+              ),
             ],
           ),
         ),
       ),
     );
   }
+}
+
+class _SidebarBrand extends StatelessWidget {
+  const _SidebarBrand({required this.extended});
+
+  final bool extended;
+
+  @override
+  Widget build(BuildContext context) {
+    final logo = Image.asset(
+      AppAssets.logoApp,
+      width: AppIconSize.lg,
+      height: AppIconSize.lg,
+      excludeFromSemantics: extended,
+      semanticLabel: extended ? null : 'CivicVoice',
+    );
+    return SizedBox(
+      height: AppDimensions.headerHeight,
+      child: extended
+          ? Padding(
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+              child: Row(
+                children: [
+                  logo,
+                  const SizedBox(width: AppSpacing.sm),
+                  Expanded(
+                    child: Text(
+                      'CivicVoice',
+                      style: Theme.of(context).textTheme.titleLarge,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ],
+              ),
+            )
+          : Center(child: logo),
+    );
+  }
+}
+
+class _SidebarAction extends StatelessWidget {
+  const _SidebarAction({required this.action, required this.extended});
+
+  final RoleSidebarAction action;
+  final bool extended;
+
+  @override
+  Widget build(BuildContext context) => PressScale(
+    child: extended
+        ? FilledButton.icon(
+            onPressed: action.onTap,
+            icon: Icon(action.icon, size: AppIconSize.md),
+            label: Text(action.label),
+          )
+        : FilledButton(
+            onPressed: action.onTap,
+            style: FilledButton.styleFrom(padding: EdgeInsets.zero),
+            child: Tooltip(
+              message: action.label,
+              child: Icon(
+                action.icon,
+                size: AppIconSize.md,
+                semanticLabel: action.label,
+              ),
+            ),
+          ),
+  );
 }
 
 class _GroupHeading extends StatelessWidget {
@@ -104,14 +197,13 @@ class _GroupHeading extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final top = first ? 0.0 : AppSpacing.md;
-    if (!extended) return SizedBox(height: top);
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final top = first ? 0.0 : AppSpacing.lg;
+    if (!extended) return SizedBox(height: first ? 0 : AppSpacing.md);
     return Padding(
       padding: EdgeInsets.fromLTRB(
-        AppSpacing.md,
+        AppSpacing.sm,
         top,
-        AppSpacing.md,
+        AppSpacing.sm,
         AppSpacing.xs,
       ),
       child: Semantics(
@@ -119,9 +211,7 @@ class _GroupHeading extends StatelessWidget {
         child: Text(
           label.toUpperCase(),
           style: Theme.of(context).textTheme.labelSmall?.copyWith(
-            color: isDark
-                ? AppColorsDark.secondaryText
-                : AppColorsLight.secondaryText,
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
             fontWeight: AppFontWeight.semiBold,
           ),
         ),
@@ -139,53 +229,119 @@ class _SidebarItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final semantic = AppSemanticColors.of(context);
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final foreground = item.selected
-        ? semantic.actionText
-        : (isDark ? AppColorsDark.secondaryText : AppColorsLight.secondaryText);
-    final icon = Icon(item.icon, size: AppIconSize.md, color: foreground);
-    final decorated = item.decorateIcon?.call(icon) ?? icon;
-    final label = Text(
-      item.label,
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-      textAlign: extended ? TextAlign.start : TextAlign.center,
-      style: Theme.of(context).textTheme.labelMedium?.copyWith(
-        color: foreground,
-        fontWeight: item.selected
-            ? AppFontWeight.semiBold
-            : AppFontWeight.medium,
-      ),
+    final colors = Theme.of(context).colorScheme;
+    final icon = Icon(
+      item.icon,
+      size: AppIconSize.md,
+      color: item.selected ? semantic.actionText : colors.onSurfaceVariant,
     );
-    return Semantics(
-      button: true,
-      selected: item.selected,
-      child: NavSelectedPill(
-        selected: item.selected,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(999),
-          onTap: item.onTap,
-          child: Padding(
-            padding: EdgeInsets.symmetric(
-              horizontal: extended ? AppSpacing.md : AppSpacing.xs,
-              vertical: AppSpacing.sm,
-            ),
-            child: extended
-                ? Row(
-                    children: [
-                      decorated,
-                      const SizedBox(width: AppSpacing.md),
-                      Expanded(child: label),
-                    ],
-                  )
-                : Column(
-                    children: [
-                      decorated,
-                      const SizedBox(height: AppSpacing.xs),
-                      label,
-                    ],
+
+    Widget row(int count) {
+      final content = extended
+          ? Row(
+              children: [
+                icon,
+                const SizedBox(width: AppSpacing.md),
+                Expanded(
+                  child: Text(
+                    item.label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                      color: item.selected
+                          ? colors.onSurface
+                          : colors.onSurfaceVariant,
+                      fontWeight: item.selected
+                          ? AppFontWeight.semiBold
+                          : AppFontWeight.medium,
+                    ),
                   ),
+                ),
+                if (count > 0) CountBadge(count: count),
+              ],
+            )
+          : Center(
+              child: CountBadge.on(count: count, child: icon),
+            );
+      final button = Semantics(
+        button: true,
+        container: true,
+        selected: item.selected,
+        enabled: item.onTap != null,
+        label: count > 0 ? '${item.label}, $count' : item.label,
+        excludeSemantics: true,
+        onTap: item.onTap,
+        child: SizedBox(
+          height: AppDimensions.controlHeightStandard,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs / 2),
+            child: Material(
+              color: item.selected
+                  ? semantic.iconBadgeSurface
+                  : Colors.transparent,
+              borderRadius: AppRadius.allSm,
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: item.onTap,
+                child: Padding(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: extended ? AppSpacing.sm : 0,
+                  ),
+                  child: content,
+                ),
+              ),
+            ),
           ),
+        ),
+      );
+      return extended
+          ? button
+          : Tooltip(
+              message: item.label,
+              excludeFromSemantics: true,
+              child: button,
+            );
+    }
+
+    final count = item.count;
+    if (count == null) return row(0);
+    return ListenableBuilder(
+      listenable: count.changes,
+      builder: (context, _) => row(count.read()),
+    );
+  }
+}
+
+/// Lines a page up with the wide top bar's title and stops it at 1200 px
+/// (Figma 16:38). Pages keep their own 16 px side padding, so this adds the
+/// rest of the 40. Phones get [child] untouched.
+class WideContent extends StatelessWidget {
+  const WideContent({super.key, required this.child});
+
+  final Widget child;
+
+  static const double maxWidth = 1200;
+
+  /// Space between the top bar and the page's first row (Figma 9:415).
+  static double topOf(BuildContext context) =>
+      RoleSidebar.showsFor(context) ? AppSpacing.lg : AppSpacing.sm;
+
+  /// What this adds on each side, less beside the narrow rail.
+  static double gutterOf(BuildContext context) =>
+      MediaQuery.sizeOf(context).width >= RoleSidebar.extendedBreakpoint
+      ? AppSpacing.lg
+      : AppSpacing.sm;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!RoleSidebar.showsFor(context)) return child;
+    return Align(
+      alignment: Alignment.topLeft,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: maxWidth),
+        child: Padding(
+          padding: EdgeInsets.symmetric(horizontal: gutterOf(context)),
+          child: child,
         ),
       ),
     );
@@ -220,7 +376,7 @@ class RoleShellLayout extends StatelessWidget {
     final sidebar = RoleSidebar.showsFor(context);
     final content = Stack(
       children: [
-        Positioned.fill(child: body),
+        Positioned.fill(child: WideContent(child: body)),
         Align(alignment: Alignment.topCenter, child: header),
         if (!sidebar && bottomNav != null)
           Align(alignment: Alignment.bottomCenter, child: bottomNav),

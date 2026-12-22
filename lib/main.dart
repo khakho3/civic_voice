@@ -565,6 +565,7 @@ void _primeRoleIdentity(AppRole role, SyncedUser syncedUser) {
   } else if (role == AppRole.systemAdministrator) {
     AdminUserDirectory.instance.currentApiUserId = syncedUser.id;
     final adminSession = AdminSession.instance;
+    adminSession.accountName.value = syncedUser.fullName;
     if (syncedUser.adminTier == 'admin') {
       adminSession.setDashboardIdentity(
         fullName: syncedUser.fullName,

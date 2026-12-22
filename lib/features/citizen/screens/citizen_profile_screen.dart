@@ -174,7 +174,7 @@ class _CitizenProfileScreenState extends State<CitizenProfileScreen>
         nav: nav,
         child: Stack(
           children: [
-            Positioned.fill(
+            CivicPageBody(
               child: ValueListenableBuilder<CitizenProfile>(
                 valueListenable: _profileCrudService.profile,
                 builder: (context, profile, _) {

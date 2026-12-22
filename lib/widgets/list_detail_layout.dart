@@ -17,7 +17,7 @@ class ListDetailLayout extends StatelessWidget {
   final double listWidth;
 
   /// Content at least this wide shows both.
-  static const double breakpoint = 960;
+  static const double breakpoint = 880;
 
   @override
   Widget build(BuildContext context) => Row(

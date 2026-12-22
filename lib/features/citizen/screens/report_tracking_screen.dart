@@ -96,7 +96,7 @@ class ReportTrackingScreen extends StatelessWidget {
         nav: nav,
         child: Stack(
           children: [
-            Positioned.fill(
+            CivicPageBody(
               child: StreamBuilder<CivicReport?>(
                 stream: ReportCrudService.instance.watchReport(reportId),
                 initialData: _findReport(
