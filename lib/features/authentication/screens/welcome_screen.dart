@@ -1,3 +1,5 @@
+import 'dart:ui' as ui;
+
 import '../widgets/auth_presentation.dart';
 import 'package:flutter/material.dart';
 
@@ -226,33 +228,6 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                           SafeArea(top: false, child: Center(child: bottom)),
                         ],
                       ),
-                    // A soft wash of the page colour across the top, so the
-                    // status bar and the quiet Skip read on any picture.
-                    Positioned(
-                      top: 0,
-                      left: 0,
-                      right: 0,
-                      height: MediaQuery.paddingOf(context).top + 96,
-                      child: IgnorePointer(
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            gradient: LinearGradient(
-                              begin: Alignment.topCenter,
-                              end: Alignment.bottomCenter,
-                              // Eased, so it reads as a soft shade rather
-                              // than a band on the dark theme.
-                              colors: [
-                                for (final a in const [0.55, 0.3, 0.1, 0.0])
-                                  Theme.of(
-                                    context,
-                                  ).colorScheme.surface.withValues(alpha: a),
-                              ],
-                              stops: const [0, 0.4, 0.75, 1],
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
                     Positioned(
                       top: 0,
                       right: 0,
@@ -481,29 +456,38 @@ class _OnboardingSkip extends StatelessWidget {
               ignoring: !isVisible,
               child: ExcludeSemantics(
                 excluding: !isVisible,
-                // Quiet on purpose (Franz, Dec 22): plain grey text, no
-                // backing. A soft halo in the page colour keeps it readable
-                // over the picture without making it stand out.
-                child: TextButton(
-                  onPressed: onPressed,
-                  style: TextButton.styleFrom(
-                    foregroundColor: colorScheme.onSurfaceVariant,
-                    minimumSize: const Size(48, 48),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: AppSpacing.sm,
-                    ),
-                    textStyle: Theme.of(context).textTheme.labelMedium
-                        ?.copyWith(
-                          fontWeight: AppFontWeight.regular,
-                          shadows: [
-                            Shadow(
-                              color: colorScheme.surface.withValues(alpha: 0.9),
-                              blurRadius: 6,
-                            ),
-                          ],
+                // A soft glass pill (Franz, Dec 22): clearly there, but a step
+                // below the main button. The fill is dense enough that the
+                // grey label keeps AA contrast over any part of the picture.
+                child: ClipPath(
+                  clipper: const ShapeBorderClipper(shape: StadiumBorder()),
+                  child: BackdropFilter(
+                    filter: ui.ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+                    child: TextButton(
+                      onPressed: onPressed,
+                      style: TextButton.styleFrom(
+                        foregroundColor: colorScheme.onSurfaceVariant,
+                        backgroundColor: colorScheme.surface.withValues(
+                          alpha: 0.85,
                         ),
+                        minimumSize: const Size(48, 36),
+                        tapTargetSize: MaterialTapTargetSize.padded,
+                        shape: StadiumBorder(
+                          side: BorderSide(
+                            color: colorScheme.outlineVariant.withValues(
+                              alpha: 0.5,
+                            ),
+                          ),
+                        ),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppSpacing.md,
+                        ),
+                        textStyle: Theme.of(context).textTheme.labelMedium
+                            ?.copyWith(fontWeight: AppFontWeight.medium),
+                      ),
+                      child: const Text('Skip'),
+                    ),
                   ),
-                  child: const Text('Skip'),
                 ),
               ),
             ),
