@@ -426,7 +426,11 @@ class _FilterChrome extends StatelessWidget {
 // Loaded content
 // ---------------------------------------------------------------------------
 
-class _ReportsContent extends StatelessWidget {
+/// Width (inside the page padding) at which Reports shows the list beside
+/// a review pane for the selected report, as on the web desktop.
+const double ministryReportsSplitWidth = 880;
+
+class _ReportsContent extends StatefulWidget {
   const _ReportsContent({
     required this.data,
     required this.query,
@@ -444,7 +448,30 @@ class _ReportsContent extends StatelessWidget {
   final VoidCallback? onViewReportInsights;
 
   @override
+  State<_ReportsContent> createState() => _ReportsContentState();
+}
+
+class _ReportsContentState extends State<_ReportsContent> {
+  ReportSummaryItem? _selected;
+
+  MinistryReportsData get data => widget.data;
+  String get query => widget.query;
+  ReportStatusFilter get filter => widget.filter;
+  Region? get region => widget.region;
+  VoidCallback get onClearFilters => widget.onClearFilters;
+  VoidCallback? get onViewReportInsights => widget.onViewReportInsights;
+
+  @override
   Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) => _build(
+        context,
+        constraints.maxWidth - AppSpacing.md * 2 >= ministryReportsSplitWidth,
+      ),
+    );
+  }
+
+  Widget _build(BuildContext context, bool wide) {
     final textTheme = Theme.of(context).textTheme;
     final chromeInset = MinistryScaffold.contentPadding(context);
     final filtered = data.reports
@@ -455,8 +482,11 @@ class _ReportsContent extends StatelessWidget {
               (region == null || r.region == region),
         )
         .toList();
+    final paneReport = !wide || filtered.isEmpty
+        ? null
+        : (filtered.contains(_selected) ? _selected! : filtered.first);
 
-    return ListView(
+    final list = ListView(
       // Stays draggable even when a short/filtered list fits the viewport
       // — otherwise pull-to-refresh silently wouldn't trigger.
       physics: const AlwaysScrollableScrollPhysics(),
@@ -536,10 +566,42 @@ class _ReportsContent extends StatelessWidget {
           for (final report in filtered)
             Padding(
               padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-              child: _ReportCard(item: report),
+              child: _ReportCard(
+                item: report,
+                selected: identical(report, paneReport),
+                onTap: wide ? () => setState(() => _selected = report) : null,
+              ),
             ),
         const SizedBox(height: AppSpacing.md),
         _ReportInsightsCallout(onTap: onViewReportInsights),
+      ],
+    );
+    if (!wide) return list;
+    return Row(
+      key: const ValueKey('ministry-reports-split'),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(flex: 2, child: list),
+        Expanded(
+          flex: 3,
+          child: SingleChildScrollView(
+            // The pane scrolls on its own, apart from the report list.
+            key: const ValueKey('ministry-reports-pane-scroll'),
+            padding: EdgeInsets.fromLTRB(
+              0,
+              0,
+              AppSpacing.md,
+              chromeInset.bottom + AppSpacing.xl,
+            ),
+            child: paneReport == null
+                ? const SizedBox.shrink()
+                : _ReportPane(
+                    key: const ValueKey('ministry-reports-pane'),
+                    item: paneReport,
+                    onViewReportInsights: onViewReportInsights,
+                  ),
+          ),
+        ),
       ],
     );
   }
@@ -593,11 +655,17 @@ class _StatCard extends StatelessWidget {
 }
 
 class _ReportCard extends StatelessWidget {
-  const _ReportCard({required this.item});
+  const _ReportCard({required this.item, this.selected = false, this.onTap});
 
   static const _minInlineHeadingWidth = 240.0;
 
   final ReportSummaryItem item;
+
+  /// Highlights the card whose details show in the wide review pane.
+  final bool selected;
+
+  /// Set only in the wide layout, where tapping picks the report to review.
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -608,7 +676,11 @@ class _ReportCard extends StatelessWidget {
     final textScale =
         MediaQuery.textScalerOf(context).scale(AppFontSize.bodySmall) /
         AppFontSize.bodySmall;
-    return GlassCard(
+    final card = GlassCard(
+      onTap: onTap,
+      border: selected
+          ? Border.all(color: theme.colorScheme.primary, width: 1.5)
+          : null,
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -667,6 +739,85 @@ class _ReportCard extends StatelessWidget {
               },
             ),
           ),
+        ],
+      ),
+    );
+    if (onTap == null) return card;
+    return Semantics(selected: selected, button: true, child: card);
+  }
+}
+
+/// Review pane beside the list on wide screens: the selected report's
+/// details and who handles it, mirroring the web desktop Reports page.
+class _ReportPane extends StatelessWidget {
+  const _ReportPane({super.key, required this.item, this.onViewReportInsights});
+
+  final ReportSummaryItem item;
+  final VoidCallback? onViewReportInsights;
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    Widget fact(String label, String value) => Padding(
+      padding: const EdgeInsets.only(top: AppSpacing.sm),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(width: 120, child: Text(label, style: textTheme.bodySmall)),
+          Expanded(child: Text(value, style: textTheme.bodyMedium)),
+        ],
+      ),
+    );
+    return Semantics(
+      container: true,
+      label: '${item.title} details',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          GlassCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text('Report details', style: textTheme.bodySmall),
+                    ),
+                    ReportStatusBadge(status: item.status, maxLines: 2),
+                  ],
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                Text(item.title, style: textTheme.titleLarge),
+                fact('Category', item.category),
+                fact('Reported', item.dateLabel),
+              ],
+            ),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          GlassCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Handled by', style: textTheme.bodySmall),
+                const SizedBox(height: AppSpacing.xs),
+                Text(item.municipality, style: textTheme.titleSmall),
+                if (item.region != null) ...[
+                  const SizedBox(height: 2),
+                  Text(item.region!.label, style: textTheme.bodySmall),
+                ],
+              ],
+            ),
+          ),
+          if (onViewReportInsights != null) ...[
+            const SizedBox(height: AppSpacing.md),
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: FilledButton(
+                onPressed: onViewReportInsights,
+                child: const Text('Open Report Insights'),
+              ),
+            ),
+          ],
         ],
       ),
     );
