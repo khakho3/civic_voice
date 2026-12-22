@@ -82,6 +82,25 @@ class ProfileCrudService implements ProfileRepository {
     return at;
   }
 
+  /// Signs out every other device. This device signs back in with the fresh
+  /// token the API returns; without one it is signed out here too.
+  Future<bool> signOutOtherDevices() async {
+    final token = await _credential();
+    if (token == null) {
+      throw StateError('A verified profile session is required');
+    }
+    final customToken = await ApiClient.instance.signOutOtherDevices(
+      idToken: token,
+    );
+    if (Firebase.apps.isEmpty) return customToken != null;
+    if (customToken == null) {
+      await FirebaseAuth.instance.signOut();
+      return false;
+    }
+    await FirebaseAuth.instance.signInWithCustomToken(customToken);
+    return true;
+  }
+
   /// Cancels a pending deletion and keeps the account.
   Future<void> cancelDeletion() async {
     final uid = _sessionUid;

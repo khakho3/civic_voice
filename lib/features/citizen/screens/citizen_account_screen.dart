@@ -5,11 +5,12 @@ import '../../../widgets/account_deletion_section.dart';
 import '../../../widgets/detail_header.dart';
 import '../../../widgets/profile_field_row.dart';
 import '../../../widgets/profile_section.dart';
+import '../../../widgets/sign_out_other_devices_section.dart';
 import '../models/citizen_profile.dart';
 import '../services/profile_crud_service.dart';
 
-/// A citizen's account details, with Delete account kept out of the way at
-/// the very bottom, apart from everything above it.
+/// A citizen's account details: Security first (sign out other devices), and
+/// Delete account kept out of the way at the very bottom.
 class CitizenAccountScreen extends StatelessWidget {
   const CitizenAccountScreen({super.key});
 
@@ -35,6 +36,10 @@ class CitizenAccountScreen extends StatelessWidget {
                     bottomInset + AppSpacing.xl,
                   ),
                   children: [
+                    SignOutOtherDevicesSection(
+                      onSignOut: service.signOutOtherDevices,
+                    ),
+                    const SizedBox(height: AppSpacing.md),
                     ValueListenableBuilder<CitizenProfile>(
                       valueListenable: service.profile,
                       builder: (context, profile, _) => ProfileSection(
