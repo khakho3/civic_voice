@@ -28,7 +28,7 @@ void main() {
 
   test('light and dark themes use the approved charcoal and gold tokens', () {
     expect(AppColorsLight.canvas, const Color(0xFFFAFAF7));
-    expect(AppColorsDark.canvas, const Color(0xFF101110));
+    expect(AppColorsDark.canvas, const Color(0xFF0A0A0A));
     expect(AppColors.primary, const Color(0xFFFCD116));
     expect(AppColors.primaryDark, const Color(0xFFFFD84D));
     expect(AppColors.onPrimary, const Color(0xFF241C06));

@@ -46,7 +46,7 @@ abstract final class AppColors {
   static const Color onPhoto = Color(0xFFFFFFFF);
 
   /// Fixed neutral charcoal scrim behind text laid over imagery.
-  static const Color scrimStrong = Color(0xFF101110);
+  static const Color scrimStrong = Color(0xFF0A0A0A);
 
   /// Readable text variants of the semantic hues for the light theme. The
   /// hues above are fills, dots, and tints; on a light surface most of them
@@ -147,42 +147,52 @@ abstract final class AppColorsLight {
 }
 
 /// Dark theme surface, text, and border tokens — §19.3 "Dark Theme".
+///
+/// Neutral near-black ramp (ERA Store, Dec 2026 refactor): #0A0A0A canvas,
+/// #141414 surface, #1C1C1C raised, #262626 selected. See the Figma
+/// Foundations frame linked in docs/REFACTOR_STATUS.md.
 abstract final class AppColorsDark {
   const AppColorsDark._();
 
-  static const Color canvas = Color(0xFF101110);
-  static const Color primarySurface = Color(0xFF191B19);
-  static const Color secondarySurface = Color(0xFF242724);
+  static const Color canvas = Color(0xFF0A0A0A);
+  static const Color primarySurface = Color(0xFF141414);
+  static const Color secondarySurface = Color(0xFF1C1C1C);
 
   /// rgba(15,23,42,0.75) — see [AppColorsLight.glassSurface] usage rules.
-  static const Color glassSurface = Color.fromRGBO(25, 27, 25, 0.92);
+  static const Color glassSurface = Color.fromRGBO(20, 20, 20, 0.92);
 
   /// See [AppColorsLight.glassCardSurface] — [primarySurface] tinted at the
   /// same 0.88 alpha. Confirmed against MUN-001 Dashboard (rgba(17,24,39,0.88)).
-  static const Color glassCardSurface = Color.fromRGBO(25, 27, 25, 0.94);
+  static const Color glassCardSurface = Color.fromRGBO(20, 20, 20, 0.94);
 
   /// See [AppColorsLight.glassNavSurface] — [canvas] tinted at 0.70 alpha
   /// (lowered from 0.82; see that token's doc comment).
-  static const Color glassNavSurface = Color.fromRGBO(16, 17, 16, 0.88);
+  static const Color glassNavSurface = Color.fromRGBO(20, 20, 20, 0.88);
 
-  static const Color primaryText = Color(0xFFF4F5EF);
-  static const Color secondaryText = Color(0xFFBBC4B8);
-  static const Color border = Color(0xFF41483F);
+  static const Color primaryText = Color(0xFFFAFAFA);
+  static const Color secondaryText = Color(0xFFA3A3A3);
+  static const Color border = Color(0xFF2E2E2E);
+
+  /// Neutral control outline (inputs, radios, outlined chips) for the dark
+  /// theme: 4.18:1 on [canvas] and 3.19:1 on #262626, so it clears the 3:1
+  /// WCAG non-text minimum without the olive cast of
+  /// [AppColors.controlBorder]. Matches web `--color-control-border`.
+  static const Color controlBorder = Color(0xFF737373);
 
   /// See [AppColorsLight.glassBorder]. Confirmed against MUN-001 Dashboard —
   /// dark uses [secondaryText] at a much lower alpha rather than reusing the
   /// light theme's slate-400 value (rgba(203,213,225,0.18)).
-  static const Color glassBorder = Color.fromRGBO(218, 224, 216, 0.24);
+  static const Color glassBorder = Color.fromRGBO(229, 229, 229, 0.14);
 
   /// See [AppColorsLight.iconBadgeSurface]. Confirmed against MUN-001
   /// Dashboard: dark mode reuses [secondarySurface] as a flat fill rather
   /// than a primary-tinted swatch (#1E293B, not an alpha blend).
-  static const Color iconBadgeSurface = Color(0xFF303325);
+  static const Color iconBadgeSurface = Color(0xFF262626);
 
   /// Surface for profile/preference rows, one step above [primarySurface]
   /// so grouped rows separate from the card behind them (web
   /// `--profile-row-surface`).
-  static const Color profileRowSurface = Color(0xFF202320);
+  static const Color profileRowSurface = Color(0xFF1C1C1C);
 }
 
 /// Glass-surface blur tokens.
@@ -439,7 +449,7 @@ class AppSemanticColors extends ThemeExtension<AppSemanticColors> {
     onAction: AppColors.onPrimary,
     actionText: AppColors.primaryDark,
     focus: AppColors.primaryDark,
-    controlBorder: AppColors.controlBorder,
+    controlBorder: AppColorsDark.controlBorder,
     onError: AppColors.onError,
     errorText: AppColors.errorTextDark,
     successText: AppColors.successTextDark,
