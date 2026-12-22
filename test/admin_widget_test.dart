@@ -4878,7 +4878,9 @@ void main() {
       expect(list, findsOneWidget);
       expect(scrollable, findsOneWidget);
       final initialRegionTop = tester.getTopLeft(regionField).dy;
-      await tester.drag(list, const Offset(0, -100));
+      // The search header folds with the first stretch of the drag (it
+      // takes the finger's travel before the list does), so drag past it.
+      await tester.drag(list, const Offset(0, -300));
       await tester.pumpAndSettle();
       expect(
         tester.state<ScrollableState>(scrollable).position.pixels,
