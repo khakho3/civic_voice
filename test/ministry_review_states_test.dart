@@ -66,7 +66,7 @@ void main() {
                   home: widget,
                 ),
               );
-              // Loading skeletons animate indefinitely; inspect a concrete frame.
+              // Inspect a concrete frame after the first build.
               await tester.pump(const Duration(milliseconds: 100));
               expect(tester.takeException(), isNull);
               final marker = state == 'loading'
@@ -97,7 +97,7 @@ void main() {
               } else {
                 expect(
                   find.byWidgetPredicate(
-                    (w) => w.runtimeType.toString() == '_LoadingSkeleton',
+                    (w) => w.runtimeType.toString() == 'GhanaLoadingIndicator',
                   ),
                   findsOneWidget,
                 );
