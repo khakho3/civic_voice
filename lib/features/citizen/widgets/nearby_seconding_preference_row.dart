@@ -33,7 +33,8 @@ class _NearbySecondingPreferenceRowState
         child: AlertDialog(
           title: const Text('Nearby Reports'),
           content: const Text(
-            'Shows one nearby report you can help confirm when you open the dashboard. Your location is not tracked in the background.',
+            'Shows one nearby report you can help confirm when you open the dashboard. Your location is not tracked in the background.\n\n'
+            'Checking for an existing report when you file one always happens, and uses the pin you place for the issue, not your location.',
           ),
           actions: [
             TextButton(

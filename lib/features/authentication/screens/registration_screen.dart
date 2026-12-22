@@ -179,6 +179,7 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
             'Civic Voice uses your phone number to secure your account and may use your location, photos, and report details to route and investigate civic issues.\n\n'
             'The app may temporarily cache report drafts, photos, permission choices, and guest submissions on this device so your work is not lost. Guest reports made on this phone will be linked to your account when you register.\n\n'
             'Your information is protected and is used only to operate Civic Voice and handle submitted reports. We do not sell your information or share it with unrelated organizations. Authorized civic teams may access the report information required to investigate and resolve an issue.\n\n'
+            'Your own location is read only when you allow it: to place a report, or to suggest nearby reports on your dashboard while Nearby Reports is on in your profile. When you file a report, Civic Voice always checks whether the same issue was already reported near the pin you placed. That check uses the issue\'s pin, not your location, and never shows who sent the other report.\n\n'
             'You can review or change location, camera, photo, and notification permissions at any time in your device settings.',
           ),
         ),
