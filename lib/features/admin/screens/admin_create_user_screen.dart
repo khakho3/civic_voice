@@ -75,7 +75,7 @@ String _backendRoleFor(AppRole role) {
 ///
 /// Creates for real against civic_voice_api (see [ApiClient.createStaffUser])
 /// — a real Firebase account, mirrored Postgres row, and a real Speso
-/// temp-password SMS. Also mirrors the new account into [AdminUserDirectory]
+/// set-password link SMS. Also mirrors the new account into [AdminUserDirectory]
 /// so it shows back up in [AdminUserManagementScreen]'s list immediately,
 /// since there's no "list all users" backend endpoint yet — that list is
 /// still local/mock. Admin-tier and Region/Assembly scoping are real on
@@ -245,8 +245,8 @@ class _AdminCreateUserScreenState extends State<AdminCreateUserScreen> {
       showAppMessage(
         context,
         creationWarning ??
-            'Account created. A temporary password has been sent to '
-                '$phone via SMS.',
+            'Account created. A link to set their password was sent to '
+                '$phone by SMS.',
         tone: creationWarning == null
             ? AppMessageTone.success
             : AppMessageTone.warning,
