@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 
+import '../../../widgets/quick_actions.dart';
 import '../../../widgets/recent_activity_card.dart';
 import '../../../widgets/stat_cell.dart';
 
@@ -212,7 +213,7 @@ class _AdminOverviewScreenState extends State<AdminOverviewScreen>
     leading: Icon(icon, color: AppSemanticColors.of(context).actionText),
     title: Text(title, style: Theme.of(context).textTheme.titleSmall),
     subtitle: Text(subtitle, style: Theme.of(context).textTheme.bodySmall),
-    trailing: const Icon(Icons.chevron_right),
+    trailing: const Icon(AppIcons.chevronRight),
     onTap: onTap,
   );
 
@@ -390,57 +391,65 @@ class _AdminOverviewScreenState extends State<AdminOverviewScreen>
                             ),
                           ),
                           const SizedBox(height: AppSpacing.xl),
-                          Text(
-                            'Management',
-                            style: Theme.of(context).textTheme.titleMedium,
-                          ),
-                          const SizedBox(height: AppSpacing.sm),
-                          _DashboardCard(
-                            key: const ValueKey('admin-overview-management'),
-                            padding: EdgeInsets.zero,
-                            child: Column(
-                              children: [
-                                _management(
-                                  AppIcons.team,
-                                  'User Management',
-                                  'Manage administrator and staff accounts',
-                                  widget.onUsers,
+                          // Super Admin: Users and Settings are on the bottom
+                          // bar, so Home offers shortcuts to what isn't. Assembly
+                          // Admins keep the Management list.
+                          if (superAdmin)
+                            QuickActions(
+                              key: const ValueKey(
+                                'admin-overview-quick-actions',
+                              ),
+                              items: [
+                                QuickAction(
+                                  id: 'roles',
+                                  label: 'Role Management',
+                                  icon: AppIcons.roleManagement,
+                                  onTap: widget.onRoles,
                                 ),
-                                const Divider(height: 1),
-                                _management(
-                                  AppIcons.team,
-                                  'Maintenance Teams',
-                                  'Manage crews and membership',
-                                  widget.onTeams,
+                                QuickAction(
+                                  id: 'teams',
+                                  label: 'Maintenance Teams',
+                                  icon: AppIcons.maintenanceTeam,
+                                  onTap: widget.onTeams,
                                 ),
-                                if (superAdmin) ...[
-                                  const Divider(height: 1),
+                                QuickAction(
+                                  id: 'routing',
+                                  label: 'Report Routing',
+                                  icon: AppIcons.location,
+                                  onTap: () => Navigator.of(
+                                    context,
+                                  ).pushNamed('/admin/report-routing'),
+                                ),
+                              ],
+                            )
+                          else ...[
+                            Text(
+                              'Management',
+                              style: Theme.of(context).textTheme.titleMedium,
+                            ),
+                            const SizedBox(height: AppSpacing.sm),
+                            _DashboardCard(
+                              key: const ValueKey('admin-overview-management'),
+                              padding: EdgeInsets.zero,
+                              child: Column(
+                                children: [
                                   _management(
-                                    AppIcons.location,
-                                    'Report Routing',
-                                    'Resolve reports with an unknown assembly',
-                                    () => Navigator.of(
-                                      context,
-                                    ).pushNamed('/admin/report-routing'),
+                                    AppIcons.team,
+                                    'User Management',
+                                    'Manage administrator and staff accounts',
+                                    widget.onUsers,
                                   ),
                                   const Divider(height: 1),
                                   _management(
-                                    AppIcons.roleManagement,
-                                    'Role Management',
-                                    'Review privileges and access groups',
-                                    widget.onRoles,
-                                  ),
-                                  const Divider(height: 1),
-                                  _management(
-                                    AppIcons.settings,
-                                    'System Settings',
-                                    'Governance-approved configuration',
-                                    widget.onSettings,
+                                    AppIcons.team,
+                                    'Maintenance Teams',
+                                    'Manage crews and membership',
+                                    widget.onTeams,
                                   ),
                                 ],
-                              ],
+                              ),
                             ),
-                          ),
+                          ],
                           const SizedBox(height: AppSpacing.xl),
                           _DashboardCard(
                             key: const ValueKey('admin-overview-activity'),

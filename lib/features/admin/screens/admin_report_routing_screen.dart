@@ -166,7 +166,7 @@ class _AdminReportRoutingScreenState extends State<AdminReportRoutingScreen> {
                               ],
                             ),
                           ),
-                          const Icon(Icons.chevron_right),
+                          const Icon(AppIcons.chevronRight),
                         ],
                       ),
                     ),
