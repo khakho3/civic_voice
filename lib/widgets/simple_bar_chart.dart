@@ -11,7 +11,7 @@ import '../core/theme/app_theme.dart';
 /// reuse this rather than reimplementing it per screen.
 ///
 /// Follows the shared chart style (Figma "Chart style" page, web #40): the
-/// highlighted column is primary, the rest use the selected tint, 1px
+/// highlighted column is primary, the rest use the selected tint, three 1px
 /// horizontal gridlines only, 12px secondary axis labels, and "No data for
 /// this period" when there is nothing to plot.
 class SimpleBarChart extends StatelessWidget {
@@ -21,7 +21,15 @@ class SimpleBarChart extends StatelessWidget {
     this.labels,
     this.highlightIndex,
     this.showValue = false,
+    this.itemLabel,
   });
+
+  /// Spoken label for each column ("Monday: 1"), so a screen reader can step
+  /// through the values; same as the web's itemLabel.
+  final String Function(int value, int index)? itemLabel;
+
+  /// Plot height, the same 160 px as the web's chart.
+  static const double plotHeight = 160;
 
   final List<int> values;
   final List<String>? labels;
@@ -60,14 +68,14 @@ class SimpleBarChart extends StatelessWidget {
     final valueStyle = Theme.of(context).textTheme.labelSmall?.copyWith(
       fontSize: 12,
       fontWeight: AppFontWeight.semiBold,
-      color: fill,
+      color: AppSemanticColors.of(context).actionText,
     );
     Widget bar(int index) {
       final value = values[index];
       final isHighlighted = index == highlighted;
-      return SizedBox(
+      final column = SizedBox(
         key: isHighlighted ? const ValueKey('chart-bar-highlight') : null,
-        height: 120,
+        height: plotHeight,
         width: double.infinity,
         child: Column(
           mainAxisAlignment: MainAxisAlignment.end,
@@ -95,6 +103,10 @@ class SimpleBarChart extends StatelessWidget {
           ],
         ),
       );
+      final label = itemLabel?.call(value, index);
+      return label == null
+          ? column
+          : Semantics(label: label, excludeSemantics: true, child: column);
     }
 
     Widget grid(Widget child) => Stack(
@@ -103,12 +115,12 @@ class SimpleBarChart extends StatelessWidget {
           top: 0,
           left: 0,
           right: 0,
-          height: 120,
+          height: plotHeight,
           child: IgnorePointer(
             child: Column(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                for (var i = 0; i < 4; i++)
+                for (var i = 0; i < 3; i++)
                   Divider(height: 1, thickness: 1, color: gridColor),
               ],
             ),
@@ -120,7 +132,7 @@ class SimpleBarChart extends StatelessWidget {
 
     if (labels == null || labels.isEmpty) {
       return SizedBox(
-        height: 120,
+        height: plotHeight,
         child: grid(
           Row(
             spacing: AppSpacing.xs,

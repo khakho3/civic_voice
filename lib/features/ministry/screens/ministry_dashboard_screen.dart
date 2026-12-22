@@ -4,7 +4,9 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/ghana_refresh_indicator.dart';
 import '../../../models/report_status.dart';
 import '../../../widgets/app_state_message.dart';
+import '../../../widgets/chart_card.dart';
 import '../../../widgets/glass_card.dart';
+import '../../../widgets/simple_bar_chart.dart';
 import '../../../widgets/stat_tile.dart';
 import '../models/ministry_dashboard_data.dart';
 import '../models/municipal_performance_data.dart';
@@ -441,6 +443,8 @@ class _StatsGrid extends StatelessWidget {
   }
 }
 
+/// One chart style: the current month is highlighted with its count, the
+/// rest pale, the six months' total in the footer. Same as the web.
 class _ReportStatisticsCard extends StatelessWidget {
   const _ReportStatisticsCard({required this.reportStatistics});
 
@@ -448,126 +452,22 @@ class _ReportStatisticsCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-    final colorScheme = Theme.of(context).colorScheme;
-    return GlassCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  'Report Statistics',
-                  style: textTheme.titleMedium,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-              const SizedBox(width: AppSpacing.sm),
-              Icon(
-                AppIcons.chartBreakdown,
-                size: AppIconSize.md,
-                color: colorScheme.onSurfaceVariant,
-              ),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.md),
-          _MonthlyReportChart(statistics: reportStatistics),
-          const SizedBox(height: AppSpacing.sm),
-          Row(
-            children: [
-              Expanded(
-                child: Text('Last 6 months', style: textTheme.bodySmall),
-              ),
-              const SizedBox(width: AppSpacing.sm),
-              Expanded(
-                child: Text(
-                  '${MaterialLocalizations.of(context).formatDecimal(reportStatistics.total)} total',
-                  style: textTheme.bodySmall,
-                  textAlign: TextAlign.end,
-                ),
-              ),
-            ],
-          ),
-        ],
+    final months = reportStatistics.months;
+    return ChartCard(
+      key: const ValueKey('ministry-report-statistics'),
+      title: 'Report Statistics',
+      takeaway: 'Reports submitted each month (UTC)',
+      icon: AppIcons.chartBreakdown,
+      range: 'Last 6 months',
+      total:
+          '${MaterialLocalizations.of(context).formatDecimal(reportStatistics.total)} total',
+      child: SimpleBarChart(
+        values: [for (final month in months) month.count],
+        labels: [for (final month in months) month.label],
+        showValue: true,
+        itemLabel: (count, index) =>
+            '${months[index].label} ${months[index].year}: $count ${count == 1 ? 'report' : 'reports'}',
       ),
-    );
-  }
-}
-
-class _MonthlyReportChart extends StatelessWidget {
-  const _MonthlyReportChart({required this.statistics});
-
-  final ReportStatistics statistics;
-
-  @override
-  Widget build(BuildContext context) {
-    final months = statistics.months;
-    final peak = months.fold(
-      1,
-      (peak, month) => month.count > peak ? month.count : peak,
-    );
-    final labelStyle = Theme.of(context).textTheme.labelSmall;
-    final barColor = AppSemanticColors.of(context).actionFill;
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final painter = TextPainter(
-          textDirection: Directionality.of(context),
-          textScaler: MediaQuery.textScalerOf(context),
-          maxLines: 1,
-        );
-        var widestLabel = 0.0;
-        for (final month in months) {
-          painter.text = TextSpan(text: month.label, style: labelStyle);
-          painter.layout();
-          if (painter.width > widestLabel) widestLabel = painter.width;
-        }
-        painter.dispose();
-        final minimumWidth =
-            widestLabel.ceil() * months.length +
-            AppSpacing.xs * (months.length - 1);
-        final chart = Row(
-          spacing: AppSpacing.xs,
-          children: [
-            for (final month in months)
-              Expanded(
-                child: Semantics(
-                  label:
-                      '${month.label} ${month.year}: ${month.count} ${month.count == 1 ? 'report' : 'reports'}',
-                  excludeSemantics: true,
-                  child: Column(
-                    children: [
-                      SizedBox(
-                        height: 120,
-                        width: double.infinity,
-                        child: FractionallySizedBox(
-                          alignment: Alignment.bottomCenter,
-                          heightFactor: month.count / peak,
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              color: barColor,
-                              borderRadius: const BorderRadius.vertical(
-                                top: Radius.circular(AppRadius.xs / 2),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: AppSpacing.xs),
-                      Text(month.label, style: labelStyle, maxLines: 1),
-                    ],
-                  ),
-                ),
-              ),
-          ],
-        );
-        if (minimumWidth <= constraints.maxWidth) return chart;
-        return SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: SizedBox(width: minimumWidth, child: chart),
-        );
-      },
     );
   }
 }

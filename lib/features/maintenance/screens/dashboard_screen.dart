@@ -4,7 +4,9 @@ import 'package:civic_voice/core/theme/app_theme.dart';
 
 import '../../../core/widgets/ghana_refresh_indicator.dart';
 import '../../../utils/time_greeting.dart';
+import '../../../widgets/chart_card.dart';
 import '../../../widgets/glass_card.dart';
+import '../../../widgets/simple_bar_chart.dart';
 import '../../../widgets/dashboard_stat_card.dart';
 import '../../../widgets/async_action_button.dart';
 import '../../../widgets/status_badge.dart';
@@ -330,138 +332,45 @@ class _DashboardContent extends StatelessWidget {
 /// Work beside the weekly chart, matching the web desktop layout.
 const double maintenanceHomeSplitWidth = 880;
 
+/// One chart style: today is the highlighted column with its count, the
+/// other days pale, the week's total in the footer. Same as the web.
 class _WeeklyCompletionCard extends StatelessWidget {
   const _WeeklyCompletionCard({required this.data});
 
   final _MaintenanceDashboardData data;
 
-  @override
-  Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    final textTheme = Theme.of(context).textTheme;
-    final onPrimary = colorScheme.onPrimary;
-
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(AppSpacing.md),
-      decoration: BoxDecoration(
-        // Same-hue depth, not two clashing colors — AppColors.primary
-        // fading to its own darker shade (primaryPressed), so this stays
-        // in the design system's existing brand palette rather than
-        // pulling in an unrelated accent.
-        gradient: const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [AppColors.primary, AppColors.primaryPressed],
-        ),
-        borderRadius: AppComponentRadius.card,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  'Weekly Completion',
-                  style: textTheme.titleMedium?.copyWith(color: onPrimary),
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-              const SizedBox(width: AppSpacing.sm),
-              Container(
-                padding: const EdgeInsets.all(AppSpacing.xs),
-                decoration: BoxDecoration(
-                  color: onPrimary.withValues(alpha: 0.16),
-                  borderRadius: AppRadius.allXs,
-                ),
-                child: Icon(
-                  AppIcons.analytics,
-                  size: AppIconSize.sm,
-                  color: onPrimary,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.xs),
-          Text(
-            '${data.weeklyCompletedTotal} tasks completed this week',
-            style: textTheme.bodySmall?.copyWith(
-              color: onPrimary.withValues(alpha: 0.78),
-            ),
-          ),
-          const SizedBox(height: AppSpacing.md),
-          _DiscoveryBars(
-            counts: data.weeklyCompletionCounts,
-            height: MediaQuery.sizeOf(context).width < 360
-                ? AppSpacing.xxxxl + AppSpacing.lg
-                : AppSpacing.xxxxl + AppSpacing.xxl,
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _DiscoveryBars extends StatelessWidget {
-  const _DiscoveryBars({required this.counts, required this.height});
-
-  final List<int> counts;
-  final double height;
-
-  static const List<String> _labels = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+  static const _labels = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+  static const _days = [
+    'Monday',
+    'Tuesday',
+    'Wednesday',
+    'Thursday',
+    'Friday',
+    'Saturday',
+    'Sunday',
+  ];
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-
-    final maxBarHeight = height - AppSpacing.xxl;
-    final maxCount = counts.fold<int>(
-      1,
-      (largest, count) => count > largest ? count : largest,
-    );
-
-    return SizedBox(
-      height:
-          height +
-          (MediaQuery.textScalerOf(context).scale(AppFontSize.bodySmall) -
-                      AppFontSize.bodySmall)
-                  .clamp(0.0, double.infinity) *
-              2,
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: List.generate(_labels.length, (index) {
-          final count = index < counts.length ? counts[index] : 0;
-          final normalized = count / maxCount;
-          // Single hue (onPrimary, readable against the card's own
-          // gradient) — full strength on the peak day(s), muted
-          // elsewhere, rather than a different color per bar.
-          final isPeak = count == maxCount && maxCount > 0;
-          return Expanded(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                Container(
-                  width: AppSpacing.sm,
-                  height: AppSpacing.xs + (normalized * maxBarHeight),
-                  decoration: BoxDecoration(
-                    color: colorScheme.onPrimary.withValues(
-                      alpha: isPeak ? 1 : 0.45,
-                    ),
-                    borderRadius: AppRadius.allXs,
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.xs),
-                Text(
-                  _labels[index],
-                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                    color: colorScheme.onPrimary.withValues(alpha: 0.78),
-                  ),
-                ),
-              ],
-            ),
-          );
-        }),
+    final counts = [
+      for (var i = 0; i < _labels.length; i++)
+        i < data.weeklyCompletionCounts.length
+            ? data.weeklyCompletionCounts[i]
+            : 0,
+    ];
+    return ChartCard(
+      key: const ValueKey('maintenance-weekly-completion'),
+      title: 'Weekly Completion',
+      takeaway: 'Tasks completed each day',
+      icon: AppIcons.analytics,
+      range: 'This week',
+      total: '${data.weeklyCompletedTotal} completed',
+      child: SimpleBarChart(
+        values: counts,
+        labels: _labels,
+        highlightIndex: DateTime.now().weekday - 1,
+        showValue: true,
+        itemLabel: (value, index) => '${_days[index]}: $value',
       ),
     );
   }
