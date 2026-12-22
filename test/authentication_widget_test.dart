@@ -95,69 +95,74 @@ void main() {
     expect(find.byType(CitizenDashboardScreen), findsOneWidget);
   });
 
-  testWidgets('fast startup releases directly to the first route before push setup finishes', (
-    tester,
-  ) async {
-    await AppCacheService.instance.markOnboardingComplete();
-    final restore = Completer<void>();
-    final notifications = Completer<void>();
-    var releases = 0;
-    var notificationsStarted = false;
-    await tester.pumpWidget(
-      CivicVoiceApp.startup(
-        restoreSession: (_) => restore.future,
-        releaseLaunchFrame: () => releases++,
-        configureNotifications: () {
-          notificationsStarted = true;
-          return notifications.future;
-        },
-      ),
-    );
-    expect(releases, 0);
-    expect(notificationsStarted, isFalse);
-    expect(find.byType(LoginScreen), findsNothing);
+  testWidgets(
+    'fast startup releases directly to the first route before push setup finishes',
+    (tester) async {
+      await AppCacheService.instance.markOnboardingComplete();
+      final restore = Completer<void>();
+      final notifications = Completer<void>();
+      var releases = 0;
+      var notificationsStarted = false;
+      await tester.pumpWidget(
+        CivicVoiceApp.startup(
+          restoreSession: (_) => restore.future,
+          releaseLaunchFrame: () => releases++,
+          configureNotifications: () {
+            notificationsStarted = true;
+            return notifications.future;
+          },
+        ),
+      );
+      expect(releases, 0);
+      expect(notificationsStarted, isFalse);
+      expect(find.byType(LoginScreen), findsNothing);
 
-    restore.complete();
-    await tester.pump();
-    expect(releases, 1);
-    expect(find.byType(LoginScreen), findsOneWidget);
-    expect(find.image(const AssetImage(AppAssets.splashIcon)), findsNothing);
-    expect(notificationsStarted, isTrue);
-    expect(notifications.isCompleted, isFalse);
-    notifications.complete();
-    await tester.pump(const Duration(seconds: 1));
-    expect(releases, 1);
-  });
+      restore.complete();
+      await tester.pump();
+      expect(releases, 1);
+      expect(find.byType(LoginScreen), findsOneWidget);
+      expect(find.image(const AssetImage(AppAssets.splashIcon)), findsNothing);
+      expect(notificationsStarted, isTrue);
+      expect(notifications.isCompleted, isFalse);
+      notifications.complete();
+      await tester.pump(const Duration(seconds: 1));
+      expect(releases, 1);
+    },
+  );
 
-  testWidgets('slow startup releases the launch mark while restore still gates app lock', (
-    tester,
-  ) async {
-    await MockAuthService().selectRole(AppRole.citizen);
-    await AppCacheService.instance.setBiometricLockEnabled(true);
-    final restore = Completer<void>();
-    var releases = 0;
-    await tester.pumpWidget(
-      CivicVoiceApp.startup(
-        restoreSession: (_) => restore.future,
-        releaseLaunchFrame: () => releases++,
-        configureNotifications: () async {},
-      ),
-    );
-    await tester.pump(const Duration(milliseconds: 599));
-    expect(releases, 0);
-    await tester.pump(const Duration(milliseconds: 1));
-    expect(releases, 1);
-    expect(find.image(const AssetImage(AppAssets.splashIcon)), findsOneWidget);
-    expect(find.text('Restoring your session…'), findsNothing);
-    expect(find.byType(BioLockScreen), findsNothing);
-    expect(find.byType(CitizenDashboardScreen), findsNothing);
+  testWidgets(
+    'slow startup releases the launch mark while restore still gates app lock',
+    (tester) async {
+      await MockAuthService().selectRole(AppRole.citizen);
+      await AppCacheService.instance.setBiometricLockEnabled(true);
+      final restore = Completer<void>();
+      var releases = 0;
+      await tester.pumpWidget(
+        CivicVoiceApp.startup(
+          restoreSession: (_) => restore.future,
+          releaseLaunchFrame: () => releases++,
+          configureNotifications: () async {},
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 599));
+      expect(releases, 0);
+      await tester.pump(const Duration(milliseconds: 1));
+      expect(releases, 1);
+      expect(
+        find.image(const AssetImage(AppAssets.splashIcon)),
+        findsOneWidget,
+      );
+      expect(find.text('Restoring your session…'), findsNothing);
+      expect(find.byType(BioLockScreen), findsNothing);
+      expect(find.byType(CitizenDashboardScreen), findsNothing);
 
-    restore.complete();
-    await tester.pumpAndSettle();
-    expect(releases, 1);
-    expect(find.byType(BioLockScreen), findsOneWidget);
-    expect(find.byType(CitizenDashboardScreen), findsNothing);
-  });
+      restore.complete();
+      await tester.pumpAndSettle();
+      expect(releases, 1);
+      expect(find.byType(BioLockScreen), findsOneWidget);
+      expect(find.byType(CitizenDashboardScreen), findsNothing);
+    },
+  );
 
   for (final photoCount in [1, 2]) {
     testWidgets(
@@ -903,29 +908,27 @@ void main() {
     },
   );
 
-  testWidgets(
-    'Registration policy acknowledgement integrates with the glass sheet',
-    (WidgetTester tester) async {
-      await tester.pumpWidget(
-        MaterialApp(theme: AppTheme.light, home: const RegistrationScreen()),
-      );
-      await tester.pump();
+  testWidgets('Registration policy acknowledgement is a small plain line', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(theme: AppTheme.light, home: const RegistrationScreen()),
+    );
+    await tester.pump();
 
-      final policyContainer = tester.widget<Container>(
-        find.byKey(const ValueKey('registration-policy-acknowledgement')),
-      );
-      final decoration = policyContainer.decoration! as BoxDecoration;
-      final border = decoration.border! as Border;
-      final semantic = Theme.of(
-        tester.element(find.byType(RegistrationScreen)),
-      ).extension<AppSemanticColors>()!;
-
-      expect(decoration.color, isNull);
-      expect(border.top.color, semantic.glassBorder);
-      expect(find.text('Privacy & Data Use Policy'), findsOneWidget);
-      expect(tester.takeException(), isNull);
-    },
-  );
+    // Plain line under the form: no bordered box (Franz, Dec 20).
+    final policy = find.byKey(
+      const ValueKey('registration-policy-acknowledgement'),
+    );
+    expect(tester.widget(policy), isA<SizedBox>());
+    final agree = tester.widget<Text>(find.text('I agree to the'));
+    expect(
+      agree.style?.fontSize,
+      Theme.of(tester.element(policy)).textTheme.labelSmall?.fontSize,
+    );
+    expect(find.text('Privacy & Data Use Policy'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('Only Login and Registration use the illustration hero', (
     WidgetTester tester,
@@ -996,7 +999,7 @@ void main() {
     expect(find.byType(AuthIllustrationHero), findsNothing);
     expect(imageUsing(AppAssets.authHero), findsNothing);
     expect(imageUsing(AppAssets.logoApp), findsOneWidget);
-    expect(find.byType(BackdropFilter), findsNWidgets(2));
+    expect(find.byType(BackdropFilter), findsOneWidget);
     expect(find.byType(AuthBackButton), findsOneWidget);
     expect(find.byType(RecoveryAuthFormSurface), findsOneWidget);
     expect(find.byType(AuthFormSurface), findsNothing);
@@ -1082,7 +1085,7 @@ void main() {
         expect(find.byType(AuthBackButton), findsOneWidget);
         expect(find.byType(RecoveryAuthFormSurface), findsOneWidget);
         expect(find.byType(AuthFormSurface), findsNothing);
-        expect(find.byType(BackdropFilter), findsNWidgets(2));
+        expect(find.byType(BackdropFilter), findsOneWidget);
         expect(denseGlass, findsOneWidget);
         expect(
           find.byKey(const ValueKey('recovery-auth-back-ambient')),
@@ -1155,7 +1158,7 @@ void main() {
     },
   );
 
-  testWidgets('standard password screens share the 48px circular glass Back', (
+  testWidgets('standard password screens share the plain 48px Back', (
     WidgetTester tester,
   ) async {
     var backTaps = 0;
@@ -1176,8 +1179,8 @@ void main() {
       expect(size.width, AppDimensions.controlHeightStandard);
       expect(size.height, AppDimensions.controlHeightStandard);
       expect(
-        find.descendant(of: back, matching: find.byType(ClipOval)),
-        findsOneWidget,
+        find.descendant(of: back, matching: find.byType(BackdropFilter)),
+        findsNothing,
       );
       await tester.tap(find.byTooltip('Go back'));
       await tester.pump();
@@ -1224,12 +1227,7 @@ void main() {
 
     expect(find.text('Paste Code'), findsNothing);
     expect(find.text('Codes expire after 15 minutes.'), findsNothing);
-    expect(
-      find.text(
-        'SMS delayed? Dial *920*331# from your phone to view your code instantly.',
-      ),
-      findsOneWidget,
-    );
+    expect(find.text('SMS delayed? Dial *920*331#'), findsOneWidget);
     expect(find.byKey(const ValueKey('otp-ussd-fallback')), findsOneWidget);
     await tester.enterText(find.byType(TextField), '1234');
     await tester.pump();

@@ -301,8 +301,7 @@ Duration? _remainingUntil(DateTime? expiresAt) {
 class _UssdFallbackNotice extends StatefulWidget {
   const _UssdFallbackNotice();
 
-  static const message =
-      'SMS delayed? Dial *920*331# from your phone to view your code instantly.';
+  static const message = 'SMS delayed? Dial *920*331#';
   static const code = '*920*331#';
 
   /// The code as a dial link. '#' must be sent as %23, or the dialler
@@ -346,58 +345,44 @@ class _UssdFallbackNoticeState extends State<_UssdFallbackNotice> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final semantic = theme.extension<AppSemanticColors>()!;
-    final base = theme.textTheme.bodySmall?.copyWith(
+    final base = theme.textTheme.labelSmall?.copyWith(
       color: theme.colorScheme.onSurfaceVariant,
     );
     const message = _UssdFallbackNotice.message;
     const code = _UssdFallbackNotice.code;
     final at = message.indexOf(code);
 
-    return Container(
+    // One short line, no box (Franz, Dec 20): the code is the only action.
+    return Padding(
       key: const ValueKey('otp-ussd-fallback'),
-      width: double.infinity,
-      padding: const EdgeInsets.all(AppSpacing.sm),
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surfaceContainer,
-        borderRadius: AppComponentRadius.inputField,
-        border: Border.all(
-          color: semantic.glassBorder,
-          width: AppDimensions.borderWidthThin,
-        ),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(AppIcons.info, size: AppIconSize.sm, color: semantic.info),
-          const SizedBox(width: AppSpacing.xs),
-          Expanded(
-            child: Text.rich(
+      padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
+      child: SizedBox(
+        width: double.infinity,
+        child: Text.rich(
+          textAlign: TextAlign.center,
+          TextSpan(
+            style: base,
+            children: [
+              TextSpan(text: message.substring(0, at)),
               TextSpan(
-                style: base,
-                children: [
-                  TextSpan(text: message.substring(0, at)),
-                  TextSpan(
-                    text: code,
-                    recognizer: _dial,
-                    mouseCursor: SystemMouseCursors.click,
-                    style: TextStyle(
-                      // Same colour as the app's other inline text links.
-                      color:
-                          theme.textButtonTheme.style?.foregroundColor?.resolve(
-                            const {},
-                          ) ??
-                          theme.colorScheme.primary,
-                      fontWeight: AppFontWeight.semiBold,
-                      decoration: TextDecoration.underline,
-                    ),
-                  ),
-                  TextSpan(text: message.substring(at + code.length)),
-                ],
+                text: code,
+                recognizer: _dial,
+                mouseCursor: SystemMouseCursors.click,
+                style: TextStyle(
+                  // Same colour as the app's other inline text links.
+                  color:
+                      theme.textButtonTheme.style?.foregroundColor?.resolve(
+                        const {},
+                      ) ??
+                      theme.colorScheme.primary,
+                  fontWeight: AppFontWeight.semiBold,
+                  decoration: TextDecoration.underline,
+                ),
               ),
-            ),
+              TextSpan(text: message.substring(at + code.length)),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }

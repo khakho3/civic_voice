@@ -195,7 +195,6 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final semantic = theme.extension<AppSemanticColors>()!;
 
     return AuthScreenLayout(
       onBack: widget.onBack,
@@ -359,18 +358,15 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
 
             const SizedBox(height: AppSpacing.md),
 
-            Container(
+            SizedBox(
               key: const ValueKey('registration-policy-acknowledgement'),
               width: double.infinity,
-              padding: const EdgeInsets.all(AppSpacing.sm),
-              decoration: BoxDecoration(
-                border: Border.all(color: semantic.glassBorder),
-                borderRadius: AppComponentRadius.card,
-              ),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Checkbox(
+                    visualDensity: VisualDensity.compact,
+                    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                     value: _acceptedPolicy,
                     onChanged: _isDisabled
                         ? null
@@ -385,20 +381,29 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
 
                   Expanded(
                     child: Padding(
-                      padding: const EdgeInsets.only(top: AppSpacing.sm),
+                      padding: const EdgeInsets.only(top: AppSpacing.xs),
                       child: Wrap(
                         crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
                           Text(
-                            'I agree to the ',
-                            style: theme.textTheme.bodySmall,
+                            'I agree to the',
+                            style: theme.textTheme.labelSmall,
                           ),
                           TextButton(
                             onPressed: _isDisabled ? null : _showPrivacyPolicy,
+                            // The design system's primary text button (gold
+                            // primary text from the theme), sized for the
+                            // caption line. No colour on the Text itself so the
+                            // theme's foreground applies (Franz, Dec 20).
                             style: TextButton.styleFrom(
-                              padding: EdgeInsets.zero,
-                              minimumSize: Size.zero,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: AppSpacing.xs,
+                              ),
+                              minimumSize: const Size(0, AppSpacing.xl),
                               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              textStyle: theme.textTheme.labelSmall?.copyWith(
+                                fontWeight: AppFontWeight.semiBold,
+                              ),
                             ),
                             child: const Text('Privacy & Data Use Policy'),
                           ),
