@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 
+import 'civic_filter_chip.dart';
+
 import '../utils/civic_date.dart';
 import '../core/theme/app_theme.dart';
 import '../core/widgets/ghana_refresh_indicator.dart';
@@ -19,11 +21,20 @@ class NotificationInboxPanel extends StatefulWidget {
     this.padding = const EdgeInsets.all(AppSpacing.md),
     this.directory,
     this.navigate,
+    this.unreadFilter = false,
+    this.groupByDay = false,
   });
   final AppRole role;
   final EdgeInsets padding;
   final NotificationInboxDirectory? directory;
   final Future<void> Function(InboxNotification)? navigate;
+
+  /// Opt-in "All N" / "Unread N" chips (Citizen Alerts). Shown only while
+  /// the whole inbox fits on one page, so the counts are the real totals.
+  final bool unreadFilter;
+
+  /// Opt-in Today / Earlier headings from each item's createdAt.
+  final bool groupByDay;
   @override
   State<NotificationInboxPanel> createState() => _NotificationInboxPanelState();
 }
@@ -32,7 +43,7 @@ class _NotificationInboxPanelState extends State<NotificationInboxPanel>
     with WidgetsBindingObserver {
   NotificationInboxDirectory get _inbox =>
       widget.directory ?? NotificationInboxDirectory.instance;
-  bool _opening = false, _confirming = false;
+  bool _opening = false, _confirming = false, _unreadOnly = false;
   String? _navigationError;
   @override
   void initState() {
@@ -126,6 +137,16 @@ class _NotificationInboxPanelState extends State<NotificationInboxPanel>
           page != null &&
           (_inbox.status == InboxStatus.ready ||
               _inbox.status == InboxStatus.loading);
+      final singlePage = !_inbox.canPrevious && !_inbox.canNext;
+      final showFilter =
+          widget.unreadFilter && ready && singlePage && page.rows.isNotEmpty;
+      final unreadOnly = showFilter && _unreadOnly;
+      final List<InboxNotification> rows = !ready
+          ? const []
+          : unreadOnly
+          ? page.rows.where((row) => !row.read).toList()
+          : page.rows;
+      final pageUnread = ready ? page.rows.where((row) => !row.read).length : 0;
       return GhanaRefreshIndicator(
         topOffset: widget.padding.top,
         onRefresh: () async {
@@ -198,7 +219,49 @@ class _NotificationInboxPanelState extends State<NotificationInboxPanel>
                   detail:
                       'Report updates and account notifications will appear here.',
                 ),
-              for (final item in page.rows)
+              if (showFilter)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                  child: Wrap(
+                    key: const ValueKey('inbox-unread-filter'),
+                    spacing: AppSpacing.xs,
+                    runSpacing: AppSpacing.xs,
+                    children: [
+                      CivicFilterChip(
+                        label: 'All ${page.rows.length}',
+                        selected: !unreadOnly,
+                        onTap: () => setState(() => _unreadOnly = false),
+                      ),
+                      CivicFilterChip(
+                        label: 'Unread $pageUnread',
+                        selected: unreadOnly,
+                        onTap: () => setState(() => _unreadOnly = true),
+                      ),
+                    ],
+                  ),
+                ),
+              if (unreadOnly && rows.isEmpty && page.rows.isNotEmpty)
+                const _InboxState(message: "You're all caught up"),
+              for (final (index, item) in rows.indexed) ...[
+                if (widget.groupByDay &&
+                    (index == 0 ||
+                        inboxDayLabel(rows[index - 1].createdAt) !=
+                            inboxDayLabel(item.createdAt)))
+                  Padding(
+                    padding: EdgeInsets.only(
+                      top: index == 0 ? 0 : AppSpacing.sm,
+                      bottom: AppSpacing.xs,
+                    ),
+                    child: Semantics(
+                      header: true,
+                      child: Text(
+                        inboxDayLabel(item.createdAt),
+                        style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                  ),
                 Padding(
                   padding: const EdgeInsets.only(bottom: AppSpacing.sm),
                   child: Semantics(
@@ -244,6 +307,7 @@ class _NotificationInboxPanelState extends State<NotificationInboxPanel>
                     ),
                   ),
                 ),
+              ],
               Wrap(
                 children: [
                   if (_inbox.canPrevious || _inbox.canNext)
@@ -462,4 +526,12 @@ class _InboxCard extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Today for anything created since local midnight, otherwise Earlier.
+@visibleForTesting
+String inboxDayLabel(DateTime createdAt, {DateTime? now}) {
+  final current = (now ?? DateTime.now()).toLocal();
+  final midnight = DateTime(current.year, current.month, current.day);
+  return createdAt.toLocal().isBefore(midnight) ? 'Earlier' : 'Today';
 }

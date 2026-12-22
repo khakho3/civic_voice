@@ -137,6 +137,8 @@ class _CitizenAlertsBodyState extends State<_CitizenAlertsBody> {
               ? NotificationInboxPanel(
                   role: AppRole.citizen,
                   padding: listPadding,
+                  unreadFilter: true,
+                  groupByDay: true,
                   navigate: !wide
                       ? null
                       : (item) async {
