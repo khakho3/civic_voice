@@ -75,11 +75,16 @@ class _CitizenReportsScreenState extends State<CitizenReportsScreen> {
     return reports.where((report) {
       final matchesFilter = switch (_filter) {
         _ReportFilter.all => true,
-        _ReportFilter.underReview => report.status == ReportStatus.underReview,
+        // Waiting on the municipality's decision: not yet opened, or open.
+        _ReportFilter.underReview =>
+          report.status == ReportStatus.submitted ||
+              report.status == ReportStatus.underReview,
+        // Accepted for work: assigned, being worked on, or finished and
+        // waiting for the officer to confirm the repair.
         _ReportFilter.inProgress =>
-          report.status == ReportStatus.inProgress ||
-              report.status == ReportStatus.assigned ||
-              report.status == ReportStatus.submitted,
+          report.status == ReportStatus.assigned ||
+              report.status == ReportStatus.inProgress ||
+              report.status == ReportStatus.pendingApproval,
         _ReportFilter.resolved => report.status == ReportStatus.resolved,
         _ReportFilter.rejected => report.status == ReportStatus.rejected,
         _ReportFilter.active =>

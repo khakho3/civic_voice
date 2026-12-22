@@ -284,11 +284,18 @@ class MinistryDataDirectory {
           (r) =>
               r.status == ReportStatus.resolved &&
               r.createdAt != null &&
-              r.updatedAt != null,
+              r.approvedAt != null &&
+              !r.approvedAt!.isBefore(r.createdAt!),
         )
         .toList();
+    // Same rule as the web Ministry view: the 48-hour window runs from
+    // submission to the officer's approval, not to the last edit.
     final withinSla = completed
-        .where((r) => r.updatedAt!.difference(r.createdAt!).inHours <= 48)
+        .where(
+          (r) =>
+              r.approvedAt!.difference(r.createdAt!) <=
+              const Duration(hours: 48),
+        )
         .length;
     return MunicipalPerformanceData(
       stats: MunicipalPerformanceStats(
@@ -591,7 +598,7 @@ class MinistryDataDirectory {
     final counts = List<int>.filled(days, 0);
     for (final report in source) {
       if (resolvedOnly && report.status != ReportStatus.resolved) continue;
-      final date = resolvedOnly ? report.updatedAt : report.createdAt;
+      final date = resolvedOnly ? report.approvedAt : report.createdAt;
       if (date == null) continue;
       final distance = DateTime(
         today.year,
@@ -740,7 +747,9 @@ class MinistryDataDirectory {
     final hours = <int>[];
     for (final report in items) {
       if (report.createdAt == null) continue;
-      final end = report.reviewedAt ?? report.updatedAt;
+      // Response time is submission to first review; unreviewed reports
+      // have no response yet.
+      final end = report.reviewedAt;
       if (end != null) {
         hours.add(math.max(0, end.difference(report.createdAt!).inHours));
       }
