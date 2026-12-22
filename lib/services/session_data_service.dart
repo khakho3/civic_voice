@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+
 import '../features/admin/services/admin_overview_directory.dart';
 import '../features/admin/services/admin_activity_repository.dart';
 import '../features/admin/services/admin_maintenance_team_directory.dart';
@@ -28,20 +30,48 @@ abstract final class SessionDataService {
         case AppRole.citizen:
           await ReportCrudService.instance.refresh();
         case AppRole.municipalOfficer:
-          await MunicipalReportDirectory.instance.refresh();
-          await MaintenanceTeamDirectory.instance.refreshForMunicipal();
+          await loadIndependently([
+            MunicipalReportDirectory.instance.refresh,
+            MaintenanceTeamDirectory.instance.refreshForMunicipal,
+          ]);
         case AppRole.maintenanceTeam:
           await MaintenanceTaskDirectory.instance.refresh();
         case AppRole.ministrySupervisor:
           await MinistryDataDirectory.instance.refresh();
         case AppRole.systemAdministrator:
-          await AdminUserDirectory.instance.refresh();
-          await MaintenanceTeamDirectory.instance.refreshForAdmin();
-          await AdminSystemActivityDirectory.instance.refresh();
-          await AdminSystemSettingsDirectory.instance.refresh();
+          await loadIndependently([
+            AdminUserDirectory.instance.refresh,
+            MaintenanceTeamDirectory.instance.refreshForAdmin,
+            AdminSystemActivityDirectory.instance.refresh,
+            AdminSystemSettingsDirectory.instance.refresh,
+          ]);
       }
     } catch (_) {
       // Role directories own their loading and failure states.
+    }
+  }
+
+  /// Starts every role load in the same frame and waits for all of them.
+  ///
+  /// Each directory owns its loading and failure states, so one failed or slow
+  /// request must not hold back the others. Run one after another, a screen
+  /// opened right after sign-in read "unavailable" until the loads ahead of it
+  /// finished, and a failed Users request stopped Teams, Activity and Settings
+  /// from loading at all until a manual refresh.
+  @visibleForTesting
+  static Future<void> loadIndependently(
+    List<Future<void> Function()> loads,
+  ) async {
+    await Future.wait([
+      for (final load in loads) _settle(load),
+    ]);
+  }
+
+  static Future<void> _settle(Future<void> Function() load) async {
+    try {
+      await load();
+    } catch (_) {
+      // The directory has already published its own failure state.
     }
   }
 
