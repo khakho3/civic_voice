@@ -31,7 +31,7 @@ import '../services/admin_resource.dart' show verifiedSuperAdmin;
 /// (not tabs), same as before.
 enum AdminTab {
   dashboard(label: 'Home', icon: AppIcons.home, headerTitle: 'CivicVoice'),
-  users(label: 'Users', icon: AppIcons.team, headerTitle: 'User Management'),
+  users(label: 'Users', icon: AppIcons.team, headerTitle: 'Users'),
   activity(
     label: 'Activity',
     icon: AppIcons.activityPulse,
@@ -119,6 +119,7 @@ class AdminScaffold extends StatelessWidget {
     this.onBack,
     this.headerTitle,
     this.headerParent,
+    this.headerAction,
     this.hideBottomNav = false,
     this.activeDrawerDestination,
   });
@@ -183,6 +184,10 @@ class AdminScaffold extends StatelessWidget {
   /// The page this one belongs to, shown small above the title beside the
   /// sidebar. Left null, a detail page names its tab.
   final String? headerParent;
+
+  /// A detail page's own menu. It takes the bell's place on phones; beside
+  /// the sidebar the page shows it next to the record's name.
+  final Widget? headerAction;
 
   static final _unread = LiveCount(
     NotificationInboxDirectory.instance,
@@ -321,7 +326,9 @@ class AdminScaffold extends StatelessWidget {
                   onNotificationsTap: onNotificationsTap,
                   onOpenProfile: onOpenProfile,
                   onBack: back,
-                  showMenu: !drawerPage,
+                  // A page under a tab goes back instead, as on web.
+                  showMenu: !drawerPage && back == null,
+                  action: headerAction,
                   titleOverride: headerTitle,
                   showAccountMenu:
                       activeDrawerDestination !=
@@ -535,9 +542,11 @@ class _Header extends StatelessWidget {
     this.titleOverride,
     required this.showAccountMenu,
     this.showMenu = true,
+    this.action,
   });
 
   final bool showMenu;
+  final Widget? action;
   final AdminTab? tab;
   final VoidCallback? onNotificationsTap;
   final VoidCallback? onOpenProfile;
@@ -598,21 +607,26 @@ class _Header extends StatelessWidget {
                                 overflow: TextOverflow.ellipsis,
                               ),
                       ),
-                      AnimatedBuilder(
-                        animation: NotificationInboxDirectory.instance,
-                        builder: (context, child) => UnreadDotBadge(
-                          show:
-                              NotificationInboxDirectory.instance.unreadCount >
-                              0,
-                          child: child!,
+                      if (action != null)
+                        action!
+                      else
+                        AnimatedBuilder(
+                          animation: NotificationInboxDirectory.instance,
+                          builder: (context, child) => UnreadDotBadge(
+                            show:
+                                NotificationInboxDirectory
+                                    .instance
+                                    .unreadCount >
+                                0,
+                            child: child!,
+                          ),
+                          child: _IconButton(
+                            icon: AppIcons.notifications,
+                            onPressed: onNotificationsTap,
+                            semanticLabel: 'Notifications',
+                            semantic: semantic,
+                          ),
                         ),
-                        child: _IconButton(
-                          icon: AppIcons.notifications,
-                          onPressed: onNotificationsTap,
-                          semanticLabel: 'Notifications',
-                          semantic: semantic,
-                        ),
-                      ),
                     ],
                   )
                 : Row(
@@ -653,7 +667,9 @@ class _Header extends StatelessWidget {
                                 overflow: TextOverflow.ellipsis,
                               ),
                       ),
-                      if (showAccountMenu && onBack == null)
+                      if (action != null)
+                        action!
+                      else if (showAccountMenu && onBack == null)
                         _ProfileButton(onTap: onOpenProfile),
                     ],
                   ),

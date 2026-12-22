@@ -48,7 +48,7 @@ class CompactTag extends StatelessWidget {
     ),
     child: Text(
       label,
-      maxLines: 1,
+      maxLines: 2,
       overflow: TextOverflow.ellipsis,
       style: Theme.of(
         context,
@@ -399,16 +399,19 @@ class CompactFacts extends StatelessWidget {
 
 /// [CompactFact] rows without a card or heading, inside another card.
 class CompactFactRows extends StatelessWidget {
-  const CompactFactRows({super.key, required this.facts});
+  const CompactFactRows({super.key, required this.facts, this.flush = false});
 
   final List<CompactFact> facts;
+
+  /// Starts the first row at the very top.
+  final bool flush;
 
   @override
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      for (final fact in facts)
-        if (fact.present) _FactRow(fact: fact),
+      for (final (index, fact) in facts.where((f) => f.present).indexed)
+        _FactRow(fact: fact, flush: flush && index == 0),
     ],
   );
 }
@@ -441,9 +444,15 @@ class _FactsHeading extends StatelessWidget {
 /// [InfoButton] with its full touch target but no extra height in the row it
 /// sits in, so a heading with an explanation lines up with one without.
 class CompactInfo extends StatelessWidget {
-  const CompactInfo({super.key, required this.title, required this.message});
+  const CompactInfo({
+    super.key,
+    required this.title,
+    required this.message,
+    this.items = const [],
+  });
 
   final String title, message;
+  final List<String> items;
 
   @override
   Widget build(BuildContext context) => SizedBox(
@@ -451,15 +460,16 @@ class CompactInfo extends StatelessWidget {
     height: AppSpacing.lg,
     child: OverflowBox(
       maxHeight: AppDimensions.controlHeightStandard,
-      child: InfoButton(title: title, message: message),
+      child: InfoButton(title: title, message: message, items: items),
     ),
   );
 }
 
 class _FactRow extends StatelessWidget {
-  const _FactRow({required this.fact});
+  const _FactRow({required this.fact, this.flush = false});
 
   final CompactFact fact;
+  final bool flush;
 
   @override
   Widget build(BuildContext context) {
@@ -469,7 +479,7 @@ class _FactRow extends StatelessWidget {
       fontWeight: AppFontWeight.medium,
     );
     return Padding(
-      padding: const EdgeInsets.only(top: AppSpacing.sm + AppSpacing.xs),
+      padding: EdgeInsets.only(top: flush ? 0 : AppSpacing.sm + AppSpacing.xs),
       child: LayoutBuilder(
         builder: (context, constraints) => Row(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -499,6 +509,8 @@ class _FactRow extends StatelessWidget {
                   ? SelectableText(
                       fact.value!,
                       textAlign: TextAlign.end,
+                      // Its caret would push the value off the edge.
+                      cursorWidth: 0,
                       style: value,
                     )
                   : Text(fact.value!, textAlign: TextAlign.end, style: value),
@@ -995,11 +1007,7 @@ class CompactAlertCard extends StatelessWidget {
               children: [
                 Row(
                   children: [
-                    Icon(
-                      icon,
-                      size: AppIconSize.md,
-                      color: tone.ink(context),
-                    ),
+                    Icon(icon, size: AppIconSize.md, color: tone.ink(context)),
                     const SizedBox(width: AppSpacing.sm),
                     Expanded(
                       child: Text(title, style: theme.textTheme.labelLarge),

@@ -1,6 +1,7 @@
 import 'package:civic_voice/core/widgets/press_scale.dart';
 import 'services/startup_connection.dart';
 import 'services/maintenance_status_service.dart';
+import 'widgets/role_sidebar.dart';
 import 'widgets/launch_reveal.dart';
 import 'widgets/startup_unreachable_view.dart';
 import 'widgets/offline_session_banner.dart';
@@ -2532,9 +2533,8 @@ Widget _adminUserDetails(
     // A deep link to one user on a wide screen opens the Users split with
     // that user already in the pane; phones keep the full-page details.
     final details = user;
-    return LayoutBuilder(
-      builder: (context, constraints) =>
-          constraints.maxWidth >= adminUsersSplitWidth
+    return Builder(
+      builder: (context) => RoleSidebar.pageWidth(context) >= adminUsersSplitWidth
           ? _adminUserManagement(context, initialSelectedUser: details)
           : _adminUserDetailsScreen(context, details),
     );
@@ -2560,6 +2560,7 @@ Widget _adminUserDetailsScreen(
         _replaceWith(context, AppRoutes.adminDashboard),
     onNavigateToUsers:
         onClose ?? () => _replaceWith(context, AppRoutes.adminUserManagement),
+    onBack: () => _popOrReplaceWith(context, AppRoutes.adminUserManagement),
     onNavigateToRoles: () =>
         Navigator.of(context).pushNamed(AppRoutes.adminRoleManagement),
     onNavigateToSettings: () =>

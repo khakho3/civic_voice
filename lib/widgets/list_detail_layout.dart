@@ -10,11 +10,15 @@ class ListDetailLayout extends StatelessWidget {
     required this.list,
     required this.detail,
     this.listWidth = 420,
+    this.topInset = 0,
   });
 
   final Widget list;
   final Widget detail;
   final double listWidth;
+
+  /// Where the line starts, when the page runs under its header.
+  final double topInset;
 
   /// Content at least this wide shows both.
   static const double breakpoint = 880;
@@ -24,10 +28,13 @@ class ListDetailLayout extends StatelessWidget {
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       SizedBox(width: listWidth, child: list),
-      VerticalDivider(
-        width: 1,
-        thickness: 1,
-        color: AppSemanticColors.of(context).glassBorder,
+      Padding(
+        padding: EdgeInsets.only(top: topInset),
+        child: VerticalDivider(
+          width: 1,
+          thickness: 1,
+          color: AppSemanticColors.of(context).glassBorder,
+        ),
       ),
       Expanded(child: detail),
     ],

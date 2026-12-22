@@ -245,30 +245,34 @@ class _ConfirmDetails extends StatelessWidget {
             ),
             child: Padding(
               padding: const EdgeInsets.all(AppSpacing.sm + AppSpacing.xs),
-              child: Column(
+              child: Table(
+                columnWidths: const {
+                  0: IntrinsicColumnWidth(),
+                  1: FlexColumnWidth(),
+                },
                 children: [
                   for (final (index, change) in changes.entries.indexed)
-                    Padding(
-                      padding: EdgeInsets.only(
-                        top: index == 0 ? 0 : AppSpacing.xs,
-                      ),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          SizedBox(
-                            width: MediaQuery.textScalerOf(context).scale(48),
-                            child: Text(change.key, style: muted),
+                    TableRow(
+                      children: [
+                        Padding(
+                          padding: EdgeInsets.only(
+                            top: index == 0 ? 0 : AppSpacing.xs,
+                            right: AppSpacing.md,
                           ),
-                          Expanded(
-                            child: Text(
-                              change.value,
-                              style: index == changes.length - 1
-                                  ? theme.textTheme.labelLarge
-                                  : muted,
-                            ),
+                          child: Text(change.key, style: muted),
+                        ),
+                        Padding(
+                          padding: EdgeInsets.only(
+                            top: index == 0 ? 0 : AppSpacing.xs,
                           ),
-                        ],
-                      ),
+                          child: Text(
+                            change.value,
+                            style: change.key == 'From'
+                                ? muted
+                                : theme.textTheme.labelLarge,
+                          ),
+                        ),
+                      ],
                     ),
                 ],
               ),

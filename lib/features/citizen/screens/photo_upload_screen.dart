@@ -299,7 +299,7 @@ class _PhotoUploadScreenState extends State<PhotoUploadScreen> {
                   ),
                   _AddTile(
                     side: side,
-                    icon: AppIcons.add,
+                    icon: AppIcons.upload,
                     label: 'Choose photos',
                     onTap: _picking ? null : _pickFromGallery,
                   ),

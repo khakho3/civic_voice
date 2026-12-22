@@ -35,6 +35,7 @@ import 'package:civic_voice/features/admin/services/admin_system_settings_direct
 import 'package:civic_voice/models/app_role.dart';
 import 'package:civic_voice/utils/time_greeting.dart';
 import 'package:civic_voice/widgets/app_dropdown_field.dart';
+import 'package:civic_voice/widgets/civic_filter_chip.dart';
 import 'package:civic_voice/models/ghana_assemblies_data.dart';
 import 'package:civic_voice/models/assembly.dart';
 import 'package:civic_voice/models/region.dart';
@@ -70,7 +71,6 @@ void _setConfirmedSystemSettingsFixture() {
   directory.state.value = AdminSystemSettingsDirectoryState.loaded;
   directory.error.value = null;
 }
-
 
 AdminUserItem _dashboardUserFixture({
   required String id,
@@ -841,10 +841,11 @@ void main() {
       expect(find.text('User Details'), findsOneWidget);
       expect(find.text('MUN-000002'), findsOneWidget);
 
-      // User Management's own route is still mounted underneath (kept
-      // alive by the pushed route), so it has its own hamburger icon too
-      // — `.last` targets the topmost, currently-visible User Details
-      // screen's.
+      // The account page has Back in the menu's place.
+      await tester.tap(find.byTooltip('Go back').last);
+      await tester.pump();
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
       await tester.tap(find.byIcon(AppIcons.menu).last);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
@@ -1003,7 +1004,7 @@ void main() {
   testWidgets(
     'Admin header menu and notification controls have one accessible label each',
     (WidgetTester tester) async {
-    _usePhone(tester);
+      _usePhone(tester);
       SharedPreferences.setMockInitialValues({});
       await MockAuthService().initialize();
       await MockAuthService().selectRole(
@@ -1263,9 +1264,9 @@ void main() {
   testWidgets(
     'Super Admin drawer pages show a back button and no menu or bottom bar',
     (WidgetTester tester) async {
-    tester.view.physicalSize = const Size(390, 844);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
       for (final screen in const <Widget>[
         AdminRoleManagementScreen(),
         AdminProfileScreen(),
@@ -1391,13 +1392,17 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('User Management'), findsOneWidget);
+      expect(find.text('Users'), findsWidgets);
+      expect(find.text('Search name, phone or email'), findsOneWidget);
+      expect(find.text('All'), findsOneWidget);
+      // Every chip says how many accounts it shows.
       expect(
-        find.text('Manage administrator and staff accounts.'),
+        find.descendant(
+          of: find.widgetWithText(CivicFilterChip, 'All'),
+          matching: find.text('8'),
+        ),
         findsOneWidget,
       );
-      expect(find.text('Search users'), findsOneWidget);
-      expect(find.text('All'), findsOneWidget);
       expect(find.text('Admins'), findsOneWidget);
       expect(find.text('Staff'), findsOneWidget);
       // "Inactive" labels both the filter chip and Ama Boateng's own status
@@ -1405,7 +1410,6 @@ void main() {
       expect(find.text('Inactive'), findsNWidgets(2));
 
       expect(find.text('Ama Boateng'), findsOneWidget);
-      expect(find.text('+233 24 111 2222'), findsOneWidget);
       // "System Administrator" labels both Ama Boateng's (Super Admin) and
       // Efua Darko's (Admin) role pills.
       expect(find.text('System Administrator'), findsNWidgets(2));
@@ -1459,7 +1463,7 @@ void main() {
     await tester.pump();
 
     expect(find.text('User data unavailable'), findsOneWidget);
-    expect(find.text('No Users'), findsNothing);
+    expect(find.text('No users'), findsNothing);
     expect(find.byType(GhanaRefreshIndicator), findsNothing);
   });
 
@@ -1487,7 +1491,7 @@ void main() {
     );
     await tester.pump();
 
-    expect(find.text('No Users'), findsOneWidget);
+    expect(find.text('No users'), findsOneWidget);
     expect(find.text('User data unavailable'), findsNothing);
   });
 
@@ -1517,7 +1521,7 @@ void main() {
 
       expect(find.text('Ama Boateng'), findsOneWidget);
       expect(
-        find.text('Showing previously confirmed user data. Refresh failed.'),
+        find.text('Could not refresh. This list may be out of date.'),
         findsOneWidget,
       );
     },
@@ -1547,7 +1551,7 @@ void main() {
     );
     await tester.pump();
 
-    expect(find.text('Unable to Load Users'), findsOneWidget);
+    expect(find.text('Unable to load users'), findsOneWidget);
     expect(find.text('Retry'), findsOneWidget);
   });
 
@@ -1575,11 +1579,9 @@ void main() {
     );
     await tester.pump();
 
-    expect(find.text('No Users'), findsOneWidget);
+    expect(find.text('No users'), findsOneWidget);
     expect(
-      find.text(
-        'The last confirmed user list was empty. The latest refresh failed.',
-      ),
+      find.text('Could not refresh. This list may be out of date.'),
       findsOneWidget,
     );
   });
@@ -1601,7 +1603,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Search users'));
+    await tester.tap(find.text('Search name, phone or email'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'kojo');
     await tester.testTextInput.receiveAction(TextInputAction.search);
@@ -1637,110 +1639,11 @@ void main() {
     },
   );
 
-  testWidgets(
-    'Admin User Management does not claim a local deactivate success',
-    (WidgetTester tester) async {
-      _seedAdminUserDirectoryFixture();
-      final originalUsers = List<AdminUserItem>.of(
-        AdminUserDirectory.instance.users.value,
-      );
-      addTearDown(
-        () => AdminUserDirectory.instance.users.value = originalUsers,
-      );
-      tester.view.physicalSize = const Size(428, 2600);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
-
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.light,
-          home: const AdminUserManagementScreen(),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      // Ama Boateng (the first kebab) already starts "Inactive" in the mock
-      // data — deactivate Kojo Mensah (the second) instead, so this test
-      // actually exercises the Active -> Inactive transition.
-      await tester.tap(find.byIcon(AppIcons.more).at(1));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Deactivate account'));
-      await tester.pumpAndSettle();
-
-      // Deactivating asks for confirmation first.
-      expect(find.text('Deactivate account?'), findsOneWidget);
-      await tester.tap(find.text('Deactivate'));
-      await tester.pumpAndSettle();
-
-      expect(find.text('Could not update this account.'), findsOneWidget);
-
-      // Ama Boateng and Kojo Mensah are now both "Inactive" (joining the
-      // filter chip of the same name) — Yaw Asare, Kojo Mensah-Boateng,
-      // Genevieve Amadapah, and Efua Darko are still "Active" (Esi Owusu
-      // and Kwame Nyarko remain "Review").
-      expect(find.text('Inactive'), findsNWidgets(2));
-      expect(find.text('Active'), findsNWidgets(5));
-    },
-  );
-
-  testWidgets(
-    'Admin User Management kebab menu remains visible near the lower viewport edge',
-    (WidgetTester tester) async {
-      _seedAdminUserDirectoryFixture();
-      tester.view.physicalSize = const Size(375, 812);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
-
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.light,
-          home: const AdminUserManagementScreen(),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      final lastMenu = find.byIcon(AppIcons.more).last;
-      // Select the vertical owner explicitly; paint order places filters last.
-      // Scroll the final card's menu clear of the floating navigation.
-      final userList = find
-          .byWidgetPredicate(
-            (widget) =>
-                widget is Scrollable &&
-                axisDirectionToAxis(widget.axisDirection) == Axis.vertical,
-          )
-          .last;
-      await tester.drag(userList, const Offset(0, -600));
-      await tester.pumpAndSettle();
-      await tester.ensureVisible(lastMenu);
-      expect(tester.getRect(lastMenu).bottom, lessThan(720));
-      await tester.tap(lastMenu);
-      await tester.pumpAndSettle();
-
-      final action = find.text('Deactivate account');
-      expect(action, findsOneWidget);
-      expect(
-        tester.getRect(action).bottom,
-        lessThanOrEqualTo(tester.view.physicalSize.height),
-      );
-      expect(tester.takeException(), isNull);
-    },
-  );
-
-  testWidgets('Admin User Management does not claim a local delete success', (
+  testWidgets('Admin User Management rows only open the account', (
     WidgetTester tester,
   ) async {
     _seedAdminUserDirectoryFixture();
-    final originalUsers = List<AdminUserItem>.of(
-      AdminUserDirectory.instance.users.value,
-    );
-    addTearDown(() => AdminUserDirectory.instance.users.value = originalUsers);
-    tester.view.physicalSize = const Size(428, 2600);
-    tester.view.devicePixelRatio = 1.0;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-
+    _usePhone(tester);
     await tester.pumpWidget(
       MaterialApp(
         theme: AppTheme.light,
@@ -1748,20 +1651,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-
-    await tester.tap(find.byIcon(AppIcons.more).at(1));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Delete account permanently'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('Delete this account permanently?'), findsOneWidget);
-    await tester.enterText(find.byType(TextField).last, 'DELETE');
-    await tester.pump();
-    await tester.tap(find.text('Delete Account'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('Could not delete this account.'), findsOneWidget);
-    expect(find.text('Kojo Mensah'), findsOneWidget);
+    expect(find.byIcon(AppIcons.more), findsNothing);
   });
 
   testWidgets('Admin User Management tapping a user card opens User Details', (
@@ -1813,9 +1703,9 @@ void main() {
     'chrome still visible',
     (WidgetTester tester) async {
       await pumpAdminUserManagement(tester, AdminUserManagementViewState.empty);
-      expect(find.text('No Users'), findsOneWidget);
+      expect(find.text('No users'), findsOneWidget);
       expect(find.text('Refresh'), findsNothing);
-      expect(find.text('Search users'), findsOneWidget);
+      expect(find.text('Search name, phone or email'), findsOneWidget);
       expect(find.text('All'), findsOneWidget);
     },
   );
@@ -1829,13 +1719,9 @@ void main() {
         tester,
         AdminUserManagementViewState.noResults,
       );
-      expect(find.text('No Results'), findsOneWidget);
-      expect(
-        find.text('No users match the current search or filters.'),
-        findsOneWidget,
-      );
+      expect(find.text('No matching users'), findsOneWidget);
 
-      await tester.tap(find.text('Clear Filters'));
+      await tester.tap(find.text('Clear filters'));
       await tester.pumpAndSettle();
 
       expect(find.text('Ama Boateng'), findsOneWidget);
@@ -1847,14 +1733,14 @@ void main() {
   ) async {
     await pumpAdminUserManagement(tester, AdminUserManagementViewState.offline);
     expect(find.text('You\'re offline'), findsOneWidget);
-    expect(find.text('Retry connection'), findsOneWidget);
+    expect(find.text('Retry'), findsOneWidget);
   });
 
   testWidgets('Admin User Management Error shows the approved copy', (
     WidgetTester tester,
   ) async {
     await pumpAdminUserManagement(tester, AdminUserManagementViewState.error);
-    expect(find.text('Unable to Load Users'), findsOneWidget);
+    expect(find.text('Unable to load users'), findsOneWidget);
     expect(find.text('Retry'), findsOneWidget);
   });
 
@@ -1866,7 +1752,7 @@ void main() {
         tester,
         AdminUserManagementViewState.unauthorized,
       );
-      expect(find.text('Unauthorized Access'), findsOneWidget);
+      expect(find.text('Administrator access required'), findsOneWidget);
       expect(find.byType(FilledButton), findsNothing);
       expect(find.byType(OutlinedButton), findsNothing);
     },
@@ -2199,18 +2085,10 @@ void main() {
       );
       await tester.pump();
 
-      expect(find.text('YA'), findsOneWidget);
-      expect(find.text('Yaw Asare'), findsWidgets);
-      expect(
-        find.ancestor(
-          of: find.text('Yaw Asare').first,
-          matching: find.byType(Card),
-        ),
-        findsOneWidget,
-      );
+      expect(find.text('Yaw Asare'), findsOneWidget);
       expect(find.text('+233 27 777 8888'), findsWidgets);
       expect(find.text('Maintenance Team'), findsWidgets);
-      expect(find.text('Active'), findsOneWidget);
+      expect(find.text('Active'), findsWidgets);
       expect(tester.takeException(), isNull);
     },
   );
@@ -2231,42 +2109,24 @@ void main() {
     await tester.pump();
 
     expect(find.text('User Details'), findsOneWidget);
-    // The compact identity is left-aligned and exposed once to assistive
-    // technology; account information remains visible below it.
-    expect(
-      find.bySemanticsLabel(
-        'User identity: Yaw Asare, +233 27 777 8888, Maintenance Team',
-      ),
-      findsOneWidget,
-    );
-    expect(find.bySemanticsLabel('Account status: Active'), findsOneWidget);
-    expect(find.text('YA'), findsOneWidget);
-    expect(find.text('Yaw Asare'), findsWidgets);
-    expect(
-      tester.getTopLeft(find.text('YA')).dx,
-      lessThan(tester.getTopLeft(find.text('Yaw Asare').first).dx),
-    );
-    expect(find.text('+233 27 777 8888'), findsWidgets);
-    // The status pill and the assigned-role dropdown both display this
-    // current value; neither is duplicate account state.
+    expect(find.text('Yaw Asare'), findsOneWidget);
+    expect(find.text('+233 27 777 8888'), findsOneWidget);
+    // The tag and the Status dropdown both show the current value.
     expect(find.text('Active'), findsNWidgets(2));
     expect(find.text('MNT-000004'), findsOneWidget);
-    expect(find.text('Account information'), findsOneWidget);
-    expect(find.text('Access'), findsOneWidget);
-    expect(find.text('Permissions'), findsOneWidget);
-    expect(find.text('Account Activity'), findsOneWidget);
-    expect(find.text('Administrative actions'), findsOneWidget);
-    // The role pill and the "Assigned Role" dropdown's current value
-    // both read "Maintenance Team".
+    expect(find.text('Account access'), findsOneWidget);
     expect(find.text('Maintenance Team'), findsWidgets);
-    expect(find.text('Update reports'), findsOneWidget);
+    // The long explanations sit behind the info icon.
+    expect(find.textContaining("can't sign in"), findsNothing);
+    expect(find.text('Permissions'), findsNothing);
+    expect(find.text('Cancel'), findsNothing);
 
     // Still shows the "Users" tab selected, not a persistent tab of its
     // own — this screen is a drill-down from that list.
     expect(find.text('Users'), findsOneWidget);
 
     // No Admin Tier selector for a non-admin account.
-    expect(find.text('Admin Tier'), findsNothing);
+    expect(find.text('Admin level'), findsNothing);
   });
 
   testWidgets(
@@ -2286,7 +2146,7 @@ void main() {
       );
       await tester.pump();
 
-      expect(find.text('Admin Tier'), findsNothing);
+      expect(find.text('Admin level'), findsNothing);
 
       // No indefinitely-repeating animation exists in this screen's
       // loaded state (unlike Dashboard's breathing dot or the loading
@@ -2298,20 +2158,16 @@ void main() {
       await tester.tap(find.text('System Administrator').last);
       await tester.pumpAndSettle();
 
-      expect(find.text('Admin Tier'), findsOneWidget);
+      expect(find.text('Admin level'), findsOneWidget);
       // Defaults to the Admin tier, not Super Admin.
       expect(find.text('Admin'), findsWidgets);
-      // Permissions Summary now previews the Admin tier's grants instead
-      // of Maintenance Team's.
-      expect(find.text('Update reports'), findsNothing);
-      expect(find.text('Export Reports'), findsWidgets);
 
       await tester.tap(find.byType(AppDropdownField<AppRole>));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Citizen').last);
       await tester.pumpAndSettle();
 
-      expect(find.text('Admin Tier'), findsNothing);
+      expect(find.text('Admin level'), findsNothing);
     },
   );
 
@@ -2335,52 +2191,39 @@ void main() {
       );
       await tester.pump();
 
-      expect(find.text('Changes saved'), findsNothing);
+      expect(find.text('Access updated'), findsNothing);
+      // Nothing to save until something differs.
+      expect(
+        tester
+            .widget<FilledButton>(
+              find.widgetWithText(FilledButton, 'Save changes'),
+            )
+            .onPressed,
+        isNull,
+      );
+      await tester.tap(find.byType(AppDropdownField<AppRole>));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Citizen').last);
+      await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Save Changes'));
+      await tester.tap(find.text('Save changes'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
 
       // Saving asks for confirmation first — its own confirm button
       // shares the same label as the page's Save Changes button.
       expect(find.text('Save access changes?'), findsOneWidget);
-      await tester.tap(find.text('Save Changes').last);
+      await tester.tap(find.text('Save changes').last);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
 
       // No Firebase/API fixture is supplied here, so the screen must not
       // manufacture a successful update for this local preview record.
-      expect(find.text('Changes saved'), findsNothing);
+      expect(find.text('Access updated'), findsNothing);
       expect(find.text('Could not save changes right now.'), findsOneWidget);
       expect(saved, isNull);
     },
   );
-
-  testWidgets('Admin User Details Cancel navigates back to User Management', (
-    WidgetTester tester,
-  ) async {
-    tester.view.physicalSize = const Size(428, 2600);
-    tester.view.devicePixelRatio = 1.0;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-
-    var backTapped = false;
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: AppTheme.light,
-        home: AdminUserDetailsScreen(
-          user: findMockUser('Yaw Asare'),
-          onNavigateToUsers: () => backTapped = true,
-        ),
-      ),
-    );
-    await tester.pump();
-
-    await tester.tap(find.text('Cancel'));
-    await tester.pump();
-
-    expect(backTapped, isTrue);
-  });
 
   testWidgets('Admin User Details back arrow returns to User Management', (
     WidgetTester tester,
@@ -2402,9 +2245,9 @@ void main() {
     );
     await tester.pump();
 
-    expect(find.byTooltip('Back to user management'), findsOneWidget);
-    await tester.tap(find.byTooltip('Back to user management'));
-    await tester.pump();
+    expect(find.byTooltip('Go back'), findsOneWidget);
+    await tester.tap(find.byTooltip('Go back'));
+    await tester.pumpAndSettle();
 
     expect(backTapped, isTrue);
   });
@@ -2429,14 +2272,18 @@ void main() {
       );
       await tester.pump();
 
-      await tester.tap(find.text('Save Changes'));
+      await tester.tap(find.byType(AppDropdownField<AppRole>));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Save Changes').last);
+      await tester.tap(find.text('Citizen').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Save changes'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Save changes').last);
       await tester.pumpAndSettle();
 
       expect(returnedToUsers, isFalse);
       expect(find.text('Could not save changes right now.'), findsOneWidget);
-      expect(find.text('Changes saved'), findsNothing);
+      expect(find.text('Access updated'), findsNothing);
     },
   );
 
@@ -2500,9 +2347,9 @@ void main() {
     }
 
     Future<void> submit(WidgetTester tester) async {
-      await tester.tap(find.text('Save Changes'));
+      await tester.tap(find.text('Save changes'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Save Changes').last);
+      await tester.tap(find.text('Save changes').last);
       await tester.pumpAndSettle();
     }
 
@@ -2520,8 +2367,8 @@ void main() {
         await submit(tester);
         expect(find.text(reason), findsOneWidget);
         expect(find.text('Citizen'), findsWidgets);
-        expect(find.text('Changes saved'), findsNothing);
-        expect(find.text('Something went wrong'), findsNothing);
+        expect(find.text('Access updated'), findsNothing);
+        expect(find.text('Unable to load this user'), findsNothing);
         expect(reads, 0);
       },
     );
@@ -2540,7 +2387,7 @@ void main() {
           tester
               .widget<FilledButton>(
                 find.ancestor(
-                  of: find.text('Save Changes'),
+                  of: find.text('Save changes'),
                   matching: find.byType(FilledButton),
                 ),
               )
@@ -2554,7 +2401,7 @@ void main() {
         expect(find.text('CIT-000086'), findsOneWidget);
         expect(find.text('MNT-000085'), findsNothing);
         expect(find.textContaining('could not be confirmed'), findsNothing);
-        expect(find.text('Changes saved'), findsNothing);
+        expect(find.text('Access updated'), findsNothing);
       },
     );
 
@@ -2598,7 +2445,7 @@ void main() {
       await tester.pump();
 
       await tester.tap(find.text('Home'));
-      await tester.pump();
+      await tester.pumpAndSettle();
       expect(dashboardTapped, isTrue);
     },
   );
@@ -2644,7 +2491,7 @@ void main() {
     );
     await tester.pump();
 
-    expect(find.text('Something went wrong'), findsOneWidget);
+    expect(find.text('Unable to load this user'), findsOneWidget);
   });
 
   testWidgets('Admin User Details Unauthorized shows the approved copy with no '
@@ -2665,7 +2512,7 @@ void main() {
     );
     await tester.pump();
 
-    expect(find.text('Unauthorized Access'), findsOneWidget);
+    expect(find.text('Administrator access required'), findsOneWidget);
     expect(find.byType(FilledButton), findsNothing);
   });
 
@@ -2698,7 +2545,7 @@ void main() {
         findsOneWidget,
       );
       await tester.pump(const Duration(milliseconds: 600));
-      expect(find.text('Something went wrong'), findsOneWidget);
+      expect(find.text('Unable to load this user'), findsOneWidget);
       expect(find.text('Yaw Asare'), findsNothing);
     },
   );
@@ -4469,7 +4316,7 @@ void main() {
   testWidgets(
     'Admin Team edit form header Back uses the same guarded discard flow',
     (WidgetTester tester) async {
-    _usePhone(tester);
+      _usePhone(tester);
       final team = _seedAdminMaintenanceTeamFixture();
       await _openMaintenanceTeamFormRoute(tester, team: team);
       await tester.enterText(find.byType(TextField).first, 'Renamed Crew');
@@ -4521,7 +4368,7 @@ void main() {
   testWidgets(
     'Admin Team Details uses the header Back and keeps Maintenance Teams active',
     (WidgetTester tester) async {
-    _usePhone(tester);
+      _usePhone(tester);
       SharedPreferences.setMockInitialValues({});
       await MockAuthService().initialize();
       await MockAuthService().selectRole(

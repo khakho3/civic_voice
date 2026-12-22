@@ -64,6 +64,16 @@ class RoleSidebar extends StatelessWidget {
   /// bottom nav.
   static bool showsFor(BuildContext context) => context.isTabletLayout;
 
+  /// What is left for a page beside the sidebar.
+  static double pageWidth(BuildContext context) {
+    final width = MediaQuery.sizeOf(context).width;
+    if (!showsFor(context)) return width;
+    final rest =
+        width - (width >= extendedBreakpoint ? extendedWidth : railWidth);
+    return (rest > WideContent.maxWidth ? WideContent.maxWidth : rest) -
+        2 * WideContent.gutterOf(context);
+  }
+
   @override
   Widget build(BuildContext context) {
     final extended = MediaQuery.sizeOf(context).width >= extendedBreakpoint;
