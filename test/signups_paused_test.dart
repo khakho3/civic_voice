@@ -149,7 +149,7 @@ void main() {
       });
       directory.hasLiveSnapshot = true;
       directory.state.value = AdminSystemSettingsDirectoryState.loaded;
-      tester.view.physicalSize = const Size(1440, 2000);
+      tester.view.physicalSize = const Size(428, 3200);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);

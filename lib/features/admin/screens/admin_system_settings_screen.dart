@@ -874,19 +874,9 @@ class _SettingsForm extends StatelessWidget {
         supportPhoneError(draft.supportPhone) != null;
 
     final general = _SystemPreferencesSection(
-      title: 'General Configuration',
-      icon: AppIcons.filter,
+      title: 'Availability',
+      icon: AppIcons.cloud,
       children: [
-        _SystemPreferenceRow(
-          label: 'Default Language',
-          badge: const ComingSoonBadge(),
-          trailing: Text(
-            'English',
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
-            ),
-          ),
-        ),
         if (draft.maintenanceSupported) ...[
           _SystemPreferenceRow(
             label: 'Maintenance Mode',
@@ -981,48 +971,10 @@ class _SettingsForm extends StatelessWidget {
                   onUpdate((d) => d.copyWith(reportsPausedMessage: v)),
             ),
         ],
-        if (draft.supportContactSupported) ...[
-          const _SystemPreferenceRow(
-            label: 'Support contact',
-            description: 'Shown on the maintenance page.',
-            trailing: ProfileInfoButton(
-              title: 'Support contact',
-              message:
-                  'Shown on the maintenance page so people know who to reach while CivicVoice is down.',
-              items: [
-                'Anyone can see it, so use a shared support address and line, not a personal one.',
-                'Leave both empty to show no contact.',
-                'A help screen with these details comes after launch.',
-              ],
-            ),
-          ),
-          _SupportContactField(
-            fieldKey: const ValueKey('support-email-field'),
-            label: 'Support email',
-            hint: 'help@example.com',
-            keyboardType: TextInputType.emailAddress,
-            maxLength: SystemSettingsData.supportEmailMax,
-            error: supportEmailError,
-            value: draft.supportEmail,
-            enabled: !isSaving,
-            onChanged: (v) => onUpdate((d) => d.copyWith(supportEmail: v)),
-          ),
-          _SupportContactField(
-            fieldKey: const ValueKey('support-phone-field'),
-            label: 'Support phone',
-            hint: '+233 30 000 0000',
-            keyboardType: TextInputType.phone,
-            maxLength: SystemSettingsData.supportPhoneMax,
-            error: supportPhoneError,
-            value: draft.supportPhone,
-            enabled: !isSaving,
-            onChanged: (v) => onUpdate((d) => d.copyWith(supportPhone: v)),
-          ),
-        ],
       ],
     );
     final security = _SystemPreferencesSection(
-      title: 'Security & Access',
+      title: 'Security & access',
       icon: AppIcons.shield,
       children: [
         _SystemPreferenceRow(
@@ -1098,8 +1050,8 @@ class _SettingsForm extends StatelessWidget {
       ],
     );
     final service = _SystemPreferencesSection(
-      title: 'Service Preferences',
-      icon: AppIcons.globe,
+      title: 'Report photos',
+      icon: AppIcons.camera,
       children: [
         if (draft.evidenceLimitsSupported) ...[
           _SystemPreferenceRow(
@@ -1155,14 +1107,96 @@ class _SettingsForm extends StatelessWidget {
             ),
           ),
         ],
-        _SystemPreferenceRow(
-          label: 'Public status page',
-          badge: const ComingSoonBadge(),
-          description: 'Shows approved system availability updates.',
-          trailing: const Switch(value: true, onChanged: null),
+      ],
+    );
+
+    final support = _SystemPreferencesSection(
+      title: 'Support contact',
+      icon: AppIcons.email,
+      children: [
+        const _SystemPreferenceRow(
+          label: 'Support contact',
+          description: 'Shown on the maintenance page.',
+          trailing: ProfileInfoButton(
+            title: 'Support contact',
+            message:
+                'Shown on the maintenance page so people know who to reach while CivicVoice is down.',
+            items: [
+              'Anyone can see it, so use a shared support address and line, not a personal one.',
+              'Leave both empty to show no contact.',
+              'A help screen with these details comes after launch.',
+            ],
+          ),
+        ),
+        _SupportContactField(
+          fieldKey: const ValueKey('support-email-field'),
+          label: 'Support email',
+          hint: 'help@example.com',
+          keyboardType: TextInputType.emailAddress,
+          maxLength: SystemSettingsData.supportEmailMax,
+          error: supportEmailError,
+          value: draft.supportEmail,
+          enabled: !isSaving,
+          onChanged: (v) => onUpdate((d) => d.copyWith(supportEmail: v)),
+        ),
+        _SupportContactField(
+          fieldKey: const ValueKey('support-phone-field'),
+          label: 'Support phone',
+          hint: '+233 30 000 0000',
+          keyboardType: TextInputType.phone,
+          maxLength: SystemSettingsData.supportPhoneMax,
+          error: supportPhoneError,
+          value: draft.supportPhone,
+          enabled: !isSaving,
+          onChanged: (v) => onUpdate((d) => d.copyWith(supportPhone: v)),
         ),
       ],
     );
+    final sections = [
+      _SettingsSectionEntry(
+        id: 'availability',
+        title: 'Availability',
+        icon: AppIcons.cloud,
+        summary: _availabilitySummary(draft),
+        changed: _availabilityChanged(original, draft),
+        section: general,
+      ),
+      _SettingsSectionEntry(
+        id: 'access',
+        title: 'Security & access',
+        icon: AppIcons.shield,
+        summary: _accessSummary(draft),
+        changed: _accessChanged(original, draft),
+        section: security,
+      ),
+      if (draft.evidenceLimitsSupported)
+        _SettingsSectionEntry(
+          id: 'photos',
+          title: 'Report photos',
+          icon: AppIcons.camera,
+          summary:
+              'Up to ${draft.maxReportPhotos} photos, ${draft.maxPhotoSizeMb} MB each',
+          changed:
+              original.maxReportPhotos != draft.maxReportPhotos ||
+              original.maxPhotoSizeMb != draft.maxPhotoSizeMb,
+          section: service,
+        ),
+      if (draft.supportContactSupported)
+        _SettingsSectionEntry(
+          id: 'support',
+          title: 'Support contact',
+          icon: AppIcons.email,
+          summary: draft.supportEmail.trim().isNotEmpty
+              ? draft.supportEmail.trim()
+              : draft.supportPhone.trim().isNotEmpty
+              ? draft.supportPhone.trim()
+              : 'No contact set',
+          changed:
+              original.supportEmail != draft.supportEmail ||
+              original.supportPhone != draft.supportPhone,
+          section: support,
+        ),
+    ];
 
     return SingleChildScrollView(
       padding: EdgeInsets.fromLTRB(
@@ -1204,33 +1238,18 @@ class _SettingsForm extends StatelessWidget {
           LayoutBuilder(
             builder: (context, constraints) {
               if (constraints.maxWidth >= adminSettingsSplitWidth) {
-                return Row(
+                return _SettingsSplit(
                   key: const ValueKey('admin-settings-split'),
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          general,
-                          const SizedBox(height: AppSpacing.lg),
-                          service,
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: AppSpacing.lg),
-                    Expanded(child: security),
-                  ],
+                  sections: sections,
                 );
               }
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  general,
-                  const SizedBox(height: AppSpacing.lg),
-                  security,
-                  const SizedBox(height: AppSpacing.lg),
-                  service,
+                  for (var i = 0; i < sections.length; i++) ...[
+                    if (i > 0) const SizedBox(height: AppSpacing.lg),
+                    sections[i].section,
+                  ],
                 ],
               );
             },
@@ -1262,6 +1281,223 @@ class _SettingsForm extends StatelessWidget {
             ),
           ],
         ],
+      ),
+    );
+  }
+}
+
+String _availabilitySummary(SystemSettingsData d) {
+  final parts = <String>[
+    if (d.maintenanceSupported)
+      d.maintenanceMode
+          ? 'Maintenance on'
+          : d.hasMaintenanceWindow
+          ? 'Maintenance planned'
+          : 'Maintenance off',
+    if (d.reportsPaused) 'New reports paused',
+    if (d.announcementMessage.trim().isNotEmpty) 'Announcement up',
+  ];
+  return parts.isEmpty ? 'Everything is open' : parts.join(' · ');
+}
+
+bool _availabilityChanged(SystemSettingsData a, SystemSettingsData b) =>
+    a.maintenanceMode != b.maintenanceMode ||
+    a.maintenanceMessage != b.maintenanceMessage ||
+    !a.sameMaintenanceWindow(b) ||
+    a.reportsPaused != b.reportsPaused ||
+    a.reportsPausedMessage != b.reportsPausedMessage ||
+    a.announcementMessage != b.announcementMessage ||
+    a.sendAnnouncementPush != b.sendAnnouncementPush;
+
+String _accessSummary(SystemSettingsData d) => [
+  if (!d.allowNewAccountCreation) 'Staff accounts frozen',
+  if (d.signupsPaused) 'Sign-ups paused',
+  'Sign-out after ${d.sessionTimeout}',
+].join(' · ');
+
+bool _accessChanged(SystemSettingsData a, SystemSettingsData b) =>
+    a.allowNewAccountCreation != b.allowNewAccountCreation ||
+    a.signupsPaused != b.signupsPaused ||
+    a.sessionTimeout != b.sessionTimeout ||
+    a.auditLogging != b.auditLogging ||
+    a.minAppVersion != b.minAppVersion;
+
+/// One group of settings: its place in the desktop list and its card.
+class _SettingsSectionEntry {
+  const _SettingsSectionEntry({
+    required this.id,
+    required this.title,
+    required this.icon,
+    required this.summary,
+    required this.changed,
+    required this.section,
+  });
+
+  final String id;
+  final String title;
+  final IconData icon;
+  final String summary;
+  final bool changed;
+  final Widget section;
+}
+
+/// Wide windows: the section list beside the open section, as in the other
+/// Admin list + detail screens. Unsaved changes stay in the shared draft
+/// when switching sections.
+class _SettingsSplit extends StatefulWidget {
+  const _SettingsSplit({super.key, required this.sections});
+
+  final List<_SettingsSectionEntry> sections;
+
+  @override
+  State<_SettingsSplit> createState() => _SettingsSplitState();
+}
+
+class _SettingsSplitState extends State<_SettingsSplit> {
+  String? _selected;
+
+  @override
+  Widget build(BuildContext context) {
+    final sections = widget.sections;
+    final open = sections.firstWhere(
+      (s) => s.id == _selected,
+      orElse: () => sections.first,
+    );
+    final theme = Theme.of(context);
+    final semantic = AppSemanticColors.of(context);
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SizedBox(
+          width: 320,
+          child: Material(
+            key: const ValueKey('settings-section-list'),
+            color: theme.colorScheme.surface,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+              side: BorderSide(color: semantic.glassBorder),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: Padding(
+              padding: const EdgeInsets.all(AppSpacing.xs),
+              child: Column(
+                children: [
+                  for (final section in sections)
+                    _SettingsSectionTile(
+                      entry: section,
+                      selected: section.id == open.id,
+                      onTap: () => setState(() => _selected = section.id),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(width: AppSpacing.lg),
+        Expanded(
+          child: Align(
+            alignment: Alignment.topLeft,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 720),
+              child: KeyedSubtree(
+                key: ValueKey('settings-open-${open.id}'),
+                child: open.section,
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _SettingsSectionTile extends StatelessWidget {
+  const _SettingsSectionTile({
+    required this.entry,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final _SettingsSectionEntry entry;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final semantic = AppSemanticColors.of(context);
+    final primary = theme.colorScheme.primary;
+    return Semantics(
+      selected: selected,
+      button: true,
+      child: Material(
+        color: selected ? primary.withValues(alpha: 0.08) : Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: BorderSide(
+            color: selected
+                ? primary.withValues(alpha: 0.45)
+                : Colors.transparent,
+          ),
+        ),
+        child: InkWell(
+          key: ValueKey('settings-section-${entry.id}'),
+          borderRadius: BorderRadius.circular(12),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.all(AppSpacing.sm),
+            child: Row(
+              children: [
+                Container(
+                  width: 32,
+                  height: 32,
+                  decoration: BoxDecoration(
+                    color: primary.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Icon(entry.icon, size: 16, color: semantic.actionText),
+                ),
+                const SizedBox(width: AppSpacing.sm),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(entry.title, style: theme.textTheme.titleSmall),
+                      Text(
+                        entry.summary,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (entry.changed)
+                  Padding(
+                    padding: const EdgeInsets.only(left: AppSpacing.xs),
+                    child: Semantics(
+                      label: 'Unsaved changes',
+                      child: Container(
+                        key: ValueKey('settings-unsaved-${entry.id}'),
+                        width: 8,
+                        height: 8,
+                        decoration: const BoxDecoration(
+                          color: AppColors.warning,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                    ),
+                  ),
+                const SizedBox(width: AppSpacing.xs),
+                Icon(
+                  AppIcons.chevronRight,
+                  size: 16,
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }
