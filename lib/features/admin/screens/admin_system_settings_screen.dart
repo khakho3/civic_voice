@@ -219,6 +219,10 @@ class _AdminSystemSettingsScreenState extends State<AdminSystemSettingsScreen> {
     final scheduling = windowChanged && _draft.hasMaintenanceWindow;
     final cancelling = windowChanged && !_draft.hasMaintenanceWindow;
     if (minAppVersionError(_draft.minAppVersion) != null) return;
+    if (supportEmailError(_draft.supportEmail) != null ||
+        supportPhoneError(_draft.supportPhone) != null) {
+      return;
+    }
     final versionChanged =
         _draft.minAppVersion.trim() != _original.minAppVersion.trim();
     final requiringUpdate =
@@ -674,6 +678,107 @@ String? minAppVersionError(String value) {
       : null;
 }
 
+/// Null when [value] is empty or a plain email address, as the API checks.
+String? supportEmailError(String value) {
+  final trimmed = value.trim();
+  if (trimmed.isEmpty) return null;
+  final ok =
+      trimmed.length <= SystemSettingsData.supportEmailMax &&
+      RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(trimmed);
+  return ok ? null : 'Use an email address like help@example.com.';
+}
+
+/// Null when [value] is empty or 7 to 15 digits with spaces, brackets,
+/// dashes and a leading +, as the API checks.
+String? supportPhoneError(String value) {
+  final trimmed = value.trim();
+  if (trimmed.isEmpty) return null;
+  final digits = trimmed.replaceAll(RegExp(r'\D'), '').length;
+  final ok =
+      trimmed.length <= SystemSettingsData.supportPhoneMax &&
+      RegExp(r'^\+?[\d\s()-]+$').hasMatch(trimmed) &&
+      digits >= 7 &&
+      digits <= 15;
+  return ok ? null : 'Use a phone number like +233 30 000 0000.';
+}
+
+class _SupportContactField extends StatefulWidget {
+  const _SupportContactField({
+    required this.fieldKey,
+    required this.label,
+    required this.hint,
+    required this.keyboardType,
+    required this.maxLength,
+    required this.error,
+    required this.value,
+    required this.enabled,
+    required this.onChanged,
+  });
+
+  final Key fieldKey;
+  final String label;
+  final String hint;
+  final TextInputType keyboardType;
+  final int maxLength;
+  final String? Function(String) error;
+  final String value;
+  final bool enabled;
+  final ValueChanged<String> onChanged;
+
+  @override
+  State<_SupportContactField> createState() => _SupportContactFieldState();
+}
+
+class _SupportContactFieldState extends State<_SupportContactField> {
+  late final TextEditingController _controller = TextEditingController(
+    text: widget.value,
+  );
+
+  @override
+  void didUpdateWidget(covariant _SupportContactField oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // Reset and save both replace the draft from outside the field.
+    if (widget.value != _controller.text) _controller.text = widget.value;
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.md,
+        0,
+        AppSpacing.md,
+        AppSpacing.md,
+      ),
+      child: TextField(
+        key: widget.fieldKey,
+        controller: _controller,
+        enabled: widget.enabled,
+        keyboardType: widget.keyboardType,
+        autocorrect: false,
+        maxLength: widget.maxLength,
+        decoration: InputDecoration(
+          labelText: widget.label,
+          hintText: widget.hint,
+          helperText: 'Leave empty for none',
+          errorText: widget.error(_controller.text),
+          counterText: '',
+        ),
+        onChanged: (v) {
+          setState(() {});
+          widget.onChanged(v);
+        },
+      ),
+    );
+  }
+}
+
 class _MinAppVersionField extends StatefulWidget {
   const _MinAppVersionField({
     required this.value,
@@ -763,7 +868,10 @@ class _SettingsForm extends StatelessWidget {
     final invalidWindow =
         !draft.sameMaintenanceWindow(original) &&
         draft.maintenanceWindowError() != null;
-    final invalidVersion = minAppVersionError(draft.minAppVersion) != null;
+    final invalidVersion =
+        minAppVersionError(draft.minAppVersion) != null ||
+        supportEmailError(draft.supportEmail) != null ||
+        supportPhoneError(draft.supportPhone) != null;
 
     final general = _SystemPreferencesSection(
       title: 'General Configuration',
@@ -872,6 +980,44 @@ class _SettingsForm extends StatelessWidget {
               onChanged: (v) =>
                   onUpdate((d) => d.copyWith(reportsPausedMessage: v)),
             ),
+        ],
+        if (draft.supportContactSupported) ...[
+          const _SystemPreferenceRow(
+            label: 'Support contact',
+            description: 'Shown on the maintenance page.',
+            trailing: ProfileInfoButton(
+              title: 'Support contact',
+              message:
+                  'Shown on the maintenance page so people know who to reach while CivicVoice is down.',
+              items: [
+                'Anyone can see it, so use a shared support address and line, not a personal one.',
+                'Leave both empty to show no contact.',
+                'A help screen with these details comes after launch.',
+              ],
+            ),
+          ),
+          _SupportContactField(
+            fieldKey: const ValueKey('support-email-field'),
+            label: 'Support email',
+            hint: 'help@example.com',
+            keyboardType: TextInputType.emailAddress,
+            maxLength: SystemSettingsData.supportEmailMax,
+            error: supportEmailError,
+            value: draft.supportEmail,
+            enabled: !isSaving,
+            onChanged: (v) => onUpdate((d) => d.copyWith(supportEmail: v)),
+          ),
+          _SupportContactField(
+            fieldKey: const ValueKey('support-phone-field'),
+            label: 'Support phone',
+            hint: '+233 30 000 0000',
+            keyboardType: TextInputType.phone,
+            maxLength: SystemSettingsData.supportPhoneMax,
+            error: supportPhoneError,
+            value: draft.supportPhone,
+            enabled: !isSaving,
+            onChanged: (v) => onUpdate((d) => d.copyWith(supportPhone: v)),
+          ),
         ],
       ],
     );

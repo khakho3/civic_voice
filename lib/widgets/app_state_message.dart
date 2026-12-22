@@ -31,6 +31,7 @@ class AppStateMessage extends StatelessWidget {
     this.secondaryActionLabel,
     this.onSecondaryAction,
     this.bordered = false,
+    this.details,
   });
 
   final IconData icon;
@@ -50,6 +51,9 @@ class AppStateMessage extends StatelessWidget {
   final String? secondaryActionLabel;
   final FutureOr<void> Function()? onSecondaryAction;
   final bool bordered;
+
+  /// Optional extra content under the message, such as contact links.
+  final Widget? details;
 
   @override
   Widget build(BuildContext context) {
@@ -78,6 +82,10 @@ class AppStateMessage extends StatelessWidget {
         Text(title, style: textTheme.titleMedium, textAlign: TextAlign.center),
         const SizedBox(height: AppSpacing.sm),
         Text(message, style: textTheme.bodyMedium, textAlign: TextAlign.center),
+        if (details != null) ...[
+          const SizedBox(height: AppSpacing.sm),
+          details!,
+        ],
         if (primaryActionLabel != null) ...[
           const SizedBox(height: AppSpacing.lg),
           SizedBox(

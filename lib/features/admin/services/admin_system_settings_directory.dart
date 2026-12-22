@@ -299,6 +299,15 @@ class AdminSystemSettingsDirectory {
         'minAppVersion': draft.minAppVersion.trim().isEmpty
             ? null
             : draft.minAppVersion.trim(),
+      // A blank support field clears it.
+      if (draft.supportContactSupported) ...{
+        'supportEmail': draft.supportEmail.trim().isEmpty
+            ? null
+            : draft.supportEmail.trim(),
+        'supportPhone': draft.supportPhone.trim().isEmpty
+            ? null
+            : draft.supportPhone.trim(),
+      },
       // Only an explicit null cancels a window, so it is sent only when it
       // changed.
       if (draft.maintenanceWindowSupported &&
@@ -325,7 +334,9 @@ class AdminSystemSettingsDirectory {
         parsed.announcementMessage != previous.announcementMessage ||
         parsed.signupsPaused != previous.signupsPaused ||
         parsed.maxReportPhotos != previous.maxReportPhotos ||
-        parsed.maxPhotoSizeMb != previous.maxPhotoSizeMb) {
+        parsed.maxPhotoSizeMb != previous.maxPhotoSizeMb ||
+        parsed.supportEmail != previous.supportEmail ||
+        parsed.supportPhone != previous.supportPhone) {
       unawaited(MaintenanceStatusService.instance.refresh());
     }
 
