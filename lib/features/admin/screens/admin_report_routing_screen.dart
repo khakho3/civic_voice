@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import '../../../widgets/wide_split_layout.dart';
 
 import '../../../utils/civic_date.dart';
 import '../../../core/theme/app_theme.dart';
@@ -363,174 +364,187 @@ class _AdminReportRoutingDetailScreenState
                           const Text(
                             'Your session changed. Reload to verify access to this report.',
                           ),
-                        if (report != null) ...[
-                          _RoutingCard(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  '${report.reference} · ${report.status.replaceAll('_', ' ')}',
-                                ),
-                                Text(
-                                  report.title,
-                                  style: Theme.of(context).textTheme.titleLarge,
-                                ),
-                                Text(
-                                  report.description ??
-                                      'No description recorded.',
-                                ),
-                                Text(report.location ?? 'No address recorded.'),
-                                if (report.community?.isNotEmpty == true)
-                                  Text(report.community!),
-                                Text(
-                                  'Saved routing: ${report.regionLabel} · ${report.assemblyLabel}',
-                                ),
-                                Text(
-                                  'Last updated ${formatCivicTimestamp(DateTime.parse(report.updatedAt))}',
-                                ),
-                                if (ReportLocationMapScreen.valid(
-                                  report.latitude,
-                                  report.longitude,
-                                )) ...[
-                                  Text(
-                                    'Issue pin: ${report.latitude}, ${report.longitude}',
-                                  ),
-                                  ReportLocationPreviewAction(
-                                    latitude: report.latitude,
-                                    longitude: report.longitude,
-                                    label: report.location ?? report.title,
-                                  ),
-                                ] else
-                                  const Text('No saved issue pin.'),
-                                if (report.photos.isNotEmpty)
-                                  _RoutingEvidence(photos: report.photos),
-                              ],
-                            ),
-                          ),
-                          if (_saved != null)
-                            _RoutingCard(
-                              child: Semantics(
-                                liveRegion: true,
+                        if (report != null)
+                          WideSplitLayout(
+                            primary: [
+                              _RoutingCard(
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text(
-                                      'Routing area saved',
+                                      '${report.reference} · ${report.status.replaceAll('_', ' ')}',
+                                    ),
+                                    Text(
+                                      report.title,
                                       style: Theme.of(
                                         context,
                                       ).textTheme.titleLarge,
                                     ),
                                     Text(
-                                      '${report.reference} · ${report.regionLabel} · ${report.assemblyLabel}',
+                                      report.description ??
+                                          'No description recorded.',
                                     ),
                                     Text(
-                                      _saved!.municipalOfficers == 0
-                                          ? 'No active Municipal officer covers this locality yet. The report stays saved and becomes visible when a matching officer is added.'
-                                          : '${_saved!.municipalOfficers} active Municipal officers cover this locality. They can see the report after refreshing their inbox.',
+                                      report.location ?? 'No address recorded.',
+                                    ),
+                                    if (report.community?.isNotEmpty == true)
+                                      Text(report.community!),
+                                    Text(
+                                      'Saved routing: ${report.regionLabel} · ${report.assemblyLabel}',
                                     ),
                                     Text(
-                                      _saved!.auditRecorded
-                                          ? 'The actor, reason and previous routing area were recorded in Activity.'
-                                          : 'Audit collection is off; this change was not added to Activity.',
+                                      'Last updated ${formatCivicTimestamp(DateTime.parse(report.updatedAt))}',
                                     ),
+                                    if (ReportLocationMapScreen.valid(
+                                      report.latitude,
+                                      report.longitude,
+                                    )) ...[
+                                      Text(
+                                        'Issue pin: ${report.latitude}, ${report.longitude}',
+                                      ),
+                                      ReportLocationPreviewAction(
+                                        latitude: report.latitude,
+                                        longitude: report.longitude,
+                                        label: report.location ?? report.title,
+                                      ),
+                                    ] else
+                                      const Text('No saved issue pin.'),
+                                    if (report.photos.isNotEmpty)
+                                      _RoutingEvidence(photos: report.photos),
                                   ],
                                 ),
                               ),
-                            ),
-                          if (_saved == null && !report.canRoute)
-                            _RoutingCard(
-                              child: Text(
-                                report.unresolved
-                                    ? 'Routing is locked. This report has entered review or assignment.'
-                                    : 'Routing area already resolved. This queue only resolves missing localities.',
-                              ),
-                            ),
-                          if (_saved == null && report.canRoute)
-                            _RoutingCard(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  Text(
-                                    'Confirm the issue locality',
-                                    style: Theme.of(
-                                      context,
-                                    ).textTheme.titleLarge,
-                                  ),
-                                  const Text(
-                                    'Check the issue pin, address and evidence. Officer availability must not determine the assembly.',
-                                  ),
-                                  const SizedBox(height: AppSpacing.md),
-                                  AppDropdownField<Region>(
-                                    label: 'Region',
-                                    hint: 'Select region',
-                                    value: _region,
-                                    items: [
-                                      for (final region in Region.values)
-                                        AppDropdownItem(
-                                          value: region,
-                                          label: region.label,
+                            ],
+                            secondary: [
+                              if (_saved != null)
+                                _RoutingCard(
+                                  child: Semantics(
+                                    liveRegion: true,
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          'Routing area saved',
+                                          style: Theme.of(
+                                            context,
+                                          ).textTheme.titleLarge,
                                         ),
-                                    ],
-                                    onChanged: locked
-                                        ? null
-                                        : (value) => setState(() {
-                                            _region = value;
-                                            _assembly = null;
-                                          }),
-                                  ),
-                                  const SizedBox(height: AppSpacing.md),
-                                  AppDropdownField<String>(
-                                    label: 'Assembly',
-                                    hint: _region == null
-                                        ? 'Select Region first'
-                                        : 'Select assembly',
-                                    value: _assembly,
-                                    items: [
-                                      for (final assembly
-                                          in ghanaAssemblies[_region] ?? [])
-                                        AppDropdownItem(
-                                          value: assembly.name,
-                                          label: assembly.fullName,
+                                        Text(
+                                          '${report.reference} · ${report.regionLabel} · ${report.assemblyLabel}',
                                         ),
+                                        Text(
+                                          _saved!.municipalOfficers == 0
+                                              ? 'No active Municipal officer covers this locality yet. The report stays saved and becomes visible when a matching officer is added.'
+                                              : '${_saved!.municipalOfficers} active Municipal officers cover this locality. They can see the report after refreshing their inbox.',
+                                        ),
+                                        Text(
+                                          _saved!.auditRecorded
+                                              ? 'The actor, reason and previous routing area were recorded in Activity.'
+                                              : 'Audit collection is off; this change was not added to Activity.',
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              if (_saved == null && !report.canRoute)
+                                _RoutingCard(
+                                  child: Text(
+                                    report.unresolved
+                                        ? 'Routing is locked. This report has entered review or assignment.'
+                                        : 'Routing area already resolved. This queue only resolves missing localities.',
+                                  ),
+                                ),
+                              if (_saved == null && report.canRoute)
+                                _RoutingCard(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: [
+                                      Text(
+                                        'Confirm the issue locality',
+                                        style: Theme.of(
+                                          context,
+                                        ).textTheme.titleLarge,
+                                      ),
+                                      const Text(
+                                        'Check the issue pin, address and evidence. Officer availability must not determine the assembly.',
+                                      ),
+                                      const SizedBox(height: AppSpacing.md),
+                                      AppDropdownField<Region>(
+                                        label: 'Region',
+                                        hint: 'Select region',
+                                        value: _region,
+                                        items: [
+                                          for (final region in Region.values)
+                                            AppDropdownItem(
+                                              value: region,
+                                              label: region.label,
+                                            ),
+                                        ],
+                                        onChanged: locked
+                                            ? null
+                                            : (value) => setState(() {
+                                                _region = value;
+                                                _assembly = null;
+                                              }),
+                                      ),
+                                      const SizedBox(height: AppSpacing.md),
+                                      AppDropdownField<String>(
+                                        label: 'Assembly',
+                                        hint: _region == null
+                                            ? 'Select Region first'
+                                            : 'Select assembly',
+                                        value: _assembly,
+                                        items: [
+                                          for (final assembly
+                                              in ghanaAssemblies[_region] ?? [])
+                                            AppDropdownItem(
+                                              value: assembly.name,
+                                              label: assembly.fullName,
+                                            ),
+                                        ],
+                                        onChanged: locked || _region == null
+                                            ? null
+                                            : (value) => setState(
+                                                () => _assembly = value,
+                                              ),
+                                      ),
+                                      const SizedBox(height: AppSpacing.md),
+                                      TextField(
+                                        controller: _reason,
+                                        enabled: !locked,
+                                        minLines: 3,
+                                        maxLines: 5,
+                                        maxLength: 200,
+                                        decoration: const InputDecoration(
+                                          labelText: 'Reason',
+                                          helperMaxLines: 3,
+                                          helperText:
+                                              '10–200 characters. Explain how you confirmed the locality.',
+                                        ),
+                                        onChanged: (_) => setState(() {}),
+                                      ),
+                                      if (_source.uncertain)
+                                        const Text(
+                                          'The change is unconfirmed or the report changed. Reload before trying again. Your reason has been retained.',
+                                        ),
+                                      FilledButton(
+                                        onPressed:
+                                            locked || _change?.valid != true
+                                            ? null
+                                            : _save,
+                                        child: Text(
+                                          _source.writing
+                                              ? 'Saving routing…'
+                                              : 'Confirm routing area',
+                                        ),
+                                      ),
                                     ],
-                                    onChanged: locked || _region == null
-                                        ? null
-                                        : (value) =>
-                                              setState(() => _assembly = value),
                                   ),
-                                  const SizedBox(height: AppSpacing.md),
-                                  TextField(
-                                    controller: _reason,
-                                    enabled: !locked,
-                                    minLines: 3,
-                                    maxLines: 5,
-                                    maxLength: 200,
-                                    decoration: const InputDecoration(
-                                      labelText: 'Reason',
-                                      helperMaxLines: 3,
-                                      helperText:
-                                          '10–200 characters. Explain how you confirmed the locality.',
-                                    ),
-                                    onChanged: (_) => setState(() {}),
-                                  ),
-                                  if (_source.uncertain)
-                                    const Text(
-                                      'The change is unconfirmed or the report changed. Reload before trying again. Your reason has been retained.',
-                                    ),
-                                  FilledButton(
-                                    onPressed: locked || _change?.valid != true
-                                        ? null
-                                        : _save,
-                                    child: Text(
-                                      _source.writing
-                                          ? 'Saving routing…'
-                                          : 'Confirm routing area',
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                        ],
+                                ),
+                            ],
+                          ),
                         TextButton(
                           onPressed: _source.writing || _confirming
                               ? null
