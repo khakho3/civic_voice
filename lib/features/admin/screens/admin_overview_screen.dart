@@ -299,6 +299,10 @@ class _AdminOverviewScreenState extends State<AdminOverviewScreen>
                       )
                     : SliverList.list(
                         children: [
+                          if (superAdmin && data.jobWarnings.isNotEmpty) ...[
+                            _JobWarnings(messages: data.jobWarnings),
+                            const SizedBox(height: AppSpacing.lg),
+                          ],
                           _DashboardCard(
                             key: const ValueKey('admin-overview-stats'),
                             padding: const EdgeInsets.all(1),
@@ -601,4 +605,62 @@ class _DashboardCard extends StatelessWidget {
       child: Padding(padding: padding, child: child),
     ),
   );
+}
+
+/// Scheduled jobs (account deletions first) that have gone quiet or failed.
+class _JobWarnings extends StatelessWidget {
+  const _JobWarnings({required this.messages});
+
+  final List<String> messages;
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    final colorScheme = Theme.of(context).colorScheme;
+    final semantic = AppSemanticColors.of(context);
+    return Semantics(
+      liveRegion: true,
+      child: Container(
+        key: const ValueKey('admin-overview-job-warnings'),
+        padding: const EdgeInsets.all(AppSpacing.md),
+        decoration: BoxDecoration(
+          color: semantic.warningText.withValues(alpha: 0.08),
+          border: Border.all(
+            color: semantic.warningText.withValues(alpha: 0.4),
+          ),
+          borderRadius: AppRadius.allMd,
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(AppIcons.warning, color: semantic.warningText),
+            const SizedBox(width: AppSpacing.sm),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    messages.length == 1
+                        ? 'A scheduled job needs a look'
+                        : '${messages.length} scheduled jobs need a look',
+                    style: textTheme.titleSmall,
+                  ),
+                  for (final message in messages)
+                    Padding(
+                      padding: const EdgeInsets.only(top: AppSpacing.xs),
+                      child: Text(
+                        message,
+                        style: textTheme.bodySmall?.copyWith(
+                          color: colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
