@@ -20,6 +20,9 @@ String authFailureMessage(
       error is FirebaseAuthException && error.code == 'too-many-requests') {
     return 'Too many attempts. Please wait before trying again.';
   }
+  if (error is ApiException && error.code == 'HUMAN_CHECK_REQUIRED') {
+    return error.message;
+  }
   if (error is ApiException &&
       (error.statusCode == 401 || error.statusCode == 403)) {
     return 'This request could not be authorized. Sign in again or request a new code.';
