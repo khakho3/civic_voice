@@ -3,6 +3,7 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 
 import '../core/theme/app_theme.dart';
@@ -182,16 +183,29 @@ class _CollapsibleListHeaderState extends State<CollapsibleListHeader>
     if (position != null && position.pixels <= 4) _snapRail(0);
   }
 
+  /// Finishes a half fold once the scroll has settled. The list is at rest by
+  /// then and travels with the fold, so this eases in as well as out: starting
+  /// at full speed made the content jump after it had stopped.
   void _snapRail(double target) {
-    final duration = AppMotion.duration(context, AppMotionDuration.standard);
+    // A scroll can end while the list is being laid out, when neither the fold
+    // nor this widget may change.
+    if (SchedulerBinding.instance.schedulerPhase ==
+        SchedulerPhase.persistentCallbacks) {
+      SchedulerBinding.instance.addPostFrameCallback((_) {
+        final value = _railOverlay.value;
+        if (mounted && value > 0 && value < 1) _snapRail(target);
+      });
+      return;
+    }
+    final duration = AppMotion.duration(context, AppMotionDuration.moderate);
     if (duration == Duration.zero) {
       _railOverlay.value = target;
     } else {
       _railOverlay.animateTo(
         target,
         duration:
-            duration * (_railOverlay.value - target).abs().clamp(0.3, 1.0),
-        curve: AppMotionCurve.decelerate,
+            duration * (_railOverlay.value - target).abs().clamp(0.6, 1.0),
+        curve: AppMotionCurve.standard,
       );
     }
     setState(() {});

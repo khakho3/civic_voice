@@ -73,4 +73,38 @@ void main() {
     await tester.pumpAndSettle();
     expect(position.pixels, greaterThan(afterLift));
   });
+
+  testWidgets('a second flick the same way adds to the first (Android)', (
+    tester,
+  ) async {
+    Future<double> secondFlick({required bool pause}) async {
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        MaterialApp(
+          scrollBehavior: const AppScrollBehavior(),
+          theme: ThemeData(platform: TargetPlatform.android),
+          home: ListView(
+            children: [
+              for (var i = 0; i < 2000; i++) const SizedBox(height: 60),
+            ],
+          ),
+        ),
+      );
+      final list = find.byType(ListView);
+      await tester.fling(list, const Offset(0, -200), 2000);
+      await tester.pump(const Duration(milliseconds: 100));
+      if (pause) await tester.pumpAndSettle();
+      final position = tester
+          .state<ScrollableState>(find.byType(Scrollable))
+          .position;
+      final from = position.pixels;
+      await tester.fling(list, const Offset(0, -200), 2000);
+      await tester.pumpAndSettle();
+      return position.pixels - from;
+    }
+
+    final fromRest = await secondFlick(pause: true);
+    final rolling = await secondFlick(pause: false);
+    expect(rolling, greaterThan(fromRest * 1.5));
+  });
 }
