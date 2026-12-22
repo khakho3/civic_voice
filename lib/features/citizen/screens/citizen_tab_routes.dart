@@ -41,6 +41,7 @@ Route<void> citizenProfileTabRoute(BuildContext context) => tabRoute(
   (profileContext) => CitizenProfileScreen(
     onAbout: () => Navigator.of(profileContext).pushNamed('/about'),
     onRegister: () => Navigator.of(profileContext).pushNamed('/registration'),
+    onLogIn: () => Navigator.of(profileContext).pushNamed('/login'),
     onLogOut: () => signOut(profileContext),
   ),
   routeName: CitizenProfileScreen.routeName,

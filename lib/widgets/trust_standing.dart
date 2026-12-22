@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../core/theme/app_theme.dart';
 
 import '../models/trust_standing.dart';
+import 'profile_info_button.dart';
 export '../models/trust_standing.dart' show TrustStandingData;
 
 enum TrustStandingVariant { compact, detailed }
@@ -52,51 +53,24 @@ class TrustStanding extends StatelessWidget {
       ],
     );
 
-    final body = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        head,
-        const SizedBox(height: AppSpacing.xs),
-        Text(
-          standing.label,
-          style: textTheme.bodyLarge?.copyWith(
-            fontWeight: AppFontWeight.semiBold,
-          ),
-        ),
-        if (variant == TrustStandingVariant.compact) ...[
-          const SizedBox(height: AppSpacing.xs),
-          Text(standing.milestone, style: secondary),
-        ] else ...[
-          const SizedBox(height: AppSpacing.sm),
-          Text(
-            'Your standing grows as reports you submit are accepted and '
-            'resolved, and dips when one is rejected. It starts partway up, '
-            'so there is room to build it.',
-            style: secondary,
-          ),
-          const SizedBox(height: AppSpacing.xs),
-          Text(standing.milestone, style: secondary),
-          if (standing.lowStanding) ...[
-            const SizedBox(height: AppSpacing.sm),
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(AppSpacing.sm),
-              decoration: BoxDecoration(
-                color: colorScheme.surfaceContainerLow,
-                borderRadius: AppRadius.allSm,
+    final body = variant == TrustStandingVariant.detailed
+        ? _detailed(context)
+        : Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              head,
+              const SizedBox(height: AppSpacing.xs),
+              Text(
+                standing.label,
+                style: textTheme.bodyLarge?.copyWith(
+                  fontWeight: AppFontWeight.semiBold,
+                ),
               ),
-              child: Text(
-                "While your standing is this low, confirming other people's "
-                'nearby reports is paused. Submitting reports that are '
-                'accepted will restore it.',
-                style: secondary,
-              ),
-            ),
-          ],
-        ],
-      ],
-    );
+              const SizedBox(height: AppSpacing.xs),
+              Text(standing.milestone, style: secondary),
+            ],
+          );
 
     final label = 'Your reporting standing: ${standing.readout}';
     if (variant == TrustStandingVariant.compact && onOpenDetail != null) {
@@ -122,6 +96,103 @@ class TrustStanding extends StatelessWidget {
         excluding: variant == TrustStandingVariant.compact,
         child: body,
       ),
+    );
+  }
+
+  /// Profile's standing card: the star figure large, the stars and label
+  /// beside it, the next milestone as a quiet chip, and how standing moves
+  /// behind the info button instead of a paragraph.
+  Widget _detailed(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    final colorScheme = Theme.of(context).colorScheme;
+    final semantic = AppSemanticColors.of(context);
+    final secondary = textTheme.bodySmall?.copyWith(
+      color: colorScheme.onSurfaceVariant,
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Text(
+              standing.stars.toStringAsFixed(1),
+              style: textTheme.displaySmall?.copyWith(
+                fontWeight: AppFontWeight.semiBold,
+                height: 1,
+              ),
+            ),
+            const SizedBox(width: AppSpacing.md),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  FractionalStars(
+                    value: standing.stars,
+                    outOf: standing.outOf,
+                    starSize: AppIconSize.standard,
+                  ),
+                  const SizedBox(height: AppSpacing.xs),
+                  Text(
+                    standing.label,
+                    style: textTheme.bodyLarge?.copyWith(
+                      fontWeight: AppFontWeight.semiBold,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const ProfileInfoButton(
+              title: 'Your reporting standing',
+              message:
+                  'Your standing grows as reports you submit are accepted '
+                  'and resolved, and dips when one is rejected. It starts '
+                  'partway up, so there is room to build it.',
+            ),
+          ],
+        ),
+        const SizedBox(height: AppSpacing.md),
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.sm,
+            vertical: AppSpacing.sm,
+          ),
+          decoration: BoxDecoration(
+            color: semantic.warningText.withValues(alpha: 0.08),
+            borderRadius: AppRadius.allSm,
+          ),
+          child: Row(
+            children: [
+              Icon(
+                AppIcons.trendUp,
+                size: AppIconSize.sm,
+                color: semantic.warningText,
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(child: Text(standing.milestone, style: secondary)),
+            ],
+          ),
+        ),
+        if (standing.lowStanding) ...[
+          const SizedBox(height: AppSpacing.sm),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(AppSpacing.sm),
+            decoration: BoxDecoration(
+              color: colorScheme.surfaceContainerLow,
+              borderRadius: AppRadius.allSm,
+            ),
+            child: Text(
+              "While your standing is this low, confirming other people's "
+              'nearby reports is paused. Submitting reports that are '
+              'accepted will restore it.',
+              style: secondary,
+            ),
+          ),
+        ],
+      ],
     );
   }
 }

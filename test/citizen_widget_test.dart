@@ -935,7 +935,7 @@ void main() {
     expect(find.text('Phone number'), findsNothing);
     expect(find.text('Your reporting standing'), findsNothing);
     expect(find.text('Unavailable for guests'), findsOneWidget);
-    expect(find.textContaining('stay tied to you'), findsOneWidget);
+    expect(find.textContaining('stay with you on any device'), findsOneWidget);
     final createAccount = find.widgetWithText(FilledButton, 'Create Account');
     expect(createAccount, findsOneWidget);
 

@@ -7,6 +7,7 @@ import 'package:civic_voice/features/maintenance/screens/profile_screen.dart'
     as maintenance;
 import 'package:civic_voice/features/ministry/screens/ministry_profile_screen.dart';
 import 'package:civic_voice/features/municipal/screens/municipal_profile_screen.dart';
+import 'package:civic_voice/services/maintenance_status_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -43,33 +44,73 @@ void main() {
       findsOneWidget,
     );
     expect(
-      find.text(
-        "CivicVoice is a civic-issue reporting platform for Ghana's District, Municipal, and Metropolitan Assemblies. It gives citizens a fast, transparent way to report public infrastructure problems — potholes, broken streetlights, damaged facilities — and follow them through review, assignment, and resolution.",
-      ),
+      find.textContaining('CivicVoice is a civic issue reporting platform'),
       findsOneWidget,
     );
     expect(
-      find.text(
-        "The platform is built to stay free of political interference: every report is judged on verifiable evidence, not opinion, and every citizen's voice carries the same weight. Municipal Officers, Maintenance Teams, and Ministry oversight all work from the same transparent record, so accountability isn't just promised — it's visible.",
-      ),
+      find.textContaining('Every report is judged on verifiable evidence'),
       findsOneWidget,
     );
-    expect(find.text('Built By'), findsOneWidget);
-    expect(find.text('Connect with the team:'), findsOneWidget);
-    for (final name in const [
+    expect(find.textContaining('\u2014'), findsNothing);
+    expect(find.text('Team and thanks'), findsOneWidget);
+    // With no support contact set there are no help rows to offer.
+    expect(find.text('Contact support'), findsNothing);
+    expect(find.text('Version 1.2.3 (45)'), findsOneWidget);
+    expect(find.textContaining('https://'), findsNothing);
+
+    await tester.tap(find.text('Team and thanks'));
+    await tester.pumpAndSettle();
+    for (final name in [
       'Kingsley Anorful',
       'Amoako Kingsben Ofosu',
       'Abdul Aziz Hassan',
       'Abdul Latif Osmani Sani',
       'Francis Kekeli Afun',
+      'Mark Kofi Amoani Mensah',
+      'ERA AXIS',
     ]) {
       expect(find.text(name), findsOneWidget);
     }
-    expect(find.text('Acknowledgments'), findsOneWidget);
-    expect(find.text('Mark Kofi Amoani Mensah'), findsOneWidget);
-    expect(find.text('eraaxis.com'), findsOneWidget);
-    expect(find.text('Version 1.2.3 (45)'), findsOneWidget);
-    expect(find.textContaining('https://'), findsNothing);
+    expect(find.text('With thanks to'), findsOneWidget);
+    expect(find.textContaining('\u2014'), findsNothing);
+  });
+
+  testWidgets('About shows help rows once a support contact is set', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(428, 3000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final support = MaintenanceStatusService.instance.supportContact;
+    support.value = (email: 'help@example.com', phone: '+233 30 000 0000');
+    addTearDown(() => support.value = null);
+
+    final launched = <Uri>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        home: AboutScreen(
+          packageInfoLoader: () async => loadPackageInfo(),
+          linkLauncher: (uri) async {
+            launched.add(uri);
+            return true;
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Contact support'));
+    await tester.tap(find.text('Call support'));
+    await tester.tap(find.text('Report a problem'));
+    await tester.pumpAndSettle();
+
+    expect(launched[0], Uri(scheme: 'mailto', path: 'help@example.com'));
+    expect(launched[1], Uri(scheme: 'tel', path: '+233300000000'));
+    expect(launched[2].scheme, 'mailto');
+    expect(launched[2].path, 'help@example.com');
+    expect(launched[2].query, contains('1.2.3'));
   });
 
   testWidgets('About links launch their clean public URLs', (tester) async {
@@ -92,10 +133,12 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    await tester.tap(find.text('Team and thanks'));
+    await tester.pumpAndSettle();
 
     await tester.tap(find.text('Kingsley Anorful'));
     await tester.tap(find.text('Mark Kofi Amoani Mensah'));
-    await tester.tap(find.text('eraaxis.com'));
+    await tester.tap(find.text('ERA AXIS'));
     await tester.pump();
 
     expect(launched, [

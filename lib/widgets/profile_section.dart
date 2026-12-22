@@ -66,14 +66,57 @@ class ProfileSection extends StatelessWidget {
           ),
           const SizedBox(height: AppSpacing.sm),
         ],
-        for (var i = 0; i < rows.length; i++) ...[
-          if (i > 0) const SizedBox(height: rowGap),
-          ProfileGroupTile(
-            position: ProfileGroupPosition.of(i, rows.length),
-            child: rows[i],
+        // One rounded card per group with hairlines between rows, the way
+        // modern settings lists read, instead of separate floating tiles.
+        ProfileGroupTile(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (var i = 0; i < rows.length; i++) ...[
+                if (i > 0)
+                  Divider(
+                    height: 1,
+                    thickness: 1,
+                    indent: AppSpacing.md,
+                    color: colorScheme.outlineVariant.withValues(alpha: 0.6),
+                  ),
+                rows[i],
+              ],
+            ],
           ),
-        ],
+        ),
       ],
+    );
+  }
+}
+
+/// The soft rounded tile behind a Profile row's leading icon.
+class ProfileIconTile extends StatelessWidget {
+  const ProfileIconTile(this.icon, {super.key, this.destructive = false});
+
+  final IconData icon;
+  final bool destructive;
+
+  static const double size = AppSpacing.xl + AppSpacing.xs;
+
+  @override
+  Widget build(BuildContext context) {
+    final semantic = AppSemanticColors.of(context);
+    final colorScheme = Theme.of(context).colorScheme;
+    final ink = destructive ? semantic.errorText : colorScheme.onSurface;
+    return ExcludeSemantics(
+      child: Container(
+        width: size,
+        height: size,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: destructive
+              ? semantic.errorText.withValues(alpha: 0.1)
+              : colorScheme.onSurface.withValues(alpha: 0.06),
+          borderRadius: AppRadius.allSm,
+        ),
+        child: Icon(icon, size: AppIconSize.sm, color: ink),
+      ),
     );
   }
 }
