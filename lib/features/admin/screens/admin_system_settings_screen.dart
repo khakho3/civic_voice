@@ -13,6 +13,9 @@ import '../models/admin_system_settings_data.dart';
 import '../services/admin_system_settings_directory.dart';
 import '../widgets/admin_scaffold.dart';
 
+/// Content width at which Security & Access moves beside the other sections.
+const double adminSettingsSplitWidth = 880;
+
 /// ADM-007 — System Settings.
 ///
 /// Approved states (Figma "06/Settings" export): Default, Loading,
@@ -353,6 +356,79 @@ class _SettingsForm extends StatelessWidget {
     final dirty = draft != original;
     final isSaving = saveState == SystemSettingsSaveState.saving;
 
+    final general = _SystemPreferencesSection(
+      title: 'General Configuration',
+      icon: AppIcons.filter,
+      children: [
+        _SystemPreferenceRow(
+          label: 'Default Language',
+          badge: const ComingSoonBadge(),
+          trailing: Text(
+            'English',
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ),
+        _SystemPreferenceRow(
+          label: 'Maintenance Mode',
+          badge: const ComingSoonBadge(),
+          description: 'Restricts platform access during approved maintenance.',
+          trailing: const Switch(value: false, onChanged: null),
+        ),
+      ],
+    );
+    final security = _SystemPreferencesSection(
+      title: 'Security & Access',
+      icon: AppIcons.shield,
+      children: [
+        _SystemPreferenceRow(
+          label: 'Session timeout',
+          description: 'Signs out an idle session automatically.',
+          trailing: _InlineDropdown(
+            value: draft.sessionTimeout,
+            options: kSessionTimeoutOptions,
+            onChanged: isSaving
+                ? null
+                : (v) => onUpdate((d) => d.copyWith(sessionTimeout: v)),
+          ),
+        ),
+        _SystemPreferenceRow(
+          label: 'Audit logging',
+          description: 'Retains administrative activity records.',
+          trailing: Switch(
+            value: draft.auditLogging,
+            onChanged: isSaving
+                ? null
+                : (v) => onUpdate((d) => d.copyWith(auditLogging: v)),
+          ),
+        ),
+        _SystemPreferenceRow(
+          label: 'Allow new account creation',
+          description: 'Turn off to freeze provisioning platform-wide.',
+          trailing: Switch(
+            value: draft.allowNewAccountCreation,
+            onChanged: isSaving
+                ? null
+                : (v) =>
+                      onUpdate((d) => d.copyWith(allowNewAccountCreation: v)),
+          ),
+        ),
+      ],
+    );
+    final service = _SystemPreferencesSection(
+      title: 'Service Preferences',
+      icon: AppIcons.globe,
+      children: [
+        _SystemPreferenceRow(
+          label: 'Public status page',
+          badge: const ComingSoonBadge(),
+          description: 'Shows approved system availability updates.',
+          trailing: const Switch(value: true, onChanged: null),
+        ),
+      ],
+    );
+
     return SingleChildScrollView(
       padding: EdgeInsets.fromLTRB(
         AppSpacing.md,
@@ -390,81 +466,39 @@ class _SettingsForm extends StatelessWidget {
               padding: EdgeInsets.only(bottom: AppSpacing.sm),
               child: _SettingsStaleNotice(),
             ),
-          _SystemPreferencesSection(
-            title: 'General Configuration',
-            icon: AppIcons.filter,
-            children: [
-              _SystemPreferenceRow(
-                label: 'Default Language',
-                badge: const ComingSoonBadge(),
-                trailing: Text(
-                  'English',
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ),
-              _SystemPreferenceRow(
-                label: 'Maintenance Mode',
-                badge: const ComingSoonBadge(),
-                description:
-                    'Restricts platform access during approved maintenance.',
-                trailing: const Switch(value: false, onChanged: null),
-              ),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.lg),
-          _SystemPreferencesSection(
-            title: 'Security & Access',
-            icon: AppIcons.shield,
-            children: [
-              _SystemPreferenceRow(
-                label: 'Session timeout',
-                description: 'Signs out an idle session automatically.',
-                trailing: _InlineDropdown(
-                  value: draft.sessionTimeout,
-                  options: kSessionTimeoutOptions,
-                  onChanged: isSaving
-                      ? null
-                      : (v) => onUpdate((d) => d.copyWith(sessionTimeout: v)),
-                ),
-              ),
-              _SystemPreferenceRow(
-                label: 'Audit logging',
-                description: 'Retains administrative activity records.',
-                trailing: Switch(
-                  value: draft.auditLogging,
-                  onChanged: isSaving
-                      ? null
-                      : (v) => onUpdate((d) => d.copyWith(auditLogging: v)),
-                ),
-              ),
-              _SystemPreferenceRow(
-                label: 'Allow new account creation',
-                description: 'Turn off to freeze provisioning platform-wide.',
-                trailing: Switch(
-                  value: draft.allowNewAccountCreation,
-                  onChanged: isSaving
-                      ? null
-                      : (v) => onUpdate(
-                          (d) => d.copyWith(allowNewAccountCreation: v),
-                        ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.lg),
-          _SystemPreferencesSection(
-            title: 'Service Preferences',
-            icon: AppIcons.globe,
-            children: [
-              _SystemPreferenceRow(
-                label: 'Public status page',
-                badge: const ComingSoonBadge(),
-                description: 'Shows approved system availability updates.',
-                trailing: const Switch(value: true, onChanged: null),
-              ),
-            ],
+          LayoutBuilder(
+            builder: (context, constraints) {
+              if (constraints.maxWidth >= adminSettingsSplitWidth) {
+                return Row(
+                  key: const ValueKey('admin-settings-split'),
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          general,
+                          const SizedBox(height: AppSpacing.lg),
+                          service,
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.lg),
+                    Expanded(child: security),
+                  ],
+                );
+              }
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  general,
+                  const SizedBox(height: AppSpacing.lg),
+                  security,
+                  const SizedBox(height: AppSpacing.lg),
+                  service,
+                ],
+              );
+            },
           ),
           if (dirty || isSaving) ...[
             const SizedBox(height: AppSpacing.lg),
