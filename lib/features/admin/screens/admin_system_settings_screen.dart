@@ -767,6 +767,7 @@ class _SupportContactFieldState extends State<_SupportContactField> {
           labelText: widget.label,
           hintText: widget.hint,
           helperText: 'Leave empty for none',
+          helperMaxLines: 2,
           errorText: widget.error(_controller.text),
           counterText: '',
         ),
@@ -827,9 +828,10 @@ class _MinAppVersionFieldState extends State<_MinAppVersionField> {
         enabled: widget.enabled,
         keyboardType: const TextInputType.numberWithOptions(decimal: true),
         decoration: InputDecoration(
-          labelText: 'Oldest phone app version allowed',
+          labelText: 'Oldest app version allowed',
           hintText: '1.4.0',
           helperText: 'Leave empty for no minimum',
+          helperMaxLines: 2,
           errorText: minAppVersionError(_controller.text),
         ),
         onChanged: (v) {
@@ -890,18 +892,36 @@ class _SettingsForm extends StatelessWidget {
                   : (v) => onUpdate((d) => d.copyWith(maintenanceMode: v)),
             ),
           ),
-          if (draft.maintenanceWindowSupported)
-            _MaintenanceWindowRow(
-              draft: draft,
-              showError: !draft.sameMaintenanceWindow(original),
-              enabled: !isSaving,
-              onUpdate: onUpdate,
-            ),
-          _MaintenanceMessageField(
-            value: draft.maintenanceMessage,
-            enabled: !isSaving,
-            onChanged: (v) =>
-                onUpdate((d) => d.copyWith(maintenanceMessage: v)),
+          _SettingsDisclosure(
+            id: 'maintenance',
+            label: draft.maintenanceWindowSupported
+                ? 'Planned window and message'
+                : 'Maintenance message',
+            summary: [
+              if (draft.maintenanceWindowSupported)
+                draft.hasMaintenanceWindow
+                    ? 'Window planned'
+                    : 'No planned window',
+              draft.maintenanceMessage.trim().isEmpty
+                  ? 'Default message'
+                  : 'Custom message',
+            ].join(' · '),
+            forceOpen: invalidWindow,
+            children: [
+              if (draft.maintenanceWindowSupported)
+                _MaintenanceWindowRow(
+                  draft: draft,
+                  showError: !draft.sameMaintenanceWindow(original),
+                  enabled: !isSaving,
+                  onUpdate: onUpdate,
+                ),
+              _MaintenanceMessageField(
+                value: draft.maintenanceMessage,
+                enabled: !isSaving,
+                onChanged: (v) =>
+                    onUpdate((d) => d.copyWith(maintenanceMessage: v)),
+              ),
+            ],
           ),
         ] else
           _SystemPreferenceRow(
@@ -911,41 +931,44 @@ class _SettingsForm extends StatelessWidget {
                 'Restricts platform access during approved maintenance.',
             trailing: const Switch(value: false, onChanged: null),
           ),
-        if (draft.announcementSupported) ...[
-          const _SystemPreferenceRow(
+        if (draft.announcementSupported)
+          _SettingsDisclosure(
+            id: 'announcement',
             label: 'Announcement',
-            description: 'A banner for everyone, which they can close.',
-            trailing: ProfileInfoButton(
+            summary: _preview(draft.announcementMessage, 'No announcement'),
+            info: const ProfileInfoButton(
               title: 'Announcement',
               message:
                   'A short message for everyone using CivicVoice, like planned water works or a new feature. It shows as a banner on the web and in the phone app, and each person can close it. A new or changed announcement shows again. Phone notifications go to every account and cannot be taken back. Clear the text to remove it.',
             ),
-          ),
-          _MaintenanceMessageField(
-            fieldKey: const ValueKey('announcement-message-field'),
-            label: 'Announcement for everyone',
-            hint: 'Leave empty for no announcement',
-            maxLength: SystemSettingsData.announcementMessageMax,
-            value: draft.announcementMessage,
-            enabled: !isSaving,
-            onChanged: (v) =>
-                onUpdate((d) => d.copyWith(announcementMessage: v)),
-          ),
-          if (draft.announcementChangedFrom(original) &&
-              draft.announcementMessage.trim().isNotEmpty)
-            _SystemPreferenceRow(
-              label: 'Also send as a phone notification',
-              description: 'Goes to every account and its inbox.',
-              trailing: Switch(
-                key: const ValueKey('announcement-push-switch'),
-                value: draft.sendAnnouncementPush,
-                onChanged: isSaving
-                    ? null
-                    : (v) =>
-                          onUpdate((d) => d.copyWith(sendAnnouncementPush: v)),
+            children: [
+              _MaintenanceMessageField(
+                fieldKey: const ValueKey('announcement-message-field'),
+                label: 'Announcement for everyone',
+                hint: 'Leave empty for no announcement',
+                maxLength: SystemSettingsData.announcementMessageMax,
+                value: draft.announcementMessage,
+                enabled: !isSaving,
+                onChanged: (v) =>
+                    onUpdate((d) => d.copyWith(announcementMessage: v)),
               ),
-            ),
-        ],
+              if (draft.announcementChangedFrom(original) &&
+                  draft.announcementMessage.trim().isNotEmpty)
+                _SystemPreferenceRow(
+                  label: 'Also send as a phone notification',
+                  description: 'Goes to every account and its inbox.',
+                  trailing: Switch(
+                    key: const ValueKey('announcement-push-switch'),
+                    value: draft.sendAnnouncementPush,
+                    onChanged: isSaving
+                        ? null
+                        : (v) => onUpdate(
+                            (d) => d.copyWith(sendAnnouncementPush: v),
+                          ),
+                  ),
+                ),
+            ],
+          ),
         if (draft.reportsPausedSupported) ...[
           _SystemPreferenceRow(
             label: 'Pause new reports',
@@ -960,15 +983,22 @@ class _SettingsForm extends StatelessWidget {
             ),
           ),
           if (draft.reportsPaused)
-            _MaintenanceMessageField(
-              fieldKey: const ValueKey('reports-paused-message-field'),
+            _SettingsDisclosure(
+              id: 'reports-paused',
               label: 'Message for citizens',
-              hint: 'Shown on the report form while new reports are paused',
-              maxLength: SystemSettingsData.reportsPausedMessageMax,
-              value: draft.reportsPausedMessage,
-              enabled: !isSaving,
-              onChanged: (v) =>
-                  onUpdate((d) => d.copyWith(reportsPausedMessage: v)),
+              summary: _preview(draft.reportsPausedMessage, 'Default message'),
+              children: [
+                _MaintenanceMessageField(
+                  fieldKey: const ValueKey('reports-paused-message-field'),
+                  label: 'Message for citizens',
+                  hint: 'Shown on the report form while new reports are paused',
+                  maxLength: SystemSettingsData.reportsPausedMessageMax,
+                  value: draft.reportsPausedMessage,
+                  enabled: !isSaving,
+                  onChanged: (v) =>
+                      onUpdate((d) => d.copyWith(reportsPausedMessage: v)),
+                ),
+              ],
             ),
         ],
       ],
@@ -1031,22 +1061,27 @@ class _SettingsForm extends StatelessWidget {
                   : (v) => onUpdate((d) => d.copyWith(signupsPaused: v)),
             ),
           ),
-        if (draft.minAppVersionSupported) ...[
-          const _SystemPreferenceRow(
+        if (draft.minAppVersionSupported)
+          _SettingsDisclosure(
+            id: 'min-app-version',
             label: 'Minimum app version',
-            description: 'Older phone apps must update first.',
-            trailing: ProfileInfoButton(
+            summary: draft.minAppVersion.trim().isEmpty
+                ? 'No minimum'
+                : draft.minAppVersion.trim(),
+            info: const ProfileInfoButton(
               title: 'Minimum app version',
               message:
                   'Phones running an older CivicVoice app are asked to update before they can sign in or send reports. Drafts stay on the phone. The web is never blocked. Leave it empty for no minimum.',
             ),
+            forceOpen: minAppVersionError(draft.minAppVersion) != null,
+            children: [
+              _MinAppVersionField(
+                value: draft.minAppVersion,
+                enabled: !isSaving,
+                onChanged: (v) => onUpdate((d) => d.copyWith(minAppVersion: v)),
+              ),
+            ],
           ),
-          _MinAppVersionField(
-            value: draft.minAppVersion,
-            enabled: !isSaving,
-            onChanged: (v) => onUpdate((d) => d.copyWith(minAppVersion: v)),
-          ),
-        ],
       ],
     );
     final service = _SystemPreferencesSection(
@@ -1114,10 +1149,14 @@ class _SettingsForm extends StatelessWidget {
       title: 'Support contact',
       icon: AppIcons.email,
       children: [
-        const _SystemPreferenceRow(
-          label: 'Support contact',
-          description: 'Shown on the maintenance page.',
-          trailing: ProfileInfoButton(
+        _SettingsDisclosure(
+          id: 'support',
+          label: 'Shown on the maintenance page',
+          summary: [
+            draft.supportEmail.trim(),
+            draft.supportPhone.trim(),
+          ].where((v) => v.isNotEmpty).join('\n').ifEmpty('No contact set'),
+          info: const ProfileInfoButton(
             title: 'Support contact',
             message:
                 'Shown on the maintenance page so people know who to reach while CivicVoice is down.',
@@ -1127,28 +1166,33 @@ class _SettingsForm extends StatelessWidget {
               'A help screen with these details comes after launch.',
             ],
           ),
-        ),
-        _SupportContactField(
-          fieldKey: const ValueKey('support-email-field'),
-          label: 'Support email',
-          hint: 'help@example.com',
-          keyboardType: TextInputType.emailAddress,
-          maxLength: SystemSettingsData.supportEmailMax,
-          error: supportEmailError,
-          value: draft.supportEmail,
-          enabled: !isSaving,
-          onChanged: (v) => onUpdate((d) => d.copyWith(supportEmail: v)),
-        ),
-        _SupportContactField(
-          fieldKey: const ValueKey('support-phone-field'),
-          label: 'Support phone',
-          hint: '+233 30 000 0000',
-          keyboardType: TextInputType.phone,
-          maxLength: SystemSettingsData.supportPhoneMax,
-          error: supportPhoneError,
-          value: draft.supportPhone,
-          enabled: !isSaving,
-          onChanged: (v) => onUpdate((d) => d.copyWith(supportPhone: v)),
+          forceOpen:
+              supportEmailError(draft.supportEmail) != null ||
+              supportPhoneError(draft.supportPhone) != null,
+          children: [
+            _SupportContactField(
+              fieldKey: const ValueKey('support-email-field'),
+              label: 'Support email',
+              hint: 'help@example.com',
+              keyboardType: TextInputType.emailAddress,
+              maxLength: SystemSettingsData.supportEmailMax,
+              error: supportEmailError,
+              value: draft.supportEmail,
+              enabled: !isSaving,
+              onChanged: (v) => onUpdate((d) => d.copyWith(supportEmail: v)),
+            ),
+            _SupportContactField(
+              fieldKey: const ValueKey('support-phone-field'),
+              label: 'Support phone',
+              hint: '+233 30 000 0000',
+              keyboardType: TextInputType.phone,
+              maxLength: SystemSettingsData.supportPhoneMax,
+              error: supportPhoneError,
+              value: draft.supportPhone,
+              enabled: !isSaving,
+              onChanged: (v) => onUpdate((d) => d.copyWith(supportPhone: v)),
+            ),
+          ],
         ),
       ],
     );
@@ -1198,12 +1242,13 @@ class _SettingsForm extends StatelessWidget {
         ),
     ];
 
-    return SingleChildScrollView(
+    final showActions = dirty || isSaving;
+    final scroll = SingleChildScrollView(
       padding: EdgeInsets.fromLTRB(
         AppSpacing.md,
         chromeInset.top + AppSpacing.md,
         AppSpacing.md,
-        chromeInset.bottom + AppSpacing.xl,
+        showActions ? AppSpacing.lg : chromeInset.bottom + AppSpacing.xl,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1254,34 +1299,194 @@ class _SettingsForm extends StatelessWidget {
               );
             },
           ),
-          if (dirty || isSaving) ...[
-            const SizedBox(height: AppSpacing.lg),
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton(
-                    onPressed: isSaving ? null : onReset,
-                    child: const Text('Reset Changes'),
+        ],
+      ),
+    );
+    // The save bar stays in view above the bottom nav while there are
+    // unsaved changes. The scroll view keeps its place in the tree so open
+    // rows and typed text survive the first change.
+    final scheme = Theme.of(context).colorScheme;
+    return Column(
+      children: [
+        Expanded(child: scroll),
+        if (showActions)
+          DecoratedBox(
+            key: const ValueKey('settings-actions'),
+            decoration: BoxDecoration(
+              color: scheme.surface,
+              border: Border(top: BorderSide(color: scheme.outlineVariant)),
+            ),
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(
+                AppSpacing.md,
+                AppSpacing.sm,
+                AppSpacing.md,
+                chromeInset.bottom + AppSpacing.sm,
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: isSaving ? null : onReset,
+                      child: const Text('Reset Changes'),
+                    ),
                   ),
-                ),
-                const SizedBox(width: AppSpacing.sm),
-                Expanded(
-                  child: FilledButton(
-                    onPressed: isSaving || invalidWindow || invalidVersion
-                        ? null
-                        : onSave,
-                    child: BusyLabel(
-                      busy: isSaving,
-                      busyLabel: 'Saving settings',
-                      child: const Text('Save Changes'),
+                  const SizedBox(width: AppSpacing.sm),
+                  Expanded(
+                    child: FilledButton(
+                      onPressed: isSaving || invalidWindow || invalidVersion
+                          ? null
+                          : onSave,
+                      child: BusyLabel(
+                        busy: isSaving,
+                        busyLabel: 'Saving settings',
+                        child: const Text('Save Changes'),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+String _preview(String text, String empty) {
+  final value = text.trim();
+  if (value.isEmpty) return empty;
+  return value.length > 60 ? '${value.substring(0, 57)}...' : value;
+}
+
+extension on String {
+  String ifEmpty(String fallback) => isEmpty ? fallback : this;
+}
+
+/// A row that shows a one-line summary and opens to its fields, so each
+/// section reads at a glance. It stays open while a field in it has an error.
+class _SettingsDisclosure extends StatefulWidget {
+  const _SettingsDisclosure({
+    required this.id,
+    required this.label,
+    required this.summary,
+    required this.children,
+    this.info,
+    this.forceOpen = false,
+  });
+
+  final String id;
+  final String label;
+  final String summary;
+  final List<Widget> children;
+  final Widget? info;
+  final bool forceOpen;
+
+  @override
+  State<_SettingsDisclosure> createState() => _SettingsDisclosureState();
+}
+
+class _SettingsDisclosureState extends State<_SettingsDisclosure> {
+  bool _open = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final expanded = _open || widget.forceOpen;
+    final reduceMotion = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    final duration = reduceMotion
+        ? Duration.zero
+        : const Duration(milliseconds: 220);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Semantics(
+                button: true,
+                expanded: expanded,
+                child: InkWell(
+                  key: ValueKey('settings-more-${widget.id}'),
+                  onTap: () => setState(() => _open = !expanded),
+                  child: Padding(
+                    padding: EdgeInsets.fromLTRB(
+                      AppSpacing.md,
+                      AppSpacing.md,
+                      widget.info == null ? AppSpacing.md : AppSpacing.xs,
+                      AppSpacing.md,
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                widget.label,
+                                style: theme.textTheme.bodyLarge,
+                              ),
+                              const SizedBox(height: 2),
+                              // Each summary line that holds one long word,
+                              // such as an email, ends in "…" instead of
+                              // breaking mid-word.
+                              for (final line in widget.summary.split('\n'))
+                                Text(
+                                  line,
+                                  maxLines: line.contains(' ') ? null : 1,
+                                  overflow: line.contains(' ')
+                                      ? null
+                                      : TextOverflow.ellipsis,
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: theme.colorScheme.onSurfaceVariant,
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: AppSpacing.sm),
+                        AnimatedRotation(
+                          turns: expanded ? 0.25 : 0,
+                          duration: duration,
+                          child: Icon(
+                            AppIcons.chevronRight,
+                            size: AppIconSize.sm,
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ),
-              ],
+              ),
             ),
+            if (widget.info != null)
+              Padding(
+                padding: const EdgeInsets.only(right: AppSpacing.sm),
+                child: widget.info,
+              ),
           ],
-        ],
-      ),
+        ),
+        ClipRect(
+          child: AnimatedSize(
+            duration: duration,
+            curve: Curves.easeOutCubic,
+            alignment: Alignment.topCenter,
+            child: expanded
+                ? Column(
+                    key: ValueKey('settings-open-more-${widget.id}'),
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    // A little room on top so a field's floating label is not
+                    // cut off by the clip, which large text makes taller.
+                    children: [
+                      const SizedBox(height: AppSpacing.sm),
+                      ...widget.children,
+                    ],
+                  )
+                : const SizedBox(width: double.infinity),
+          ),
+        ),
+      ],
     );
   }
 }
@@ -1605,43 +1810,64 @@ class _SystemPreferenceRow extends StatelessWidget {
   final String? description;
   final Widget? badge;
 
+  Widget _labels(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      // The badge (usually the info button) stays beside the label, so large
+      // text wraps the words instead of leaving the badge alone on a line.
+      Row(
+        children: [
+          Flexible(
+            child: Text(label, style: Theme.of(context).textTheme.bodyLarge),
+          ),
+          if (badge != null) ...[const SizedBox(width: AppSpacing.xs), badge!],
+        ],
+      ),
+      if (description != null) ...[
+        const SizedBox(height: 2),
+        Text(
+          description!,
+          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
+        ),
+      ],
+    ],
+  );
+
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.all(AppSpacing.md),
-    child: Row(
-      crossAxisAlignment: description == null
-          ? CrossAxisAlignment.center
-          : CrossAxisAlignment.start,
-      children: [
-        Expanded(
-          child: Column(
+    child: LayoutBuilder(
+      builder: (context, constraints) {
+        // A dropdown moves under its label when the row is too narrow for
+        // both, as with large text on a phone. Switches stay beside it.
+        final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
+        final stack = trailing is! Switch && constraints.maxWidth < 300 * scale;
+        if (stack) {
+          return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Wrap(
-                crossAxisAlignment: WrapCrossAlignment.center,
-                spacing: AppSpacing.xs,
-                runSpacing: AppSpacing.xs,
-                children: [
-                  Text(label, style: Theme.of(context).textTheme.bodyLarge),
-                  ?badge,
-                ],
-              ),
-              if (description != null) ...[
-                const SizedBox(height: 2),
-                Text(
-                  description!,
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ],
+              _labels(context),
+              const SizedBox(height: AppSpacing.sm),
+              trailing,
             ],
-          ),
-        ),
-        const SizedBox(width: AppSpacing.sm),
-        trailing,
-      ],
+          );
+        }
+        return _row(context);
+      },
     ),
+  );
+
+  Widget _row(BuildContext context) => Row(
+    crossAxisAlignment: description == null
+        ? CrossAxisAlignment.center
+        : CrossAxisAlignment.start,
+    children: [
+      Expanded(child: _labels(context)),
+      const SizedBox(width: AppSpacing.sm),
+      trailing,
+    ],
   );
 }
 

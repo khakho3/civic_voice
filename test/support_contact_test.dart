@@ -166,6 +166,10 @@ void main() {
         ),
       );
       await tester.pump();
+      // The contact shows as a summary until it is opened.
+      expect(find.byKey(const ValueKey('support-email-field')), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('settings-more-support')));
+      await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('support-email-field')), findsOneWidget);
       expect(find.byKey(const ValueKey('support-phone-field')), findsOneWidget);
       final email = tester.widget<TextField>(

@@ -212,11 +212,21 @@ void main() {
         );
         expect(find.text('Announcement'), findsOneWidget);
         expect(pushSwitch, findsNothing);
+        // The announcement shows as a summary until it is opened.
+        expect(
+          find.byKey(const ValueKey('announcement-message-field')),
+          findsNothing,
+        );
+        await tester.tap(
+          find.byKey(const ValueKey('settings-more-announcement')),
+        );
+        await tester.pumpAndSettle();
         await tester.enterText(
           find.byKey(const ValueKey('announcement-message-field')),
           'Water works on Friday.',
         );
-        await tester.pump();
+        // The open row grows to show the switch.
+        await tester.pumpAndSettle();
         expect(pushSwitch, findsOneWidget);
         await tester.tap(pushSwitch);
         await tester.pump();
