@@ -34,7 +34,11 @@ class ReportSummaryItem {
     required this.category,
     required this.status,
     required this.dateLabel,
+    this.apiId,
   });
+
+  /// The report's server id, when it came from the API (for its history).
+  final String? apiId;
 
   final String title;
   final String municipality;

@@ -1,4 +1,5 @@
 import '../../../widgets/report_location_map_screen.dart';
+import 'package:civic_voice/widgets/journey_history.dart';
 import '../../../core/widgets/ghana_refresh_indicator.dart';
 import 'package:flutter/material.dart';
 import '../../../services/public_case_share.dart';
@@ -325,6 +326,7 @@ class _MunicipalReportProgressScreenState
                                     MunicipalReportProgressViewState.offline,
                                 timelineKey: _timelineKey,
                                 onRetrySync: _retrySync,
+                                reportApiId: _report?.apiId,
                               ),
                             MunicipalReportProgressViewState.success =>
                               _SuccessBody(
@@ -463,12 +465,14 @@ class _ProgressBody extends StatelessWidget {
     required this.cached,
     required this.timelineKey,
     required this.onRetrySync,
+    this.reportApiId,
   });
 
   final ReportProgressData data;
   final bool cached;
   final GlobalKey timelineKey;
   final VoidCallback onRetrySync;
+  final String? reportApiId;
 
   @override
   Widget build(BuildContext context) {
@@ -533,6 +537,8 @@ class _ProgressBody extends StatelessWidget {
         ],
         const SizedBox(height: AppSpacing.lg),
         _StatusTimelineCard(key: timelineKey, data: data),
+        if (reportApiId != null)
+          ReportHistoryCard(reportId: reportApiId!, reloadKey: data.status),
         if (cached) ...[
           const SizedBox(height: AppSpacing.lg),
           _RecentActivityCard(entries: data.cachedActivity),
