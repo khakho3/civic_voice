@@ -1,3 +1,5 @@
+import 'dart:ui' as ui;
+
 import '../widgets/auth_presentation.dart';
 import 'package:flutter/material.dart';
 
@@ -110,61 +112,216 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
     final maxContentWidth = context.isTabletLayout
         ? AppDimensions.maxContentWidth
         : AppBreakpoints.largeMobile;
+    final reduceMotion = AppMotion.reduceMotion(context);
 
+    // Option B (Franz, Dec 22): the picture fills the top of the screen and
+    // fades into the background. Only what changes moves: the picture
+    // crossfades in place, the words hand over, the dots stretch across.
+    // Skip, the dots and the main button never move. Swiping still works:
+    // the PageView below drives everything from its page position.
     return Scaffold(
       body: AuthBackdrop(
         onboarding: true,
-        child: SafeArea(
-          child: Center(
-            child: ConstrainedBox(
-              constraints: BoxConstraints(maxWidth: maxContentWidth),
-              child: Column(
-                children: [
-                  _OnboardingSkip(
-                    isVisible: _currentPage < _slides.length - 1,
-                    onPressed: () => _goToPage(_slides.length - 1),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            // Wide screens (tablet landscape) put the picture beside the
+            // words instead of above them, so the square art isn't cut into
+            // a thin strip.
+            final sideBySide =
+                constraints.maxWidth >= 700 &&
+                constraints.maxWidth > constraints.maxHeight * 1.1;
+            return AnimatedBuilder(
+              animation: _pageController,
+              builder: (context, _) {
+                final page = _pagePosition;
+                final artwork = IgnorePointer(
+                  child: _OnboardingArtwork(
+                    key: const ValueKey('onboarding-artwork'),
+                    slides: _slides,
+                    page: page,
+                    reduceMotion: reduceMotion,
+                    fadeAxis: sideBySide ? Axis.horizontal : Axis.vertical,
                   ),
-                  Expanded(
-                    // When a swipe or animation settles, the target follows
-                    // the real page so the next button press steps from where
-                    // the person actually is.
-                    child: NotificationListener<ScrollEndNotification>(
+                );
+                final bottom = ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: maxContentWidth),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      IgnorePointer(
+                        child: ExcludeSemantics(
+                          child: _OnboardingWords(slides: _slides, page: page),
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.lg),
+                      _OnboardingActions(
+                        page: page,
+                        currentPage: _currentPage,
+                        onNext: () => _goToPage(_targetPage + 1),
+                        onGetStarted: widget.onGetStarted,
+                        onContinueAsGuest: widget.onContinueAsGuest,
+                        onLogin: widget.onLogin,
+                        signupsPaused: widget.signupsPaused,
+                      ),
+                    ],
+                  ),
+                );
+                return Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    // Gestures and screen-reader pages, under everything.
+                    // Each page is transparent; the picture and words are
+                    // drawn from the page position, and taps on them fall
+                    // through to here so swiping works anywhere.
+                    NotificationListener<ScrollEndNotification>(
                       onNotification: (_) {
-                        final page = _pageController.page?.round();
-                        if (page != null) _targetPage = page;
+                        final settled = _pageController.page?.round();
+                        if (settled != null) _targetPage = settled;
                         return false;
                       },
                       child: PageView.builder(
                         controller: _pageController,
                         itemCount: _slides.length,
-                        onPageChanged: (page) {
-                          setState(() => _currentPage = page);
-                          if (page == _slides.length - 1) {
+                        onPageChanged: (index) {
+                          setState(() => _currentPage = index);
+                          if (index == _slides.length - 1) {
                             widget.onOnboardingCompleted?.call();
                           }
                         },
-                        itemBuilder: (context, index) => _SlideFade(
-                          controller: _pageController,
-                          index: index,
-                          child: RepaintBoundary(
-                            child: _OnboardingSlide(content: _slides[index]),
-                          ),
+                        itemBuilder: (context, index) => Semantics(
+                          container: true,
+                          label:
+                              '${_slides[index].semanticsLabel}. '
+                              '${_slides[index].headline} '
+                              '${_slides[index].description}',
+                          child: const SizedBox.expand(),
                         ),
                       ),
                     ),
-                  ),
-                  _OnboardingActions(
-                    currentPage: _currentPage,
-                    onNext: () => _goToPage(_targetPage + 1),
-                    onPrevious: () => _goToPage(_targetPage - 1),
-                    onGetStarted: widget.onGetStarted,
-                    onContinueAsGuest: widget.onContinueAsGuest,
-                    onLogin: widget.onLogin,
-                    signupsPaused: widget.signupsPaused,
-                  ),
-                ],
-              ),
-            ),
+                    if (sideBySide)
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Expanded(child: artwork),
+                          Expanded(
+                            child: SafeArea(
+                              left: false,
+                              child: Center(
+                                child: Padding(
+                                  padding: const EdgeInsets.only(
+                                    bottom: AppSpacing.lg,
+                                  ),
+                                  child: bottom,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      )
+                    else
+                      // The picture takes whatever height the words and
+                      // buttons leave, so they never overlap on short phones.
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Expanded(child: artwork),
+                          SafeArea(top: false, child: Center(child: bottom)),
+                        ],
+                      ),
+                    Positioned(
+                      top: 0,
+                      right: 0,
+                      child: SafeArea(
+                        child: _OnboardingSkip(
+                          isVisible: _currentPage < _slides.length - 1,
+                          onPressed: () => _goToPage(_slides.length - 1),
+                        ),
+                      ),
+                    ),
+                  ],
+                );
+              },
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  /// The pager's position as a fraction (1.4 = between Track and Resolve).
+  double get _pagePosition =>
+      _pageController.hasClients && _pageController.position.haveDimensions
+      ? _pageController.page ?? _currentPage.toDouble()
+      : _currentPage.toDouble();
+}
+
+double _ease(double t) => Curves.easeOutCubic.transform(t.clamp(0.0, 1.0));
+
+/// The full-width picture at the top. Pictures crossfade in place (the new
+/// one settles from 104% to 100%) and fade into the background at the
+/// bottom, so the words sit on a clean surface.
+class _OnboardingArtwork extends StatelessWidget {
+  const _OnboardingArtwork({
+    super.key,
+    required this.slides,
+    required this.page,
+    required this.reduceMotion,
+    this.fadeAxis = Axis.vertical,
+  });
+
+  final List<_OnboardingContent> slides;
+  final double page;
+  final bool reduceMotion;
+
+  /// Vertical: fades into the words below. Horizontal: into the words beside.
+  final Axis fadeAxis;
+
+  @override
+  Widget build(BuildContext context) {
+    final from = page.floor().clamp(0, slides.length - 1);
+    final to = page.ceil().clamp(0, slides.length - 1);
+    final t = page - from;
+    Widget picture(int index, double opacity, double scale) => Opacity(
+      opacity: opacity.clamp(0.0, 1.0),
+      child: Transform.scale(
+        scale: scale,
+        child: Image.asset(
+          slides[index].asset,
+          fit: BoxFit.cover,
+          alignment: fadeAxis == Axis.vertical
+              ? Alignment.topCenter
+              : Alignment.center,
+          excludeFromSemantics: true,
+          gaplessPlayback: true,
+        ),
+      ),
+    );
+    return ExcludeSemantics(
+      child: ShaderMask(
+        blendMode: BlendMode.dstIn,
+        shaderCallback: (rect) => LinearGradient(
+          begin: fadeAxis == Axis.vertical
+              ? Alignment.topCenter
+              : Alignment.centerLeft,
+          end: fadeAxis == Axis.vertical
+              ? Alignment.bottomCenter
+              : Alignment.centerRight,
+          colors: const [Colors.white, Colors.white, Colors.transparent],
+          stops: fadeAxis == Axis.vertical
+              ? const [0, 0.72, 1]
+              : const [0, 0.7, 1],
+        ).createShader(rect),
+        child: ClipRect(
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              if (from == to || reduceMotion)
+                picture(page.round().clamp(0, slides.length - 1), 1, 1)
+              else ...[
+                picture(from, 1, 1),
+                picture(to, _ease(t), 1.04 - 0.04 * _ease(t)),
+              ],
+            ],
           ),
         ),
       ),
@@ -172,140 +329,105 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
   }
 }
 
-/// Softens the slide change: a slide fades a little as it moves away from
-/// the centre, so artwork and copy hand over instead of hard-cutting at
-/// the edge. Reduced motion shows every slide fully.
-class _SlideFade extends StatelessWidget {
-  const _SlideFade({
-    required this.controller,
-    required this.index,
-    required this.child,
-  });
+/// Headline and line under the picture. The old words float up and fade
+/// out; the new ones rise in just after.
+class _OnboardingWords extends StatelessWidget {
+  const _OnboardingWords({required this.slides, required this.page});
 
-  final PageController controller;
-  final int index;
-  final Widget child;
-
-  /// How much a slide one full page away fades.
-  static const double _fadeAtOnePage = 0.35;
-
-  @override
-  Widget build(BuildContext context) {
-    if (AppMotion.reduceMotion(context)) return child;
-    return AnimatedBuilder(
-      animation: controller,
-      child: child,
-      builder: (context, child) {
-        final position =
-            controller.hasClients && controller.position.haveDimensions
-            ? controller.page ?? controller.initialPage.toDouble()
-            : controller.initialPage.toDouble();
-        final distance = (index - position).abs().clamp(0.0, 1.0);
-        return Opacity(opacity: 1 - distance * _fadeAtOnePage, child: child);
-      },
-    );
-  }
-}
-
-class _OnboardingSlide extends StatelessWidget {
-  const _OnboardingSlide({required this.content});
-
-  static const double _maxPhoneIllustrationHeight = 320;
-  static const double _maxTabletIllustrationHeight = AppBreakpoints.largeMobile;
-  static const double _minIllustrationHeight = 112;
-
-  final _OnboardingContent content;
+  final List<_OnboardingContent> slides;
+  final double page;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
-    final actionTextColor = theme.brightness == Brightness.dark
-        ? colorScheme.primary
-        : AppColors.primaryText;
-    final maxIllustrationHeight = context.isTabletLayout
-        ? _maxTabletIllustrationHeight
-        : _maxPhoneIllustrationHeight;
+    final from = page.floor().clamp(0, slides.length - 1);
+    final to = page.ceil().clamp(0, slides.length - 1);
+    final t = page - from;
 
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final availableHeight = constraints.maxHeight;
-        final isCompact = availableHeight < 430;
-        final topGap = isCompact ? AppSpacing.sm : AppSpacing.xxxxl;
-        final contentGap = isCompact ? AppSpacing.xs : AppSpacing.sm;
-        final bottomGap = isCompact ? AppSpacing.sm : AppSpacing.md;
-        final illustrationHeight = (availableHeight * (isCompact ? 0.42 : 0.56))
-            .clamp(_minIllustrationHeight, maxIllustrationHeight)
-            .toDouble();
+    final headlineStyle = theme.textTheme.headlineLarge?.copyWith(
+      fontWeight: AppFontWeight.bold,
+      color: colorScheme.onSurface,
+    );
+    final descriptionStyle = theme.textTheme.bodyLarge?.copyWith(
+      color: colorScheme.onSurfaceVariant,
+    );
 
-        return SingleChildScrollView(
-          child: ConstrainedBox(
-            constraints: BoxConstraints(minHeight: availableHeight),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
-              child: Column(
-                children: [
-                  SizedBox(height: topGap),
-                  SizedBox(
-                    height: illustrationHeight,
-                    width: double.infinity,
-                    child: Center(
-                      child: Semantics(
-                        image: true,
-                        label: content.semanticsLabel,
-                        // The onboarding assets are square (1024x1024) — a
-                        // full-width contain box just floated the square in
-                        // a sea of transparent letterbox. Clipping tight to
-                        // the square's own bounds is what actually makes
-                        // the rounded corners visible, reading as a
-                        // designed illustration card rather than a dropped-
-                        // in photo.
-                        child: ClipRRect(
-                          borderRadius: AppRadius.allLg,
-                          child: Image.asset(
-                            content.asset,
-                            width: illustrationHeight,
-                            height: illustrationHeight,
-                            fit: BoxFit.cover,
-                            excludeFromSemantics: true,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                  SizedBox(height: contentGap),
-                  Text(
-                    'CivicVoice',
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.labelLarge?.copyWith(
-                      color: actionTextColor,
-                      fontWeight: AppFontWeight.semiBold,
-                    ),
-                  ),
-                  SizedBox(height: contentGap),
-                  Text(
-                    content.headline,
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.headlineLarge?.copyWith(
-                      fontWeight: AppFontWeight.bold,
-                      color: colorScheme.onSurface,
-                    ),
-                  ),
-                  SizedBox(height: contentGap),
-                  Text(
-                    content.description,
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.bodyLarge?.copyWith(
-                      color: colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                  SizedBox(height: bottomGap),
-                ],
+    Widget words(int index, double opacity, double dy) => Opacity(
+      opacity: opacity.clamp(0.0, 1.0),
+      child: Transform.translate(
+        offset: Offset(0, dy),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              slides[index].headline,
+              textAlign: TextAlign.center,
+              style: headlineStyle,
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            Text(
+              slides[index].description,
+              textAlign: TextAlign.center,
+              maxLines: 3,
+              style: descriptionStyle,
+            ),
+          ],
+        ),
+      ),
+    );
+
+    // Layout only: every slide's words, invisible, so the block keeps the
+    // tallest slide's height and nothing below it moves between pages.
+    // Plain RichText keeps these out of the accessibility tree and text finders.
+    final scaler = MediaQuery.textScalerOf(context);
+    Widget ghost(int index) => Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        RichText(
+          textAlign: TextAlign.center,
+          textScaler: scaler,
+          text: TextSpan(text: slides[index].headline, style: headlineStyle),
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        RichText(
+          textAlign: TextAlign.center,
+          textScaler: scaler,
+          maxLines: 3,
+          text: TextSpan(
+            text: slides[index].description,
+            style: descriptionStyle,
+          ),
+        ),
+      ],
+    );
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+      child: Stack(
+        alignment: Alignment.bottomCenter,
+        children: [
+          ExcludeSemantics(
+            child: Opacity(
+              opacity: 0,
+              child: Stack(
+                alignment: Alignment.bottomCenter,
+                children: [for (var i = 0; i < slides.length; i++) ghost(i)],
               ),
             ),
           ),
-        );
-      },
+          if (from == to)
+            words(from, 1, 0)
+          else ...[
+            words(from, 1 - _ease(t / 0.45), -10 * _ease(t / 0.45)),
+            words(
+              to,
+              _ease((t - 0.25) / 0.75),
+              12 * (1 - _ease((t - 0.25) / 0.75)),
+            ),
+          ],
+        ],
+      ),
     );
   }
 }
@@ -334,12 +456,38 @@ class _OnboardingSkip extends StatelessWidget {
               ignoring: !isVisible,
               child: ExcludeSemantics(
                 excluding: !isVisible,
-                child: TextButton(
-                  onPressed: onPressed,
-                  style: TextButton.styleFrom(
-                    foregroundColor: colorScheme.onSurfaceVariant,
+                // A soft glass pill (Franz, Dec 22): clearly there, but a step
+                // below the main button. The fill is dense enough that the
+                // grey label keeps AA contrast over any part of the picture.
+                child: ClipPath(
+                  clipper: const ShapeBorderClipper(shape: StadiumBorder()),
+                  child: BackdropFilter(
+                    filter: ui.ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+                    child: TextButton(
+                      onPressed: onPressed,
+                      style: TextButton.styleFrom(
+                        foregroundColor: colorScheme.onSurfaceVariant,
+                        backgroundColor: colorScheme.surface.withValues(
+                          alpha: 0.85,
+                        ),
+                        minimumSize: const Size(48, 36),
+                        tapTargetSize: MaterialTapTargetSize.padded,
+                        shape: StadiumBorder(
+                          side: BorderSide(
+                            color: colorScheme.outlineVariant.withValues(
+                              alpha: 0.5,
+                            ),
+                          ),
+                        ),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppSpacing.md,
+                        ),
+                        textStyle: Theme.of(context).textTheme.labelMedium
+                            ?.copyWith(fontWeight: AppFontWeight.medium),
+                      ),
+                      child: const Text('Skip'),
+                    ),
                   ),
-                  child: const Text('Skip'),
                 ),
               ),
             ),
@@ -352,9 +500,9 @@ class _OnboardingSkip extends StatelessWidget {
 
 class _OnboardingActions extends StatelessWidget {
   const _OnboardingActions({
+    required this.page,
     required this.currentPage,
     required this.onNext,
-    required this.onPrevious,
     required this.onGetStarted,
     required this.onContinueAsGuest,
     required this.onLogin,
@@ -362,9 +510,11 @@ class _OnboardingActions extends StatelessWidget {
   });
 
   final bool signupsPaused;
+
+  /// Pager position as a fraction, for the dots.
+  final double page;
   final int currentPage;
   final VoidCallback onNext;
-  final VoidCallback onPrevious;
   final VoidCallback onGetStarted;
   final VoidCallback onContinueAsGuest;
   final VoidCallback onLogin;
@@ -387,58 +537,11 @@ class _OnboardingActions extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          _PageIndicator(currentPage: currentPage),
+          _PageIndicator(page: page, currentPage: currentPage),
           const SizedBox(height: AppSpacing.lg),
-          // The Previous slot always keeps its height, so the artwork above
-          // never jumps when Previous appears; the button fades in and out.
-          SizedBox(
-            height: AppDimensions.controlHeightStandard,
-            child: AnimatedSwitcher(
-              duration: fade,
-              switchInCurve: AppMotionCurve.standard,
-              switchOutCurve: AppMotionCurve.standard,
-              child: currentPage == 1
-                  ? TextButton(
-                      key: const ValueKey('previous'),
-                      onPressed: onPrevious,
-                      child: const Text('Previous'),
-                    )
-                  : _isFinalPage && signupsPaused
-                  ? Center(
-                      key: const ValueKey('signups-paused-note'),
-                      child: Text(
-                        'New sign-ups are paused for now. You can still log in.',
-                        textAlign: TextAlign.center,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                    )
-                  : const SizedBox.shrink(key: ValueKey('no-previous')),
-            ),
-          ),
-          const SizedBox(height: AppSpacing.xs),
-          SizedBox(
-            width: double.infinity,
-            child: FilledButton(
-              onPressed: _isFinalPage
-                  ? (signupsPaused ? null : onGetStarted)
-                  : onNext,
-              child: AnimatedSwitcher(
-                duration: fade,
-                switchInCurve: AppMotionCurve.standard,
-                switchOutCurve: AppMotionCurve.standard,
-                child: Text(
-                  _isFinalPage ? 'Get Started' : 'Next',
-                  key: ValueKey(_isFinalPage),
-                ),
-              ),
-            ),
-          ),
           // Final actions keep their space on every slide and fade in on
-          // Resolve, so nothing below the primary button shifts either.
+          // Resolve, so the main button never moves. The main
+          // action sits last (Franz, Dec 21), so they sit above it.
           AnimatedOpacity(
             opacity: _isFinalPage ? 1 : 0,
             duration: fade,
@@ -450,7 +553,6 @@ class _OnboardingActions extends StatelessWidget {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const SizedBox(height: AppSpacing.sm),
                     SizedBox(
                       width: double.infinity,
                       child: TextButton(
@@ -494,7 +596,49 @@ class _OnboardingActions extends StatelessWidget {
                         ),
                       ),
                     ),
+                    const SizedBox(height: AppSpacing.sm),
                   ],
+                ),
+              ),
+            ),
+          ),
+          if (signupsPaused) ...[
+            AnimatedOpacity(
+              opacity: _isFinalPage ? 1 : 0,
+              duration: fade,
+              child: Text(
+                'New sign-ups are paused for now. You can still log in.',
+                key: const ValueKey('signups-paused-note'),
+                textAlign: TextAlign.center,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+          ],
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton(
+              onPressed: _isFinalPage
+                  ? (signupsPaused ? null : onGetStarted)
+                  : onNext,
+              // Fade-through: "Next" fades fully out before "Get Started"
+              // fades in, so the two labels never overlap or flash.
+              child: AnimatedSwitcher(
+                duration: fade,
+                transitionBuilder: (child, animation) => FadeTransition(
+                  opacity: CurvedAnimation(
+                    parent: animation,
+                    curve: const Interval(0.5, 1, curve: Curves.easeOut),
+                  ),
+                  child: child,
+                ),
+                child: Text(
+                  _isFinalPage ? 'Get Started' : 'Next',
+                  key: ValueKey(_isFinalPage),
                 ),
               ),
             ),
@@ -505,9 +649,12 @@ class _OnboardingActions extends StatelessWidget {
   }
 }
 
+/// The active pill follows the finger: it slides and stretches between dots
+/// as the pager moves, rather than jumping when a page settles.
 class _PageIndicator extends StatelessWidget {
-  const _PageIndicator({required this.currentPage});
+  const _PageIndicator({required this.page, required this.currentPage});
 
+  final double page;
   final int currentPage;
 
   @override
@@ -518,22 +665,22 @@ class _PageIndicator extends StatelessWidget {
       label: 'Page ${currentPage + 1} of 3',
       child: Row(
         mainAxisSize: MainAxisSize.min,
-        children: List.generate(
-          3,
-          (index) => AnimatedContainer(
-            duration: AppMotion.duration(context, AppMotionDuration.standard),
-            curve: AppMotionCurve.standard,
-            width: index == currentPage ? AppSpacing.lg : AppSpacing.sm,
+        children: List.generate(3, (index) {
+          final nearness = (1 - (page - index).abs()).clamp(0.0, 1.0);
+          return Container(
+            width: AppSpacing.sm + (AppSpacing.lg - AppSpacing.sm) * nearness,
             height: AppSpacing.sm,
             margin: const EdgeInsets.symmetric(horizontal: AppSpacing.xs),
             decoration: BoxDecoration(
-              color: index == currentPage
-                  ? colorScheme.primary
-                  : colorScheme.outlineVariant,
+              color: Color.lerp(
+                colorScheme.outlineVariant,
+                colorScheme.primary,
+                nearness,
+              ),
               borderRadius: AppRadius.allSm,
             ),
-          ),
-        ),
+          );
+        }),
       ),
     );
   }
