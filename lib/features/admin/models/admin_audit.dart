@@ -1,14 +1,75 @@
+import '../../../models/ghana_assemblies_data.dart';
+import '../../../models/region.dart';
 import '../../../utils/civic_date.dart';
 import 'admin_overview.dart' show adminId, adminCount;
 import 'admin_system_activity_data.dart';
 
 const auditCategories = <String, String>{
-  '': 'All Events',
-  'SYSTEM_UPDATE': 'System Updates',
-  'USER_MODIFICATION': 'User Modifications',
+  '': 'All events',
   'SECURITY': 'Security',
-  'REPORT_WORKFLOW': 'Report Workflow',
+  'REPORT_WORKFLOW': 'Report workflow',
+  'USER_MODIFICATION': 'User changes',
+  'SYSTEM_UPDATE': 'System updates',
 };
+
+const auditOutcomes = <String, String>{
+  'SUCCESS': 'Success',
+  'FAILED': 'Failed',
+  'DENIED': 'Denied',
+  'UNKNOWN': 'Unknown',
+};
+
+const auditSeverities = <String, String>{
+  'CRITICAL': 'Critical',
+  'ALERT': 'Alert',
+  'STANDARD': 'Standard',
+  'INFO': 'Info',
+};
+
+const auditRoles = <String, String>{
+  'ADMIN': 'Admin',
+  'MUNICIPAL': 'Municipal Officer',
+  'MAINTENANCE': 'Maintenance Team',
+  'MINISTRY': 'Ministry Supervisor',
+  'CITIZEN': 'Citizen',
+};
+
+/// A stored code in plain words, e.g. `MAINTENANCE_TEAM` as "Maintenance
+/// team". Values that are not codes come back unchanged.
+String auditWords(String value) {
+  if (!RegExp(r'^[A-Z0-9]+(_[A-Z0-9]+)*$').hasMatch(value) ||
+      !value.contains(RegExp('[A-Z]{3}'))) {
+    return value;
+  }
+  final words = value.toLowerCase().replaceAll('_', ' ');
+  return words[0].toUpperCase() + words.substring(1);
+}
+
+/// "Greater Accra" for the stored `greaterAccra`.
+String? auditRegion(String? value) {
+  if (value == null || value.trim().isEmpty) return null;
+  for (final region in Region.values) {
+    if (region.name == value) return region.label;
+  }
+  return value.trim();
+}
+
+/// "Kumasi Metropolitan": the assembly's name and type without the word
+/// "Assembly", whether the record stored its short or its full name.
+String? auditAssembly(String? value, {String? region}) {
+  if (value == null || value.trim().isEmpty) return null;
+  final name = value.trim();
+  for (final entry in ghanaAssemblies.entries) {
+    if (region != null && entry.key.name != region) continue;
+    for (final assembly in entry.value) {
+      if (assembly.name == name) return '$name ${assembly.type.label}';
+    }
+  }
+  return name.endsWith(' Assembly')
+      ? name.substring(0, name.length - ' Assembly'.length)
+      : name;
+}
+
 
 String auditTimestamp(DateTime value) =>
     formatCivicTimestamp(value, precise: true);
@@ -199,12 +260,31 @@ class AuditEvent {
     this.category,
     this.fields,
     this.context,
+    this.requiresFollowUp,
   );
   final ActivityItem item;
   final String action, outcome, category;
   final Map<String, String?> fields;
   final Map<String, Object?> context;
+
+  /// The server opened an alert for this event. It does not say whether the
+  /// alert has been dealt with since.
+  final bool requiresFollowUp;
   String get id => item.id!;
+
+  /// Who did it, "Unauthenticated" for a request nobody was signed in for, or
+  /// null when the record does not say.
+  String? get actor {
+    final name = fields['actorName']?.trim();
+    if (name != null && name.isNotEmpty) return name;
+    return context['source'] == 'UNAUTHENTICATED_REQUEST'
+        ? 'Unauthenticated'
+        : null;
+  }
+
+  String? get regionLabel => auditRegion(fields['region']);
+  String? get assemblyLabel =>
+      auditAssembly(fields['assembly'], region: fields['region']);
   factory AuditEvent.parse(Object? value) {
     if (value is! Map<String, dynamic> ||
         value['schemaVersion'] != 1 ||
@@ -248,6 +328,7 @@ class AuditEvent {
       value['category'] as String,
       Map.unmodifiable(fields),
       safeAuditContext(value['action'] as String, value['metadata']),
+      value['requiresFollowUp'] == true,
     );
   }
 }

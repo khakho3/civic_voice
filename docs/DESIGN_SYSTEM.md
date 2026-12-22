@@ -427,6 +427,15 @@ Status legend: **Themed** = a Material widget already picks this up automaticall
 
 ---
 
+### Compact records
+
+Lists of records (activity, alerts, routing) use `lib/widgets/compact_records.dart`, the same structure as the web:
+
+- `CompactGroup` with `CompactRecordRow`: one record is one row with a one-line title, one line of meta and short tags. The recorded sentence stays on the detail page. A missing value is left out.
+- `CompactFacts`: label left, value right, on detail pages. IDs are never shortened, so they can be copied. A card with nothing to show keeps its heading with "None recorded".
+- `FilterCountButton`, `AppliedFilterChip`, `UnderlineTabs` and `ToolbarMenu`: a filter sheet on phones, a toolbar on wide screens, and removable chips for what is applied.
+- `CompactInfo`: longer explanations sit under the info icon beside the heading. Errors, warnings and what an action does stay visible.
+
 ## Naming Conventions
 
 | Category | Convention | Example |

@@ -2686,46 +2686,22 @@ Widget _adminRoleManagement(BuildContext context) {
 }
 
 Widget _adminSystemActivity(BuildContext context) {
-  return AnimatedBuilder(
-    animation: Listenable.merge([
-      AdminSystemActivityDirectory.instance.items,
-      AdminSystemActivityDirectory.instance.health,
-      AdminSystemActivityDirectory.instance.loading,
-      AdminSystemActivityDirectory.instance.error,
-    ]),
-    builder: (context, _) {
-      final directory = AdminSystemActivityDirectory.instance;
-      return AdminSystemActivityScreen(
-        repository: AdminActivityRepository(),
-        initialState: directory.hasLiveSnapshot
-            ? directory.items.value.isEmpty
-                  ? AdminSystemActivityViewState.empty
-                  : AdminSystemActivityViewState.loaded
-            : directory.error.value != null
-            ? AdminSystemActivityViewState.error
-            : AdminSystemActivityViewState.loading,
-        items: directory.items.value,
-        healthStats: directory.health.value,
-        onRefresh: AdminSystemActivityDirectory.instance.refresh,
-        // Both tiers reach a real loaded feed — an assembly Admin's own is
-        // scoped down to their jurisdiction and drops the health stats, both
-        // handled inside the screen itself via AdminSession. See
-        // AdminSystemActivityScreen's own doc comment.
-        onNavigateToDashboard: () =>
-            _replaceWith(context, AppRoutes.adminDashboard),
-        onNavigateToUsers: () =>
-            _replaceWith(context, AppRoutes.adminUserManagement),
-        onNavigateToRoles: () =>
-            Navigator.of(context).pushNamed(AppRoutes.adminRoleManagement),
-        onNavigateToSettings: () =>
-            _replaceWith(context, AppRoutes.adminSystemSettings),
-        onNavigateToMaintenanceTeams: () =>
-            Navigator.of(context).pushNamed(AppRoutes.adminMaintenanceTeams),
-        onOpenProfile: () =>
-            Navigator.of(context).pushNamed(AppRoutes.adminProfile),
-        onNotificationsTap: () => _openAdminNotifications(context),
-      );
-    },
+  // Both tiers get a real feed. The server scopes an assembly Admin to their
+  // own jurisdiction, and only Super Admin sees the health strip.
+  return AdminSystemActivityScreen(
+    onNavigateToDashboard: () =>
+        _replaceWith(context, AppRoutes.adminDashboard),
+    onNavigateToUsers: () =>
+        _replaceWith(context, AppRoutes.adminUserManagement),
+    onNavigateToRoles: () =>
+        Navigator.of(context).pushNamed(AppRoutes.adminRoleManagement),
+    onNavigateToSettings: () =>
+        _replaceWith(context, AppRoutes.adminSystemSettings),
+    onNavigateToMaintenanceTeams: () =>
+        Navigator.of(context).pushNamed(AppRoutes.adminMaintenanceTeams),
+    onOpenProfile: () =>
+        Navigator.of(context).pushNamed(AppRoutes.adminProfile),
+    onNotificationsTap: () => _openAdminNotifications(context),
   );
 }
 

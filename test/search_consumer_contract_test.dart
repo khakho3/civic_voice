@@ -5,6 +5,7 @@ import 'package:civic_voice/features/admin/models/admin_system_activity_data.dar
 import 'package:civic_voice/features/admin/models/admin_user_management_data.dart';
 import 'package:civic_voice/features/admin/screens/admin_maintenance_teams_screen.dart';
 import 'package:civic_voice/features/admin/screens/admin_system_activity_screen.dart';
+import 'package:civic_voice/features/admin/services/admin_activity_repository.dart';
 import 'package:civic_voice/features/admin/screens/admin_user_management_screen.dart';
 import 'package:civic_voice/features/admin/services/admin_maintenance_team_directory.dart';
 import 'package:civic_voice/features/admin/services/admin_system_activity_directory.dart';
@@ -34,6 +35,7 @@ import 'package:civic_voice/features/citizen/screens/report_tracking_screen.dart
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'admin_activity_contract_test.dart' show auditFixture, auditPageFixture;
 
 void main() {
   setUp(() async {
@@ -182,7 +184,16 @@ void main() {
     'Municipal assign team': () => const MunicipalAssignTeamScreen(),
     'Admin users': () => const AdminUserManagementScreen(),
     'Admin teams': () => const AdminMaintenanceTeamsScreen(),
-    'Admin activity': () => const AdminSystemActivityScreen(),
+    'Admin activity': () => AdminSystemActivityScreen(
+      repository: AdminActivityRepository(
+        owner: () => 'admin',
+        credential: () async => 'fixture',
+        list: (_, _) async => {
+          ...auditPageFixture(),
+          'activity': [for (var i = 0; i < 30; i++) auditFixture(id: 'e$i')],
+        },
+      ),
+    ),
     'Ministry reports': () => MinistryReportsScreen(
       data: MinistryReportsData(
         stats: const MinistryReportsStats(
@@ -221,7 +232,9 @@ void main() {
             ),
           );
           await tester.pumpAndSettle();
-          if (entry.key != 'Admin teams') {
+          // Wide Admin activity uses underline tabs instead of chips.
+          if (entry.key != 'Admin teams' &&
+              !(entry.key == 'Admin activity' && width > 1000)) {
             expect(find.byType(CivicFilterChip), findsWidgets);
           }
           expect(find.byType(SearchTriggerField), findsOneWidget);

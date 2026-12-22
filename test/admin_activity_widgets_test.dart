@@ -3,13 +3,18 @@ import 'dart:convert';
 import 'package:civic_voice/core/theme/app_theme.dart';
 import 'package:civic_voice/core/widgets/ghana_refresh_indicator.dart';
 import 'package:civic_voice/features/admin/screens/admin_activity_detail_screen.dart';
+import 'package:civic_voice/features/admin/models/admin_role_management_data.dart';
+import 'package:civic_voice/features/admin/screens/admin_alerts_screen.dart';
+import 'package:civic_voice/features/admin/services/admin_system_activity_directory.dart';
+import 'package:civic_voice/models/app_role.dart';
+import 'package:civic_voice/services/mock_auth_service.dart';
 import 'package:civic_voice/features/admin/screens/admin_system_activity_screen.dart';
 import 'package:civic_voice/features/admin/services/admin_activity_repository.dart';
 import 'package:civic_voice/services/api_client.dart';
 import 'package:civic_voice/services/app_cache_service.dart';
 import 'package:civic_voice/widgets/app_dropdown_field.dart';
 import 'package:civic_voice/widgets/civic_filter_chip.dart';
-import 'package:civic_voice/widgets/form_section_card.dart';
+import 'package:civic_voice/widgets/compact_records.dart';
 import 'package:civic_voice/widgets/search_filter_list.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -25,7 +30,7 @@ Future<void> showItem(WidgetTester tester, Finder finder) async {
         .byWidgetPredicate(
           (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
         )
-        .last,
+        .first,
   );
   await tester.pumpAndSettle();
   await Scrollable.ensureVisible(tester.element(finder), alignment: 0.5);
@@ -49,467 +54,433 @@ void main() {
     await AppCacheService.instance.initialize(accountId: 'audit-fixture');
   });
 
-  testWidgets(
-    'Activity opens with all history and preserves valid rolling cutoffs',
-    (tester) async {
-      var now = DateTime.parse('2026-11-01T02:34:56.123456Z');
-      final queries = <Map<String, String>>[];
-      final repo = AdminActivityRepository(
-        now: () => now,
-        owner: () => 'admin',
-        credential: () async => 'fixture',
-        list: (_, query) async {
-          queries.add(Map.of(query));
-          // The API accepts timezone-qualified ISO instants with <=3 fraction digits.
-          final from = query['from'];
-          if (from != null &&
-              !RegExp(
-                r'^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$',
-              ).hasMatch(from)) {
-            throw const ApiException(
-              statusCode: 400,
-              message: 'Invalid from timestamp',
-            );
-          }
-          return {
-            ...auditPageFixture(),
-            'activity': [
-              {...auditFixture(), 'createdAt': '2026-11-01T02:30:00.000Z'},
-            ],
-          };
-        },
-      );
-      Future<void> enter(String key) async {
-        await tester.pumpWidget(
-          MaterialApp(
-            theme: AppTheme.light,
-            home: AdminSystemActivityScreen(
-              key: ValueKey(key),
-              repository: repo,
-            ),
-          ),
-        );
-        await tester.pumpAndSettle();
-      }
+  Finder option(String text) => find.widgetWithText(CivicFilterChip, text);
 
-      await enter('first');
-      expect(find.text('Account access updated'), findsOneWidget);
-      expect(find.text('All Time'), findsOneWidget);
-      expect(queries.last, isEmpty);
-      final time = find.byKey(const ValueKey('activity-time-range'));
-      await tester.tap(time);
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Last 24 Hours').last);
-      await tester.pumpAndSettle();
-      expect(queries.last, {'from': '2026-10-31T02:34:56.123Z'});
-      now = now.add(const Duration(seconds: 12));
-      await tester
-          .widget<GhanaRefreshIndicator>(find.byType(GhanaRefreshIndicator))
-          .onRefresh();
-      await tester.pumpAndSettle();
-      expect(queries.last, {'from': '2026-10-31T02:35:08.123Z'});
-      expect(find.text('Account access updated'), findsOneWidget);
-      final presetStarts = {
-        'Last 7 Days': '2026-10-25T02:35:08.123Z',
-        'Last 30 Days': '2026-10-02T02:35:08.123Z',
-        'All Time': null,
-        'Last 24 Hours': '2026-10-31T02:35:08.123Z',
-      };
-      for (final entry in presetStarts.entries) {
-        await tester.tap(time);
-        await tester.pumpAndSettle();
-        await tester.tap(find.text(entry.key).last);
-        await tester.pumpAndSettle();
-        expect(find.text('Account access updated'), findsOneWidget);
-        expect(queries.last, {if (entry.value != null) 'from': entry.value!});
-      }
-      expect(queries.last['from'], '2026-10-31T02:35:08.123Z');
-      await tester.pumpWidget(const SizedBox());
-      now = now.add(const Duration(hours: 1));
-      await enter('reentry');
-      expect(find.text('All Time'), findsOneWidget);
-      expect(find.text('Account access updated'), findsOneWidget);
-      expect(queries.last, isEmpty);
-    },
-  );
-
-  testWidgets(
-    'custom dates is a Time menu option and cancellation keeps the current query',
-    (tester) async {
-      final queries = <Map<String, String>>[];
-      final repo = AdminActivityRepository(
-        owner: () => 'admin',
-        credential: () async => 'fixture',
-        list: (_, query) async {
-          queries.add(Map.of(query));
-          return auditPageFixture();
-        },
-      );
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.light,
-          home: AdminSystemActivityScreen(repository: repo),
-        ),
-      );
-      await tester.pumpAndSettle();
-      expect(find.text('Custom dates (UTC)'), findsNothing);
-      final time = find.byKey(const ValueKey('activity-time-range'));
-      expect(time, findsOneWidget);
-      expect(
-        tester.getTopLeft(find.text('Refine activity')).dy -
-            tester.getBottomLeft(time).dy,
-        lessThan(35),
-      );
-      final initial = Map.of(queries.single);
-      await tester.tap(time);
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Custom dates (UTC)'));
-      await tester.pumpAndSettle();
-      expect(find.byType(DateRangePickerDialog), findsOneWidget);
-      expect(queries.length, 1);
-      await tester.tap(find.byTooltip('Close'));
-      await tester.pumpAndSettle();
-      expect(queries.single, initial);
-      expect(find.text('All Time'), findsOneWidget);
-      expect(find.text('Custom dates (UTC)'), findsNothing);
-    },
-  );
-
-  testWidgets(
-    'custom Time selection preserves inclusive UTC dates, supports editing and clears on presets',
-    (tester) async {
-      final queries = <Map<String, String>>[];
-      final repo = AdminActivityRepository(
-        owner: () => 'admin',
-        credential: () async => 'fixture',
-        list: (_, query) async {
-          queries.add(Map.of(query));
-          return auditPageFixture(cursor: 'next-page');
-        },
-      );
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.light,
-          home: AdminSystemActivityScreen(repository: repo),
-        ),
-      );
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('System Updates'));
-      await tester.pumpAndSettle();
-      await showItem(tester, find.text('Next'));
-      await tester.tap(find.text('Next'));
-      await tester.pumpAndSettle();
-      expect(queries.last['cursor'], 'next-page');
-      final time = find.byKey(const ValueKey('activity-time-range'));
-      tester
-          .state<ScrollableState>(
-            find
-                .byWidgetPredicate(
-                  (w) =>
-                      w is Scrollable && w.axisDirection == AxisDirection.down,
-                )
-                .last,
-          )
-          .position
-          .jumpTo(0);
-      await tester.pumpAndSettle();
-      await tester.tap(time);
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Custom dates (UTC)'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('Switch to input'));
-      await tester.pumpAndSettle();
-      final fields = find.descendant(
-        of: find.byType(DateRangePickerDialog),
-        matching: find.byType(TextField),
-      );
-      await tester.enterText(fields.at(0), '05/02/2024');
-      await tester.enterText(fields.at(1), '05/04/2024');
-      await tester.tap(find.text('OK').last);
-      await tester.pumpAndSettle();
-      expect(queries.last['from'], '2024-05-02T00:00:00.000Z');
-      expect(queries.last['to'], '2024-05-05T00:00:00.000Z');
-      expect(queries.last['category'], 'SYSTEM_UPDATE');
-      expect(queries.last.containsKey('cursor'), false);
-      expect(
-        find.widgetWithText(TextButton, 'Custom dates (UTC)'),
-        findsNothing,
-      );
-      expect(find.text('Custom dates (UTC)'), findsOneWidget);
-      await tester.tap(time);
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Custom dates (UTC)').last);
-      await tester.pumpAndSettle();
-      final picker = tester.widget<DateRangePickerDialog>(
-        find.byType(DateRangePickerDialog),
-      );
-      expect(
-        picker.initialDateRange,
-        DateTimeRange(start: DateTime(2024, 5, 2), end: DateTime(2024, 5, 4)),
-      );
-      final count = queries.length;
-      await tester.tap(find.byTooltip('Close'));
-      await tester.pumpAndSettle();
-      expect(queries.length, count);
-      expect(queries.last['to'], '2024-05-05T00:00:00.000Z');
-      await tester.tap(time);
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('All Time').last);
-      await tester.pumpAndSettle();
-      expect(queries.last.containsKey('from'), false);
-      expect(queries.last.containsKey('to'), false);
-      await tester.tap(time);
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Last 7 Days').last);
-      await tester.pumpAndSettle();
-      expect(queries.last['from'], endsWith('Z'));
-      expect(queries.last.containsKey('to'), false);
-    },
-  );
-
-  for (final width in [320.0, 412.0]) {
-    for (final dark in [false, true]) {
-      testWidgets(
-        'Time menu includes custom dates at $width dark=$dark and 2x text',
-        (tester) async {
-          tester.view.physicalSize = Size(width, 900);
-          tester.view.devicePixelRatio = 1;
-          addTearDown(tester.view.resetPhysicalSize);
-          addTearDown(tester.view.resetDevicePixelRatio);
-          final repo = AdminActivityRepository(
+  Future<List<Map<String, String>>> openList(
+    WidgetTester tester, {
+    Map<String, dynamic> Function(Map<String, String>)? page,
+    DateTime Function()? now,
+    Size size = const Size(390, 1000),
+    AdminSystemActivityDirectory? health,
+    void Function()? guard,
+  }) async {
+    tester.view.physicalSize = size;
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final queries = <Map<String, String>>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        home: AdminSystemActivityScreen(
+          healthDirectory: health,
+          repository: AdminActivityRepository(
+            now: now,
             owner: () => 'admin',
             credential: () async => 'fixture',
-            list: (_, _) async => auditPageFixture(),
-          );
-          await tester.pumpWidget(
-            MaterialApp(
-              theme: dark ? AppTheme.dark : AppTheme.light,
-              builder: (context, child) => MediaQuery(
-                data: MediaQuery.of(
-                  context,
-                ).copyWith(textScaler: const TextScaler.linear(2)),
-                child: child!,
-              ),
-              home: AdminSystemActivityScreen(repository: repo),
-            ),
-          );
-          await tester.pumpAndSettle();
-          await tester.tap(find.byKey(const ValueKey('activity-time-range')));
-          await tester.pumpAndSettle();
-          expect(find.text('Custom dates (UTC)'), findsOneWidget);
-          expect(tester.takeException(), isNull);
-        },
-      );
-    }
+            list: (_, query) async {
+              queries.add(Map.of(query));
+              guard?.call();
+              return page?.call(query) ?? auditPageFixture();
+            },
+            read: (_, id) async => {'activity': auditFixture(id: id)},
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    return queries;
   }
 
-  testWidgets(
-    'list uses server filters/counts, pages beyond 500, and returns to the same scroll',
-    (tester) async {
-      final queries = <Map<String, String>>[];
-      var listCalls = 0;
-      final repo = AdminActivityRepository(
-        owner: () => 'admin',
-        credential: () async => 'fixture',
-        list: (_, query) async {
-          listCalls++;
-          queries.add(Map.of(query));
-          return auditPageFixture(
-            id: query.containsKey('cursor') ? 'second-page' : 'event-one',
-            cursor: query.containsKey('cursor') ? null : 'next-page',
-          );
-        },
-        read: (_, id) async => {'activity': auditFixture(id: id)},
-      );
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.light,
-          home: AdminSystemActivityScreen(repository: repo),
-        ),
-      );
-      await tester.pumpAndSettle();
-      expect(queries.single, isEmpty);
-      expect(find.text('501 events · 17 alert events'), findsOneWidget);
-      expect(
-        find.textContaining('Existing history remains available'),
-        findsOneWidget,
-      );
-      await tester.tap(find.text('System Updates'));
-      await tester.pumpAndSettle();
-      expect(queries.last['category'], 'SYSTEM_UPDATE');
-      await showItem(tester, find.text('Next'));
-      await tester.tap(find.text('Next'));
-      await tester.pumpAndSettle();
-      expect(queries.last['cursor'], 'next-page');
-      expect(queries.last['category'], 'SYSTEM_UPDATE');
-      await showItem(tester, find.text('Account access updated'));
-      final state = tester.state<ScrollableState>(
-        find
-            .byWidgetPredicate(
-              (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
-            )
-            .last,
-      );
-      final before = state.position.pixels;
-      final calls = listCalls;
-      await tester.tap(find.text('Account access updated'));
-      await tester.pumpAndSettle();
-      expect(find.text('Audit Event'), findsOneWidget);
-      await tester.tap(find.byTooltip('Back to Activity'));
-      await tester.pumpAndSettle();
-      expect(find.text('Page 2'), findsOneWidget);
-      expect(state.position.pixels, closeTo(before, 0.01));
-      expect(listCalls, calls);
-      final selected = tester.widget<CivicFilterChip>(
-        find.widgetWithText(CivicFilterChip, 'System Updates'),
-      );
-      expect(selected.selected, true);
-    },
-  );
+  Future<void> openSheet(WidgetTester tester) async {
+    await tester.tap(find.byType(FilterCountButton));
+    await tester.pumpAndSettle();
+    expect(find.text('Filter activity'), findsOneWidget);
+  }
+
+  testWidgets('time choices send millisecond cutoffs and refresh rolls them', (
+    tester,
+  ) async {
+    var now = DateTime.parse('2026-11-01T02:34:56.123456Z');
+    final queries = await openList(tester, now: () => now);
+    expect(queries.single, isEmpty);
+    await openSheet(tester);
+    await tester.tap(option('24 hours'));
+    await tester.pumpAndSettle();
+    expect(queries.last, {'from': '2026-10-31T02:34:56.123Z'});
+    await tester.tap(find.text('Show 501 events'));
+    await tester.pumpAndSettle();
+    expect(find.text('Filter activity'), findsNothing);
+    now = now.add(const Duration(seconds: 12));
+    await tester
+        .widget<GhanaRefreshIndicator>(find.byType(GhanaRefreshIndicator))
+        .onRefresh();
+    await tester.pumpAndSettle();
+    expect(queries.last, {'from': '2026-10-31T02:35:08.123Z'});
+    // The chip names the range, and removing it clears the range.
+    await tester.tap(find.text('Last 24 hours'));
+    await tester.pumpAndSettle();
+    expect(queries.last, isEmpty);
+    expect(find.text('Last 24 hours'), findsNothing);
+  });
 
   testWidgets(
-    'composed filters and search reset the cursor and preserve submitted query',
+    'custom dates use the device clock and refuse a backwards range',
     (tester) async {
-      final queries = <Map<String, String>>[];
-      final repo = AdminActivityRepository(
-        owner: () => 'admin',
-        credential: () async => 'fixture',
-        list: (_, query) async {
-          queries.add(Map.of(query));
-          return auditPageFixture(cursor: 'next-page');
-        },
-      );
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.light,
-          home: AdminSystemActivityScreen(repository: repo),
-        ),
-      );
+      final queries = await openList(tester);
+      await openSheet(tester);
+      await tester.tap(option('Custom'));
       await tester.pumpAndSettle();
-      final header = tester.widget<SearchFilterHeader>(
-        find.byType(SearchFilterHeader).first,
-      );
-      header.onQueryChanged!('Recorded & name');
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Refine activity'));
-      await tester.pumpAndSettle();
-      final outcome = tester.widget<AppDropdownField<String>>(
-        find.byType(AppDropdownField<String>).last,
-      );
-      outcome.onChanged!('UNKNOWN');
-      await tester.pumpAndSettle();
-      expect(queries.last['outcome'], 'UNKNOWN');
-      expect(queries.last['q'], 'Recorded & name');
-      final action = find.widgetWithText(TextField, 'Action');
-      await tester.enterText(action, 'USER_UPDATED');
-      await tester.testTextInput.receiveAction(TextInputAction.done);
-      await tester.pumpAndSettle();
-      expect(queries.last['action'], 'USER_UPDATED');
-      expect(queries.last.containsKey('cursor'), false);
-      final count = queries.length;
-      tester
-          .widget<SearchFilterHeader>(find.byType(SearchFilterHeader).first)
-          .onQueryChanged!('a' * 201);
-      await tester.pumpAndSettle();
-      expect(queries.length, count);
+      final before = queries.length;
+      Future<void> pick(String field, String date) async {
+        await tester.tap(find.bySemanticsLabel(RegExp('^$field,')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byTooltip('Switch to input'));
+        await tester.pumpAndSettle();
+        await tester.enterText(
+          find.descendant(
+            of: find.byType(DatePickerDialog),
+            matching: find.byType(TextField),
+          ),
+          date,
+        );
+        await tester.tap(find.text('OK'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('OK'));
+        await tester.pumpAndSettle();
+      }
+
+      await pick('From', '05/04/2024');
       expect(
-        tester
-            .widget<SearchFilterHeader>(find.byType(SearchFilterHeader).first)
-            .query
-            .length,
-        201,
+        queries.last['from'],
+        DateTime(2024, 5, 4).toUtc().toIso8601String(),
       );
-      expect(find.textContaining('last valid search'), findsOneWidget);
-      await showItem(tester, find.text('Reset filters'));
-      await tester.tap(find.text('Reset filters'));
+      final valid = queries.length;
+      expect(valid, greaterThan(before));
+      await pick('Until', '05/02/2024');
+      expect(find.text('From must be before Until.'), findsOneWidget);
+      expect(queries.length, valid);
+      await pick('Until', '05/06/2024');
+      expect(find.text('From must be before Until.'), findsNothing);
+      expect(
+        queries.last['to'],
+        DateTime(2024, 5, 6).toUtc().toIso8601String(),
+      );
+      await tester.tap(find.text('Reset'));
       await tester.pumpAndSettle();
       expect(queries.last, isEmpty);
-      expect(find.textContaining('last valid search'), findsNothing);
     },
   );
 
   testWidgets(
-    'focused search opens real detail and keyboard Enter restores list focus',
+    'counts, load more, and Back keep the list where it was without a refetch',
     (tester) async {
-      final repo = AdminActivityRepository(
-        owner: () => 'admin',
-        credential: () async => 'fixture',
-        list: (_, _) async => auditPageFixture(),
-        read: (_, id) async => {'activity': auditFixture(id: id)},
-      );
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.light,
-          home: AdminSystemActivityScreen(repository: repo),
+      final queries = await openList(
+        tester,
+        size: const Size(390, 700),
+        page: (query) => auditPageFixture(
+          id: query.containsKey('cursor') ? 'second-page' : 'event-one',
+          cursor: query.containsKey('cursor') ? null : 'next-page',
         ),
       );
+      expect(find.text('501 events'), findsOneWidget);
+      expect(find.text('17 alerts'), findsOneWidget);
+      expect(find.text('Audit collection is off'), findsOneWidget);
+      expect(find.textContaining('Existing history stays'), findsNothing);
+      await tester.tap(option('Security'));
       await tester.pumpAndSettle();
-      await showItem(tester, find.text('Account access updated'));
-      final node = Focus.of(
-        tester.element(find.text('Account access updated')),
-      );
-      node.requestFocus();
-      await tester.pump();
-      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      expect(queries.last, {'category': 'SECURITY'});
+      await tester.tap(find.text('Load more events'));
       await tester.pumpAndSettle();
-      expect(find.text('Audit Event'), findsOneWidget);
-      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-      await tester.binding.handlePopRoute();
+      expect(queries.last, {'category': 'SECURITY', 'cursor': 'next-page'});
+      expect(find.byType(CompactRecordRow), findsNWidgets(2));
+      expect(find.text('Load more events'), findsNothing);
+      final calls = queries.length;
+      await tester.tap(find.byKey(const ValueKey('audit-event-second-page')));
       await tester.pumpAndSettle();
-      expect(find.text('Audit history'), findsOneWidget);
-      expect(node.hasFocus, true);
-      final header = tester.widget<SearchFilterHeader>(
-        find.byType(SearchFilterHeader).first,
-      );
-      final result = header.results('account').single;
-      result.onSelected!();
+      expect(find.text('Audit event'), findsOneWidget);
+      await tester.tap(find.byTooltip('Back to Activity'));
       await tester.pumpAndSettle();
-      expect(find.text('Audit Event'), findsOneWidget);
-    },
-  );
-
-  testWidgets(
-    'page refresh retains the rail/cards and failure never becomes confirmed empty',
-    (tester) async {
-      var calls = 0;
-      final pending = Completer<Map<String, dynamic>>();
-      final repo = AdminActivityRepository(
-        owner: () => 'admin',
-        credential: () async => 'fixture',
-        list: (_, _) =>
-            ++calls == 1 ? Future.value(auditPageFixture()) : pending.future,
-      );
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.dark,
-          home: AdminSystemActivityScreen(repository: repo),
-        ),
-      );
-      await tester.pumpAndSettle();
-      final rail = tester.element(find.byType(SearchFilterList));
-      final card = tester.element(find.text('Account access updated'));
-      final refresh = tester.widget<GhanaRefreshIndicator>(
-        find.byType(GhanaRefreshIndicator),
-      );
-      final running = refresh.onRefresh();
-      await tester.pump();
-      expect(tester.element(find.byType(SearchFilterList)), same(rail));
-      expect(tester.element(find.text('Account access updated')), same(card));
-      expect(find.text('501 events · 17 alert events'), findsOneWidget);
-      pending.completeError(
-        const ApiException(statusCode: 503, message: 'private'),
-      );
-      await running;
-      await tester.pumpAndSettle();
-      expect(find.text('Account access updated'), findsOneWidget);
-      expect(tester.element(find.text('Account access updated')), same(card));
-      expect(find.textContaining('last authorized snapshot'), findsOneWidget);
+      expect(find.byType(CompactRecordRow), findsNWidgets(2));
+      expect(queries.length, calls);
       expect(
-        find.text('No activity matches your search and filters.'),
-        findsNothing,
+        tester.widget<CivicFilterChip>(option('Security')).selected,
+        isTrue,
       );
     },
   );
+
+  testWidgets('a failed next page keeps the loaded events and can retry', (
+    tester,
+  ) async {
+    var fail = false;
+    await openList(
+      tester,
+      guard: () {
+        if (fail) throw const ApiException(statusCode: 503, message: 'x');
+      },
+      page: (query) => auditPageFixture(
+        id: query.containsKey('cursor') ? 'second-page' : 'event-one',
+        cursor: query.containsKey('cursor') ? null : 'next-page',
+      ),
+    );
+    fail = true;
+    await tester.tap(find.text('Load more events'));
+    await tester.pumpAndSettle();
+    expect(find.text('Could not load more events.'), findsOneWidget);
+    expect(find.byType(CompactRecordRow), findsOneWidget);
+    fail = false;
+    await tester.tap(find.text('Retry'));
+    await tester.pumpAndSettle();
+    expect(find.byType(CompactRecordRow), findsNWidgets(2));
+  });
+
+  testWidgets('sheet filters combine with search, count, and clear together', (
+    tester,
+  ) async {
+    final queries = await openList(
+      tester,
+      page: (_) => {
+        ...auditPageFixture(cursor: 'next-page'),
+        'activity': [
+          {...auditFixture(), 'actorId': 'usr-1'},
+        ],
+      },
+    );
+    tester
+        .widget<SearchFilterHeader>(find.byType(SearchFilterHeader))
+        .onQueryChanged!('Recorded & name');
+    await tester.pumpAndSettle();
+    await openSheet(tester);
+    Future<void> choose(String any, String value) async {
+      final field = find.byWidgetPredicate(
+        (w) => w is AppDropdownField<String> && w.hint == any,
+      );
+      await tester.ensureVisible(field);
+      tester.widget<AppDropdownField<String>>(field).onChanged!(value);
+      await tester.pumpAndSettle();
+    }
+
+    await choose('Any outcome', 'UNKNOWN');
+    await choose('Anyone', 'usr-1');
+    await choose('Any event', 'USER_UPDATED');
+    final target = find.widgetWithText(TextField, 'Exact record ID');
+    await tester.ensureVisible(target);
+    final typing = queries.length;
+    await tester.enterText(target, 'report-9');
+    await tester.pumpAndSettle();
+    expect(queries.length, typing, reason: 'not on every letter');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(queries.last, {
+      'q': 'Recorded & name',
+      'outcome': 'UNKNOWN',
+      'actorId': 'usr-1',
+      'action': 'USER_UPDATED',
+      'subjectId': 'report-9',
+    });
+    await tester.ensureVisible(find.text('Show 501 events'));
+    await tester.tap(find.text('Show 501 events'));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<FilterCountButton>(find.byType(FilterCountButton)).count,
+      4,
+    );
+    expect(find.text('Outcome: Unknown'), findsOneWidget);
+    expect(find.text('Actor: Recorded administrator'), findsOneWidget);
+    expect(find.text('Event: Account access updated'), findsOneWidget);
+    expect(find.text('Target: report-9'), findsOneWidget);
+    // A search past the server's limit is not sent.
+    final count = queries.length;
+    tester
+        .widget<SearchFilterHeader>(find.byType(SearchFilterHeader))
+        .onQueryChanged!('a' * 201);
+    await tester.pumpAndSettle();
+    expect(queries.length, count);
+    await tester.tap(find.text('Clear all'));
+    await tester.pumpAndSettle();
+    expect(queries.last, isEmpty);
+  });
+
+  testWidgets('no match offers Clear all; an empty history does not', (
+    tester,
+  ) async {
+    await openList(
+      tester,
+      page: (_) => {
+        ...auditPageFixture(total: 0),
+        'activity': <Object>[],
+        'alertCount': 0,
+      },
+    );
+    expect(find.text('No activity yet'), findsOneWidget);
+    expect(find.text('Clear all'), findsNothing);
+    expect(find.textContaining('alert'), findsNothing);
+    await tester.tap(option('Security'));
+    await tester.pumpAndSettle();
+    expect(find.text('No matching activity'), findsOneWidget);
+    await tester.tap(find.text('Clear all'));
+    await tester.pumpAndSettle();
+    expect(find.text('No activity yet'), findsOneWidget);
+  });
+
+  testWidgets('rows group by day and only say what the record holds', (
+    tester,
+  ) async {
+    final now = DateTime.now().toUtc();
+    final today = DateTime.utc(now.year, now.month, now.day);
+    await openList(
+      tester,
+      size: const Size(390, 1400),
+      page: (_) => {
+        ...auditPageFixture(),
+        'activity': [
+          {
+            ...auditFixture(id: 'a', outcome: 'DENIED'),
+            'severity': 'CRITICAL',
+            'createdAt': today.toIso8601String(),
+            'requiresFollowUp': true,
+          },
+          {
+            ...auditFixture(id: 'b', outcome: 'SUCCESS'),
+            'createdAt': today
+                .subtract(const Duration(hours: 2))
+                .toIso8601String(),
+            'actorName': null,
+            'region': null,
+            'assembly': null,
+          },
+          auditFixture(id: 'c'),
+        ],
+      },
+    );
+    List<String> tags(String id) => tester
+        .widgetList<CompactTag>(
+          find.descendant(
+            of: find.byKey(ValueKey('audit-event-$id')),
+            matching: find.byType(CompactTag),
+          ),
+        )
+        .map((tag) => tag.label)
+        .toList();
+    expect(find.text('TODAY'), findsOneWidget);
+    expect(find.text('YESTERDAY'), findsOneWidget);
+    expect(tags('a'), ['Critical', 'Denied', 'Follow-up']);
+    expect(tags('b'), ['Standard'], reason: 'success needs no tag');
+    expect(tags('c'), ['Standard', 'Outcome unknown']);
+    expect(find.textContaining('Not recorded'), findsNothing);
+    expect(find.textContaining('Recorded account update.'), findsNothing);
+  });
+
+  testWidgets('wide screens show the table, tabs and toolbar menus', (
+    tester,
+  ) async {
+    final queries = await openList(tester, size: const Size(1440, 900));
+    for (final column in ['EVENT', 'ACTOR', 'JURISDICTION', 'TIME']) {
+      expect(find.text(column), findsOneWidget);
+    }
+    expect(find.byType(CompactRecordRow), findsNothing);
+    await tester.tap(find.text('System updates'));
+    await tester.pumpAndSettle();
+    expect(queries.last['category'], 'SYSTEM_UPDATE');
+    await tester.tap(find.text('Severity'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Critical').last);
+    await tester.pumpAndSettle();
+    expect(queries.last, {'category': 'SYSTEM_UPDATE', 'severity': 'CRITICAL'});
+    await openSheet(tester);
+    expect(find.byType(Dialog), findsOneWidget);
+  });
+
+  testWidgets('health strip is for Super Admin only and can be retried', (
+    tester,
+  ) async {
+    final auth = MockAuthService();
+    await auth.selectRole(
+      AppRole.systemAdministrator,
+      adminTier: AdminTier.superAdmin,
+    );
+    addTearDown(
+      auth.clearUser,
+    );
+    var fail = true;
+    AdminSystemActivityDirectory health() =>
+        AdminSystemActivityDirectory.forTesting(
+          firebaseAvailable: () => true,
+          tokenProvider: () async => 'fixture',
+          activityFetcher: (_) async => [],
+          healthFetcher: (_) async => fail
+              ? throw const ApiException(statusCode: 503, message: 'x')
+              : {
+                  'apiOnline': true,
+                  'databaseOnline': true,
+                  'dbLatencyMs': 42,
+                  'uptimeSeconds': 367200,
+                  'checkedAt': '2026-10-28T10:23:45.000Z',
+                },
+          isSuperAdmin: () => true,
+        );
+    await openList(tester, health: health());
+    expect(find.text('Health check failed'), findsOneWidget);
+    fail = false;
+    await tester.tap(find.text('Retry'));
+    await tester.pumpAndSettle();
+    expect(find.text('Healthy'), findsOneWidget);
+    expect(find.text('42 ms'), findsOneWidget);
+    await auth.selectRole(
+      AppRole.systemAdministrator,
+      adminTier: AdminTier.admin,
+    );
+    await tester.pumpWidget(const SizedBox());
+    await openList(tester, health: health());
+    expect(find.text('Healthy'), findsNothing);
+    expect(find.text('Uptime'), findsNothing);
+  });
+
+  testWidgets('search opens detail and the keyboard returns to the same row', (
+    tester,
+  ) async {
+    await openList(tester);
+    final node = Focus.of(tester.element(find.text('Account access updated')));
+    node.requestFocus();
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(find.text('Audit event'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(node.hasFocus, true);
+    tester
+        .widget<SearchFilterHeader>(find.byType(SearchFilterHeader))
+        .results('account')
+        .single
+        .onSelected!();
+    await tester.pumpAndSettle();
+    expect(find.text('Audit event'), findsOneWidget);
+  });
+
+  testWidgets('a failed refresh keeps the last events and says so', (
+    tester,
+  ) async {
+    var fail = false;
+    await openList(
+      tester,
+      guard: () {
+        if (fail) throw const ApiException(statusCode: 503, message: 'private');
+      },
+    );
+    final row = tester.element(find.text('Account access updated'));
+    fail = true;
+    await tester
+        .widget<GhanaRefreshIndicator>(find.byType(GhanaRefreshIndicator))
+        .onRefresh();
+    await tester.pumpAndSettle();
+    expect(tester.element(find.text('Account access updated')), same(row));
+    expect(
+      find.text('Could not refresh. Showing the last loaded events.'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('private'), findsNothing);
+  });
 
   testWidgets(
     'direct detail Back replaces the entry and repeated Back creates no detail loop',
@@ -536,7 +507,7 @@ void main() {
       expect(find.byType(AdminActivityDetailScreen), findsNothing);
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
-      expect(find.text('Audit Event'), findsNothing);
+      expect(find.text('Audit event'), findsNothing);
       final parsed = AdminActivityDetailScreen.fromSettings(
         const RouteSettings(
           name: '/admin/activity-detail?eventId=event-one&tier=superAdmin',
@@ -600,83 +571,106 @@ void main() {
     },
   );
 
-  for (final missingHistory in [false, true]) {
+  for (final missing in [false, true]) {
     testWidgets(
-      'detail separates actor identity from event locality missing=$missingHistory',
+      'detail keeps who and where apart, and full IDs missing=$missing',
       (tester) async {
-        final repo = AdminActivityRepository(
-          owner: () => 'super-admin',
-          credential: () async => 'fixture',
-          read: (_, _) async => {
-            'activity': {
-              ...auditFixture(),
-              if (missingHistory) ...{
-                'actorName': null,
-                'actorPublicId': null,
-                'actorRole': null,
-                'region': null,
-                'assembly': null,
-              },
-            },
-          },
-        );
+        tester.view.physicalSize = const Size(390, 2000);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        final id = 'x' * 36;
         await tester.pumpWidget(
           MaterialApp(
             theme: AppTheme.light,
-            home: AdminActivityDetailScreen(id: 'event-one', repository: repo),
+            home: AdminActivityDetailScreen(
+              id: 'event-one',
+              repository: AdminActivityRepository(
+                owner: () => 'admin',
+                credential: () async => 'fixture',
+                read: (_, _) async => {
+                  'activity': {
+                    ...auditFixture(),
+                    'subjectId': id,
+                    if (missing) ...{
+                      'actorName': null,
+                      'actorPublicId': null,
+                      'actorRole': null,
+                      'region': null,
+                      'assembly': null,
+                    },
+                  },
+                },
+              ),
+            ),
           ),
         );
         await tester.pumpAndSettle();
-        final actor = find.byWidgetPredicate(
-          (widget) => widget is FormSectionCard && widget.title == 'Actor',
+        Finder card(String title) => find.byWidgetPredicate(
+          (w) => w is CompactFacts && w.title == title,
         );
-        expect(actor, findsOneWidget);
-        expect(
-          find.descendant(of: actor, matching: find.text('Assembly')),
-          findsNothing,
-        );
-        expect(
-          find.descendant(of: actor, matching: find.text('Region')),
-          findsNothing,
-        );
-        if (missingHistory) {
-          expect(
-            find.descendant(of: actor, matching: find.text('Not recorded')),
-            findsNWidgets(3),
-          );
+        Finder inside(String title, String text) =>
+            find.descendant(of: card(title), matching: find.text(text));
+        expect(inside('Actor', 'Assembly'), findsNothing);
+        if (missing) {
+          expect(inside('Actor', 'None recorded'), findsOneWidget);
+          expect(inside('Where', 'None recorded'), findsOneWidget);
         } else {
-          expect(
-            find.descendant(
-              of: actor,
-              matching: find.text('Recorded administrator'),
-            ),
-            findsOneWidget,
-          );
-          expect(
-            find.descendant(of: actor, matching: find.text('CV-ADMIN-42')),
-            findsOneWidget,
-          );
+          expect(inside('Actor', 'Recorded administrator'), findsOneWidget);
+          expect(inside('Actor', 'CV-ADMIN-42'), findsOneWidget);
+          expect(inside('Where', 'Greater Accra'), findsOneWidget);
         }
-        final jurisdiction = find.byWidgetPredicate(
-          (widget) =>
-              widget is FormSectionCard && widget.title == 'Event jurisdiction',
-        );
-        await showItem(tester, jurisdiction);
-        expect(
-          find.descendant(
-            of: jurisdiction,
-            matching: find.text(missingHistory ? 'Not recorded' : 'Ga Central'),
-          ),
-          missingHistory ? findsNWidgets(2) : findsOneWidget,
-        );
-        expect(
-          find.text(
-            'This is the locality recorded for the event, not the actor’s own locality.',
-          ),
-          findsOneWidget,
-        );
+        // Never shortened: an auditor copies these.
+        expect(inside('Target', id), findsOneWidget);
+        expect(inside('Record', 'USER_UPDATED'), findsOneWidget);
+        expect(inside('Record', '2026-10-28 10:23:45'), findsOneWidget);
+        expect(find.text('This event opened an alert'), findsNothing);
+        // Closed on phones, and a removed team is part of the record.
+        expect(find.text('Previous observed role'), findsNothing);
+        await tester.tap(find.textContaining('Recorded context'));
+        await tester.pumpAndSettle();
+        expect(find.text('None'), findsOneWidget);
+        expect(find.text('secret-password'), findsNothing);
       },
     );
+  }
+
+  for (final width in [390.0, 1200.0]) {
+    testWidgets('an event that opened an alert leads to its review at $width', (
+      tester,
+    ) async {
+      tester.view.physicalSize = Size(width, 1600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: AdminActivityDetailScreen(
+            id: 'event-one',
+            repository: AdminActivityRepository(
+              owner: () => 'admin',
+              credential: () async => 'fixture',
+              read: (_, _) async => {
+                'activity': {...auditFixture(), 'requiresFollowUp': true},
+              },
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.text(
+          width < 760 ? 'This event opened an alert' : 'Review alert follow-up',
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(
+        tester
+            .widget<AdminAlertReviewScreen>(find.byType(AdminAlertReviewScreen))
+            .id,
+        'event-one',
+      );
+    });
   }
 
   testWidgets(
@@ -741,17 +735,15 @@ void main() {
             );
             await tester.pumpAndSettle();
             expect(tester.takeException(), isNull);
-            await showItem(
-              tester,
-              find.textContaining('The outcome was not established'),
-            );
-            expect(tester.takeException(), isNull);
-            await showItem(tester, find.text('Recorded context'));
+            for (var i = 0; i < 4; i++) {
+              await tester.drag(find.byType(ListView), const Offset(0, -4000));
+              await tester.pumpAndSettle();
+            }
+            if (width < 760) {
+              await tester.tap(find.textContaining('Recorded context'));
+              await tester.pumpAndSettle();
+            }
             expect(find.text('secret-password'), findsNothing);
-            await showItem(
-              tester,
-              find.textContaining('Earlier values reflect'),
-            );
             expect(tester.takeException(), isNull);
           },
         );
@@ -772,7 +764,7 @@ void main() {
           owner: () => 'admin',
           credential: () async => 'fixture',
           list: (_, _) async => {
-            ...auditPageFixture(),
+            ...auditPageFixture(cursor: 'next-page'),
             'activity': [
               {
                 ...auditFixture(),
@@ -801,36 +793,9 @@ void main() {
           find.textContaining('Long account activity title'),
         );
         expect(tester.takeException(), isNull);
-        await showItem(tester, find.text('Next'));
+        await showItem(tester, find.text('Load more events'));
         expect(tester.takeException(), isNull);
       });
     }
-  }
-
-  for (final (width, sameRow) in [(390.0, false), (1200.0, true)]) {
-    testWidgets('detail fields use columns only when wide ($width)', (
-      tester,
-    ) async {
-      tester.view.physicalSize = Size(width, 1600);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
-      final repo = AdminActivityRepository(
-        owner: () => 'admin',
-        credential: () async => 'fixture',
-        read: (_, _) async => {'activity': auditFixture()},
-      );
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.light,
-          home: AdminActivityDetailScreen(id: 'event-one', repository: repo),
-        ),
-      );
-      await tester.pumpAndSettle();
-      final first = tester.getTopLeft(find.text('Event ID'));
-      final second = tester.getTopLeft(find.text('Action'));
-      expect(first.dy == second.dy, sameRow);
-      expect(tester.takeException(), isNull);
-    });
   }
 }

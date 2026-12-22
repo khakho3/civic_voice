@@ -128,9 +128,14 @@ void main() {
             .controller;
         expect(controller.isLoading, true);
         expect(activityStars(), findsNothing);
-        expect(find.byType(GhanaLoadingIndicator), findsOneWidget);
+        // Collapsed to nothing while the pull shows its own progress.
+        final collapsed = find.byType(
+          GhanaLoadingIndicator,
+          skipOffstage: false,
+        );
+        expect(collapsed, findsOneWidget);
         expect(find.text('Loading activity'), findsNothing);
-        expect(tester.getSize(find.byType(GhanaLoadingIndicator)).height, 0);
+        expect(tester.getSize(collapsed).height, 0);
         expect(activityProgressBars(), findsOneWidget);
         expect(
           tester.getTopLeft(activityProgressBars()).dy,
@@ -245,7 +250,7 @@ void main() {
         );
         await tester.pumpAndSettle();
         await tester.tap(
-          find.widgetWithText(CivicFilterChip, 'System Updates'),
+          find.widgetWithText(CivicFilterChip, 'Security'),
         );
         await tester.pumpAndSettle();
         expect(calls, 2);
@@ -253,13 +258,13 @@ void main() {
         expect(activityProgressBars(), findsNothing);
         expect(find.text('Loading activity'), findsOneWidget);
         // A different query must not claim the previous query's count or cards.
-        expect(find.text('Audit history'), findsNothing);
+        expect(find.text('501 events'), findsNothing);
         expect(find.text('Account access updated'), findsNothing);
         pending.completeError(
           const ApiException(statusCode: 503, message: 'fixture outage'),
         );
         await tester.pumpAndSettle();
-        expect(find.text('Activity could not be verified.'), findsOneWidget);
+        expect(find.text('Cannot reach CivicVoice'), findsOneWidget);
         pending = Completer<Map<String, dynamic>>();
         await tester.tap(find.text('Retry'));
         await tester.pumpAndSettle();
@@ -269,7 +274,7 @@ void main() {
         expect(find.text('Loading activity'), findsOneWidget);
         pending.complete(auditPageFixture());
         await tester.pumpAndSettle();
-        expect(find.text('Audit history'), findsOneWidget);
+        expect(find.text('501 events'), findsOneWidget);
         expect(tester.takeException(), isNull);
       },
     );

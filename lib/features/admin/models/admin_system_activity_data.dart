@@ -5,51 +5,27 @@ import '../../../models/assembly.dart';
 import '../../../models/ghana_assemblies_data.dart';
 import '../../../models/region.dart';
 
-/// Filter chips above the activity feed — [all]'s the default, the other
-/// two split by [ActivityItem.category].
-enum ActivityFilter {
-  all('All Events'),
-  systemUpdates('System Updates'),
-  userModifications('User Modifications');
-
-  const ActivityFilter(this.label);
-
-  final String label;
-
-  bool matches(ActivityItem item) => switch (this) {
-    ActivityFilter.all => true,
-    ActivityFilter.systemUpdates =>
-      item.category == ActivityCategory.systemUpdate,
-    ActivityFilter.userModifications =>
-      item.category == ActivityCategory.userModification,
-  };
-}
-
-/// Which [ActivityFilter] chip (other than [ActivityFilter.all]) an event
-/// belongs to — distinct from [ActivitySeverity] (how urgent it is) and the
+/// The kind of event — distinct from [ActivitySeverity] (how urgent it is) and the
 /// free-text [ActivityItem.tag] (a more specific descriptive label, e.g.
 /// "Security"/"Infrastructure").
 enum ActivityCategory { systemUpdate, userModification }
 
 /// The time window selected in the activity feed.
 enum ActivityTimeRange {
-  allTime('All Time', null),
-  last24Hours('Last 24 Hours', Duration(hours: 24)),
-  last7Days('Last 7 Days', Duration(days: 7)),
-  last30Days('Last 30 Days', Duration(days: 30));
+  allTime('All time', null),
+  last24Hours('24 hours', Duration(hours: 24)),
+  last7Days('7 days', Duration(days: 7)),
+  last30Days('30 days', Duration(days: 30));
 
   const ActivityTimeRange(this.label, this.window);
 
   final String label;
 
+  /// The words on an applied-filter chip, e.g. "Last 7 days".
+  String get appliedLabel => window == null ? label : 'Last $label';
+
   /// Null for [allTime] — nothing is excluded by age.
   final Duration? window;
-
-  bool includes(DateTime timestamp) {
-    final window = this.window;
-    if (window == null) return true;
-    return DateTime.now().difference(timestamp) <= window;
-  }
 }
 
 /// How urgent an event is — also drives its icon and tint, the same
@@ -95,9 +71,8 @@ class ActivityItem {
   final ActivityCategory category;
 
   /// A more specific descriptive label than [category] — e.g. "Security",
-  /// "Infrastructure", "Maintenance", "Access Management". Not filtered on
-  /// (only [category] drives the [ActivityFilter] chips); purely
-  /// informational, matching the approved frame's second tag pill.
+  /// "Infrastructure", "Maintenance", "Access Management". Informational
+  /// only.
   final String tag;
 
   /// Null for platform-wide events (a policy update, a scheduled backup —
@@ -109,21 +84,6 @@ class ActivityItem {
   /// value represents (those stay Super Admin-only, same as the health
   /// stats above the feed).
   final Assembly? assembly;
-
-  bool matchesTimeRange(ActivityTimeRange range) => range.includes(timestamp);
-
-  /// Case-insensitive match against title/description/tag — the same
-  /// fields civic_voice_api's own GET /api/admin/activity?q= searches
-  /// server-side. Client-side here since the feed is already fully
-  /// loaded (a bounded 500-record snapshot) by the time this runs, same
-  /// as [matches]/[matchesTimeRange]'s existing client-side filtering.
-  bool matchesQuery(String query) {
-    final normalized = query.trim().toLowerCase();
-    if (normalized.isEmpty) return true;
-    return title.toLowerCase().contains(normalized) ||
-        description.toLowerCase().contains(normalized) ||
-        tag.toLowerCase().contains(normalized);
-  }
 
   factory ActivityItem.fromApi(Map<String, dynamic> json) {
     final regionName = json['region'] as String?;
