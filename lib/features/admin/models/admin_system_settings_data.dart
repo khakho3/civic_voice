@@ -54,7 +54,27 @@ class SystemSettingsData {
     this.reportsPausedMessage = '',
     this.minAppVersionSupported = false,
     this.minAppVersion = '',
+    this.announcementSupported = false,
+    this.announcementMessage = '',
+    this.sendAnnouncementPush = false,
   });
+
+  /// Max length of [announcementMessage], matching civic_voice_api.
+  static const announcementMessageMax = 280;
+
+  /// True when the API's settings response carries `announcementMessage`.
+  final bool announcementSupported;
+
+  /// Shown to everyone as a banner they can close. Empty means none.
+  final String announcementMessage;
+
+  /// Draft only: also send a new or changed announcement to every phone.
+  /// Never read from the API, so a saved draft always comes back false.
+  final bool sendAnnouncementPush;
+
+  /// True when [announcementMessage] differs from [original]'s.
+  bool announcementChangedFrom(SystemSettingsData original) =>
+      announcementMessage.trim() != original.announcementMessage.trim();
 
   /// Limits on a planned window, matching civic_voice_api.
   static const maintenanceWindowLeadMaxDays = 90;
@@ -187,6 +207,13 @@ class SystemSettingsData {
             (pausedMessage != null && pausedMessage is! String))) {
       throw const FormatException('Report pause settings are invalid');
     }
+    final announcementSupported = json.containsKey('announcementMessage');
+    final announcementMessage = json['announcementMessage'];
+    if (announcementSupported &&
+        announcementMessage != null &&
+        announcementMessage is! String) {
+      throw const FormatException('Announcement is invalid');
+    }
     final versionSupported = json.containsKey('minAppVersion');
     final minVersion = json['minAppVersion'];
     if (versionSupported && minVersion != null && minVersion is! String) {
@@ -218,6 +245,10 @@ class SystemSettingsData {
           : '',
       minAppVersionSupported: versionSupported,
       minAppVersion: versionSupported && minVersion is String ? minVersion : '',
+      announcementSupported: announcementSupported,
+      announcementMessage: announcementMessage is String
+          ? announcementMessage
+          : '',
       sessionTimeout: sessionTimeout,
       auditLogging: auditLogging,
       publicStatusPage: false,
@@ -238,6 +269,8 @@ class SystemSettingsData {
     bool? reportsPaused,
     String? reportsPausedMessage,
     String? minAppVersion,
+    String? announcementMessage,
+    bool? sendAnnouncementPush,
   }) {
     return SystemSettingsData(
       maintenanceMode: maintenanceMode ?? this.maintenanceMode,
@@ -260,6 +293,9 @@ class SystemSettingsData {
       reportsPausedMessage: reportsPausedMessage ?? this.reportsPausedMessage,
       minAppVersionSupported: minAppVersionSupported,
       minAppVersion: minAppVersion ?? this.minAppVersion,
+      announcementSupported: announcementSupported,
+      announcementMessage: announcementMessage ?? this.announcementMessage,
+      sendAnnouncementPush: sendAnnouncementPush ?? this.sendAnnouncementPush,
     );
   }
 
@@ -279,7 +315,10 @@ class SystemSettingsData {
       other.reportsPaused == reportsPaused &&
       other.reportsPausedMessage == reportsPausedMessage &&
       other.minAppVersionSupported == minAppVersionSupported &&
-      other.minAppVersion == minAppVersion;
+      other.minAppVersion == minAppVersion &&
+      other.announcementSupported == announcementSupported &&
+      other.announcementMessage == announcementMessage &&
+      other.sendAnnouncementPush == sendAnnouncementPush;
 
   @override
   int get hashCode => Object.hash(
@@ -298,6 +337,9 @@ class SystemSettingsData {
     reportsPausedMessage,
     minAppVersionSupported,
     minAppVersion,
+    announcementSupported,
+    announcementMessage,
+    sendAnnouncementPush,
   );
 }
 
