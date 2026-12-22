@@ -272,6 +272,19 @@ class ApiClient {
     return date;
   }
 
+  /// Signs the account out on every other device. Returns a fresh custom
+  /// token so this device can sign straight back in, or null if the API
+  /// could not issue one.
+  Future<String?> signOutOtherDevices({required String idToken}) async {
+    final result = await _post(
+      '/api/auth/sign-out-other-devices',
+      const <String, dynamic>{},
+      idToken: idToken,
+    );
+    final token = result['customToken'];
+    return token is String && token.isNotEmpty ? token : null;
+  }
+
   /// Cancels a pending account deletion.
   Future<void> cancelAccountDeletion({required String idToken}) async {
     _decode(
