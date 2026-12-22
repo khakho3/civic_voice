@@ -52,6 +52,8 @@ dependencies:
   firebase_messaging: ^16.1.2
   custom_refresh_indicator: ^4.0.1
   local_auth: ^3.0.2
+  local_auth_android: ^2.0.9
+  local_auth_darwin: ^2.0.3
   native_exif: ^0.8.0
   smart_auth: ^4.0.1
   firebase_app_check: ^0.4.9

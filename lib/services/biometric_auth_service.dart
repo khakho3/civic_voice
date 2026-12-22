@@ -1,4 +1,7 @@
+import 'package:flutter/foundation.dart';
 import 'package:local_auth/local_auth.dart';
+import 'package:local_auth_android/local_auth_android.dart';
+import 'package:local_auth_darwin/local_auth_darwin.dart';
 
 /// Drives both the Settings toggle (never offered as if it works when it
 /// can't) and the lock screen's defensive re-check on every load.
@@ -53,8 +56,30 @@ class BiometricAuthService {
 
   final LocalAuthentication _localAuth = LocalAuthentication();
 
-  static const String _localizedReason =
-      "Verify it's you to continue using CivicVoice.";
+  /// The system prompt is kept as short as WhatsApp's: one title, one
+  /// short line, Cancel. local_auth asserts the reason is non-empty, so
+  /// Android shows it as the description line under the title.
+  static const String promptTitle = 'Unlock CivicVoice';
+  static const String androidReason = 'Confirm it\'s you';
+  static const String cancelLabel = 'Cancel';
+
+  /// iOS shows this only for Touch ID (Face ID shows no text). Android
+  /// shows it as the description.
+  static String get localizedReason =>
+      defaultTargetPlatform == TargetPlatform.android
+      ? androidReason
+      : promptTitle;
+
+  /// Title on Android, no subtitle (an empty hint hides the line), short
+  /// Cancel. On iOS an empty fallback title hides "Enter Password".
+  static const List<AuthMessages> authMessages = <AuthMessages>[
+    AndroidAuthMessages(
+      signInTitle: promptTitle,
+      signInHint: '',
+      cancelButton: cancelLabel,
+    ),
+    IOSAuthMessages(cancelButton: cancelLabel, localizedFallbackTitle: ''),
+  ];
 
   /// Never throws — any plugin/channel failure (including the
   /// MissingPluginException a plain widget test raises) collapses to
@@ -80,8 +105,11 @@ class BiometricAuthService {
   Future<BiometricAuthResult> authenticate() async {
     try {
       final didAuthenticate = await _localAuth.authenticate(
-        localizedReason: _localizedReason,
+        localizedReason: localizedReason,
+        authMessages: authMessages,
         biometricOnly: true,
+        // No extra "Confirm" tap after face unlock on Android.
+        sensitiveTransaction: false,
       );
       return didAuthenticate
           ? const BiometricAuthResult.success()
