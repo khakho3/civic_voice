@@ -306,12 +306,7 @@ class _HowItWorks extends StatelessWidget {
       final copy = Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            title,
-            style: theme.textTheme.titleSmall?.copyWith(
-              fontWeight: AppFontWeight.semiBold,
-            ),
-          ),
+          Text(title, style: theme.textTheme.titleMedium),
           const SizedBox(height: 2),
           Text(text, style: theme.textTheme.bodySmall?.copyWith(color: muted)),
         ],
