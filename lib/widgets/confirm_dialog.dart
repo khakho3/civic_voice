@@ -109,7 +109,7 @@ class _ConfirmDialogState extends State<_ConfirmDialog> {
     return AlertDialog(
       icon: icon == null
           ? null
-          : _ConfirmIcon(icon: icon!, destructive: destructive),
+          : _ConfirmIcon(icon: icon, destructive: destructive),
       title: Text(title),
       content: word == null
           ? Text(message)

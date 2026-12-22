@@ -5,7 +5,6 @@ import '../../../widgets/quick_actions.dart';
 import '../../../widgets/recent_activity_card.dart';
 import '../../../widgets/stat_cell.dart';
 
-import '../../../utils/civic_date.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../widgets/app_state_message.dart';
 import '../services/admin_read_failure.dart';
@@ -511,11 +510,9 @@ class _DashboardCard extends StatelessWidget {
     super.key,
     required this.child,
     this.padding = const EdgeInsets.all(AppSpacing.md),
-    this.onTap,
   });
   final Widget child;
   final EdgeInsets padding;
-  final VoidCallback? onTap;
   @override
   Widget build(BuildContext context) => Material(
     color: Theme.of(context).colorScheme.surface,
@@ -524,10 +521,7 @@ class _DashboardCard extends StatelessWidget {
       side: BorderSide(color: AppSemanticColors.of(context).glassBorder),
     ),
     clipBehavior: Clip.antiAlias,
-    child: InkWell(
-      onTap: onTap,
-      child: Padding(padding: padding, child: child),
-    ),
+    child: Padding(padding: padding, child: child),
   );
 }
 

@@ -40,7 +40,6 @@ class ProfileActionRow extends StatelessWidget {
     final colorScheme = Theme.of(context).colorScheme;
     final semantic = AppSemanticColors.of(context);
     final ink = destructive ? semantic.errorText : null;
-    final iconColor = ink ?? colorScheme.onSurfaceVariant;
 
     final row = ConstrainedBox(
       constraints: const BoxConstraints(minHeight: ProfileRowMetrics.minHeight),
