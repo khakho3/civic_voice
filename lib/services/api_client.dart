@@ -1103,6 +1103,17 @@ class ApiClient {
     return result['user'] as Map<String, dynamic>;
   }
 
+  /// Resend link (API #31): a new single-use set-password link by SMS for a
+  /// staff account. The old link stops working; the send is audited.
+  Future<Map<String, dynamic>> sendPasswordLink(
+    String userId, {
+    required String idToken,
+  }) => _post(
+    '/api/admin/users/$userId/password-link',
+    const {},
+    idToken: idToken,
+  );
+
   Future<void> deleteUser(String userId, {required String idToken}) async {
     _decode(
       await _bounded(

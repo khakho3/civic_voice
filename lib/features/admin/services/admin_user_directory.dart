@@ -47,7 +47,8 @@ class AdminUserDirectory {
   @visibleForTesting
   Future<String?> Function()? tokenProviderForTesting;
   @visibleForTesting
-  Future<List<Map<String, dynamic>>> Function(String token)? listUsersForTesting;
+  Future<List<Map<String, dynamic>>> Function(String token)?
+  listUsersForTesting;
   @visibleForTesting
   Future<Map<String, dynamic>> Function(
     String userId,
@@ -57,8 +58,12 @@ class AdminUserDirectory {
   updateUserForTesting;
   @visibleForTesting
   Future<void> Function(String userId, String token)? deleteUserForTesting;
+  @visibleForTesting
+  Future<Map<String, dynamic>> Function(String userId, String token)?
+  sendPasswordLinkForTesting;
 
-  bool get canRefresh => firebaseAvailableForTesting ?? Firebase.apps.isNotEmpty;
+  bool get canRefresh =>
+      firebaseAvailableForTesting ?? Firebase.apps.isNotEmpty;
 
   /// A caller that starts an async operation can retain this value and reject
   /// its result when the signed-in session has since been cleared.
@@ -152,7 +157,8 @@ class AdminUserDirectory {
 
   Future<AdminUserItem?> reloadUser(String apiId) async {
     final generation = _sessionGeneration;
-    if (!canRefresh) throw StateError('User data is unavailable without Firebase');
+    if (!canRefresh)
+      throw StateError('User data is unavailable without Firebase');
     final token = await _idToken();
     if (!isSessionGenerationCurrent(generation) || token == null) {
       throw StateError('A signed-in Admin is required');
@@ -185,11 +191,7 @@ class AdminUserDirectory {
         'region': user.region?.name,
         'assembly': user.assembly?.name,
       };
-      final response = await _updateUser(
-        user.apiRecordId,
-        token,
-        fields,
-      );
+      final response = await _updateUser(user.apiRecordId, token, fields);
       _requireCurrentMutation(operation);
       if (response['id'] != user.apiRecordId) {
         throw StateError('User update returned a different account');
@@ -200,6 +202,26 @@ class AdminUserDirectory {
       );
     } finally {
       _finishMutation(operation);
+    }
+  }
+
+  /// Resend link: asks the API to send [user] a new set-password link by SMS.
+  /// Staff accounts only, never your own; the API checks jurisdiction too.
+  Future<void> sendPasswordLink(AdminUserItem user) async {
+    _requireOtherAccount(user);
+    if (!canRefresh) {
+      throw StateError('Set-password links are unavailable without Firebase');
+    }
+    final token = await _idToken();
+    if (token == null) throw StateError('A signed-in Admin is required');
+    final result =
+        await (sendPasswordLinkForTesting?.call(user.apiRecordId, token) ??
+            ApiClient.instance.sendPasswordLink(
+              user.apiRecordId,
+              idToken: token,
+            ));
+    if (result['sent'] != true) {
+      throw StateError('The API did not confirm the link was sent');
     }
   }
 
@@ -397,7 +419,6 @@ class AdminUserDirectory {
     }
     return earliest;
   }
-
 }
 
 class _UserMutationOperation {
