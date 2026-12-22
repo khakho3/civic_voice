@@ -434,6 +434,9 @@ Lists of records (activity, alerts, routing) use `lib/widgets/compact_records.da
 - `CompactGroup` with `CompactRecordRow`: one record is one row with a one-line title, one line of meta and short tags. The recorded sentence stays on the detail page. A missing value is left out.
 - `CompactFacts`: label left, value right, on detail pages. IDs are never shortened, so they can be copied. A card with nothing to show keeps its heading with "None recorded".
 - `FilterCountButton`, `AppliedFilterChip`, `UnderlineTabs` and `ToolbarMenu`: a filter sheet on phones, a toolbar on wide screens, and removable chips for what is applied.
+- `ListDetailLayout` (`lib/widgets/list_detail_layout.dart`): from 960px of content the list sits beside the picked record and the first record opens by itself. Unsaved notes and choices are kept per record.
+- `CompactAlertCard`: a failed or conflicting save replaces the editor with what happened and one way forward. Only a real 409 says someone else changed the record.
+- `showConfirmDialog(changes:, quote:)`: a From and To box and the typed reason, above what the action does.
 - `CompactInfo`: longer explanations sit under the info icon beside the heading. Errors, warnings and what an action does stay visible.
 
 ## Naming Conventions

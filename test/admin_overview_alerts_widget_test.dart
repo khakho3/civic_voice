@@ -245,6 +245,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(calls, 1);
       expect(find.text('Acknowledged'), findsOneWidget);
+      expect(find.text('Alert acknowledged'), findsOneWidget);
       expect(find.text('Acknowledge'), findsNothing);
       expect(
         tester.widget<TextField>(find.byType(TextField)).controller!.text,
@@ -307,16 +308,8 @@ void main() {
         find.textContaining('The change could not be confirmed'),
         findsOneWidget,
       );
-      expect(
-        tester
-            .widget<FilledButton>(find.widgetWithText(FilledButton, 'Resolve'))
-            .onPressed,
-        isNull,
-      );
-      expect(
-        tester.widget<TextField>(find.byType(TextField)).controller!.text,
-        isNotEmpty,
-      );
+      expect(find.byType(TextField), findsNothing);
+      expect(find.text('Resolve'), findsNothing);
       await tester.scrollUntilVisible(
         find.text('Reload alert'),
         150,
@@ -330,6 +323,10 @@ void main() {
       await tester.tap(find.text('Reload alert'));
       await tester.pumpAndSettle();
       expect(resource.uncertain, isFalse);
+      expect(
+        tester.widget<TextField>(find.byType(TextField)).controller!.text,
+        'Investigated and corrected configuration.',
+      );
     },
   );
   testWidgets(
@@ -470,7 +467,7 @@ void main() {
           findsOneWidget,
         );
         expect(find.text('Recorded follow-up'), findsOneWidget);
-        expect(find.text('Showing the latest 1 of 30.'), findsOneWidget);
+        expect(find.text('Latest 1 of 30'), findsOneWidget);
         expect(find.text('Acknowledged · Test Admin'), findsOneWidget);
         expect(find.text('CV-ADMIN-1'), findsOneWidget);
         await tester.tap(find.text('View original audit event'));

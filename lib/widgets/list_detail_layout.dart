@@ -33,24 +33,3 @@ class ListDetailLayout extends StatelessWidget {
     ],
   );
 }
-
-/// What the detail side says before a record is picked.
-class ListDetailPlaceholder extends StatelessWidget {
-  const ListDetailPlaceholder(this.message, {super.key});
-
-  final String message;
-
-  @override
-  Widget build(BuildContext context) => Center(
-    child: Padding(
-      padding: const EdgeInsets.all(AppSpacing.lg),
-      child: Text(
-        message,
-        textAlign: TextAlign.center,
-        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-          color: Theme.of(context).colorScheme.onSurfaceVariant,
-        ),
-      ),
-    ),
-  );
-}

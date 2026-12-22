@@ -13,7 +13,6 @@ import '../../../widgets/civic_filter_chip.dart';
 import '../../../widgets/compact_records.dart';
 import '../../../widgets/confirm_dialog.dart';
 import '../../../widgets/focused_search.dart';
-import '../../../widgets/info_button.dart';
 import '../../../widgets/list_detail_layout.dart';
 import '../../../widgets/search_filter_list.dart';
 import '../../../widgets/wide_split_layout.dart';
@@ -240,39 +239,32 @@ class _AdminAlertsScreenState extends State<AdminAlertsScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: const Text('Alerts'),
-      actions: const [
-        InfoButton(
-          title: 'Alerts',
-          message:
-              'Active shows open and acknowledged alerts. Resolving an alert leaves the original event and report unchanged.',
-        ),
-        SizedBox(width: AppSpacing.sm),
-      ],
-    ),
+    appBar: AppBar(title: const Text('Alerts')),
     body: LayoutBuilder(
       builder: (context, constraints) {
         final wide = constraints.maxWidth >= ListDetailLayout.breakpoint;
-        final list = AnimatedBuilder(
+        return AnimatedBuilder(
           animation: _source,
-          builder: (context, _) => _list(context, wide),
-        );
-        if (!wide) return list;
-        final id = _selected;
-        return ListDetailLayout(
-          listWidth: 440,
-          list: list,
-          detail: id == null
-              ? const ListDetailPlaceholder('Pick an alert to review it.')
-              : AdminAlertReview(
-                  key: ValueKey('alert-pane-$id'),
-                  id: id,
-                  resourceFactory: widget.detailFactory,
-                  drafts: _drafts,
-                  busy: _reviewBusy,
-                  onSaved: _refresh,
-                ),
+          builder: (context, _) {
+            if (!wide || _source.owner() == null) return _list(context, wide);
+            // The first alert opens by itself, then stays put when a save or
+            // a filter changes the rows.
+            final id = _selected ??= _source.data?.alerts.firstOrNull?.id;
+            return ListDetailLayout(
+              listWidth: 440,
+              list: _list(context, wide),
+              detail: id == null
+                  ? const SizedBox.shrink()
+                  : AdminAlertReview(
+                      key: ValueKey('alert-pane-$id'),
+                      id: id,
+                      resourceFactory: widget.detailFactory,
+                      drafts: _drafts,
+                      busy: _reviewBusy,
+                      onSaved: _refresh,
+                    ),
+            );
+          },
         );
       },
     ),
@@ -380,10 +372,9 @@ class _AdminAlertsScreenState extends State<AdminAlertsScreen> {
             if (page != null && alerts.isEmpty)
               AppStateMessage(
                 icon: AppIcons.noFilterMatch,
-                title: 'No matching alerts',
-                message: _query.isEmpty
-                    ? 'Nothing here right now.'
-                    : 'Try another search.',
+                title: _query.isEmpty && _state == 'ACTIVE'
+                    ? 'No active alerts'
+                    : 'No matching alerts',
               ),
             ConstrainedBox(
               key: _resultsKey,
@@ -403,7 +394,7 @@ class _AdminAlertsScreenState extends State<AdminAlertsScreen> {
                               tone: _severityTone(alert.severity),
                               bar: true,
                               title: alert.title,
-                              time: formatCivicMoment(alert.createdAt),
+                              time: formatCivicWhen(alert.createdAt),
                               meta: _place(alert),
                               tags: _tags(alert),
                               selected: wide && alert.id == _selected,
@@ -511,6 +502,9 @@ class _AdminAlertReviewState extends State<AdminAlertReview> {
       );
   late final _note = TextEditingController(text: widget.drafts?[widget.id]);
   bool _confirming = false;
+
+  /// "Alert resolved", until the next change.
+  String? _saved;
   @override
   void initState() {
     super.initState();
@@ -538,7 +532,10 @@ class _AdminAlertReviewState extends State<AdminAlertReview> {
         note.length > 1000) {
       return;
     }
-    setState(() => _confirming = true);
+    setState(() {
+      _confirming = true;
+      _saved = null;
+    });
     widget.busy?.value = true;
     try {
       final confirmed = await showConfirmDialog(
@@ -579,6 +576,7 @@ class _AdminAlertReviewState extends State<AdminAlertReview> {
       );
       if (saved && mounted && _source.owner() == owner) {
         _note.clear();
+        setState(() => _saved = _dialogs[action]!.$4);
         widget.onSaved?.call();
         unawaited(AdminOverviewDirectory.instance.load());
       }
@@ -656,26 +654,34 @@ class _AdminAlertReviewState extends State<AdminAlertReview> {
 
   Widget _form(BuildContext context, AdminAlert alert) {
     final theme = Theme.of(context);
-    final locked =
-        _source.loading || _source.writing || _source.uncertain || _confirming;
+    final locked = _source.loading || _source.writing || _confirming;
     final actions = [
       if (alert.state == 'OPEN') ('Acknowledge', 'ACKNOWLEDGE', 'ACKNOWLEDGED'),
       if (alert.state != 'OPEN') ('Reopen', 'REOPEN', 'OPEN'),
       if (alert.state != 'RESOLVED') ('Resolve', 'RESOLVE', 'RESOLVED'),
     ];
+    // Replaces the editor: nothing can be saved until this is read again. The
+    // note comes back with it.
+    if (_source.uncertain) {
+      return CompactAlertCard(
+        title: _source.conflict
+            ? 'Someone else updated this alert'
+            : 'The change could not be confirmed',
+        message: _source.conflict
+            ? 'Your note was not saved. Reload to see the latest state before you try again.'
+            : 'Reload before trying again.',
+        action: 'Reload alert',
+        onAction: _source.load,
+      );
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (_source.uncertain) ...[
+        if (_saved != null) ...[
           CompactAlertCard(
-            title: _source.conflict
-                ? 'Someone else updated this alert'
-                : 'The change could not be confirmed',
-            message: _source.conflict
-                ? 'Your note was not saved. Reload to see the latest state before you try again.'
-                : 'Reload before trying again. Your note is kept.',
-            action: 'Reload alert',
-            onAction: _source.load,
+            tone: CompactTone.success,
+            icon: AppIcons.success,
+            title: _saved!,
           ),
           const SizedBox(height: AppSpacing.md),
         ],
@@ -683,12 +689,23 @@ class _AdminAlertReviewState extends State<AdminAlertReview> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Semantics(
-                header: true,
-                child: Text(
-                  'Alert follow-up',
-                  style: theme.textTheme.titleLarge,
-                ),
+              Row(
+                children: [
+                  Flexible(
+                    child: Semantics(
+                      header: true,
+                      child: Text(
+                        'Alert follow-up',
+                        style: theme.textTheme.titleLarge,
+                      ),
+                    ),
+                  ),
+                  const CompactInfo(
+                    title: 'Alert follow-up',
+                    message:
+                        "Other admins see this note in the history. Resolving an alert doesn't change the original event or report.",
+                  ),
+                ],
               ),
               const SizedBox(height: AppSpacing.md),
               TextField(
@@ -738,22 +755,25 @@ class _AdminAlertReviewState extends State<AdminAlertReview> {
   }
 }
 
-/// Title, what happens next, confirm label.
+/// Title, what happens next, confirm label, what the page says once saved.
 const _dialogs = {
   'ACKNOWLEDGE': (
     'Acknowledge this alert?',
     'The alert stays active until it is resolved.',
     'Acknowledge alert',
+    'Alert acknowledged',
   ),
   'RESOLVE': (
     'Resolve this alert?',
     'The alert moves to Resolved. An admin can reopen it later.',
     'Resolve alert',
+    'Alert resolved',
   ),
   'REOPEN': (
     'Reopen this alert?',
     'The alert moves back to Open.',
     'Reopen alert',
+    'Alert reopened',
   ),
 };
 
@@ -928,7 +948,8 @@ class _History extends StatelessWidget {
             ],
           ),
         ),
-        if (detail.actions.isEmpty) padded(Text('None recorded', style: muted)),
+        if (detail.actions.isEmpty)
+          padded(Text('No follow-up yet', style: muted)),
         for (final item in detail.actions)
           padded(
             Column(
@@ -960,7 +981,7 @@ class _History extends StatelessWidget {
         if (detail.actionCount > detail.actions.length)
           padded(
             Text(
-              'Showing the latest ${detail.actions.length} of ${detail.actionCount}.',
+              'Latest ${detail.actions.length} of ${detail.actionCount}',
               style: muted,
             ),
           ),

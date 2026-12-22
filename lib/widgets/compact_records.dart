@@ -323,7 +323,13 @@ class CompactRecordRow extends StatelessWidget {
 
 /// One label and value for [CompactFacts].
 class CompactFact {
-  const CompactFact(this.label, this.value, {this.info, this.copyable = false});
+  const CompactFact(
+    this.label,
+    this.value, {
+    this.info,
+    this.copyable = false,
+    this.tone,
+  });
 
   final String label;
 
@@ -331,6 +337,9 @@ class CompactFact {
   final String? value;
   final String? info;
   final bool copyable;
+
+  /// Colours the value when it needs attention.
+  final CompactTone? tone;
 
   bool get present => value?.trim().isNotEmpty ?? false;
 }
@@ -388,6 +397,22 @@ class CompactFacts extends StatelessWidget {
   }
 }
 
+/// [CompactFact] rows without a card or heading, inside another card.
+class CompactFactRows extends StatelessWidget {
+  const CompactFactRows({super.key, required this.facts});
+
+  final List<CompactFact> facts;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      for (final fact in facts)
+        if (fact.present) _FactRow(fact: fact),
+    ],
+  );
+}
+
 class _FactsHeading extends StatelessWidget {
   const _FactsHeading({required this.title, this.info});
 
@@ -440,7 +465,7 @@ class _FactRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final value = theme.textTheme.bodySmall?.copyWith(
-      color: theme.colorScheme.onSurface,
+      color: fact.tone?.ink(context) ?? theme.colorScheme.onSurface,
       fontWeight: AppFontWeight.medium,
     );
     return Padding(
@@ -941,14 +966,17 @@ class CompactAlertCard extends StatelessWidget {
   const CompactAlertCard({
     super.key,
     required this.title,
-    required this.message,
+    this.message,
     this.tone = CompactTone.error,
+    this.icon = AppIcons.warning,
     this.action,
     this.onAction,
   });
 
-  final String title, message;
+  final String title;
+  final String? message;
   final CompactTone tone;
+  final IconData icon;
   final String? action;
   final VoidCallback? onAction;
 
@@ -968,7 +996,7 @@ class CompactAlertCard extends StatelessWidget {
                 Row(
                   children: [
                     Icon(
-                      AppIcons.warning,
+                      icon,
                       size: AppIconSize.md,
                       color: tone.ink(context),
                     ),
@@ -978,13 +1006,15 @@ class CompactAlertCard extends StatelessWidget {
                     ),
                   ],
                 ),
-                const SizedBox(height: AppSpacing.xs),
-                Text(
-                  message,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
+                if (message != null) ...[
+                  const SizedBox(height: AppSpacing.xs),
+                  Text(
+                    message!,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
                   ),
-                ),
+                ],
               ],
             ),
           ),

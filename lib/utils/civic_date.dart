@@ -79,3 +79,17 @@ String formatCivicFullMoment(DateTime value) {
   return '${date.day} ${_months[date.month - 1]} ${date.year}, '
       '${formatCivicClock(date)}:${_two(date.second)} GMT';
 }
+
+/// The shortest time for a row that isn't grouped by day: "10:42" today, then
+/// "Yesterday" or "11 Dec".
+String formatCivicWhen(DateTime value, {DateTime? now}) {
+  final day = formatCivicDay(value, now: now);
+  return day == 'Today' ? formatCivicClock(value) : day;
+}
+
+/// How long a record has waited: "Today", "1 day", "3 days". Counts whole
+/// days, so a report from last night isn't a day old in the morning.
+String formatCivicAge(DateTime since, {DateTime? now}) {
+  final days = (now ?? DateTime.now()).difference(since).inDays;
+  return days < 1 ? 'Today' : '$days ${days == 1 ? 'day' : 'days'}';
+}

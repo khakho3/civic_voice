@@ -68,11 +68,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Pick an alert to review it.'), findsOneWidget);
-      expect(opened, isEmpty);
-
-      await tester.tap(find.text('Row one'));
-      await tester.pumpAndSettle();
+      // The first alert opens by itself.
       expect(find.text('Detail of one'), findsOneWidget);
       expect(find.text('Row two'), findsOneWidget);
       expect(find.byType(AdminAlertReviewScreen), findsNothing);
@@ -140,7 +136,7 @@ void main() {
     await tester.tap(find.text('Resolve alert'));
     await tester.pumpAndSettle();
     expect(find.text('Someone else updated this alert'), findsOneWidget);
-    expect(noteText(tester), note);
+    expect(find.byType(TextField), findsNothing);
     await tester.tap(find.text('Reload alert'));
     await tester.pumpAndSettle();
     expect(find.text('Someone else updated this alert'), findsNothing);

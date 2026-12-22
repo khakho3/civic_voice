@@ -133,6 +133,7 @@ abstract final class AppIcons {
   static const IconData badgeVerified = LucideIcons.badgeCheck;
   static const IconData criticalAlert = LucideIcons.octagonAlert;
   static const IconData navigate = LucideIcons.navigation;
+  static const IconData map = LucideIcons.map;
   static const IconData pinned = LucideIcons.mapPinned;
 
   /// Location is off or blocked (Near you on Citizen Home).

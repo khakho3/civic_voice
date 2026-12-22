@@ -1,25 +1,34 @@
-import 'package:civic_voice/core/widgets/press_scale.dart';
 import 'dart:async';
-import 'package:flutter/material.dart';
-import '../../../widgets/wide_split_layout.dart';
 
-import '../../../utils/civic_date.dart';
+import 'package:flutter/material.dart';
+
 import '../../../core/theme/app_theme.dart';
-import '../../../models/region.dart';
-import '../../../models/ghana_assemblies_data.dart';
-import '../../../services/api_client.dart';
-import '../../../widgets/app_dropdown_field.dart';
 import '../../../core/widgets/ghana_refresh_indicator.dart';
+import '../../../core/widgets/press_scale.dart';
+import '../../../models/ghana_assemblies_data.dart';
+import '../../../models/region.dart';
+import '../../../models/report_status.dart';
+import '../../../services/api_client.dart';
+import '../../../utils/civic_date.dart';
+import '../../../widgets/app_dropdown_field.dart';
+import '../../../widgets/app_state_message.dart';
+import '../../../widgets/busy_indicator.dart';
+import '../../../widgets/compact_records.dart';
 import '../../../widgets/confirm_dialog.dart';
 import '../../../widgets/evidence_image_viewer.dart';
 import '../../../widgets/focused_search.dart';
+import '../../../widgets/list_detail_layout.dart';
 import '../../../widgets/report_location_map_screen.dart';
 import '../../../widgets/search_filter_list.dart';
+import '../../../widgets/wide_split_layout.dart';
+import '../models/admin_audit.dart';
 import '../models/admin_report_routing.dart';
 import '../services/admin_resource.dart';
 import '../services/admin_routing_repository.dart';
-import '../../../widgets/info_title.dart';
 
+/// Reports no officer can see yet because their region or assembly is missing
+/// (Figma 6:45, 6:130, 6:215 and 9:208). Wide screens show the queue beside
+/// the picked report.
 class AdminReportRoutingScreen extends StatefulWidget {
   const AdminReportRoutingScreen({super.key, this.repository});
   final AdminRoutingRepository? repository;
@@ -32,8 +41,20 @@ class _AdminReportRoutingScreenState extends State<AdminReportRoutingScreen> {
   late final _repo = widget.repository ?? AdminRoutingRepository();
   late AdminResource<RoutingPage> _source;
   String _query = '';
-  List<String?> _cursors = [null];
-  bool _changing = false;
+
+  /// Pages after the first. They belong to [_moreOwner] and are dropped when
+  /// the queue is read again.
+  final List<RoutingReport> _appended = [];
+  final Set<String> _seenCursors = {};
+  String? _moreOwner, _nextCursor;
+  bool _continued = false, _moreFailed = false;
+  AdminResource<RoutingPage>? _more;
+
+  /// The report beside the queue on wide screens, and choices made there.
+  String? _selected;
+  final Map<String, RoutingDraft> _drafts = {};
+  final _reviewBusy = ValueNotifier(false);
+
   @override
   void initState() {
     super.initState();
@@ -41,182 +62,257 @@ class _AdminReportRoutingScreenState extends State<AdminReportRoutingScreen> {
   }
 
   void _create() {
-    _source = _repo.queue(_query, _cursors.last);
+    _source = _repo.queue(_query, null);
     unawaited(_source.load());
   }
 
-  void _change(VoidCallback change) {
+  void _dropMore() {
+    _more?.dispose();
+    _more = null;
+    _appended.clear();
+    _seenCursors.clear();
+    _moreOwner = null;
+    _nextCursor = null;
+    _continued = false;
+    _moreFailed = false;
+  }
+
+  void _search(String value) => setState(() {
+    final query = value.trim();
+    _source.dispose();
+    _dropMore();
+    _query = query.substring(0, query.length.clamp(0, 100));
+    _create();
+  });
+
+  /// Reads the queue again and keeps the rows until the answer arrives.
+  Future<void> _refresh() async {
+    final source = _source;
+    await source.load();
+    if (mounted && source == _source) setState(_dropMore);
+  }
+
+  String? get _next => _continued ? _nextCursor : _source.data?.nextCursor;
+
+  Future<void> _loadMore() async {
+    final page = _source.data, owner = _repo.owner(), cursor = _next;
+    if (page == null ||
+        owner == null ||
+        cursor == null ||
+        _source.loading ||
+        _more != null) {
+      return;
+    }
+    final resource = _repo.queue(_query, cursor);
     setState(() {
-      _source.dispose();
-      change();
-      _changing = true;
-      _create();
+      _more = resource;
+      _moreFailed = false;
     });
+    await resource.load();
+    // Disposed or replaced by a search, a refresh or leaving the page.
+    if (!mounted || _more != resource) return;
+    final next = resource.data;
+    setState(() {
+      _more = null;
+      if (next == null ||
+          owner != _repo.owner() ||
+          next.nextCursor == cursor ||
+          _seenCursors.contains(next.nextCursor)) {
+        _moreFailed = true;
+        return;
+      }
+      final ids = {
+        for (final report in [...page.reports, ..._appended]) report.id,
+      };
+      _appended.addAll(next.reports.where((report) => ids.add(report.id)));
+      _seenCursors.add(cursor);
+      _moreOwner = owner;
+      _nextCursor = next.nextCursor;
+      _continued = true;
+    });
+    resource.dispose();
   }
 
   @override
   void dispose() {
+    _more?.dispose();
     _source.dispose();
+    _reviewBusy.dispose();
     super.dispose();
   }
 
-  Future<void> _open(RoutingReport report) async {
-    if (_repo.owner() == null || _source.loading) return;
+  Future<void> _open(RoutingReport report, {required bool wide}) async {
+    if (_repo.owner() == null) return;
+    if (wide) {
+      // Leaving mid-save would hide whether the save worked.
+      if (!_reviewBusy.value) setState(() => _selected = report.id);
+      return;
+    }
+    if (_source.loading) return;
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) =>
             AdminReportRoutingDetailScreen(id: report.id, repository: _repo),
       ),
     );
-    if (mounted) unawaited(_source.load());
+    if (mounted) unawaited(_refresh());
   }
 
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('Report Routing')),
-    body: AnimatedBuilder(
-      animation: _source,
-      builder: (context, _) {
-        if (_repo.owner() == null) return const _AccessRequired();
-        final page = _source.data;
-        return GhanaRefreshIndicator(
-          onRefresh: _source.load,
-          child: SearchFilterList(
-            header: SearchFilterHeader(
-              screenKey: 'admin-report-routing',
-              hintText: 'Title or report reference',
-              query: _query,
-              enabled: !_source.loading,
-              onQueryChanged: (value) => _change(() {
-                _query = value.trim().substring(
-                  0,
-                  value.trim().length.clamp(0, 100),
-                );
-                _cursors = [null];
-              }),
-              results: (term) => [
-                for (final report in page?.reports ?? <RoutingReport>[])
-                  if ('${report.title} ${report.reference}'
-                      .toLowerCase()
-                      .contains(term.toLowerCase()))
-                    FocusedSearchResult(
-                      title: report.title,
-                      subtitle: report.reference,
-                      onSelected: () => _open(report),
+    body: LayoutBuilder(
+      builder: (context, constraints) {
+        final wide = constraints.maxWidth >= ListDetailLayout.breakpoint;
+        return AnimatedBuilder(
+          animation: _source,
+          builder: (context, _) {
+            if (_repo.owner() == null) return const _AccessRequired();
+            if (!wide) return _list(context, wide);
+            // The first report opens by itself, then stays put when a save or
+            // a search changes the rows.
+            final id = _selected ??= _source.data?.reports.firstOrNull?.id;
+            return ListDetailLayout(
+              list: _list(context, wide),
+              detail: id == null
+                  ? const SizedBox.shrink()
+                  : AdminRoutingReview(
+                      key: ValueKey('routing-pane-$id'),
+                      id: id,
+                      repository: _repo,
+                      drafts: _drafts,
+                      busy: _reviewBusy,
+                      onSaved: _refresh,
                     ),
-              ],
-            ),
-            child: ListView(
-              physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.all(AppSpacing.md),
-              children: [
-                const InfoTitle(
-                  title: 'Reports needing a locality',
-                  message:
-                      'Check the issue pin, address and evidence to confirm its region and assembly. Officer availability does not determine geography.',
-                ),
-                const SizedBox(height: AppSpacing.md),
-                if (_source.loading && page == null)
-                  GhanaLoadingIndicator(
-                    label: _changing
-                        ? 'Updating reports…'
-                        : 'Loading report routing',
-                  ),
-                if (_source.error != null) Text(_source.error!),
-                if (page != null) ...[
-                  Text(
-                    '${page.total} unresolved ${page.total == 1 ? 'report' : 'reports'}',
-                  ),
-                  if (page.reports.isEmpty)
-                    _RoutingCard(
-                      child: Text(
-                        _query.isEmpty
-                            ? 'No reports are waiting for locality resolution.'
-                            : 'No unresolved reports match this search.',
-                      ),
-                    ),
-                  for (final report in page.reports)
-                    _RoutingCard(
-                      onTap: _source.loading ? null : () => _open(report),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  report.reference,
-                                  style: Theme.of(
-                                    context,
-                                  ).textTheme.labelMedium,
-                                ),
-                                Text(
-                                  report.title,
-                                  style: Theme.of(
-                                    context,
-                                  ).textTheme.titleMedium,
-                                ),
-                                Text(
-                                  '${report.regionLabel} · ${report.assemblyLabel}',
-                                ),
-                                Text(report.location ?? 'No address recorded.'),
-                                if (!report.canRoute)
-                                  const Text('Routing is locked'),
-                              ],
-                            ),
-                          ),
-                          const Icon(AppIcons.chevronRight),
-                        ],
-                      ),
-                    ),
-                  Wrap(
-                    spacing: AppSpacing.sm,
-                    children: [
-                      PressScale(
-                        child: TextButton(
-                          onPressed: _source.loading || _cursors.length < 2
-                              ? null
-                              : () => _change(() => _cursors = [null]),
-                          child: const Text('First page'),
-                        ),
-                      ),
-                      PressScale(
-                        child: TextButton(
-                          onPressed:
-                              _source.loading ||
-                                  page.nextCursor == null ||
-                                  _cursors.contains(page.nextCursor)
-                              ? null
-                              : () => _change(
-                                  () =>
-                                      _cursors = [..._cursors, page.nextCursor],
-                                ),
-                          child: const Text('Next page'),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-                PressScale(
-                  child: TextButton(
-                    onPressed: _source.loading
-                        ? null
-                        : () {
-                            setState(() => _changing = false);
-                            unawaited(_source.load());
-                          },
-                    child: const Text('Refresh queue'),
-                  ),
-                ),
-              ],
-            ),
-          ),
+            );
+          },
         );
       },
     ),
   );
+
+  Widget _list(BuildContext context, bool wide) {
+    final page = _source.data;
+    final reports = [
+      ...?page?.reports,
+      if (page != null && _moreOwner == _repo.owner()) ..._appended,
+    ];
+    return GhanaRefreshIndicator(
+      onRefresh: _refresh,
+      child: SearchFilterList(
+        header: SearchFilterHeader(
+          screenKey: 'admin-report-routing',
+          hintText: 'Search reference or title',
+          query: _query,
+          enabled: !_source.loading,
+          onQueryChanged: _search,
+          results: (term) => [
+            for (final report in reports)
+              if ('${report.title} ${report.reference}'.toLowerCase().contains(
+                term.toLowerCase(),
+              ))
+                FocusedSearchResult(
+                  title: report.title,
+                  subtitle: report.reference,
+                  onSelected: () => _open(report, wide: wide),
+                ),
+          ],
+        ),
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.md,
+            AppSpacing.sm,
+            AppSpacing.md,
+            AppSpacing.xl,
+          ),
+          children: [
+            if (_source.loading && page == null)
+              const GhanaLoadingIndicator(label: 'Loading report routing'),
+            if (_source.error != null)
+              AppStateMessage(
+                icon: AppIcons.warning,
+                badgeColor: AppColors.error,
+                title: 'Unable to load reports',
+                message: 'Check your connection and try again.',
+                primaryActionLabel: 'Retry',
+                onPrimaryAction: _source.load,
+              ),
+            if (page != null) ...[
+              if (page.reports.isEmpty)
+                AppStateMessage(
+                  icon: _query.isEmpty
+                      ? AppIcons.success
+                      : AppIcons.noFilterMatch,
+                  title: _query.isEmpty
+                      ? 'All reports have a locality'
+                      : 'No matching reports',
+                )
+              else ...[
+                Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        '${page.total} unresolved',
+                        style: Theme.of(context).textTheme.labelLarge,
+                      ),
+                    ),
+                    const CompactInfo(
+                      title: 'Unresolved reports',
+                      message:
+                          'These reports have no confirmed region or assembly, so no officer can see them yet.',
+                    ),
+                  ],
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                CompactGroup(
+                  children: [
+                    for (final report in reports)
+                      CompactRecordRow(
+                        key: ValueKey('routing-${report.id}'),
+                        eyebrow: report.reference,
+                        time: formatCivicAge(report.createdAt),
+                        title: report.title,
+                        meta: report.location,
+                        metaIcon: AppIcons.location,
+                        tags: [
+                          CompactTag(
+                            _savedRouting(report),
+                            tone: CompactTone.warning,
+                          ),
+                          if (!report.canRoute)
+                            const CompactTag('Routing locked'),
+                        ],
+                        selected: wide && report.id == _selected,
+                        onTap: () => _open(report, wide: wide),
+                      ),
+                  ],
+                ),
+                if (_moreFailed || _next != null)
+                  CompactLoadMore(
+                    noun: 'reports',
+                    loading: _more != null || _source.loading,
+                    failed: _moreFailed,
+                    onLoad: _loadMore,
+                  ),
+              ],
+            ],
+          ],
+        ),
+      ),
+    );
+  }
 }
 
+/// "Ashanti · no assembly", "No region saved", or the full place once routed.
+String _savedRouting(RoutingReport report) {
+  final region = auditRegion(report.region);
+  if (region == null) return 'No region saved';
+  final assembly = auditAssembly(report.assembly, region: report.region);
+  return '$region · ${assembly ?? 'no assembly'}';
+}
+
+/// One report as a page of its own, for phones and links.
 class AdminReportRoutingDetailScreen extends StatefulWidget {
   const AdminReportRoutingDetailScreen({
     super.key,
@@ -232,6 +328,74 @@ class AdminReportRoutingDetailScreen extends StatefulWidget {
 
 class _AdminReportRoutingDetailScreenState
     extends State<AdminReportRoutingDetailScreen> {
+  final _reference = ValueNotifier<String?>(null);
+
+  @override
+  void dispose() {
+    _reference.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(
+      title: ValueListenableBuilder(
+        valueListenable: _reference,
+        builder: (context, reference, _) => Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('Route report'),
+            if (reference != null)
+              Text(
+                reference,
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+              ),
+          ],
+        ),
+      ),
+    ),
+    body: AdminRoutingReview(
+      id: widget.id,
+      repository: widget.repository,
+      reference: _reference,
+    ),
+  );
+}
+
+/// What was chosen for a report before it was saved.
+typedef RoutingDraft = ({Region? region, String? assembly, String reason});
+
+/// The report, its evidence and the form that gives it a region and assembly.
+class AdminRoutingReview extends StatefulWidget {
+  const AdminRoutingReview({
+    super.key,
+    required this.id,
+    this.repository,
+    this.drafts,
+    this.busy,
+    this.reference,
+    this.onSaved,
+  });
+  final String id;
+  final AdminRoutingRepository? repository;
+
+  /// Choices kept while the person looks at another report in the same queue.
+  final Map<String, RoutingDraft>? drafts;
+
+  /// True while a confirmation or save is open.
+  final ValueNotifier<bool>? busy;
+
+  /// Where a page shows the reference in its bar. Without one it is a tag.
+  final ValueNotifier<String?>? reference;
+  final VoidCallback? onSaved;
+  @override
+  State<AdminRoutingReview> createState() => _AdminRoutingReviewState();
+}
+
+class _AdminRoutingReviewState extends State<AdminRoutingReview> {
   late final _repo = widget.repository ?? AdminRoutingRepository();
   late final _source = _repo.report(widget.id);
   final _reason = TextEditingController();
@@ -240,16 +404,44 @@ class _AdminReportRoutingDetailScreenState
   RoutingReport? _last;
   RoutingAcknowledgment? _saved;
   bool _seeded = false, _confirming = false;
+
   @override
   void initState() {
     super.initState();
     _viewOwner = _repo.owner();
+    final draft = widget.drafts?[widget.id];
+    if (draft != null) {
+      _region = draft.region;
+      _assembly = draft.assembly;
+      _reason.text = draft.reason;
+      _seeded = true;
+    }
+    _source.addListener(_showReference);
     unawaited(_source.load());
+  }
+
+  void _showReference() {
+    final reference = _repo.owner() == _viewOwner
+        ? (_source.data ?? _last)?.reference
+        : null;
+    widget.reference?.value = reference;
   }
 
   @override
   void dispose() {
-    _source.dispose();
+    final drafts = widget.drafts;
+    if (_saved != null || _viewOwner != _repo.owner()) {
+      drafts?.remove(widget.id);
+    } else if (_seeded) {
+      drafts?[widget.id] = (
+        region: _region,
+        assembly: _assembly,
+        reason: _reason.text,
+      );
+    }
+    _source
+      ..removeListener(_showReference)
+      ..dispose();
     _reason.dispose();
     super.dispose();
   }
@@ -271,6 +463,7 @@ class _AdminReportRoutingDetailScreenState
   RoutingChange? get _change => _region == null || _assembly == null
       ? null
       : RoutingChange(_region!, _assembly!, _reason.text);
+
   Future<void> _save() async {
     final previous = _source.data, change = _change, owner = _repo.owner();
     if (previous == null ||
@@ -285,13 +478,20 @@ class _AdminReportRoutingDetailScreenState
       return;
     }
     setState(() => _confirming = true);
+    widget.busy?.value = true;
     try {
       final confirmed = await showConfirmDialog(
         context,
         title: 'Confirm report routing?',
+        changes: {
+          'From': _savedRouting(previous),
+          'To':
+              '${change!.region.label} · ${auditAssembly(change.assembly, region: change.region.name)}',
+        },
+        quote: change.reason.trim(),
         message:
-            '${previous.reference}: ${previous.regionLabel} / ${previous.assemblyLabel} → ${change!.region.label} / ${change.assembly}.\nReason: ${change.reason.trim()}',
-        confirmLabel: 'Save routing',
+            'Officers in the chosen assembly will be able to see ${previous.reference}.',
+        confirmLabel: 'Confirm routing',
       );
       if (!confirmed ||
           !mounted ||
@@ -311,9 +511,11 @@ class _AdminReportRoutingDetailScreenState
           _saved = acknowledgment;
           _reason.clear();
         });
+        widget.onSaved?.call();
       }
     } finally {
       if (mounted) {
+        widget.busy?.value = false;
         setState(() => _confirming = false);
       }
     }
@@ -322,297 +524,342 @@ class _AdminReportRoutingDetailScreenState
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
     animation: _source,
-    builder: (context, _) {
-      final authorized = _repo.owner() != null;
-      final currentOwner = _repo.owner() == _viewOwner;
-      final fresh = _source.data;
-      if (fresh != null && currentOwner) {
-        _last = fresh;
-        if (!_seeded) {
-          _region = routingRegion(fresh.region);
-          _assembly =
-              _region != null &&
-                  routingJurisdiction(_region!, fresh.assembly ?? '')
-              ? fresh.assembly
-              : null;
-          _seeded = true;
-        }
+    builder: (context, _) => PopScope(
+      canPop: !_source.writing && !_confirming,
+      child: _repo.owner() == null
+          ? const _AccessRequired()
+          : GhanaRefreshIndicator(
+              onRefresh: _reload,
+              child: SingleChildScrollView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.md,
+                  AppSpacing.sm,
+                  AppSpacing.md,
+                  AppSpacing.xl,
+                ),
+                child: _content(context),
+              ),
+            ),
+    ),
+  );
+
+  Widget _content(BuildContext context) {
+    if (_repo.owner() != _viewOwner) {
+      return AppStateMessage(
+        icon: AppIcons.permissionDenied,
+        badgeColor: AppColors.error,
+        title: 'Your session changed',
+        message: 'Reload to check your access to this report.',
+        primaryActionLabel: 'Reload report',
+        onPrimaryAction: _reload,
+      );
+    }
+    final fresh = _source.data;
+    if (fresh != null) {
+      _last = fresh;
+      if (!_seeded) {
+        _region = routingRegion(fresh.region);
+        _assembly =
+            _region != null &&
+                routingJurisdiction(_region!, fresh.assembly ?? '')
+            ? fresh.assembly
+            : null;
+        _seeded = true;
       }
-      final report = currentOwner ? fresh ?? _last : null;
-      final locked =
-          _source.loading ||
-          _source.writing ||
-          _source.uncertain ||
-          _confirming ||
-          _source.error != null;
-      return PopScope(
-        canPop: !_source.writing && !_confirming,
-        child: Scaffold(
-          appBar: AppBar(title: const Text('Report Routing')),
-          body: !authorized
-              ? const _AccessRequired()
-              : GhanaRefreshIndicator(
-                  onRefresh: _reload,
-                  child: SingleChildScrollView(
-                    physics: const AlwaysScrollableScrollPhysics(),
-                    padding: const EdgeInsets.all(AppSpacing.md),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        if (_source.loading && report == null)
-                          const GhanaLoadingIndicator(label: 'Loading report'),
-                        if (_source.error != null)
-                          Semantics(
-                            liveRegion: true,
-                            child: Text(_source.error!),
-                          ),
-                        if (!currentOwner)
-                          const Text(
-                            'Your session changed. Reload to verify access to this report.',
-                          ),
-                        if (report != null)
-                          WideSplitLayout(
-                            primary: [
-                              _RoutingCard(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      '${report.reference} · ${report.status.replaceAll('_', ' ')}',
-                                    ),
-                                    Text(
-                                      report.title,
-                                      style: Theme.of(
-                                        context,
-                                      ).textTheme.titleLarge,
-                                    ),
-                                    Text(
-                                      report.description ??
-                                          'No description recorded.',
-                                    ),
-                                    Text(
-                                      report.location ?? 'No address recorded.',
-                                    ),
-                                    if (report.community?.isNotEmpty == true)
-                                      Text(report.community!),
-                                    Text(
-                                      'Saved routing: ${report.regionLabel} · ${report.assemblyLabel}',
-                                    ),
-                                    Text(
-                                      'Last updated ${formatCivicTimestamp(DateTime.parse(report.updatedAt))}',
-                                    ),
-                                    if (ReportLocationMapScreen.valid(
-                                      report.latitude,
-                                      report.longitude,
-                                    )) ...[
-                                      Text(
-                                        'Issue pin: ${report.latitude}, ${report.longitude}',
-                                      ),
-                                      ReportLocationPreviewAction(
-                                        latitude: report.latitude,
-                                        longitude: report.longitude,
-                                        label: report.location ?? report.title,
-                                      ),
-                                    ] else
-                                      const Text('No saved issue pin.'),
-                                    if (report.photos.isNotEmpty)
-                                      _RoutingEvidence(photos: report.photos),
-                                  ],
-                                ),
-                              ),
-                            ],
-                            secondary: [
-                              if (_saved != null)
-                                _RoutingCard(
-                                  child: Semantics(
-                                    liveRegion: true,
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          'Routing area saved',
-                                          style: Theme.of(
-                                            context,
-                                          ).textTheme.titleLarge,
-                                        ),
-                                        Text(
-                                          '${report.reference} · ${report.regionLabel} · ${report.assemblyLabel}',
-                                        ),
-                                        Text(
-                                          _saved!.municipalOfficers == 0
-                                              ? 'No active Municipal officer covers this locality yet. The report stays saved and becomes visible when a matching officer is added.'
-                                              : '${_saved!.municipalOfficers} active Municipal officers cover this locality. They can see the report after refreshing their inbox.',
-                                        ),
-                                        Text(
-                                          _saved!.auditRecorded
-                                              ? 'The actor, reason and previous routing area were recorded in Activity.'
-                                              : 'Audit collection is off; this change was not added to Activity.',
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              if (_saved == null && !report.canRoute)
-                                _RoutingCard(
-                                  child: Text(
-                                    report.unresolved
-                                        ? 'Routing is locked. This report has entered review or assignment.'
-                                        : 'Routing area already resolved. This queue only resolves missing localities.',
-                                  ),
-                                ),
-                              if (_saved == null && report.canRoute)
-                                _RoutingCard(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.stretch,
-                                    children: [
-                                      Text(
-                                        'Confirm the issue locality',
-                                        style: Theme.of(
-                                          context,
-                                        ).textTheme.titleLarge,
-                                      ),
-                                      const Text(
-                                        'Check the issue pin, address and evidence. Officer availability must not determine the assembly.',
-                                      ),
-                                      const SizedBox(height: AppSpacing.md),
-                                      AppDropdownField<Region>(
-                                        label: 'Region',
-                                        hint: 'Select region',
-                                        value: _region,
-                                        items: [
-                                          for (final region in Region.values)
-                                            AppDropdownItem(
-                                              value: region,
-                                              label: region.label,
-                                            ),
-                                        ],
-                                        onChanged: locked
-                                            ? null
-                                            : (value) => setState(() {
-                                                _region = value;
-                                                _assembly = null;
-                                              }),
-                                      ),
-                                      const SizedBox(height: AppSpacing.md),
-                                      AppDropdownField<String>(
-                                        label: 'Assembly',
-                                        hint: _region == null
-                                            ? 'Select Region first'
-                                            : 'Select assembly',
-                                        value: _assembly,
-                                        items: [
-                                          for (final assembly
-                                              in ghanaAssemblies[_region] ?? [])
-                                            AppDropdownItem(
-                                              value: assembly.name,
-                                              label: assembly.fullName,
-                                            ),
-                                        ],
-                                        onChanged: locked || _region == null
-                                            ? null
-                                            : (value) => setState(
-                                                () => _assembly = value,
-                                              ),
-                                      ),
-                                      const SizedBox(height: AppSpacing.md),
-                                      TextField(
-                                        controller: _reason,
-                                        enabled: !locked,
-                                        minLines: 3,
-                                        maxLines: 5,
-                                        maxLength: 200,
-                                        decoration: const InputDecoration(
-                                          labelText: 'Reason',
-                                          helperMaxLines: 3,
-                                          helperText:
-                                              '10–200 characters. Explain how you confirmed the locality.',
-                                        ),
-                                        onChanged: (_) => setState(() {}),
-                                      ),
-                                      if (_source.uncertain)
-                                        const Text(
-                                          'The change is unconfirmed or the report changed. Reload before trying again. Your reason has been retained.',
-                                        ),
-                                      PressScale(
-                                        child: FilledButton(
-                                          onPressed:
-                                              locked || _change?.valid != true
-                                              ? null
-                                              : _save,
-                                          child: Text(
-                                            _source.writing
-                                                ? 'Saving routing…'
-                                                : 'Confirm routing area',
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                            ],
-                          ),
-                        PressScale(
-                          child: TextButton(
-                            onPressed: _source.writing || _confirming
-                                ? null
-                                : _reload,
-                            child: const Text('Reload report'),
-                          ),
-                        ),
-                      ],
-                    ),
+    }
+    final report = fresh ?? _last;
+    if (report == null) {
+      return _source.loading
+          ? const GhanaLoadingIndicator(label: 'Loading report')
+          : AppStateMessage(
+              icon: AppIcons.warning,
+              badgeColor: AppColors.error,
+              title: 'Unable to load this report',
+              message: 'Check your connection and try again.',
+              primaryActionLabel: 'Retry',
+              onPrimaryAction: _reload,
+            );
+    }
+    return WideSplitLayout(
+      breakpoint: 680,
+      even: true,
+      gap: AppSpacing.lg,
+      spacing: AppSpacing.md,
+      primary: [
+        _ReportSummary(report: report, showReference: widget.reference == null),
+      ],
+      secondary: [
+        // Replaces the editor: nothing can be saved until the report is read
+        // again. The choices come back with it.
+        if (_source.uncertain || _source.error != null)
+          _problem()
+        else if (_saved != null)
+          _RoutingSaved(saved: _saved!)
+        else if (!report.canRoute)
+          CompactAlertCard(
+            tone: CompactTone.neutral,
+            title: report.unresolved ? 'Routing is locked' : 'Already routed',
+            message: report.unresolved
+                ? 'This report is already in review or assigned.'
+                : 'This list only fixes reports with no region or assembly.',
+          )
+        else
+          _form(context),
+      ],
+    );
+  }
+
+  Widget _problem() {
+    final (title, message) = _source.conflict
+        ? (
+            'Someone else updated this report',
+            'Your choice was not saved. Reload to see the latest routing before you try again.',
+          )
+        : _source.uncertain
+        ? ('The change could not be confirmed', 'Reload before trying again.')
+        : (
+            'Could not refresh this report',
+            'Reload before you change its routing.',
+          );
+    return CompactAlertCard(
+      title: title,
+      message: message,
+      action: 'Reload report',
+      onAction: _reload,
+    );
+  }
+
+  Widget _form(BuildContext context) {
+    final locked = _source.loading || _source.writing || _confirming;
+    return CompactCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Flexible(
+                child: Semantics(
+                  header: true,
+                  child: Text(
+                    'Confirm the issue locality',
+                    style: Theme.of(context).textTheme.titleLarge,
                   ),
                 ),
-        ),
-      );
-    },
-  );
+              ),
+              const CompactInfo(
+                title: 'Issue locality',
+                message:
+                    "Use the pin, address and photos to decide where the issue is. Don't pick an assembly because it has officers.",
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.md),
+          AppDropdownField<Region>(
+            label: 'Region',
+            hint: 'Select region',
+            value: _region,
+            items: [
+              for (final region in Region.values)
+                AppDropdownItem(value: region, label: region.label),
+            ],
+            onChanged: locked
+                ? null
+                : (value) => setState(() {
+                    _region = value;
+                    _assembly = null;
+                  }),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          AppDropdownField<String>(
+            label: 'Assembly',
+            hint: _region == null ? 'Select region first' : 'Select assembly',
+            value: _assembly,
+            items: [
+              for (final assembly in ghanaAssemblies[_region] ?? [])
+                AppDropdownItem(value: assembly.name, label: assembly.fullName),
+            ],
+            onChanged: locked || _region == null
+                ? null
+                : (value) => setState(() => _assembly = value),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          TextField(
+            controller: _reason,
+            enabled: !locked,
+            minLines: 3,
+            maxLines: 5,
+            maxLength: 200,
+            decoration: InputDecoration(
+              labelText: 'Reason for the change',
+              floatingLabelBehavior: FloatingLabelBehavior.always,
+              helperText:
+                  '${_reason.text.length} / 200 · at least 10 characters',
+              helperMaxLines: 2,
+              counterText: '',
+            ),
+            onChanged: (_) => setState(() {}),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          PressScale(
+            child: FilledButton(
+              onPressed: locked || _change?.valid != true ? null : _save,
+              child: BusyLabel(
+                busy: _source.writing,
+                busyLabel: 'Saving routing',
+                child: const Text('Confirm routing area'),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ReportSummary extends StatelessWidget {
+  const _ReportSummary({required this.report, required this.showReference});
+
+  final RoutingReport report;
+  final bool showReference;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final status = ReportStatus.fromApi(report.status);
+    final pinned = ReportLocationMapScreen.valid(
+      report.latitude,
+      report.longitude,
+    );
+    return CompactCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Wrap(
+            spacing: AppSpacing.xs + 2,
+            runSpacing: AppSpacing.xs,
+            children: [
+              if (showReference) CompactTag(report.reference),
+              CompactTag(
+                status.label,
+                tone: status == ReportStatus.submitted
+                    ? CompactTone.info
+                    : CompactTone.neutral,
+              ),
+              if (report.unresolved)
+                const CompactTag(
+                  'Locality unresolved',
+                  tone: CompactTone.warning,
+                ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          Semantics(
+            header: true,
+            child: Text(report.title, style: theme.textTheme.headlineSmall),
+          ),
+          if (report.description?.trim().isNotEmpty ?? false) ...[
+            const SizedBox(height: AppSpacing.xs),
+            Text(
+              report.description!,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ],
+          if (report.photos.isNotEmpty) ...[
+            const SizedBox(height: AppSpacing.md),
+            _RoutingEvidence(photos: report.photos),
+          ],
+          CompactFactRows(
+            facts: [
+              CompactFact('Location', report.location),
+              CompactFact('Community', report.community),
+              CompactFact(
+                'Pin',
+                pinned ? '${report.latitude}, ${report.longitude}' : null,
+                copyable: true,
+              ),
+              CompactFact(
+                'Saved routing',
+                _savedRouting(report),
+                tone: report.unresolved ? CompactTone.warning : null,
+              ),
+              CompactFact(
+                'Updated',
+                formatCivicFullMoment(DateTime.parse(report.updatedAt)),
+              ),
+            ],
+          ),
+          if (pinned) ...[
+            const SizedBox(height: AppSpacing.md),
+            PressScale(
+              child: OutlinedButton.icon(
+                onPressed: () => ReportLocationMapScreen.open(
+                  context,
+                  latitude: report.latitude,
+                  longitude: report.longitude,
+                  label: report.location ?? report.title,
+                ),
+                icon: const Icon(AppIcons.map),
+                label: const Text('View pin on map'),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// What the server confirmed, including whether anyone can act on it yet.
+class _RoutingSaved extends StatelessWidget {
+  const _RoutingSaved({required this.saved});
+
+  final RoutingAcknowledgment saved;
+
+  @override
+  Widget build(BuildContext context) {
+    final officers = saved.municipalOfficers;
+    return CompactAlertCard(
+      tone: CompactTone.success,
+      icon: AppIcons.success,
+      title: 'Routing area saved',
+      message: [
+        _savedRouting(saved.report),
+        switch (officers) {
+          0 =>
+            'No active Municipal officer covers this assembly yet. The report waits here until one is added.',
+          1 => '1 active Municipal officer covers this assembly.',
+          _ => '$officers active Municipal officers cover this assembly.',
+        },
+        if (!saved.auditRecorded)
+          'Audit collection is off, so this change was not recorded.',
+      ].join('\n'),
+    );
+  }
 }
 
 class _AccessRequired extends StatelessWidget {
   const _AccessRequired();
   @override
-  Widget build(BuildContext context) => const Padding(
-    padding: EdgeInsets.all(AppSpacing.md),
-    child: Text(
-      'Super Admin access required. Sign in with a verified Super Admin account.',
-    ),
-  );
-}
-
-class _RoutingCard extends StatelessWidget {
-  const _RoutingCard({required this.child, this.onTap});
-  final Widget child;
-  final VoidCallback? onTap;
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: AppSpacing.md),
-    child: Material(
-      color: Theme.of(context).colorScheme.surface,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
-      ),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(16),
-        child: Padding(
-          padding: const EdgeInsets.all(AppSpacing.md),
-          child: child,
-        ),
-      ),
-    ),
+  Widget build(BuildContext context) => const AppStateMessage(
+    icon: AppIcons.permissionDenied,
+    badgeColor: AppColors.error,
+    title: 'Super Admin access required',
+    message: 'Sign in with a verified Super Admin account.',
   );
 }
 
 class _RoutingEvidence extends StatelessWidget {
   const _RoutingEvidence({required this.photos});
   final List<String> photos;
+
+  static const double _size = 72;
+
   @override
   Widget build(BuildContext context) => SizedBox(
-    height: 96,
+    height: _size,
     child: ListView.separated(
       scrollDirection: Axis.horizontal,
       itemCount: photos.length,
@@ -620,18 +867,24 @@ class _RoutingEvidence extends StatelessWidget {
       itemBuilder: (context, index) => Semantics(
         button: true,
         label: 'Open evidence ${index + 1}',
-        child: InkWell(
-          onTap: () => EvidenceImageViewer.openGallery(
-            context,
-            photos.map(ApiClient.assetUrl).toList(),
-            initialIndex: index,
-          ),
-          child: SizedBox(
-            width: 96,
-            child: Image.network(
-              ApiClient.assetUrl(photos[index]),
-              fit: BoxFit.cover,
-              errorBuilder: (_, _, _) => const Icon(AppIcons.imageUnavailable),
+        child: Material(
+          color: AppSemanticColors.of(context).iconBadgeSurface,
+          borderRadius: AppRadius.allSm,
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: () => EvidenceImageViewer.openGallery(
+              context,
+              photos.map(ApiClient.assetUrl).toList(),
+              initialIndex: index,
+            ),
+            child: SizedBox(
+              width: _size,
+              child: Image.network(
+                ApiClient.assetUrl(photos[index]),
+                fit: BoxFit.cover,
+                errorBuilder: (_, _, _) =>
+                    const Icon(AppIcons.imageUnavailable),
+              ),
             ),
           ),
         ),

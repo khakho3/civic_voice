@@ -34,4 +34,20 @@ void main() {
       );
     },
   );
+
+  test('a short row time and a waiting age', () {
+    final now = DateTime.utc(2026, 12, 22, 9);
+    expect(
+      formatCivicWhen(DateTime.utc(2026, 12, 22, 7, 5), now: now),
+      '07:05',
+    );
+    expect(
+      formatCivicWhen(DateTime.utc(2026, 12, 21, 23), now: now),
+      'Yesterday',
+    );
+    expect(formatCivicWhen(DateTime.utc(2026, 12, 11), now: now), '11 Dec');
+    expect(formatCivicAge(DateTime.utc(2026, 12, 21, 23), now: now), 'Today');
+    expect(formatCivicAge(DateTime.utc(2026, 12, 21, 8), now: now), '1 day');
+    expect(formatCivicAge(DateTime.utc(2026, 12, 19, 8), now: now), '3 days');
+  });
 }

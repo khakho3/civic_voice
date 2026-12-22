@@ -23,7 +23,7 @@ class AppStateMessage extends StatelessWidget {
     super.key,
     required this.icon,
     required this.title,
-    required this.message,
+    this.message,
     this.badgeColor,
     this.primaryActionLabel,
     this.onPrimaryAction,
@@ -40,7 +40,7 @@ class AppStateMessage extends StatelessWidget {
   /// surface when a status color doesn't apply.
   final Color? badgeColor;
   final String title;
-  final String message;
+  final String? message;
   final String? primaryActionLabel;
   final FutureOr<void> Function()? onPrimaryAction;
 
@@ -81,7 +81,12 @@ class AppStateMessage extends StatelessWidget {
         const SizedBox(height: AppSpacing.md),
         Text(title, style: textTheme.titleMedium, textAlign: TextAlign.center),
         const SizedBox(height: AppSpacing.sm),
-        Text(message, style: textTheme.bodyMedium, textAlign: TextAlign.center),
+        if (message != null)
+          Text(
+            message!,
+            style: textTheme.bodyMedium,
+            textAlign: TextAlign.center,
+          ),
         if (details != null) ...[
           const SizedBox(height: AppSpacing.sm),
           details!,
