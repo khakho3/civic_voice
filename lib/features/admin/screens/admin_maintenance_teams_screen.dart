@@ -22,6 +22,7 @@ import '../services/admin_maintenance_team_directory.dart';
 import '../services/admin_session.dart';
 import '../services/admin_user_directory.dart';
 import '../widgets/admin_scaffold.dart';
+import '../widgets/admin_card_grid.dart';
 
 enum AdminMaintenanceTeamsViewState {
   loading,
@@ -755,16 +756,20 @@ class _TeamListView extends StatelessWidget {
                 else if (filtered.isEmpty)
                   _InlineEmptyHint(onClear: onClearFilters)
                 else
-                  for (final team in filtered)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-                      child: _TeamCard(
-                        team: team,
-                        onTap: onOpenTeam == null
-                            ? null
-                            : () => onOpenTeam!(team),
-                      ),
-                    ),
+                  AdminCardGrid(
+                    children: [
+                      for (final team in filtered)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                          child: _TeamCard(
+                            team: team,
+                            onTap: onOpenTeam == null
+                                ? null
+                                : () => onOpenTeam!(team),
+                          ),
+                        ),
+                    ],
+                  ),
               ],
             ),
           ),
