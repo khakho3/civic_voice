@@ -123,7 +123,7 @@ void main() {
       expect(find.byType(LoginScreen), findsOneWidget);
       // The opening animation plays over the first route, then goes.
       await tester.pump(const Duration(milliseconds: 1));
-      await tester.pump(const Duration(milliseconds: 600));
+      await tester.pump(const Duration(milliseconds: 700));
       expect(find.image(const AssetImage(AppAssets.splashIcon)), findsNothing);
       expect(notificationsStarted, isTrue);
       expect(notifications.isCompleted, isFalse);

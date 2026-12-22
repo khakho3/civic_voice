@@ -29,6 +29,16 @@ void main() {
       ),
     );
     expect(dipped.transform.storage[0], lessThan(0.9));
+    // While the mark grows and fades, the splash colour still covers the
+    // app: the app only comes in once the mark has gone.
+    await tester.pump(const Duration(milliseconds: 200));
+    final cover = tester.widget<ColoredBox>(
+      find.descendant(
+        of: find.byKey(const ValueKey('launch-reveal')),
+        matching: find.byType(ColoredBox),
+      ),
+    );
+    expect(cover.color.a, 1);
     // Whole thing is over well under a second.
     await tester.pump(LaunchReveal.duration);
     await tester.pump(const Duration(milliseconds: 50));
