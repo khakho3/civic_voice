@@ -1043,6 +1043,18 @@ class ApiClient {
     return _get('/api/auth/session-settings', idToken: idToken);
   }
 
+  /// Role Management: the fixed catalog plus the Assembly Admin switches.
+  Future<Map<String, dynamic>> getAdminRoles({required String idToken}) =>
+      _get('/api/admin/roles', idToken: idToken);
+
+  /// Turns Assembly Admin powers on or off, e.g. {'createStaff': false}.
+  Future<Map<String, dynamic>> updateAssemblyAdminPowers({
+    required String idToken,
+    required Map<String, bool> powers,
+  }) => _patch('/api/admin/roles/assembly-admin-powers', {
+    'powers': powers,
+  }, idToken: idToken);
+
   Future<Map<String, dynamic>> updateAdminSettings({
     required String idToken,
     required Map<String, dynamic> fields,
