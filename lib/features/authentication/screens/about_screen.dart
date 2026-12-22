@@ -10,6 +10,13 @@ import '../../../widgets/profile_section.dart';
 import 'about_team_screen.dart';
 import 'registration_screen.dart' show openPrivacyNotice, privacyNoticeUrl;
 
+/// Support email when the Super Admin's Support email setting is empty.
+/// Override with --dart-define=SUPPORT_EMAIL_FALLBACK=...
+const supportEmailFallback = String.fromEnvironment(
+  'SUPPORT_EMAIL_FALLBACK',
+  defaultValue: 'civicvoice@eraaxis.com',
+);
+
 typedef AboutLinkLauncher = Future<bool> Function(Uri uri);
 typedef PackageInfoLoader = Future<PackageInfo> Function();
 
@@ -202,48 +209,34 @@ class _AboutScreenState extends State<AboutScreen> {
                     ),
                     const SizedBox(height: AppSpacing.lg),
                     const _HowItWorks(),
+                    // Help always has an email: the Super Admin's Support
+                    // email setting, or CivicVoice's own address when that's
+                    // empty. Call support stays hidden until CivicVoice has
+                    // its own number (Franz, Dec 22).
                     ValueListenableBuilder(
                       valueListenable:
                           MaintenanceStatusService.instance.supportContact,
                       builder: (context, support, _) {
-                        if (support == null) return const SizedBox.shrink();
-                        final email = support.email, phone = support.phone;
+                        final email = support?.email ?? supportEmailFallback;
                         return Padding(
                           padding: const EdgeInsets.only(top: AppSpacing.lg),
                           child: ProfileSection(
                             title: 'Help',
                             children: [
-                              if (email != null)
-                                ProfileActionRow(
-                                  icon: AppIcons.email,
-                                  label: 'Contact support',
-                                  caption: email,
-                                  onTap: () => _openLink(
-                                    Uri(scheme: 'mailto', path: email),
-                                  ),
+                              ProfileActionRow(
+                                icon: AppIcons.email,
+                                label: 'Contact support',
+                                caption: email,
+                                onTap: () => _openLink(
+                                  Uri(scheme: 'mailto', path: email),
                                 ),
-                              if (phone != null)
-                                ProfileActionRow(
-                                  icon: AppIcons.phone,
-                                  label: 'Call support',
-                                  caption: phone,
-                                  onTap: () => _openLink(
-                                    Uri(
-                                      scheme: 'tel',
-                                      path: phone.replaceAll(
-                                        RegExp(r'[^\d+]'),
-                                        '',
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              if (email != null)
-                                ProfileActionRow(
-                                  icon: AppIcons.bug,
-                                  label: 'Report a problem',
-                                  caption: 'Tell us what went wrong in the app',
-                                  onTap: () => _reportProblem(email),
-                                ),
+                              ),
+                              ProfileActionRow(
+                                icon: AppIcons.bug,
+                                label: 'Report a problem',
+                                caption: 'Tell us what went wrong in the app',
+                                onTap: () => _reportProblem(email),
+                              ),
                             ],
                           ),
                         );

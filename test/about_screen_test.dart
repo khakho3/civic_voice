@@ -54,8 +54,9 @@ void main() {
     expect(find.text('Privacy Notice'), findsOneWidget);
     expect(find.textContaining('\u2014'), findsNothing);
     expect(find.text('Team and thanks'), findsOneWidget);
-    // With no support contact set there are no help rows to offer.
-    expect(find.text('Contact support'), findsNothing);
+    // With no support contact set, Help uses CivicVoice's own address.
+    expect(find.text('Contact support'), findsOneWidget);
+    expect(find.text('Call support'), findsNothing);
     expect(find.text('Version 1.2.3 (45)'), findsOneWidget);
     expect(find.textContaining('https://'), findsNothing);
 
@@ -76,17 +77,11 @@ void main() {
     expect(find.textContaining('\u2014'), findsNothing);
   });
 
-  testWidgets('About shows help rows once a support contact is set', (
-    tester,
-  ) async {
+  Future<List<Uri>> pumpAboutHelp(WidgetTester tester) async {
     tester.view.physicalSize = const Size(428, 3000);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    final support = MaintenanceStatusService.instance.supportContact;
-    support.value = (email: 'help@example.com', phone: '+233 30 000 0000');
-    addTearDown(() => support.value = null);
-
     final launched = <Uri>[];
     await tester.pumpWidget(
       MaterialApp(
@@ -101,17 +96,42 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    return launched;
+  }
 
+  testWidgets('Support email setting overrides the fallback; no Call row', (
+    tester,
+  ) async {
+    final support = MaintenanceStatusService.instance.supportContact;
+    support.value = (email: 'help@example.com', phone: '+233 30 000 0000');
+    addTearDown(() => support.value = null);
+    final launched = await pumpAboutHelp(tester);
+
+    expect(find.text('Call support'), findsNothing);
     await tester.tap(find.text('Contact support'));
-    await tester.tap(find.text('Call support'));
     await tester.tap(find.text('Report a problem'));
     await tester.pumpAndSettle();
 
     expect(launched[0], Uri(scheme: 'mailto', path: 'help@example.com'));
-    expect(launched[1], Uri(scheme: 'tel', path: '+233300000000'));
-    expect(launched[2].scheme, 'mailto');
-    expect(launched[2].path, 'help@example.com');
-    expect(launched[2].query, contains('1.2.3'));
+    expect(launched[1].scheme, 'mailto');
+    expect(launched[1].path, 'help@example.com');
+    expect(launched[1].query, contains('1.2.3'));
+  });
+
+  testWidgets('Help falls back to civicvoice@eraaxis.com with no setting', (
+    tester,
+  ) async {
+    MaintenanceStatusService.instance.supportContact.value = null;
+    final launched = await pumpAboutHelp(tester);
+
+    expect(find.text('civicvoice@eraaxis.com'), findsOneWidget);
+    expect(find.text('Call support'), findsNothing);
+    await tester.tap(find.text('Contact support'));
+    await tester.tap(find.text('Report a problem'));
+    await tester.pumpAndSettle();
+
+    expect(launched[0], Uri(scheme: 'mailto', path: 'civicvoice@eraaxis.com'));
+    expect(launched[1].path, 'civicvoice@eraaxis.com');
   });
 
   testWidgets('About links launch their clean public URLs', (tester) async {
