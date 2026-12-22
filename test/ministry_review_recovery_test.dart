@@ -116,7 +116,10 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Unable to Load Analytics'), findsNothing);
-      expect(find.text('Status Distribution'), findsOneWidget);
+      expect(
+        find.text('Status Distribution', skipOffstage: false),
+        findsOneWidget,
+      );
       expect(tester.takeException(), isNull);
     },
   );

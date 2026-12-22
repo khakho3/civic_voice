@@ -871,7 +871,10 @@ void main() {
           tester.getCenter(find.text(label)).dx,
           closeTo(tester.getCenter(bars.at(index)).dx, 0.01),
         );
-        expect(tester.getBottomLeft(bars.at(index)).dy, 120);
+        expect(
+          tester.getBottomLeft(bars.at(index)).dy,
+          SimpleBarChart.plotHeight,
+        );
       }
       expect(tester.takeException(), isNull);
     },

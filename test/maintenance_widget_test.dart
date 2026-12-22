@@ -172,7 +172,16 @@ void main() {
       expect(find.text('Active Work'), findsOneWidget);
       expect(find.text('Completed'), findsOneWidget);
       expect(find.text('Needs Rework'), findsOneWidget);
-      expect(find.text('0'), findsOneWidget); // Needs Rework — none failed.
+      // Needs Rework: none failed. (Today's column in the weekly chart can
+      // also read 0, so leave the chart out of the count.)
+      final zerosInChart = find
+          .descendant(
+            of: find.byKey(const ValueKey('maintenance-weekly-completion')),
+            matching: find.text('0'),
+          )
+          .evaluate()
+          .length;
+      expect(find.text('0').evaluate().length - zerosInChart, 1);
 
       // Only open tasks (not the two already-completed ones) show up here.
       expect(find.text('Broken Street Light at Main Ave'), findsOneWidget);
