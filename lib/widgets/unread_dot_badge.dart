@@ -7,15 +7,33 @@ import '../core/theme/app_theme.dart';
 /// module's notification bell, plus Municipal's Inbox tab icon and
 /// Maintenance's Tasks tab icon, all driven by the same
 /// `NotificationDirectory.hasUnread` signal filtered per surface.
-class UnreadDotBadge extends StatelessWidget {
+///
+/// The dot pops in only when unread state appears while the badge is on
+/// screen. A badge that mounts with the dot already showing (every tab
+/// switch builds a new bar) shows it at once, so the bar doesn't re-animate.
+class UnreadDotBadge extends StatefulWidget {
   const UnreadDotBadge({super.key, required this.show, required this.child});
 
   final bool show;
   final Widget child;
 
   @override
+  State<UnreadDotBadge> createState() => _UnreadDotBadgeState();
+}
+
+class _UnreadDotBadgeState extends State<UnreadDotBadge> {
+  late bool _popIn = !widget.show;
+
+  @override
+  void didUpdateWidget(UnreadDotBadge oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!oldWidget.show && widget.show) _popIn = true;
+  }
+
+  @override
   Widget build(BuildContext context) {
-    if (!show) return child;
+    final child = widget.child;
+    if (!widget.show) return child;
     final colorScheme = Theme.of(context).colorScheme;
     final semantic = AppSemanticColors.of(context);
     return Stack(
@@ -30,7 +48,7 @@ class UnreadDotBadge extends StatelessWidget {
           // The dot pops in once when unread state appears; reduced motion
           // shows it immediately.
           child: TweenAnimationBuilder<double>(
-            tween: Tween(begin: 0.6, end: 1),
+            tween: Tween(begin: _popIn ? 0.6 : 1, end: 1),
             duration: AppMotion.duration(context, AppMotionDuration.standard),
             curve: AppMotionCurve.emphasized,
             builder: (context, scale, dot) => Opacity(

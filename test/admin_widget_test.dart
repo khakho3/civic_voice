@@ -2,6 +2,7 @@ import 'package:civic_voice/widgets/busy_indicator.dart';
 import 'dart:async';
 import 'dart:ui' show SemanticsAction, Tristate;
 
+import 'package:civic_voice/widgets/role_sidebar.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -703,7 +704,7 @@ void main() {
       await tester.scrollUntilVisible(
         find.text('Total Users'),
         160,
-        scrollable: find.byType(Scrollable).first,
+        scrollable: _contentScrollable(),
       );
       expect(find.text('Total Users'), findsOneWidget);
       expect(find.text('Alert events'), findsOneWidget);
@@ -1255,6 +1256,9 @@ void main() {
   testWidgets(
     'Super Admin drawer pages show a back button and no menu or bottom bar',
     (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
       for (final screen in const <Widget>[
         AdminRoleManagementScreen(),
         AdminProfileScreen(),
@@ -4003,7 +4007,7 @@ void main() {
       await tester.pump();
 
       final createButton = find.widgetWithText(FilledButton, 'Create User');
-      await tester.drag(find.byType(Scrollable).first, const Offset(0, -360));
+      await tester.drag(_contentScrollable(), const Offset(0, -360));
       await tester.pumpAndSettle();
       await tester.ensureVisible(createButton);
       await tester.tap(createButton);
@@ -4057,7 +4061,7 @@ void main() {
     await tester.pump();
 
     final createButton = find.widgetWithText(FilledButton, 'Create User');
-    await tester.drag(find.byType(Scrollable).first, const Offset(0, -360));
+    await tester.drag(_contentScrollable(), const Offset(0, -360));
     await tester.pumpAndSettle();
     await tester.ensureVisible(createButton);
     await tester.tap(createButton);
@@ -4141,7 +4145,7 @@ void main() {
       await tester.enterText(fields.first, 'Akosua Mensah');
       await tester.enterText(fields.last, '+233 24 123 4567');
       final createButton = find.widgetWithText(FilledButton, 'Create User');
-      await tester.drag(find.byType(Scrollable).first, const Offset(0, -360));
+      await tester.drag(_contentScrollable(), const Offset(0, -360));
       await tester.pumpAndSettle();
       await tester.ensureVisible(createButton);
       await tester.tap(createButton);
@@ -5144,7 +5148,7 @@ void main() {
     await tester.tap(find.byTooltip('Make team lead'));
     await tester.pump();
     final cancel = find.text('Cancel');
-    await tester.drag(find.byType(Scrollable).first, const Offset(0, -360));
+    await tester.drag(_contentScrollable(), const Offset(0, -360));
     await tester.pumpAndSettle();
     await tester.ensureVisible(cancel);
     await tester.tap(cancel);
@@ -5589,3 +5593,13 @@ void main() {
     },
   );
 }
+
+/// The page's own scrollable, skipping the tablet sidebar's list that the
+/// default 800 px test surface now shows.
+Finder _contentScrollable() => find
+    .byElementPredicate(
+      (e) =>
+          e.widget is Scrollable &&
+          e.findAncestorWidgetOfExactType<RoleSidebar>() == null,
+    )
+    .first;

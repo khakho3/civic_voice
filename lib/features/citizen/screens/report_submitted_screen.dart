@@ -78,95 +78,96 @@ class _ReportSubmittedScreenState extends State<ReportSubmittedScreen> {
     final chromeInset = civicContentPadding(context);
     final keyboardVisible = MediaQuery.viewInsetsOf(context).bottom > 0;
 
+    final nav = CivicBottomNav(
+      selectedIndex: 1,
+      onDestinationSelected: (index) {
+        if (index == 0) {
+          _returnToDashboard();
+        } else if (index == 1) {
+          _openReports();
+        } else if (index == 2) {
+          _submitAnother();
+        } else if (index == 3) {
+          Navigator.of(context).pushAndRemoveUntil(
+            citizenAlertsTabRoute(context),
+            (route) => route.isFirst,
+          );
+        } else if (index == 4) {
+          Navigator.of(context).pushAndRemoveUntil(
+            citizenProfileTabRoute(context),
+            (route) => route.isFirst,
+          );
+        }
+      },
+    );
     return Scaffold(
       // See create_report_screen.dart's build() for why this is false and
       // paired with the keyboardVisible-guarded nav below.
       resizeToAvoidBottomInset: false,
-      body: Stack(
-        children: [
-          Positioned.fill(
-            child: ListView(
-              padding: EdgeInsets.fromLTRB(
-                horizontalPadding,
-                chromeInset.top + AppSpacing.xl,
-                horizontalPadding,
-                chromeInset.bottom + AppSpacing.xl,
-              ),
-              children: [
-                if (hasConfirmedSubmission)
-                  const _SuccessIntro()
-                else
-                  const _SubmissionUnavailableIntro(),
-                const SizedBox(height: AppSpacing.xl),
-                _ReferenceCard(
-                  referenceNumber: hasReference ? referenceNumber : null,
+      body: CivicNavFrame(
+        nav: nav,
+        child: Stack(
+          children: [
+            Positioned.fill(
+              child: ListView(
+                padding: EdgeInsets.fromLTRB(
+                  horizontalPadding,
+                  chromeInset.top + AppSpacing.xl,
+                  horizontalPadding,
+                  chromeInset.bottom + AppSpacing.xl,
                 ),
-                if (hasConfirmedSubmission &&
-                    (widget.hasMunicipalCoverage == false ||
-                        (widget.reportId != null &&
-                            widget.hasMunicipalCoverage == null))) ...[
-                  const SizedBox(height: AppSpacing.md),
-                  PendingCoverageNotice(
-                    coverageUnknown: widget.hasMunicipalCoverage == null,
+                children: [
+                  if (hasConfirmedSubmission)
+                    const _SuccessIntro()
+                  else
+                    const _SubmissionUnavailableIntro(),
+                  const SizedBox(height: AppSpacing.xl),
+                  _ReferenceCard(
+                    referenceNumber: hasReference ? referenceNumber : null,
+                  ),
+                  if (hasConfirmedSubmission &&
+                      (widget.hasMunicipalCoverage == false ||
+                          (widget.reportId != null &&
+                              widget.hasMunicipalCoverage == null))) ...[
+                    const SizedBox(height: AppSpacing.md),
+                    PendingCoverageNotice(
+                      coverageUnknown: widget.hasMunicipalCoverage == null,
+                    ),
+                  ],
+                  const SizedBox(height: AppSpacing.xl),
+                  if (hasConfirmedSubmission) const _NextInfoCard(),
+                  const SizedBox(height: AppSpacing.lg),
+                  _ActionCard(
+                    onTrack: hasConfirmedSubmission
+                        ? () {
+                            Navigator.of(context).pushReplacement(
+                              MaterialPageRoute<void>(
+                                builder: (_) => ReportTrackingScreen(
+                                  reportId: widget.reportId!,
+                                ),
+                              ),
+                            );
+                          }
+                        : null,
+                    onDashboard: _returnToDashboard,
+                    onAnother: _submitAnother,
                   ),
                 ],
-                const SizedBox(height: AppSpacing.xl),
-                if (hasConfirmedSubmission) const _NextInfoCard(),
-                const SizedBox(height: AppSpacing.lg),
-                _ActionCard(
-                  onTrack: hasConfirmedSubmission
-                      ? () {
-                          Navigator.of(context).pushReplacement(
-                            MaterialPageRoute<void>(
-                              builder: (_) => ReportTrackingScreen(
-                                reportId: widget.reportId!,
-                              ),
-                            ),
-                          );
-                        }
-                      : null,
-                  onDashboard: _returnToDashboard,
-                  onAnother: _submitAnother,
-                ),
-              ],
-            ),
-          ),
-          Align(
-            alignment: Alignment.topCenter,
-            child: CivicTopBar(
-              title: hasConfirmedSubmission
-                  ? 'Submitted'
-                  : 'Submission unavailable',
-              showNotifications: false,
-            ),
-          ),
-          if (!keyboardVisible)
-            Align(
-              alignment: Alignment.bottomCenter,
-              child: CivicBottomNav(
-                selectedIndex: 1,
-                onDestinationSelected: (index) {
-                  if (index == 0) {
-                    _returnToDashboard();
-                  } else if (index == 1) {
-                    _openReports();
-                  } else if (index == 2) {
-                    _submitAnother();
-                  } else if (index == 3) {
-                    Navigator.of(context).pushAndRemoveUntil(
-                      citizenAlertsTabRoute(context),
-                      (route) => route.isFirst,
-                    );
-                  } else if (index == 4) {
-                    Navigator.of(context).pushAndRemoveUntil(
-                      citizenProfileTabRoute(context),
-                      (route) => route.isFirst,
-                    );
-                  }
-                },
               ),
             ),
-        ],
+            Align(
+              alignment: Alignment.topCenter,
+              child: CivicTopBar(
+                title: hasConfirmedSubmission
+                    ? 'Submitted'
+                    : 'Submission unavailable',
+                showNotifications: false,
+              ),
+            ),
+            if (!keyboardVisible)
+              Align(alignment: Alignment.bottomCenter, child: nav),
+          ],
+        ),
       ),
     );
   }

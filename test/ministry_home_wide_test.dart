@@ -25,7 +25,7 @@ void main() {
     await pumpAt(tester, 1440);
     expect(find.byKey(const ValueKey('ministry-home-split')), findsOne);
     final total = tester.getTopLeft(find.text('Total Reports'));
-    final munis = tester.getTopLeft(find.text('Municipalities').first);
+    final munis = tester.getTopLeft(find.text('Municipalities').last);
     expect((munis.dy - total.dy).abs(), lessThan(4));
     final chart = tester.getTopLeft(find.text('Report Statistics'));
     final performance = tester.getTopLeft(

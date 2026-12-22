@@ -27,6 +27,7 @@ import 'package:civic_voice/widgets/evidence_image_viewer.dart';
 import 'package:civic_voice/widgets/glass_dialog_backdrop.dart';
 import 'package:civic_voice/widgets/profile_edit_button.dart';
 import 'package:civic_voice/widgets/profile_header_card.dart';
+import 'package:civic_voice/widgets/role_sidebar.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:geolocator/geolocator.dart';
@@ -411,7 +412,14 @@ void main() {
     await tester.scrollUntilVisible(
       find.text('Track My Report'),
       240,
-      scrollable: find.byType(Scrollable).first,
+      // The content's scrollable, not the tablet sidebar's list.
+      scrollable: find
+          .byElementPredicate(
+            (e) =>
+                e.widget is Scrollable &&
+                e.findAncestorWidgetOfExactType<RoleSidebar>() == null,
+          )
+          .first,
     );
     expect(find.text('Track My Report'), findsOneWidget);
     expect(find.text('Reference number unavailable'), findsNothing);

@@ -1,3 +1,4 @@
+import 'package:civic_voice/widgets/role_sidebar.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:civic_voice/core/theme/app_theme.dart';
@@ -209,12 +210,17 @@ void main() {
             // A successful build alone does not prove a populated state.
             for (final content in expectedContent[screen.key]!) {
               final target = find.text(content);
+              // The content's scrollable, not the tablet sidebar's list.
               final vertical = find
-                  .byWidgetPredicate(
-                    (widget) =>
-                        widget is Scrollable &&
-                        axisDirectionToAxis(widget.axisDirection) ==
-                            Axis.vertical,
+                  .byElementPredicate(
+                    (element) =>
+                        element.widget is Scrollable &&
+                        axisDirectionToAxis(
+                              (element.widget as Scrollable).axisDirection,
+                            ) ==
+                            Axis.vertical &&
+                        element.findAncestorWidgetOfExactType<RoleSidebar>() ==
+                            null,
                   )
                   .first;
               final position = tester.state<ScrollableState>(vertical).position;

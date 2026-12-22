@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../../widgets/account_menu_button.dart';
+import '../../../widgets/nav_selected_pill.dart';
+import '../../../widgets/role_sidebar.dart';
 
 import '../../../services/app_haptics.dart';
 
@@ -105,7 +107,7 @@ class MunicipalScaffold extends StatelessWidget {
           viewPadding.bottom +
           (viewInsets.bottom > 0
               ? viewInsets.bottom
-              : bottomNavHeight(context)),
+              : RoleShellLayout.navReserve(context, bottomNavHeight(context))),
     );
   }
 
@@ -148,31 +150,49 @@ class MunicipalScaffold extends StatelessWidget {
         // button (or focusing another field).
         onTap: () => FocusScope.of(context).unfocus(),
         behavior: HitTestBehavior.translucent,
-        child: Stack(
-          children: [
-            Positioned.fill(child: body),
-            Align(
-              alignment: Alignment.topCenter,
-              child: _Header(
-                tab: selectedTab,
-                subtitle: headerSubtitle,
-                onNotificationsTap: onNotificationsTap,
-                onProfileTap: onProfileTap,
-              ),
-            ),
-            if (!keyboardVisible)
-              Align(
-                alignment: Alignment.bottomCenter,
-                child: _BottomNav(
-                  selected: selectedTab,
-                  onSelected: onTabSelected,
-                ),
+        child: RoleShellLayout(
+          body: body,
+          header: _Header(
+            tab: selectedTab,
+            subtitle: headerSubtitle,
+            onNotificationsTap: onNotificationsTap,
+            onProfileTap: onProfileTap,
+          ),
+          bottomNav: !keyboardVisible
+              ? _BottomNav(selected: selectedTab, onSelected: onTabSelected)
+              : null,
+          sidebarItems: [
+            for (final tab in MunicipalTab.values)
+              RoleSidebarItem(
+                icon: tab.icon,
+                label: tab.label,
+                selected: tab == selectedTab,
+                onTap: onTabSelected == null
+                    ? null
+                    : () {
+                        AppHaptics.activate();
+                        onTabSelected!(tab);
+                      },
+                decorateIcon: tab == MunicipalTab.inbox ? _navDot : null,
               ),
           ],
         ),
       ),
     );
   }
+
+  static Widget _navDot(Widget icon) => AnimatedBuilder(
+    animation: Listenable.merge([
+      MunicipalReportDirectory.instance.reports,
+      NotificationDirectory.instance.readIds,
+    ]),
+    builder: (context, _) => UnreadDotBadge(
+      show: NotificationDirectory.instance.hasUnread(
+        NotificationDirectory.instance.forMunicipal(),
+      ),
+      child: icon,
+    ),
+  );
 }
 
 class _Header extends StatelessWidget {
@@ -316,33 +336,35 @@ class _BottomNav extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final semantic = Theme.of(context).extension<AppSemanticColors>()!;
-    return GlassBar(
-      border: Border(top: BorderSide(color: semantic.glassBorder)),
-      child: SafeArea(
-        top: false,
-        child: SizedBox(
-          height: MunicipalScaffold.bottomNavHeight(context),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
-            child: Row(
-              children: [
-                for (final tab in MunicipalTab.values) ...[
-                  Expanded(
-                    child: _NavItem(
-                      tab: tab,
-                      isSelected: tab == selected,
-                      onTap: onSelected == null
-                          ? null
-                          : () {
-                              AppHaptics.activate();
-                              onSelected!(tab);
-                            },
+    return StillBottomNav(
+      child: GlassBar(
+        border: Border(top: BorderSide(color: semantic.glassBorder)),
+        child: SafeArea(
+          top: false,
+          child: SizedBox(
+            height: MunicipalScaffold.bottomNavHeight(context),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
+              child: Row(
+                children: [
+                  for (final tab in MunicipalTab.values) ...[
+                    Expanded(
+                      child: _NavItem(
+                        tab: tab,
+                        isSelected: tab == selected,
+                        onTap: onSelected == null
+                            ? null
+                            : () {
+                                AppHaptics.activate();
+                                onSelected!(tab);
+                              },
+                      ),
                     ),
-                  ),
-                  if (tab != MunicipalTab.values.last)
-                    const SizedBox(width: AppSpacing.sm),
+                    if (tab != MunicipalTab.values.last)
+                      const SizedBox(width: AppSpacing.sm),
+                  ],
                 ],
-              ],
+              ),
             ),
           ),
         ),
@@ -351,9 +373,8 @@ class _BottomNav extends StatelessWidget {
   }
 }
 
-/// Active state is a plain color/weight change — no filled pill background
-/// — matching Citizen's own bottom nav (`CivicBottomNav`'s `_BottomNavItem`),
-/// the approved target style for every module's nav.
+/// Active state is a color/weight change plus the shared [NavPillIcon]
+/// grow-out pill, matching Citizen's `CivicBottomNav` and the web nav bars (web #20).
 class _NavItem extends StatelessWidget {
   const _NavItem({required this.tab, required this.isSelected, this.onTap});
 
@@ -370,32 +391,39 @@ class _NavItem extends StatelessWidget {
         : (isDark ? AppColorsDark.secondaryText : AppColorsLight.secondaryText);
 
     return InkWell(
-      borderRadius: AppRadius.allLg,
+      borderRadius: BorderRadius.circular(999),
       onTap: onTap,
       child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+        padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            if (tab == MunicipalTab.inbox)
-              AnimatedBuilder(
-                animation: Listenable.merge([
-                  MunicipalReportDirectory.instance.reports,
-                  NotificationDirectory.instance.readIds,
-                ]),
-                builder: (context, _) => UnreadDotBadge(
-                  show: NotificationDirectory.instance.hasUnread(
-                    NotificationDirectory.instance.forMunicipal(),
-                  ),
-                  child: Icon(
-                    tab.icon,
-                    size: AppIconSize.md,
-                    color: foreground,
-                  ),
-                ),
-              )
-            else
-              Icon(tab.icon, size: AppIconSize.md, color: foreground),
+            NavPillIcon(
+              id: tab,
+              selected: isSelected,
+              child: tab == MunicipalTab.inbox
+                  ? AnimatedBuilder(
+                      animation: Listenable.merge([
+                        MunicipalReportDirectory.instance.reports,
+                        NotificationDirectory.instance.readIds,
+                      ]),
+                      builder: (context, _) => UnreadDotBadge(
+                        show: NotificationDirectory.instance.hasUnread(
+                          NotificationDirectory.instance.forMunicipal(),
+                        ),
+                        child: Icon(
+                          tab.icon,
+                          size: AppIconSize.standard,
+                          color: foreground,
+                        ),
+                      ),
+                    )
+                  : Icon(
+                      tab.icon,
+                      size: AppIconSize.standard,
+                      color: foreground,
+                    ),
+            ),
             const SizedBox(height: AppSpacing.xs),
             Text(
               tab.label,

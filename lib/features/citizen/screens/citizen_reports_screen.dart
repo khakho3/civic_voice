@@ -135,164 +135,168 @@ class _CitizenReportsScreenState extends State<CitizenReportsScreen> {
     final horizontalPadding = compact ? AppSpacing.sm : AppSpacing.md;
     final keyboardVisible = MediaQuery.viewInsetsOf(context).bottom > 0;
 
+    final nav = CivicBottomNav(
+      selectedIndex: 1,
+      onDestinationSelected: (index) {
+        if (index == 0) {
+          _openDashboard();
+        } else if (index == 2) {
+          _openCreateReport();
+        } else if (index == 3) {
+          _openAlerts();
+        } else if (index == 4) {
+          _openProfile();
+        }
+      },
+    );
     return Scaffold(
       // See create_report_screen.dart's build() for why this is false and
       // paired with the keyboardVisible-guarded nav below.
       resizeToAvoidBottomInset: false,
-      body: Stack(
-        children: [
-          Positioned.fill(
-            child: GhanaRefreshIndicator(
-              onRefresh: ReportCrudService.instance.refresh,
-              // CivicTopBar paints on top of this Positioned.fill (a later
-              // sibling in the outer Stack), so without this the pull
-              // indicator would grow in from behind it, invisible until it
-              // grew past the header's own height.
-              topOffset: civicContentPadding(context).top,
-              child: ValueListenableBuilder<List<CivicReport>>(
-                valueListenable: ReportCrudService.instance.reports,
-                builder: (context, reports, _) {
-                  final visibleReports = _applyFilters(reports);
-                  final chromeInset = civicContentPadding(context);
+      body: CivicNavFrame(
+        nav: nav,
+        child: Stack(
+          children: [
+            Positioned.fill(
+              child: GhanaRefreshIndicator(
+                onRefresh: ReportCrudService.instance.refresh,
+                // CivicTopBar paints on top of this Positioned.fill (a later
+                // sibling in the outer Stack), so without this the pull
+                // indicator would grow in from behind it, invisible until it
+                // grew past the header's own height.
+                topOffset: civicContentPadding(context).top,
+                child: ValueListenableBuilder<List<CivicReport>>(
+                  valueListenable: ReportCrudService.instance.reports,
+                  builder: (context, reports, _) {
+                    final visibleReports = _applyFilters(reports);
+                    final chromeInset = civicContentPadding(context);
 
-                  return LayoutBuilder(
-                    builder: (context, constraints) {
-                      // Wide: list on the left, the picked report's tracking on
-                      // the right (2:3), as in Figma My Reports desktop and web.
-                      final wide =
-                          constraints.maxWidth >= citizenReportsSplitWidth &&
-                          visibleReports.isNotEmpty;
-                      final pane = !wide
-                          ? null
-                          : visibleReports.firstWhere(
-                              (item) => item.id == _selectedId,
-                              orElse: () => visibleReports.first,
-                            );
-                      final list = SearchFilterList(
-                        header: SearchFilterHeader(
-                          screenKey: 'citizen-reports',
-                          hintText: 'Search your reports',
-                          query: _searchController.text,
-                          onQueryChanged: (value) =>
-                              _searchController.text = value,
-                          results: (term) => [
-                            for (final item in _applyFilters(
-                              reports,
-                              queryOverride: term,
-                            ))
-                              FocusedSearchResult(
-                                title: item.title,
-                                subtitle: item.referenceNumber,
-                                onSelected: () => pane != null
-                                    ? setState(() => _selectedId = item.id)
-                                    : Navigator.of(context).push(
-                                        MaterialPageRoute<void>(
-                                          builder: (_) => ReportTrackingScreen(
-                                            reportId: item.id,
+                    return LayoutBuilder(
+                      builder: (context, constraints) {
+                        // Wide: list on the left, the picked report's tracking on
+                        // the right (2:3), as in Figma My Reports desktop and web.
+                        final wide =
+                            constraints.maxWidth >= citizenReportsSplitWidth &&
+                            visibleReports.isNotEmpty;
+                        final pane = !wide
+                            ? null
+                            : visibleReports.firstWhere(
+                                (item) => item.id == _selectedId,
+                                orElse: () => visibleReports.first,
+                              );
+                        final list = SearchFilterList(
+                          header: SearchFilterHeader(
+                            screenKey: 'citizen-reports',
+                            hintText: 'Search your reports',
+                            query: _searchController.text,
+                            onQueryChanged: (value) =>
+                                _searchController.text = value,
+                            results: (term) => [
+                              for (final item in _applyFilters(
+                                reports,
+                                queryOverride: term,
+                              ))
+                                FocusedSearchResult(
+                                  title: item.title,
+                                  subtitle: item.referenceNumber,
+                                  onSelected: () => pane != null
+                                      ? setState(() => _selectedId = item.id)
+                                      : Navigator.of(context).push(
+                                          MaterialPageRoute<void>(
+                                            builder: (_) =>
+                                                ReportTrackingScreen(
+                                                  reportId: item.id,
+                                                ),
                                           ),
                                         ),
-                                      ),
-                              ),
-                          ],
-                          intro: _ReportsStatsRow(
-                            reports: reports,
-                            filter: _filter,
-                            onFilter: (filter) =>
-                                setState(() => _filter = filter),
-                          ),
-                          filters: _ReportFilterBar(
-                            selected: _filter,
-                            onSelected: (filter) =>
-                                setState(() => _filter = filter),
-                          ),
-                        ),
-                        child: ListView(
-                          // Stays draggable even when a short list fits the
-                          // viewport — otherwise pull-to-refresh silently
-                          // wouldn't trigger whenever there are few reports.
-                          physics: const AlwaysScrollableScrollPhysics(),
-                          padding: EdgeInsets.fromLTRB(
-                            horizontalPadding,
-                            AppSpacing.md,
-                            horizontalPadding,
-                            chromeInset.bottom + AppSpacing.xl,
-                          ),
-                          children: [
-                            if (reports.isEmpty)
-                              _ReportsEmptyState(
-                                onCreateReport: _openCreateReport,
-                              )
-                            else if (visibleReports.isEmpty)
-                              const _NoFilteredReports()
-                            else
-                              for (final report in visibleReports) ...[
-                                _ReportHistoryCard(
-                                  report: report,
-                                  selected: pane?.id == report.id,
-                                  onOpen: pane == null
-                                      ? null
-                                      : () => setState(
-                                          () => _selectedId = report.id,
-                                        ),
                                 ),
-                                const SizedBox(height: AppSpacing.md),
-                              ],
-                          ],
-                        ),
-                      );
-                      final listArea = Padding(
-                        padding: EdgeInsets.only(top: chromeInset.top),
-                        child: list,
-                      );
-                      if (pane == null) return listArea;
-                      return Row(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Expanded(flex: 2, child: listArea),
-                          Expanded(
-                            flex: 3,
-                            child: ReportTrackingDetails(
-                              key: ValueKey('reports-tracking-pane-${pane.id}'),
-                              report: pane,
-                              padding: EdgeInsets.fromLTRB(
-                                AppSpacing.md,
-                                chromeInset.top + AppSpacing.md,
-                                horizontalPadding,
-                                chromeInset.bottom + AppSpacing.xl,
-                              ),
+                            ],
+                            intro: _ReportsStatsRow(
+                              reports: reports,
+                              filter: _filter,
+                              onFilter: (filter) =>
+                                  setState(() => _filter = filter),
+                            ),
+                            filters: _ReportFilterBar(
+                              selected: _filter,
+                              onSelected: (filter) =>
+                                  setState(() => _filter = filter),
                             ),
                           ),
-                        ],
-                      );
-                    },
-                  );
-                },
+                          child: ListView(
+                            // Stays draggable even when a short list fits the
+                            // viewport — otherwise pull-to-refresh silently
+                            // wouldn't trigger whenever there are few reports.
+                            physics: const AlwaysScrollableScrollPhysics(),
+                            padding: EdgeInsets.fromLTRB(
+                              horizontalPadding,
+                              AppSpacing.md,
+                              horizontalPadding,
+                              chromeInset.bottom + AppSpacing.xl,
+                            ),
+                            children: [
+                              if (reports.isEmpty)
+                                _ReportsEmptyState(
+                                  onCreateReport: _openCreateReport,
+                                )
+                              else if (visibleReports.isEmpty)
+                                const _NoFilteredReports()
+                              else
+                                for (final report in visibleReports) ...[
+                                  _ReportHistoryCard(
+                                    report: report,
+                                    selected: pane?.id == report.id,
+                                    onOpen: pane == null
+                                        ? null
+                                        : () => setState(
+                                            () => _selectedId = report.id,
+                                          ),
+                                  ),
+                                  const SizedBox(height: AppSpacing.md),
+                                ],
+                            ],
+                          ),
+                        );
+                        final listArea = Padding(
+                          padding: EdgeInsets.only(top: chromeInset.top),
+                          child: list,
+                        );
+                        if (pane == null) return listArea;
+                        return Row(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Expanded(flex: 2, child: listArea),
+                            Expanded(
+                              flex: 3,
+                              child: ReportTrackingDetails(
+                                key: ValueKey(
+                                  'reports-tracking-pane-${pane.id}',
+                                ),
+                                report: pane,
+                                padding: EdgeInsets.fromLTRB(
+                                  AppSpacing.md,
+                                  chromeInset.top + AppSpacing.md,
+                                  horizontalPadding,
+                                  chromeInset.bottom + AppSpacing.xl,
+                                ),
+                              ),
+                            ),
+                          ],
+                        );
+                      },
+                    );
+                  },
+                ),
               ),
             ),
-          ),
-          const Align(
-            alignment: Alignment.topCenter,
-            child: CivicTopBar(title: 'My Reports', showNotifications: false),
-          ),
-          if (!keyboardVisible)
-            Align(
-              alignment: Alignment.bottomCenter,
-              child: CivicBottomNav(
-                selectedIndex: 1,
-                onDestinationSelected: (index) {
-                  if (index == 0) {
-                    _openDashboard();
-                  } else if (index == 2) {
-                    _openCreateReport();
-                  } else if (index == 3) {
-                    _openAlerts();
-                  } else if (index == 4) {
-                    _openProfile();
-                  }
-                },
-              ),
+            const Align(
+              alignment: Alignment.topCenter,
+              child: CivicTopBar(title: 'My Reports', showNotifications: false),
             ),
-        ],
+            if (!keyboardVisible)
+              Align(alignment: Alignment.bottomCenter, child: nav),
+          ],
+        ),
       ),
     );
   }
