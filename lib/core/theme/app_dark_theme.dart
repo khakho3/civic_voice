@@ -41,9 +41,15 @@ abstract final class AppDarkTheme {
         onError: AppColors.onError,
         surface: AppColorsDark.primarySurface,
         onSurface: AppColorsDark.primaryText,
+        // Muted text everywhere (captions, subtitles, helper lines) reads this.
+        // Left to fromSeed it came out a warm, yellow-tinted grey from the
+        // gold seed; pinned to the same neutral grey as web's --text-secondary.
+        onSurfaceVariant: AppColorsDark.secondaryText,
         surfaceContainerLowest: AppColorsDark.canvas,
         surfaceContainerLow: AppColorsDark.secondarySurface,
         surfaceContainer: AppColorsDark.secondarySurface,
+        surfaceContainerHigh: AppColorsDark.secondarySurface,
+        surfaceContainerHighest: AppColorsDark.secondarySurface,
         outline: AppColorsDark.border,
         outlineVariant: AppColorsDark.border,
         shadow: Colors.black,
