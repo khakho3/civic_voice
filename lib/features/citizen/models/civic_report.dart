@@ -24,6 +24,7 @@ class CivicReport {
     required this.timeLabel,
     required this.status,
     this.hasMunicipalCoverage,
+    this.reviewedAt,
     this.assignedAt,
     this.startedAt,
     this.progressNotes,
@@ -59,6 +60,7 @@ class CivicReport {
   final DateTime? submittedAt;
   final String? rejectionReason;
   final DateTime? rejectedAt;
+  final DateTime? reviewedAt;
   final DateTime? assignedAt;
   final DateTime? startedAt;
   final String? progressNotes;
@@ -121,6 +123,7 @@ class CivicReport {
         (status) => status.name == statusName,
         orElse: () => ReportStatus.submitted,
       ),
+      reviewedAt: DateTime.tryParse(map['reviewedAt'] as String? ?? ''),
       assignedAt: DateTime.tryParse(map['assignedAt'] as String? ?? ''),
       startedAt: DateTime.tryParse(map['startedAt'] as String? ?? ''),
       progressNotes: map['progressNotes'] as String?,
@@ -155,6 +158,7 @@ class CivicReport {
       'rejectedAt': rejectedAt?.toIso8601String(),
       'timeLabel': timeLabel,
       'status': status.name,
+      'reviewedAt': reviewedAt?.toIso8601String(),
       'assignedAt': assignedAt?.toIso8601String(),
       'startedAt': startedAt?.toIso8601String(),
       'progressNotes': progressNotes,
@@ -207,6 +211,7 @@ class CivicReport {
       rejectedAt: rejectedAt ?? this.rejectedAt,
       timeLabel: timeLabel ?? this.timeLabel,
       status: status ?? this.status,
+      reviewedAt: reviewedAt,
       assignedAt: assignedAt,
       startedAt: startedAt,
       progressNotes: progressNotes,

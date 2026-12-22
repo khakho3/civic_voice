@@ -120,6 +120,108 @@ void main() {
       expect(selected.assembly, 'Ga West');
     },
   );
+  testWidgets(
+    'tracking offers edit and delete only while the report is Submitted',
+    (tester) async {
+      final directory = ReportCrudService.instance;
+      final previous = directory.reports.value;
+      addTearDown(() => directory.reports.value = previous);
+      CivicReport report(String id, ReportStatus status) => CivicReport(
+        id: id,
+        referenceNumber: 'CV-$id',
+        title: 'Test gutter',
+        location: 'Test street',
+        timeLabel: 'Just now',
+        status: status,
+      );
+      directory.reports.value = [
+        report('new', ReportStatus.submitted),
+        report('review', ReportStatus.underReview),
+      ];
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: const ReportTrackingScreen(reportId: 'new'),
+        ),
+      );
+      expect(find.text('Change this report'), findsOneWidget);
+      tester
+          .widget<ButtonStyleButton>(
+            find.ancestor(
+              of: find.text('Edit report'),
+              matching: find.bySubtype<ButtonStyleButton>(),
+            ),
+          )
+          .onPressed!();
+      await tester.pump();
+      expect(find.byKey(const ValueKey('citizen-edit-title')), findsOneWidget);
+      await tester.enterText(
+        find.byKey(const ValueKey('citizen-edit-title')),
+        'ab',
+      );
+      tester
+          .widget<ButtonStyleButton>(
+            find.ancestor(
+              of: find.text('Save changes'),
+              matching: find.bySubtype<ButtonStyleButton>(),
+            ),
+          )
+          .onPressed!();
+      await tester.pump();
+      expect(find.text('Use a title of 3 to 120 characters.'), findsOneWidget);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: const ReportTrackingScreen(
+            key: ValueKey('review'),
+            reportId: 'review',
+          ),
+        ),
+      );
+      expect(find.text('Change this report'), findsNothing);
+    },
+  );
+  testWidgets(
+    'tracking tells the citizen finished work was sent back and why',
+    (tester) async {
+      final directory = ReportCrudService.instance;
+      final previous = directory.reports.value;
+      addTearDown(() => directory.reports.value = previous);
+      CivicReport report(String id, ReportStatus status) => CivicReport(
+        id: id,
+        referenceNumber: 'CV-$id',
+        title: 'Test gutter',
+        location: 'Test street',
+        timeLabel: 'Just now',
+        status: status,
+        sendBackReason: 'The outlet is still blocked.',
+      );
+      directory.reports.value = [
+        report('returned', ReportStatus.inProgress),
+        report('resubmitted', ReportStatus.pendingApproval),
+      ];
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: const ReportTrackingScreen(reportId: 'returned'),
+        ),
+      );
+      expect(find.text('Sent back to the team'), findsOneWidget);
+      expect(find.text('Reason: The outlet is still blocked.'), findsOneWidget);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: const ReportTrackingScreen(
+            key: ValueKey('resubmitted'),
+            reportId: 'resubmitted',
+          ),
+        ),
+      );
+      expect(find.text('Sent back to the team'), findsNothing);
+    },
+  );
   testWidgets('real unresolved report shows coverage notice in tracking', (
     tester,
   ) async {

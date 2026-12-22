@@ -14,6 +14,7 @@ import '../../../models/region.dart';
 import 'report_submission_store.dart';
 import 'duplicate_check_memory.dart';
 import '../../../services/app_cache_service.dart';
+import '../../../services/report_rows.dart';
 
 export '../models/report_draft.dart';
 
@@ -65,7 +66,7 @@ class ReportCrudService implements ReportsRepository {
     if (identity != _account() || generation != _sessionGeneration) return;
     final raw = await ApiClient.instance.listReports(idToken: token);
     if (identity != _account() || generation != _sessionGeneration) return;
-    _publishReports(raw.map(_fromApi).toList());
+    _publishReports(parseReportRows(raw, _fromApi));
   }
 
   void clearSession() {
@@ -354,6 +355,7 @@ class ReportCrudService implements ReportsRepository {
       rejectedAt: DateTime.tryParse(json['rejectedAt'] as String? ?? ''),
       timeLabel: formatCivicTimestamp(created),
       status: _statusFromApi(json['status'] as String?),
+      reviewedAt: DateTime.tryParse(json['reviewedAt'] as String? ?? ''),
       assignedAt: DateTime.tryParse(json['assignedAt'] as String? ?? ''),
       startedAt: DateTime.tryParse(json['startedAt'] as String? ?? ''),
       progressNotes: (json['maintenanceProgressNotes'] as String?)?.trim(),

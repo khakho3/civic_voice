@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:http_parser/http_parser.dart';
 import '../models/trust_standing.dart';
 import 'maintenance_status_service.dart';
+import 'report_rows.dart';
 
 /// Thin wrapper around civic_voice_api (c:\Projects\mobile\servers\civic_voice_api).
 /// Auth uses server-verified password handoffs and signed session sync;
@@ -229,6 +230,24 @@ class ApiClient {
         Uri.parse('$baseUrl$path'),
         headers: {
           ..._versionHeader,
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer $idToken',
+        },
+        body: jsonEncode(body),
+      ),
+    );
+    return _decode(response);
+  }
+
+  Future<Map<String, dynamic>> _put(
+    String path,
+    Map<String, dynamic> body, {
+    required String idToken,
+  }) async {
+    final response = await _bounded(
+      http.put(
+        Uri.parse('$baseUrl$path'),
+        headers: {
           'Content-Type': 'application/json',
           'Authorization': 'Bearer $idToken',
         },
@@ -619,7 +638,7 @@ class ApiClient {
     required String idToken,
   }) async {
     final result = await _get('/api/reports', idToken: idToken);
-    return (result['reports'] as List).cast<Map<String, dynamic>>();
+    return reportRowsFrom(result['reports']);
   }
 
   Future<List<Map<String, dynamic>>> fetchNearbySeconding({
@@ -850,6 +869,29 @@ class ApiClient {
     return result['report'] as Map<String, dynamic>;
   }
 
+  /// Saves the reviewing officer's checklist. [expectedRevision] is the
+  /// revision the officer last saw; a stale value returns 409 so a second
+  /// device can't silently overwrite the first. Returns the server's
+  /// `verification` object: revision, checklist, savedAt, savedBy, verifiedAt.
+  Future<Map<String, dynamic>> saveReportVerification(
+    String id, {
+    required String idToken,
+    required int expectedRevision,
+    required Map<String, bool> checklist,
+  }) async {
+    final result = await _put('/api/reports/$id/verification', {
+      'expectedRevision': expectedRevision,
+      'checklist': checklist,
+    }, idToken: idToken);
+    if (result['reportId'] != id || result['verification'] is! Map) {
+      throw const ApiException(
+        statusCode: 502,
+        message: 'The checklist save was not confirmed. Reload the report.',
+      );
+    }
+    return (result['verification'] as Map).cast<String, dynamic>();
+  }
+
   Future<Map<String, dynamic>> createReport({
     required String idToken,
     required Map<String, String> fields,
@@ -919,6 +961,18 @@ class ApiClient {
     required Map<String, String> fields,
     List<String> resolutionPhotoPaths = const [],
   }) async {
+    // The API rate-limits multipart requests (12 per user per 10 minutes,
+    // shared with report creation). Workflow decisions that carry no photos
+    // must go as JSON, or a busy officer or crew is throttled on ordinary
+    // claims, assignments, approvals and progress notes.
+    if (resolutionPhotoPaths.isEmpty) {
+      final result = await _patch(
+        '/api/reports/$id',
+        fields,
+        idToken: idToken,
+      );
+      return result['report'] as Map<String, dynamic>;
+    }
     final result = await _multipart(
       'PATCH',
       '/api/reports/$id',

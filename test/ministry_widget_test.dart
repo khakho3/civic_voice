@@ -23,7 +23,6 @@ import 'package:civic_voice/features/ministry/screens/ministry_report_insights_s
 import 'package:civic_voice/features/ministry/screens/ministry_reports_screen.dart';
 import 'package:civic_voice/features/ministry/widgets/region_picker_chip.dart';
 import 'package:civic_voice/models/region.dart';
-import 'package:civic_voice/widgets/glass_dialog_backdrop.dart';
 import 'package:civic_voice/widgets/profile_edit_button.dart';
 import 'package:civic_voice/widgets/simple_bar_chart.dart';
 import 'package:civic_voice/widgets/glass_card.dart';
@@ -2831,7 +2830,7 @@ void main() {
     await tester.tap(find.byTooltip('About Account Access'));
     await tester.pumpAndSettle();
 
-    expect(find.byType(GlassDialogBackdrop), findsOneWidget);
+    expect(find.text('Close'), findsOneWidget);
     expect(find.text('Account Access'), findsOneWidget);
     expect(find.text('Supervisor'), findsOneWidget);
     expect(find.text('Read-only module'), findsOneWidget);

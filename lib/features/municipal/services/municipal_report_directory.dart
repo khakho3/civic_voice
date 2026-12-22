@@ -6,6 +6,7 @@ import '../../../models/report_status.dart';
 import '../../../services/api_client.dart';
 import '../models/incoming_report.dart';
 import '../models/verification_data.dart';
+import '../../../services/report_rows.dart';
 
 /// The live, shared report list every Municipal screen reads from — the
 /// same "single source of truth" pattern as `AdminUserDirectory`/
@@ -55,7 +56,7 @@ class MunicipalReportDirectory {
           identity?.uid != FirebaseAuth.instance.currentUser?.uid) {
         return;
       }
-      reports.value = response.map(IncomingReportItem.fromApi).toList();
+      reports.value = parseReportRows(response, IncomingReportItem.fromApi);
       hasLiveSnapshot = true;
     } catch (exception) {
       if (revision == _sessionRevision && refresh == _refreshRevision) {
@@ -144,8 +145,63 @@ class MunicipalReportDirectory {
     });
   }
 
-  Future<void> verifyOnServer(String referenceId) async {
-    await _updateOnServer(referenceId, const {'status': 'UNDER_REVIEW'});
+  /// Saves the checklist with the API's revision guard and returns whether
+  /// the server recorded the report as verified (the first four checks).
+  /// Throws [ApiException] 409 when another device saved first.
+  Future<bool> saveVerification(String referenceId, Set<int> checked) async {
+    final revision = _sessionRevision;
+    final current = byReferenceId(referenceId);
+    if (current == null) throw StateError('Report not found');
+    final checklist = {
+      for (var i = 0; i < reportVerificationKeys.length; i++)
+        reportVerificationKeys[i]: checked.contains(i),
+    };
+    final complete = reportVerificationKeys
+        .take(requiredVerificationChecks)
+        .every((key) => checklist[key]!);
+    if (Firebase.apps.isEmpty) {
+      // Test Role Selector: no Firebase session, keep the local preview
+      // deterministic.
+      _update(
+        referenceId,
+        (r) => r.copyWith(
+          status: ReportStatus.underReview,
+          verificationRevision: r.verificationRevision + 1,
+          verificationChecklist: checklist,
+          verifiedAt: complete ? DateTime.now() : null,
+        ),
+      );
+      return complete;
+    }
+    final token = await FirebaseAuth.instance.currentUser?.getIdToken();
+    if (token == null) throw StateError('A signed-in officer is required');
+    final saved = await ApiClient.instance.saveReportVerification(
+      current.apiRecordId,
+      idToken: token,
+      expectedRevision: current.verificationRevision,
+      checklist: checklist,
+    );
+    if (revision != _sessionRevision) throw StateError('Your session changed');
+    final savedRevision = (saved['revision'] as num?)?.toInt();
+    final savedChecklist = saved['checklist'];
+    final verifiedAt = DateTime.tryParse(saved['verifiedAt'] as String? ?? '');
+    if (savedRevision != current.verificationRevision + 1 ||
+        savedChecklist is! Map ||
+        checklist.entries.any((e) => savedChecklist[e.key] != e.value)) {
+      throw const ApiException(
+        statusCode: 502,
+        message: 'The checklist save was not confirmed. Reload the report.',
+      );
+    }
+    _update(
+      referenceId,
+      (r) => r.copyWith(
+        verificationRevision: savedRevision,
+        verificationChecklist: checklist,
+        verifiedAt: verifiedAt,
+      ),
+    );
+    return verifiedAt != null;
   }
 
   Future<void> rejectOnServer(

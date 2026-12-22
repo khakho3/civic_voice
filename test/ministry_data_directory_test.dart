@@ -45,6 +45,8 @@ Future<void> _settle() async {
 }
 
 void main() {
+  _timingTests();
+
   test('a newer successful refresh remains authoritative after an older success',
       () async {
     final olderReports = Completer<List<Map<String, dynamic>>>();
@@ -249,5 +251,59 @@ void main() {
     expect(invalidated.hasLiveSnapshot, isFalse);
     expect(invalidated.state.value, MinistryDataDirectoryState.unavailable);
     expect(invalidated.loading.value, isFalse);
+  });
+}
+
+Map<String, dynamic> _timedReport(
+  String id,
+  String status, {
+  String? reviewedAt,
+  String? approvedAt,
+  required String updatedAt,
+}) => <String, dynamic>{
+  ..._report(id),
+  'status': status,
+  'createdAt': '2026-10-01T00:00:00.000Z',
+  'reviewedAt': ?reviewedAt,
+  'approvedAt': ?approvedAt,
+  'updatedAt': updatedAt,
+};
+
+void _timingTests() {
+  test('the 48-hour rate and response time use recorded events, not edits',
+      () {
+    final reports = ValueNotifier<List<IncomingReportItem>>([
+      // Approved after 24 hours, then edited days later.
+      IncomingReportItem.fromApi(_timedReport(
+        'fast',
+        'RESOLVED',
+        reviewedAt: '2026-10-01T02:00:00.000Z',
+        approvedAt: '2026-10-02T00:00:00.000Z',
+        updatedAt: '2026-10-05T04:00:00.000Z',
+      )),
+      // Approved after 72 hours.
+      IncomingReportItem.fromApi(_timedReport(
+        'slow',
+        'RESOLVED',
+        reviewedAt: '2026-10-01T06:00:00.000Z',
+        approvedAt: '2026-10-04T00:00:00.000Z',
+        updatedAt: '2026-10-04T00:00:00.000Z',
+      )),
+      // Never reviewed; only edited.
+      IncomingReportItem.fromApi(_timedReport(
+        'waiting',
+        'SUBMITTED',
+        updatedAt: '2026-10-21T20:00:00.000Z',
+      )),
+    ]);
+    final directory = _directory(
+      reports: reports,
+      reportsFetch: (_) async => const [],
+      contactsFetch: (_) async => const [],
+    );
+
+    final stats = directory.performance.stats;
+    expect(stats.slaMetPercent, 50);
+    expect(stats.avgResponseLabel, '4h');
   });
 }

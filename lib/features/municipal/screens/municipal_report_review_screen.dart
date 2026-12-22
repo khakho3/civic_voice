@@ -85,6 +85,7 @@ class _MunicipalReportReviewScreenState
       ?.apiId;
   bool _claiming = false;
   bool _claimFailed = false;
+  bool _live = false;
   final ReportReviewData _noEvidenceData = ReportReviewData.mock(
     withEvidence: false,
   );
@@ -98,10 +99,18 @@ class _MunicipalReportReviewScreenState
     _data = report?.apiId == null
         ? ReportReviewData.mock()
         : ReportReviewData.fromReport(report!);
-    if (report?.apiId != null && !report!.hasReviewer) {
+    _live = report?.apiId != null;
+  }
+
+  /// Claims the report for the signed-in officer. Like Web, this only
+  /// happens when the officer presses Start review, never on open.
+  Future<void> _startReview() async {
+    if (_claiming) return;
+    setState(() {
       _claiming = true;
-      _claimReview();
-    }
+      _claimFailed = false;
+    });
+    await _claimReview();
   }
 
   Future<void> _claimReview() async {
@@ -144,12 +153,9 @@ class _MunicipalReportReviewScreenState
       }
       setState(() {
         _data = ReportReviewData.fromReport(current);
+        _live = current.apiId != null;
         _state = MunicipalReportReviewViewState.loaded;
       });
-      if (current.apiId != null && !current.hasReviewer) {
-        _claiming = true;
-        await _claimReview();
-      }
     } catch (_) {
       if (mounted) {
         setState(() => _state = MunicipalReportReviewViewState.error);
@@ -237,16 +243,22 @@ class _MunicipalReportReviewScreenState
                         ),
                     },
                   ),
-                  if (_claiming || _claimFailed)
-                    Padding(
-                      padding: const EdgeInsets.all(AppSpacing.md),
+                  if (_claimFailed)
+                    const Padding(
+                      padding: EdgeInsets.all(AppSpacing.md),
                       child: Text(
-                        _claiming
-                            ? 'Claiming this report for review…'
-                            : 'The review could not be claimed. Refresh before continuing.',
+                        'The review could not be started. Refresh before continuing.',
                       ),
                     ),
-                  if (showActionBar)
+                  if (showActionBar && _live && !_data.isClaimed)
+                    _StartReviewBar(
+                      busy: _claiming,
+                      enabled: actionsEnabled,
+                      onStart: _startReview,
+                    )
+                  else if (showActionBar && !_data.canCurrentOfficerReview)
+                    _ReviewOwnerNote(officerName: _data.officerName)
+                  else if (showActionBar)
                     _ActionBar(
                       enabled:
                           actionsEnabled &&
@@ -907,6 +919,57 @@ class _TimelineRow extends StatelessWidget {
 // shape); Timeline is skipped and Reject/Verify Report stay visible
 // (disabled), matching the approved frame.
 // ---------------------------------------------------------------------------
+
+class _StartReviewBar extends StatelessWidget {
+  const _StartReviewBar({
+    required this.busy,
+    required this.enabled,
+    required this.onStart,
+  });
+
+  final bool busy;
+  final bool enabled;
+  final VoidCallback onStart;
+
+  @override
+  Widget build(BuildContext context) {
+    final semantic = Theme.of(context).extension<AppSemanticColors>()!;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(AppSpacing.md),
+      decoration: BoxDecoration(
+        border: Border(top: BorderSide(color: semantic.glassBorder)),
+      ),
+      child: FilledButton.icon(
+        onPressed: enabled && !busy ? onStart : null,
+        icon: busy
+            ? const SizedBox.square(
+                dimension: AppIconSize.sm,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              )
+            : const Icon(AppIcons.success, size: AppIconSize.sm + 2),
+        label: Text(busy ? 'Starting review…' : 'Start review'),
+      ),
+    );
+  }
+}
+
+class _ReviewOwnerNote extends StatelessWidget {
+  const _ReviewOwnerNote({required this.officerName});
+
+  final String officerName;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.all(AppSpacing.md),
+      child: Text(
+        'This review belongs to $officerName. You can view its details.',
+        style: Theme.of(context).textTheme.bodySmall,
+      ),
+    );
+  }
+}
 
 class _ActionBar extends StatelessWidget {
   const _ActionBar({

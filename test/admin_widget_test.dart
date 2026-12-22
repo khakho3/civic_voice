@@ -34,7 +34,6 @@ import 'package:civic_voice/features/admin/services/admin_system_settings_direct
 import 'package:civic_voice/models/app_role.dart';
 import 'package:civic_voice/utils/time_greeting.dart';
 import 'package:civic_voice/widgets/app_dropdown_field.dart';
-import 'package:civic_voice/widgets/glass_dialog_backdrop.dart';
 import 'package:civic_voice/models/ghana_assemblies_data.dart';
 import 'package:civic_voice/models/assembly.dart';
 import 'package:civic_voice/models/region.dart';
@@ -4300,7 +4299,7 @@ void main() {
       await tester.tap(find.byTooltip('About Administrative Scope'));
       await tester.pumpAndSettle();
 
-      expect(find.byType(GlassDialogBackdrop), findsOneWidget);
+      expect(find.text('Close'), findsOneWidget);
       expect(find.text('Administrative Scope'), findsOneWidget);
       expect(find.text('Users'), findsWidgets);
       expect(find.text('Roles'), findsOneWidget);

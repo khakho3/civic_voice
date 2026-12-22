@@ -2,7 +2,6 @@ import 'package:civic_voice/core/theme/app_theme.dart';
 import 'package:civic_voice/services/app_cache_service.dart';
 import 'package:civic_voice/services/app_haptics.dart';
 import 'package:civic_voice/widgets/confirm_dialog.dart';
-import 'package:civic_voice/widgets/glass_dialog_backdrop.dart';
 import 'package:civic_voice/widgets/haptics_preference_row.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -64,6 +63,9 @@ void main() {
   testWidgets('device guidance sits behind an info button, not a caption', (
     tester,
   ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
     await tester.pumpWidget(
       MaterialApp(
         theme: AppTheme.light,
@@ -82,7 +84,7 @@ void main() {
     await tester.tap(info);
     await tester.pumpAndSettle();
 
-    expect(find.byType(GlassDialogBackdrop), findsOneWidget);
+    expect(find.text('Close'), findsOneWidget);
     expect(
       find.text(
         'Gentle vibration for supported actions. Your phone must support '

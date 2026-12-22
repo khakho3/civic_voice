@@ -76,6 +76,48 @@ void main() {
       );
     },
   );
+  test('a chosen work stage is sent and must come back confirmed', () async {
+    final saved = await MaintenanceUpdateService().save(
+      task(),
+      status: MaintenanceTaskStatus.inProgress,
+      notes: '',
+      photos: const [],
+      progressPercent: 50,
+      checkOwnership: () {},
+      update: (_, fields, _) async {
+        expect(fields, {'status': 'IN_PROGRESS', 'progressPercent': '50'});
+        return {...receipt('IN_PROGRESS'), 'progressPercent': 50};
+      },
+    );
+    expect(saved.progressPercent, 50);
+    await expectLater(
+      MaintenanceUpdateService().save(
+        task(),
+        status: MaintenanceTaskStatus.inProgress,
+        notes: '',
+        photos: const [],
+        progressPercent: 75,
+        checkOwnership: () {},
+        update: (_, _, _) async => {
+          ...receipt('IN_PROGRESS'),
+          'progressPercent': 50,
+        },
+      ),
+      throwsA(isA<ApiException>()),
+    );
+    await MaintenanceUpdateService().save(
+      task(),
+      status: MaintenanceTaskStatus.failed,
+      notes: 'Blocked by a parked truck.',
+      photos: const [],
+      progressPercent: 75,
+      checkOwnership: () {},
+      update: (_, fields, _) async {
+        expect(fields.containsKey('progressPercent'), isFalse);
+        return receipt('IN_PROGRESS');
+      },
+    );
+  });
   test(
     'completion starts assigned task then submits exactly three fresh files and 100 percent',
     () async {

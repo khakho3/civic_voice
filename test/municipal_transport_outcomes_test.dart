@@ -96,4 +96,36 @@ void main() {
       },
     );
   }
+
+  test(
+    'workflow decisions without photos are sent as JSON, not multipart',
+    () async {
+      final response = await http.runWithClient(
+        () => ApiClient.instance.updateReport(
+          'fixture-record',
+          idToken: 'fixture-token',
+          fields: const {'status': 'IN_PROGRESS', 'sendBackReason': 'Redo'},
+        ),
+        () => MockClient((request) async {
+          expect(request.method, 'PATCH');
+          expect(request.url.path, '/api/reports/fixture-record');
+          expect(
+            request.headers['content-type'],
+            startsWith('application/json'),
+          );
+          expect(jsonDecode(request.body), {
+            'status': 'IN_PROGRESS',
+            'sendBackReason': 'Redo',
+          });
+          return http.Response(
+            jsonEncode({
+              'report': {'id': 'fixture-record', 'status': 'IN_PROGRESS'},
+            }),
+            200,
+          );
+        }),
+      );
+      expect(response['status'], 'IN_PROGRESS');
+    },
+  );
 }
