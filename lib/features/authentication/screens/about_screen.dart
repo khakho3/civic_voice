@@ -8,6 +8,7 @@ import '../../../widgets/detail_header.dart';
 import '../../../widgets/profile_action_row.dart';
 import '../../../widgets/profile_section.dart';
 import 'about_team_screen.dart';
+import 'registration_screen.dart' show privacyNoticeUrl;
 
 typedef AboutLinkLauncher = Future<bool> Function(Uri uri);
 typedef PackageInfoLoader = Future<PackageInfo> Function();
@@ -136,15 +137,48 @@ class _AboutScreenState extends State<AboutScreen> {
                         color: colorScheme.onSurfaceVariant,
                       ),
                     ),
-                    const SizedBox(height: AppSpacing.lg),
-                    Text(
-                      "CivicVoice is a civic issue reporting platform for Ghana's District, Municipal and Metropolitan Assemblies. Citizens report public infrastructure problems such as potholes, broken streetlights and damaged facilities, then follow each one through review, assignment and resolution.",
-                      style: textTheme.bodyLarge,
+                    const SizedBox(height: AppSpacing.sm),
+                    Center(
+                      child: FutureBuilder<PackageInfo>(
+                        future: _packageInfo,
+                        builder: (context, snapshot) {
+                          final info = snapshot.data;
+                          if (info == null) return const SizedBox.shrink();
+                          return Container(
+                            key: const ValueKey('about-version'),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: AppSpacing.sm,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: colorScheme.onSurface.withValues(
+                                alpha: 0.06,
+                              ),
+                              borderRadius: AppRadius.allXl,
+                            ),
+                            child: Text(
+                              'Version ${info.version} (${info.buildNumber})',
+                              style: textTheme.labelSmall?.copyWith(
+                                color: colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                          );
+                        },
+                      ),
                     ),
-                    const SizedBox(height: AppSpacing.md),
-                    Text(
-                      "Every report is judged on verifiable evidence, not opinion, and every citizen's voice carries the same weight. Municipal Officers, Maintenance Teams and Ministry oversight all work from the same transparent record, so accountability is visible, not just promised.",
-                      style: textTheme.bodyLarge,
+                    const SizedBox(height: AppSpacing.lg),
+                    const _HowItWorks(),
+                    const SizedBox(height: AppSpacing.sm),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.md,
+                      ),
+                      child: Text(
+                        "Built for Ghana's District, Municipal and Metropolitan Assemblies. Every report is judged on its evidence, every citizen's voice counts the same, and officers, maintenance teams and the Ministry work from one shared record.",
+                        style: textTheme.bodySmall?.copyWith(
+                          color: colorScheme.onSurfaceVariant,
+                        ),
+                      ),
                     ),
                     ValueListenableBuilder(
                       valueListenable:
@@ -195,7 +229,7 @@ class _AboutScreenState extends State<AboutScreen> {
                     ),
                     const SizedBox(height: AppSpacing.lg),
                     ProfileSection(
-                      title: 'Who made it',
+                      title: 'More',
                       children: [
                         ProfileActionRow(
                           icon: AppIcons.thanks,
@@ -204,22 +238,14 @@ class _AboutScreenState extends State<AboutScreen> {
                               'The students who built CivicVoice and the people who helped',
                           onTap: _openTeam,
                         ),
-                      ],
-                    ),
-                    const SizedBox(height: AppSpacing.xxl),
-                    FutureBuilder<PackageInfo>(
-                      future: _packageInfo,
-                      builder: (context, snapshot) {
-                        final info = snapshot.data;
-                        if (info == null) return const SizedBox.shrink();
-                        return Text(
-                          'Version ${info.version} (${info.buildNumber})',
-                          textAlign: TextAlign.center,
-                          style: textTheme.bodySmall?.copyWith(
-                            color: colorScheme.onSurfaceVariant,
+                        if (privacyNoticeUrl.isNotEmpty)
+                          ProfileActionRow(
+                            icon: AppIcons.shield,
+                            label: 'Privacy Notice',
+                            caption: 'How CivicVoice handles your information',
+                            onTap: () => _openLink(Uri.parse(privacyNoticeUrl)),
                           ),
-                        );
-                      },
+                      ],
                     ),
                   ],
                 ),
@@ -235,6 +261,132 @@ class _AboutScreenState extends State<AboutScreen> {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Report, Track, Resolved: the same three steps as the web About page.
+/// A column on phones, a row of three when there is room.
+class _HowItWorks extends StatelessWidget {
+  const _HowItWorks();
+
+  static const _steps = [
+    (AppIcons.camera, 'Report', 'Snap a photo and pin where the problem is.'),
+    (
+      AppIcons.activityLog,
+      'Track',
+      'Follow it through review, assignment and repair.',
+    ),
+    (
+      AppIcons.statusResolved,
+      'Resolved',
+      'See the proof when the work is done.',
+    ),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final semantic = AppSemanticColors.of(context);
+    final muted = theme.colorScheme.onSurfaceVariant;
+    Widget tile((IconData, String, String) step, {required bool wide}) {
+      final (icon, title, text) = step;
+      final badge = Container(
+        width: 40,
+        height: 40,
+        decoration: BoxDecoration(
+          color: semantic.actionFill.withValues(alpha: .14),
+          shape: BoxShape.circle,
+        ),
+        child: Icon(icon, size: 20, color: semantic.actionText),
+      );
+      final copy = Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            title,
+            style: theme.textTheme.titleSmall?.copyWith(
+              fontWeight: AppFontWeight.semiBold,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(text, style: theme.textTheme.bodySmall?.copyWith(color: muted)),
+        ],
+      );
+      return Container(
+        padding: const EdgeInsets.all(AppSpacing.md),
+        decoration: BoxDecoration(
+          color: semantic.profileRowSurface,
+          borderRadius: AppComponentRadius.card,
+        ),
+        child: wide
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  badge,
+                  const SizedBox(height: AppSpacing.sm),
+                  copy,
+                ],
+              )
+            : Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  badge,
+                  const SizedBox(width: AppSpacing.md),
+                  Expanded(child: copy),
+                ],
+              ),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+          child: Semantics(
+            header: true,
+            child: Text(
+              'How it works',
+              style: theme.textTheme.bodyMedium?.copyWith(
+                fontSize: AppFontSize.bodySmall,
+                fontWeight: AppFontWeight.medium,
+                color: muted,
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final wide =
+                constraints.maxWidth >= 560 &&
+                MediaQuery.textScalerOf(context).scale(1) < 1.5;
+            if (!wide) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (final (index, step) in _steps.indexed) ...[
+                    if (index > 0) const SizedBox(height: AppSpacing.sm),
+                    tile(step, wide: false),
+                  ],
+                ],
+              );
+            }
+            return IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (final (index, step) in _steps.indexed) ...[
+                    if (index > 0) const SizedBox(width: AppSpacing.sm),
+                    Expanded(child: tile(step, wide: true)),
+                  ],
+                ],
+              ),
+            );
+          },
+        ),
+      ],
     );
   }
 }
