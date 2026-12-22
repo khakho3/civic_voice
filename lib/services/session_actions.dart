@@ -3,6 +3,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
 
+import 'startup_connection.dart';
 import 'app_cache_service.dart';
 import 'auth_transitions.dart';
 import 'idle_session_timer.dart';
@@ -69,6 +70,8 @@ Future<void> clearFailedAuthTransition(AuthTransitionLease lease) async {
 }
 
 Future<void> _performEndSession() async {
+  // Signed out: the "can't reach CivicVoice" banner no longer applies.
+  StartupConnection.instance.markReached();
   try {
     await AppCacheService.instance.setKeepSignedIn(false);
   } catch (_) {

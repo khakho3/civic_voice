@@ -1,4 +1,7 @@
+import 'services/startup_connection.dart';
 import 'services/maintenance_status_service.dart';
+import 'widgets/startup_unreachable_view.dart';
+import 'widgets/offline_session_banner.dart';
 import 'widgets/maintenance_gate.dart';
 import 'services/auth_failure_message.dart';
 import 'features/admin/screens/admin_overview_screen.dart';
@@ -9,7 +12,9 @@ import 'models/notification_inbox.dart';
 import 'services/notification_inbox_directory.dart';
 import 'services/notification_navigation.dart';
 import 'dart:async';
+import 'dart:io' show HandshakeException, SocketException;
 
+import 'package:http/http.dart' as http;
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
@@ -459,6 +464,22 @@ Future<void> _offerNotificationPermissionAfterLogin(
   }
 }
 
+/// No network, a slow network or the API down, as opposed to the server
+/// answering "no" or a local fault.
+bool _isNetworkFailure(Object error) =>
+    error is TimeoutException ||
+    error is SocketException ||
+    error is HandshakeException ||
+    error is http.ClientException ||
+    error is ApiException &&
+        (error.statusCode == 0 ||
+            error.statusCode == 408 ||
+            error.statusCode >= 500) ||
+    error is FirebaseAuthException && error.code == 'network-request-failed';
+
+/// Longest any single startup call (token refresh) may take.
+const _startupCallTimeout = Duration(seconds: 10);
+
 Future<void> _restorePersistedSession(bool Function() isCurrent) async {
   final transitions = AuthTransitions.instance;
   while (transitions.isBusy) {
@@ -484,7 +505,10 @@ Future<void> _restorePersistedSession(bool Function() isCurrent) async {
         missingIdentity = true;
         return;
       }
-      final token = await firebaseUser.getIdToken();
+      // A token refresh needs the network; never let it hold launch open.
+      final token = await firebaseUser.getIdToken().timeout(
+        _startupCallTimeout,
+      );
       check();
       if (token == null) return;
       final synced = await ApiClient.instance.syncUser(idToken: token);
@@ -495,6 +519,7 @@ Future<void> _restorePersistedSession(bool Function() isCurrent) async {
         transition: lease,
       );
       check();
+      StartupConnection.instance.markReached();
       unawaited(SessionDataService.refreshForRole(role));
     });
     if (missingIdentity && transition?.isLatest == true && isCurrent()) {
@@ -514,7 +539,12 @@ Future<void> _restorePersistedSession(bool Function() isCurrent) async {
         transition?.isLatest == true &&
         isCurrent() &&
         FirebaseAuth.instance.currentUser?.uid == uid) {
+      StartupConnection.instance.markReached();
       await endSession();
+    } else if (!denied && _isNetworkFailure(error)) {
+      // No network, a slow network or the API down: keep the saved session
+      // and let the app say it couldn't reach CivicVoice.
+      StartupConnection.instance.markUnreachable();
     }
     // A transient provider/storage failure preserves the existing offline
     // behavior; it never leaves startup waiting on an unhandled exception.
@@ -635,25 +665,38 @@ abstract final class AppRoutes {
   static const maintenanceNotifications = '/maintenance/notifications';
 }
 
+bool _firebaseHasUser() =>
+    Firebase.apps.isNotEmpty && FirebaseAuth.instance.currentUser != null;
+
 class CivicVoiceApp extends StatefulWidget {
   const CivicVoiceApp({super.key, this.initialRoute, this.passwordSessions})
     : _releaseLaunchFrame = null,
       _restoreSession = _restorePersistedSession,
-      _configureNotifications = _configurePushNotifications;
+      _configureNotifications = _configurePushNotifications,
+      _startupBudget = _defaultStartupBudget,
+      _hasSignedInIdentity = _firebaseHasUser;
 
   const CivicVoiceApp.startup({
     super.key,
     required VoidCallback this._releaseLaunchFrame,
     this._restoreSession = _restorePersistedSession,
     this._configureNotifications = _configurePushNotifications,
+    this._startupBudget = _defaultStartupBudget,
+    this._hasSignedInIdentity = _firebaseHasUser,
   }) : initialRoute = null,
        passwordSessions = null;
+
+  /// How long launch waits for the session check before opening on the
+  /// saved session (or a "Can't reach CivicVoice" state) instead.
+  static const _defaultStartupBudget = Duration(seconds: 4);
 
   final String? initialRoute;
   final PasswordSessionService? passwordSessions;
   final VoidCallback? _releaseLaunchFrame;
   final Future<void> Function(bool Function()) _restoreSession;
   final Future<void> Function() _configureNotifications;
+  final Duration _startupBudget;
+  final bool Function() _hasSignedInIdentity;
 
   @override
   State<CivicVoiceApp> createState() => _CivicVoiceAppState();
@@ -667,6 +710,16 @@ class _CivicVoiceAppState extends State<CivicVoiceApp>
   late bool _sessionRestoreComplete;
   VoidCallback? _releaseLaunchFrame;
   Timer? _launchFrameTimer;
+  Timer? _startupBudgetTimer;
+
+  /// Launch opened on the saved session before the check finished.
+  bool _openedBeforeVerified = false;
+  AppRole? _roleAtOpen;
+
+  /// Signed in, but there's no saved session to open and CivicVoice can't
+  /// be reached: show "Can't reach CivicVoice" with Retry.
+  bool _startupUnreachable = false;
+  bool _startupRetrying = false;
   static const _nativeSplashGrace = Duration(milliseconds: 600);
   static const _reLockThreshold = Duration(seconds: 60);
 
@@ -691,6 +744,7 @@ class _CivicVoiceAppState extends State<CivicVoiceApp>
         // paint the quiet launch surface while verification continues.
         _launchFrameTimer = Timer(_nativeSplashGrace, _releaseNativeSplash);
       }
+      _startupBudgetTimer = Timer(widget._startupBudget, _openWithoutWaiting);
       unawaited(_finishSessionRestore());
     }
   }
@@ -702,14 +756,111 @@ class _CivicVoiceAppState extends State<CivicVoiceApp>
     release?.call();
   }
 
+  /// The session check is taking longer than the startup budget (slow
+  /// network or the API down). Never keep the person on the launch screen:
+  /// open on the saved session, or say CivicVoice can't be reached.
+  void _openWithoutWaiting() {
+    if (!mounted || _sessionRestoreComplete || _startupUnreachable) return;
+    final role = MockAuthService().getCurrentRole();
+    setState(() {
+      if (role != null) {
+        _openedBeforeVerified = true;
+        _roleAtOpen = role;
+        _sessionRestoreComplete = true;
+      } else if (widget._hasSignedInIdentity()) {
+        _startupUnreachable = true;
+      } else {
+        _sessionRestoreComplete = true;
+      }
+    });
+    if (_sessionRestoreComplete) _runOpenHooks();
+    _releaseNativeSplash();
+  }
+
+  /// What to show once a session check has finished, whenever it finishes.
+  void _settleAfterRestore() {
+    if (!mounted) return;
+    final role = MockAuthService().getCurrentRole();
+    if (_openedBeforeVerified) {
+      // The app is already showing the saved session. Move only when the
+      // check changed it: signed out, or a different role.
+      if (role != _roleAtOpen) {
+        _roleAtOpen = role;
+        _navigatorKey.currentState?.pushNamedAndRemoveUntil(
+          _routeForRole(role) ?? AppRoutes.login,
+          (_) => false,
+        );
+      } else if (role != null &&
+          !StartupConnection.instance.unreachable.value) {
+        // Opened before the check got through; register for push now.
+        unawaited(widget._configureNotifications());
+      }
+      return;
+    }
+    final cannotRoute =
+        role == null &&
+        widget._hasSignedInIdentity() &&
+        StartupConnection.instance.unreachable.value;
+    setState(() {
+      _startupUnreachable = cannotRoute;
+      _sessionRestoreComplete = !cannotRoute;
+      if (_sessionRestoreComplete && role != null) {
+        _openedBeforeVerified = true;
+        _roleAtOpen = role;
+      }
+    });
+    if (_sessionRestoreComplete) _runOpenHooks();
+  }
+
+  /// Retry from the "Can't reach CivicVoice" screen or the offline banner.
+  Future<void> _retryConnection() async {
+    final connection = StartupConnection.instance;
+    if (connection.retrying.value) return;
+    connection.retrying.value = true;
+    if (mounted && _startupUnreachable) {
+      setState(() => _startupRetrying = true);
+    }
+    try {
+      await widget._restoreSession(() => mounted);
+    } finally {
+      connection.retrying.value = false;
+      if (mounted) {
+        setState(() => _startupRetrying = false);
+        _settleAfterRestore();
+      }
+    }
+  }
+
+  /// "Sign in again" from the "Can't reach CivicVoice" screen.
+  Future<void> _signInAgainFromUnreachable() async {
+    await endSession();
+    if (!mounted) return;
+    setState(() {
+      _startupUnreachable = false;
+      _sessionRestoreComplete = true;
+    });
+    _runOpenHooks();
+  }
+
   Future<void> _finishSessionRestore() async {
     try {
       await widget._restoreSession(() => mounted);
-      if (!mounted) return;
-      setState(() => _sessionRestoreComplete = true);
+    } catch (_) {
+      // Whatever went wrong, launch never stays on the splash: settle on
+      // the saved session, Login, or "Can't reach CivicVoice".
     } finally {
-      _releaseNativeSplash();
+      _startupBudgetTimer?.cancel();
     }
+    if (mounted) _settleAfterRestore();
+    _releaseNativeSplash();
+  }
+
+  bool _openHooksRan = false;
+
+  /// Runs once, the first time the app opens past the launch screen.
+  void _runOpenHooks() {
+    if (_openHooksRan) return;
+    _openHooksRan = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final navigator = _navigatorKey.currentState;
@@ -741,6 +892,7 @@ class _CivicVoiceAppState extends State<CivicVoiceApp>
 
   @override
   void dispose() {
+    _startupBudgetTimer?.cancel();
     _releaseNativeSplash();
     WidgetsBinding.instance.removeObserver(this);
     IdleSessionTimer.instance.onExpire = null;
@@ -835,17 +987,23 @@ class _CivicVoiceAppState extends State<CivicVoiceApp>
             darkTheme: AppTheme.dark,
             themeMode: themeMode,
             home: Scaffold(
-              body: Semantics(
-                liveRegion: true,
-                label: 'Loading CivicVoice',
-                child: Center(
-                  child: Image.asset(
-                    AppAssets.splashIcon,
-                    width: AppSpacing.xxxxl * 2,
-                    excludeFromSemantics: true,
-                  ),
-                ),
-              ),
+              body: _startupUnreachable
+                  ? StartupUnreachableView(
+                      retrying: _startupRetrying,
+                      onRetry: _retryConnection,
+                      onSignInAgain: _signInAgainFromUnreachable,
+                    )
+                  : Semantics(
+                      liveRegion: true,
+                      label: 'Loading CivicVoice',
+                      child: Center(
+                        child: Image.asset(
+                          AppAssets.splashIcon,
+                          width: AppSpacing.xxxxl * 2,
+                          excludeFromSemantics: true,
+                        ),
+                      ),
+                    ),
             ),
           );
         }
@@ -889,7 +1047,12 @@ class _CivicVoiceAppState extends State<CivicVoiceApp>
                 installedVersion: ApiClient.appVersion,
                 storeUrl: _appStoreUrl,
                 child: AnnouncementBanner(
-                  child: child ?? const SizedBox.shrink(),
+                  child: OfflineSessionBanner(
+                    isSignedIn: () =>
+                        MockAuthService().getCurrentRole() != null,
+                    onRetry: _retryConnection,
+                    child: child ?? const SizedBox.shrink(),
+                  ),
                 ),
               ),
             ),
