@@ -1010,7 +1010,7 @@ class _SettingsForm extends StatelessWidget {
       children: [
         _SystemPreferenceRow(
           label: 'Session timeout',
-          description: 'Signs out an idle session automatically.',
+          description: 'Signs people out after this long with no activity.',
           trailing: _InlineDropdown(
             value: draft.sessionTimeout,
             options: kSessionTimeoutOptions,
@@ -1021,7 +1021,7 @@ class _SettingsForm extends StatelessWidget {
         ),
         _SystemPreferenceRow(
           label: 'Audit logging',
-          description: 'Retains administrative activity records.',
+          description: 'Keeps a record of what admins change.',
           trailing: Switch(
             value: draft.auditLogging,
             onChanged: isSaving
@@ -1031,7 +1031,7 @@ class _SettingsForm extends StatelessWidget {
         ),
         _SystemPreferenceRow(
           label: 'Allow new account creation',
-          description: 'Turn off to freeze provisioning platform-wide.',
+          description: 'Turn off to stop admins creating staff accounts.',
           trailing: Switch(
             value: draft.allowNewAccountCreation,
             onChanged: isSaving
