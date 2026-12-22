@@ -402,7 +402,7 @@ class _StatsRow extends StatelessWidget {
       children: [
         Expanded(
           child: _StatCard(
-            icon: AppIcons.success,
+            icon: AppIcons.statusResolved,
             label: 'Resolved',
             value: '${stats.resolvedThisMonth}',
             caption: 'This month',

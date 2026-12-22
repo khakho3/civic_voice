@@ -456,7 +456,7 @@ class _QueueOverview extends StatelessWidget {
           ),
           Expanded(
             child: _QueueMetric(
-              icon: AppIcons.activityPulse,
+              icon: AppIcons.statusInProgress,
               value: '$activeCount',
               label: 'Active',
               color: semantic.statusInProgress,

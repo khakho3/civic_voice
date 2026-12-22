@@ -192,7 +192,7 @@ class _DashboardContent extends StatelessWidget {
                   accentColor: colorScheme.primary,
                 ),
                 DashboardStatCard(
-                  icon: AppIcons.activityPulse,
+                  icon: AppIcons.statusInProgress,
                   label: 'Active Work',
                   value: '${data.activeCount}',
                   accentColor: semantic.statusInProgress,
