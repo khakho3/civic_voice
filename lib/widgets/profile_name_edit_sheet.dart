@@ -328,6 +328,11 @@ class _ProfileNameEditSheetState extends State<ProfileNameEditSheet> {
                 ),
               ),
               const SizedBox(height: AppSpacing.md),
+              TextButton(
+                onPressed: _saving ? null : _cancel,
+                child: const Text('Cancel'),
+              ),
+              const SizedBox(height: AppSpacing.sm),
               FilledButton(
                 onPressed: _saving ? null : _save,
                 child: BusyLabel(
@@ -335,11 +340,6 @@ class _ProfileNameEditSheetState extends State<ProfileNameEditSheet> {
                   busyLabel: 'Saving changes',
                   child: const Text('Save changes'),
                 ),
-              ),
-              const SizedBox(height: AppSpacing.sm),
-              TextButton(
-                onPressed: _saving ? null : _cancel,
-                child: const Text('Cancel'),
               ),
             ],
           ),

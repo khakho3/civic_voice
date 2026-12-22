@@ -218,6 +218,10 @@ class _DeleteSheetState extends State<_DeleteSheet> {
             ),
           ),
           const SizedBox(height: AppSpacing.md),
+          TextButton(
+            onPressed: _busy ? null : () => Navigator.of(context).pop(),
+            child: const Text('Cancel'),
+          ),
           FilledButton(
             key: const ValueKey('account-deletion-confirm'),
             style: FilledButton.styleFrom(
@@ -226,10 +230,6 @@ class _DeleteSheetState extends State<_DeleteSheet> {
             ),
             onPressed: _matches && !_busy ? _confirm : null,
             child: Text(_busy ? 'Scheduling…' : 'Delete in 30 days'),
-          ),
-          TextButton(
-            onPressed: _busy ? null : () => Navigator.of(context).pop(),
-            child: const Text('Cancel'),
           ),
         ],
       ),

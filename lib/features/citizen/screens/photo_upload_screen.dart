@@ -534,18 +534,18 @@ class _UploadActions extends StatelessWidget {
     return Row(
       children: [
         Expanded(
-          child: FilledButton.icon(
-            onPressed: blocked ? null : onCamera,
-            icon: const Icon(AppIcons.camera),
-            label: Text(maxReached ? 'Max reached' : 'Take Photo'),
-          ),
-        ),
-        const SizedBox(width: AppSpacing.md),
-        Expanded(
           child: OutlinedButton.icon(
             onPressed: blocked ? null : onGallery,
             icon: const Icon(AppIcons.upload),
             label: Text(maxReached ? 'Max reached' : 'Gallery'),
+          ),
+        ),
+        const SizedBox(width: AppSpacing.md),
+        Expanded(
+          child: FilledButton.icon(
+            onPressed: blocked ? null : onCamera,
+            icon: const Icon(AppIcons.camera),
+            label: Text(maxReached ? 'Max reached' : 'Take Photo'),
           ),
         ),
       ],

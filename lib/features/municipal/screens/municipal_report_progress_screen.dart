@@ -366,6 +366,12 @@ class _MunicipalReportProgressScreenState
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
                           children: [
+                            TextButton(
+                              onPressed: _submitting || _actionError != null
+                                  ? null
+                                  : _sendBack,
+                              child: const Text('Send Back'),
+                            ),
                             SizedBox(
                               width: double.infinity,
                               child: FilledButton(
@@ -381,12 +387,6 @@ class _MunicipalReportProgressScreenState
                                   child: const Text('Approve & Close'),
                                 ),
                               ),
-                            ),
-                            TextButton(
-                              onPressed: _submitting || _actionError != null
-                                  ? null
-                                  : _sendBack,
-                              child: const Text('Send Back'),
                             ),
                           ],
                         ),
@@ -945,17 +945,17 @@ class _SuccessBody extends StatelessWidget {
         const SizedBox(height: AppSpacing.lg),
         SizedBox(
           width: double.infinity,
-          child: FilledButton(
-            onPressed: onReturnToActiveReports,
-            child: const Text('Return to Active Reports'),
+          child: OutlinedButton(
+            onPressed: onShareSummary,
+            child: const Text('Share Summary'),
           ),
         ),
         const SizedBox(height: AppSpacing.sm),
         SizedBox(
           width: double.infinity,
-          child: OutlinedButton(
-            onPressed: onShareSummary,
-            child: const Text('Share Summary'),
+          child: FilledButton(
+            onPressed: onReturnToActiveReports,
+            child: const Text('Return to Active Reports'),
           ),
         ),
         const SizedBox(height: AppSpacing.lg),
@@ -1104,6 +1104,10 @@ class _SendBackFormState extends State<_SendBackForm> {
             ),
           ),
           const SizedBox(height: AppSpacing.md),
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
           FilledButton(
             onPressed: () {
               final value = _reason.text.trim();
@@ -1114,10 +1118,6 @@ class _SendBackFormState extends State<_SendBackForm> {
               Navigator.pop(context, value);
             },
             child: const Text('Return to Team'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
           ),
         ],
       ),
