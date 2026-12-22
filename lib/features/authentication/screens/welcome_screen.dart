@@ -533,49 +533,9 @@ class _OnboardingActions extends StatelessWidget {
         children: [
           _PageIndicator(page: page, currentPage: currentPage),
           const SizedBox(height: AppSpacing.lg),
-          if (signupsPaused) ...[
-            AnimatedOpacity(
-              opacity: _isFinalPage ? 1 : 0,
-              duration: fade,
-              child: Text(
-                'New sign-ups are paused for now. You can still log in.',
-                key: const ValueKey('signups-paused-note'),
-                textAlign: TextAlign.center,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: colorScheme.onSurfaceVariant,
-                ),
-              ),
-            ),
-            const SizedBox(height: AppSpacing.sm),
-          ],
-          SizedBox(
-            width: double.infinity,
-            child: FilledButton(
-              onPressed: _isFinalPage
-                  ? (signupsPaused ? null : onGetStarted)
-                  : onNext,
-              // Fade-through: "Next" fades fully out before "Get Started"
-              // fades in, so the two labels never overlap or flash.
-              child: AnimatedSwitcher(
-                duration: fade,
-                transitionBuilder: (child, animation) => FadeTransition(
-                  opacity: CurvedAnimation(
-                    parent: animation,
-                    curve: const Interval(0.5, 1, curve: Curves.easeOut),
-                  ),
-                  child: child,
-                ),
-                child: Text(
-                  _isFinalPage ? 'Get Started' : 'Next',
-                  key: ValueKey(_isFinalPage),
-                ),
-              ),
-            ),
-          ),
           // Final actions keep their space on every slide and fade in on
-          // Resolve, so the main button never moves.
+          // Resolve, so the main button never moves. The main
+          // action sits last (Franz, Dec 21), so they sit above it.
           AnimatedOpacity(
             opacity: _isFinalPage ? 1 : 0,
             duration: fade,
@@ -587,7 +547,6 @@ class _OnboardingActions extends StatelessWidget {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const SizedBox(height: AppSpacing.sm),
                     SizedBox(
                       width: double.infinity,
                       child: TextButton(
@@ -631,7 +590,49 @@ class _OnboardingActions extends StatelessWidget {
                         ),
                       ),
                     ),
+                    const SizedBox(height: AppSpacing.sm),
                   ],
+                ),
+              ),
+            ),
+          ),
+          if (signupsPaused) ...[
+            AnimatedOpacity(
+              opacity: _isFinalPage ? 1 : 0,
+              duration: fade,
+              child: Text(
+                'New sign-ups are paused for now. You can still log in.',
+                key: const ValueKey('signups-paused-note'),
+                textAlign: TextAlign.center,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+          ],
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton(
+              onPressed: _isFinalPage
+                  ? (signupsPaused ? null : onGetStarted)
+                  : onNext,
+              // Fade-through: "Next" fades fully out before "Get Started"
+              // fades in, so the two labels never overlap or flash.
+              child: AnimatedSwitcher(
+                duration: fade,
+                transitionBuilder: (child, animation) => FadeTransition(
+                  opacity: CurvedAnimation(
+                    parent: animation,
+                    curve: const Interval(0.5, 1, curve: Curves.easeOut),
+                  ),
+                  child: child,
+                ),
+                child: Text(
+                  _isFinalPage ? 'Get Started' : 'Next',
+                  key: ValueKey(_isFinalPage),
                 ),
               ),
             ),

@@ -131,12 +131,10 @@ void main() {
 
     await tester.tap(_next());
     await tester.pump();
-    // No page animation runs: one frame later Track is already centred.
-    final screenCentre = tester.getSize(find.byType(Scaffold)).width / 2;
-    expect(
-      tester.getCenter(find.text('Track.')).dx,
-      moreOrLessEquals(screenCentre, epsilon: 1),
-    );
+    // No page animation runs: one frame later Track is fully in place and
+    // Report has gone, with no crossfade in between.
+    expect(find.text('Track.'), findsOneWidget);
+    expect(find.text('Report.'), findsNothing);
 
     await tester.tap(find.widgetWithText(TextButton, 'Skip'));
     await tester.pumpAndSettle();
