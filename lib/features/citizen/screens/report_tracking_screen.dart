@@ -71,72 +71,73 @@ class ReportTrackingScreen extends StatelessWidget {
     final horizontalPadding = compact ? AppSpacing.sm : AppSpacing.md;
     final keyboardVisible = MediaQuery.viewInsetsOf(context).bottom > 0;
 
+    final nav = CivicBottomNav(
+      selectedIndex: 1,
+      onDestinationSelected: (index) {
+        if (index == 0) {
+          _openDashboard(context);
+        } else if (index == 1) {
+          _openReports(context);
+        } else if (index == 2) {
+          _openCreateReport(context);
+        } else if (index == 3) {
+          _openAlerts(context);
+        } else if (index == 4) {
+          _openProfile(context);
+        }
+      },
+    );
     return Scaffold(
       // See create_report_screen.dart's build() for why this is false and
       // paired with the keyboardVisible-guarded nav below.
       resizeToAvoidBottomInset: false,
-      body: Stack(
-        children: [
-          Positioned.fill(
-            child: StreamBuilder<CivicReport?>(
-              stream: ReportCrudService.instance.watchReport(reportId),
-              initialData: _findReport(
-                ReportCrudService.instance.reports.value,
-              ),
-              builder: (context, snapshot) {
-                final report = snapshot.data;
+      body: CivicNavFrame(
+        nav: nav,
+        child: Stack(
+          children: [
+            Positioned.fill(
+              child: StreamBuilder<CivicReport?>(
+                stream: ReportCrudService.instance.watchReport(reportId),
+                initialData: _findReport(
+                  ReportCrudService.instance.reports.value,
+                ),
+                builder: (context, snapshot) {
+                  final report = snapshot.data;
 
-                if (report == null) {
-                  return _MissingReportState(
-                    horizontalPadding: horizontalPadding,
-                    onReports: () => _openReports(context),
-                  );
-                }
-
-                final chromeInset = civicContentPadding(context);
-
-                return ReportTrackingDetails(
-                  report: report,
-                  onDeleted: () => _openReports(context),
-                  padding: EdgeInsets.fromLTRB(
-                    horizontalPadding,
-                    chromeInset.top + AppSpacing.xl,
-                    horizontalPadding,
-                    chromeInset.bottom + AppSpacing.xl,
-                  ),
-                );
-              },
-            ),
-          ),
-          Align(
-            alignment: Alignment.topCenter,
-            child: CivicTopBar(
-              title: 'Track Report',
-              showNotifications: false,
-              onBack: () => Navigator.of(context).maybePop(),
-            ),
-          ),
-          if (!keyboardVisible)
-            Align(
-              alignment: Alignment.bottomCenter,
-              child: CivicBottomNav(
-                selectedIndex: 1,
-                onDestinationSelected: (index) {
-                  if (index == 0) {
-                    _openDashboard(context);
-                  } else if (index == 1) {
-                    _openReports(context);
-                  } else if (index == 2) {
-                    _openCreateReport(context);
-                  } else if (index == 3) {
-                    _openAlerts(context);
-                  } else if (index == 4) {
-                    _openProfile(context);
+                  if (report == null) {
+                    return _MissingReportState(
+                      horizontalPadding: horizontalPadding,
+                      onReports: () => _openReports(context),
+                    );
                   }
+
+                  final chromeInset = civicContentPadding(context);
+
+                  return ReportTrackingDetails(
+                    report: report,
+                    onDeleted: () => _openReports(context),
+                    padding: EdgeInsets.fromLTRB(
+                      horizontalPadding,
+                      chromeInset.top + AppSpacing.xl,
+                      horizontalPadding,
+                      chromeInset.bottom + AppSpacing.xl,
+                    ),
+                  );
                 },
               ),
             ),
-        ],
+            Align(
+              alignment: Alignment.topCenter,
+              child: CivicTopBar(
+                title: 'Track Report',
+                showNotifications: false,
+                onBack: () => Navigator.of(context).maybePop(),
+              ),
+            ),
+            if (!keyboardVisible)
+              Align(alignment: Alignment.bottomCenter, child: nav),
+          ],
+        ),
       ),
     );
   }

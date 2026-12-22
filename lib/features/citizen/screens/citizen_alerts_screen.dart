@@ -48,41 +48,42 @@ class CitizenAlertsScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final keyboardVisible = MediaQuery.viewInsetsOf(context).bottom > 0;
 
+    final nav = CivicBottomNav(
+      selectedIndex: 3,
+      onDestinationSelected: (index) {
+        if (index == 0) {
+          _openDashboard(context);
+        } else if (index == 1) {
+          _openReports(context);
+        } else if (index == 2) {
+          _openCreateReport(context);
+        } else if (index == 4) {
+          _openProfile(context);
+        }
+      },
+    );
     return Scaffold(
       // See create_report_screen.dart's build() for why this is false and
       // paired with the keyboardVisible-guarded nav below.
       resizeToAvoidBottomInset: false,
-      body: Stack(
-        children: [
-          const Positioned.fill(child: _CitizenAlertsBody()),
-          Align(
-            alignment: Alignment.topCenter,
-            // No onBack — this is a bottom-nav destination (index 3), not a
-            // drill-down, matching every other primary tab in the module.
-            child: const CivicTopBar(
-              title: 'Notifications',
-              showNotifications: false,
-            ),
-          ),
-          if (!keyboardVisible)
+      body: CivicNavFrame(
+        nav: nav,
+        child: Stack(
+          children: [
+            const Positioned.fill(child: _CitizenAlertsBody()),
             Align(
-              alignment: Alignment.bottomCenter,
-              child: CivicBottomNav(
-                selectedIndex: 3,
-                onDestinationSelected: (index) {
-                  if (index == 0) {
-                    _openDashboard(context);
-                  } else if (index == 1) {
-                    _openReports(context);
-                  } else if (index == 2) {
-                    _openCreateReport(context);
-                  } else if (index == 4) {
-                    _openProfile(context);
-                  }
-                },
+              alignment: Alignment.topCenter,
+              // No onBack — this is a bottom-nav destination (index 3), not a
+              // drill-down, matching every other primary tab in the module.
+              child: const CivicTopBar(
+                title: 'Notifications',
+                showNotifications: false,
               ),
             ),
-        ],
+            if (!keyboardVisible)
+              Align(alignment: Alignment.bottomCenter, child: nav),
+          ],
+        ),
       ),
     );
   }

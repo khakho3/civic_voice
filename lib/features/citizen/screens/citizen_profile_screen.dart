@@ -153,155 +153,157 @@ class _CitizenProfileScreenState extends State<CitizenProfileScreen>
     final keyboardVisible = MediaQuery.viewInsetsOf(context).bottom > 0;
     final chromeInset = civicContentPadding(context);
 
+    final nav = CivicBottomNav(
+      selectedIndex: 4,
+      onDestinationSelected: (index) {
+        if (index == 0) {
+          _openDashboard(context);
+        } else if (index == 1) {
+          _openReports(context);
+        } else if (index == 2) {
+          _openCreateReport(context);
+        } else if (index == 3) {
+          _openAlerts(context);
+        }
+      },
+    );
     return Scaffold(
       resizeToAvoidBottomInset: false,
-      body: Stack(
-        children: [
-          Positioned.fill(
-            child: ValueListenableBuilder<CitizenProfile>(
-              valueListenable: _profileCrudService.profile,
-              builder: (context, profile, _) {
-                final guest = profile.isGuest;
-                final standing = guest
-                    ? null
-                    : widget.standing ?? profile.trustRating;
-                return ProfileLayout(
-                  // One 16px inset each side and one 16px visible gap above
-                  // the bottom navigation.
-                  padding: EdgeInsets.fromLTRB(
-                    AppSpacing.md,
-                    chromeInset.top + AppSpacing.md,
-                    AppSpacing.md,
-                    chromeInset.bottom + AppSpacing.md,
-                  ),
-                  header: ProfileHeaderCard(
-                    name: guest
-                        ? 'Guest'
-                        : (profile.fullName.isEmpty
-                              ? 'Citizen'
-                              : profile.fullName),
-                    subtitle: guest ? 'Browsing as guest' : null,
-                    pills: [guest ? 'Guest' : 'Verified citizen'],
-                    onEdit: guest ? null : () => _startEditing(profile),
-                  ),
-                  children: [
-                    if (_showSaveSuccess) ...[
-                      const ProfileStatusBanner(
-                        tone: ProfileBannerTone.success,
-                        title: 'Profile saved successfully',
-                      ),
-                      const SizedBox(height: AppSpacing.md),
-                    ],
-                    if (guest) ...[
-                      _GuestAccountCallout(
-                        onRegister: widget.onRegister,
-                        onLogIn: widget.onLogIn,
-                      ),
-                      const SizedBox(height: AppSpacing.lg),
-                    ],
-                    if (standing != null) ...[
-                      ProfileSection(
-                        title: 'Your reporting standing',
-                        children: [
-                          Padding(
-                            padding: ProfileRowMetrics.padding.copyWith(
-                              top: AppSpacing.md,
-                              bottom: AppSpacing.md,
+      body: CivicNavFrame(
+        nav: nav,
+        child: Stack(
+          children: [
+            Positioned.fill(
+              child: ValueListenableBuilder<CitizenProfile>(
+                valueListenable: _profileCrudService.profile,
+                builder: (context, profile, _) {
+                  final guest = profile.isGuest;
+                  final standing = guest
+                      ? null
+                      : widget.standing ?? profile.trustRating;
+                  return ProfileLayout(
+                    // One 16px inset each side and one 16px visible gap above
+                    // the bottom navigation.
+                    padding: EdgeInsets.fromLTRB(
+                      AppSpacing.md,
+                      chromeInset.top + AppSpacing.md,
+                      AppSpacing.md,
+                      chromeInset.bottom + AppSpacing.md,
+                    ),
+                    header: ProfileHeaderCard(
+                      name: guest
+                          ? 'Guest'
+                          : (profile.fullName.isEmpty
+                                ? 'Citizen'
+                                : profile.fullName),
+                      subtitle: guest ? 'Browsing as guest' : null,
+                      pills: [guest ? 'Guest' : 'Verified citizen'],
+                      onEdit: guest ? null : () => _startEditing(profile),
+                    ),
+                    children: [
+                      if (_showSaveSuccess) ...[
+                        const ProfileStatusBanner(
+                          tone: ProfileBannerTone.success,
+                          title: 'Profile saved successfully',
+                        ),
+                        const SizedBox(height: AppSpacing.md),
+                      ],
+                      if (guest) ...[
+                        _GuestAccountCallout(
+                          onRegister: widget.onRegister,
+                          onLogIn: widget.onLogIn,
+                        ),
+                        const SizedBox(height: AppSpacing.lg),
+                      ],
+                      if (standing != null) ...[
+                        ProfileSection(
+                          title: 'Your reporting standing',
+                          children: [
+                            Padding(
+                              padding: ProfileRowMetrics.padding.copyWith(
+                                top: AppSpacing.md,
+                                bottom: AppSpacing.md,
+                              ),
+                              child: TrustStanding(
+                                standing: standing,
+                                variant: TrustStandingVariant.detailed,
+                              ),
                             ),
-                            child: TrustStanding(
-                              standing: standing,
-                              variant: TrustStandingVariant.detailed,
+                          ],
+                        ),
+                        const SizedBox(height: AppSpacing.lg),
+                      ],
+                      if (!guest) ...[
+                        ProfileSection(
+                          title: 'Account',
+                          children: [
+                            ProfileFieldRow(
+                              label: 'Phone number',
+                              value: profile.phone.isEmpty
+                                  ? 'Not provided'
+                                  : profile.phone,
                             ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: AppSpacing.lg),
-                    ],
-                    if (!guest) ...[
-                      ProfileSection(
-                        title: 'Account',
-                        children: [
-                          ProfileFieldRow(
-                            label: 'Phone number',
-                            value: profile.phone.isEmpty
-                                ? 'Not provided'
-                                : profile.phone,
-                          ),
-                          ValueListenableBuilder<DateTime?>(
-                            valueListenable:
-                                _profileCrudService.scheduledDeletion,
-                            builder: (context, at, _) => ProfileActionRow(
-                              key: const ValueKey('profile-manage-account'),
-                              icon: AppIcons.profile,
-                              label: 'Manage account',
-                              caption: at == null
-                                  ? null
-                                  : 'Deletion scheduled for '
-                                        '${formatDeletionDate(context, at)}',
-                              onTap: () => Navigator.of(context).push(
-                                MaterialPageRoute<void>(
-                                  builder: (_) => const CitizenAccountScreen(),
+                            ValueListenableBuilder<DateTime?>(
+                              valueListenable:
+                                  _profileCrudService.scheduledDeletion,
+                              builder: (context, at, _) => ProfileActionRow(
+                                key: const ValueKey('profile-manage-account'),
+                                icon: AppIcons.profile,
+                                label: 'Manage account',
+                                caption: at == null
+                                    ? null
+                                    : 'Deletion scheduled for '
+                                          '${formatDeletionDate(context, at)}',
+                                onTap: () => Navigator.of(context).push(
+                                  MaterialPageRoute<void>(
+                                    builder: (_) =>
+                                        const CitizenAccountScreen(),
+                                  ),
                                 ),
                               ),
                             ),
-                          ),
+                          ],
+                        ),
+                        const SizedBox(height: AppSpacing.lg),
+                      ],
+                      ProfileSection(
+                        title: 'Preferences',
+                        children: [
+                          const ThemePreferenceRow(),
+                          const HapticsPreferenceRow(),
+                          const LanguagePreferenceRow(),
+                          const NearbySecondingPreferenceRow(),
+                          BiometricLockPreferenceRow(guest: guest),
                         ],
                       ),
                       const SizedBox(height: AppSpacing.lg),
+                      ProfileSection(
+                        title: 'Help',
+                        children: [
+                          ProfileActionRow(
+                            icon: AppIcons.info,
+                            label: 'About CivicVoice',
+                            onTap: widget.onAbout,
+                          ),
+                        ],
+                      ),
+                      ProfileSessionSection(
+                        onLogOut: () => _confirmLogOut(guest),
+                      ),
                     ],
-                    ProfileSection(
-                      title: 'Preferences',
-                      children: [
-                        const ThemePreferenceRow(),
-                        const HapticsPreferenceRow(),
-                        const LanguagePreferenceRow(),
-                        const NearbySecondingPreferenceRow(),
-                        BiometricLockPreferenceRow(guest: guest),
-                      ],
-                    ),
-                    const SizedBox(height: AppSpacing.lg),
-                    ProfileSection(
-                      title: 'Help',
-                      children: [
-                        ProfileActionRow(
-                          icon: AppIcons.info,
-                          label: 'About CivicVoice',
-                          onTap: widget.onAbout,
-                        ),
-                      ],
-                    ),
-                    ProfileSessionSection(
-                      onLogOut: () => _confirmLogOut(guest),
-                    ),
-                  ],
-                );
-              },
-            ),
-          ),
-          const Align(
-            alignment: Alignment.topCenter,
-            // A bottom-nav destination (index 4), not a drill-down: no Back.
-            child: CivicTopBar(title: 'Profile', showNotifications: false),
-          ),
-          if (!keyboardVisible)
-            Align(
-              alignment: Alignment.bottomCenter,
-              child: CivicBottomNav(
-                selectedIndex: 4,
-                onDestinationSelected: (index) {
-                  if (index == 0) {
-                    _openDashboard(context);
-                  } else if (index == 1) {
-                    _openReports(context);
-                  } else if (index == 2) {
-                    _openCreateReport(context);
-                  } else if (index == 3) {
-                    _openAlerts(context);
-                  }
+                  );
                 },
               ),
             ),
-        ],
+            const Align(
+              alignment: Alignment.topCenter,
+              // A bottom-nav destination (index 4), not a drill-down: no Back.
+              child: CivicTopBar(title: 'Profile', showNotifications: false),
+            ),
+            if (!keyboardVisible)
+              Align(alignment: Alignment.bottomCenter, child: nav),
+          ],
+        ),
       ),
     );
   }

@@ -26,7 +26,7 @@ void main() {
   testWidgets('Home gets a side column once the content is wide', (
     tester,
   ) async {
-    await pumpAt(tester, citizenHomeSplitWidth + 200);
+    await pumpAt(tester, citizenHomeSplitWidth + 300);
     expect(find.byKey(const ValueKey('citizen-home-side-column')), findsOne);
     expect(tester.takeException(), isNull);
   });

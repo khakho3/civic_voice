@@ -1,6 +1,7 @@
 import '../../../services/notification_inbox_directory.dart';
 import '../../../widgets/unread_dot_badge.dart';
 import '../../../widgets/nav_selected_pill.dart';
+import '../../../widgets/role_sidebar.dart';
 import 'package:flutter/material.dart';
 import '../../../widgets/account_menu_button.dart';
 import 'package:firebase_core/firebase_core.dart';
@@ -183,7 +184,10 @@ class AdminScaffold extends StatelessWidget {
           viewPadding.bottom +
           (viewInsets.bottom > 0
               ? viewInsets.bottom
-              : AppDimensions.bottomNavHeight),
+              : RoleShellLayout.navReserve(
+                  context,
+                  AppDimensions.bottomNavHeight,
+                )),
     );
   }
 
@@ -222,6 +226,16 @@ class AdminScaffold extends StatelessWidget {
                 }
               }
             : null);
+    final openAlerts =
+        onOpenAlerts ??
+        (Firebase.apps.isEmpty
+            ? null
+            : () => Navigator.of(context).pushNamed('/admin/alerts'));
+    final openRouting =
+        onOpenRouting ??
+        (verifiedSuperAdmin
+            ? () => Navigator.of(context).pushNamed('/admin/report-routing')
+            : null);
     return Scaffold(
       // The header/nav are Align-positioned in a Stack below, not real
       // Scaffold slots, so the default (true) resize made the *whole* Stack
@@ -236,54 +250,114 @@ class AdminScaffold extends StatelessWidget {
           ? _AdminDrawer(
               activeDestination: activeDrawerDestination,
               onOpenRoleManagement: onOpenRoleManagement,
-              onOpenAlerts:
-                  onOpenAlerts ??
-                  (Firebase.apps.isEmpty
-                      ? null
-                      : () => Navigator.of(context).pushNamed('/admin/alerts')),
+              onOpenAlerts: openAlerts,
               onOpenMaintenanceTeams: onOpenMaintenanceTeams,
-              onOpenRouting:
-                  onOpenRouting ??
-                  (verifiedSuperAdmin
-                      ? () => Navigator.of(
-                          context,
-                        ).pushNamed('/admin/report-routing')
-                      : null),
+              onOpenRouting: openRouting,
               onOpenProfile: onOpenProfile,
             )
           : null,
       body: GestureDetector(
         onTap: () => FocusScope.of(context).unfocus(),
         behavior: HitTestBehavior.translucent,
-        child: Stack(
-          children: [
-            Positioned.fill(child: body),
-            Align(
-              alignment: Alignment.topCenter,
-              child: _Header(
-                tab: selectedTab,
-                onNotificationsTap: onNotificationsTap,
-                onOpenProfile: onOpenProfile,
-                onBack: back,
-                showMenu: !drawerPage,
-                titleOverride: headerTitle,
-                showAccountMenu:
-                    activeDrawerDestination !=
-                    AdminDrawerDestination.adminProfile,
-              ),
-            ),
-            if (!keyboardVisible && !hideBottomNav && !drawerPage)
-              Align(
-                alignment: Alignment.bottomCenter,
-                child: _BottomNav(
-                  selected: selectedTab,
-                  onSelected: onTabSelected,
-                ),
-              ),
-          ],
+        child: RoleShellLayout(
+          body: body,
+          header: _Header(
+            tab: selectedTab,
+            onNotificationsTap: onNotificationsTap,
+            onOpenProfile: onOpenProfile,
+            onBack: back,
+            showMenu: !drawerPage,
+            titleOverride: headerTitle,
+            showAccountMenu:
+                activeDrawerDestination != AdminDrawerDestination.adminProfile,
+          ),
+          bottomNav: !keyboardVisible && !hideBottomNav && !drawerPage
+              ? _BottomNav(selected: selectedTab, onSelected: onTabSelected)
+              : null,
+          sidebarItems: _sidebarItems(
+            isSuperAdmin: isSuperAdmin,
+            openAlerts: openAlerts,
+            openRouting: openRouting,
+          ),
         ),
       ),
     );
+  }
+
+  /// The tablet sidebar: the bottom-nav tabs plus, for Super Admin, the
+  /// drawer's destinations, grouped as on web (#20). Each entry keeps the
+  /// same access check as the bar or drawer it comes from.
+  List<RoleSidebarItem> _sidebarItems({
+    required bool isSuperAdmin,
+    required VoidCallback? openAlerts,
+    required VoidCallback? openRouting,
+  }) {
+    RoleSidebarItem tab(AdminTab t, String group, {String? label}) =>
+        RoleSidebarItem(
+          icon: t.icon,
+          label: label ?? t.label,
+          group: group,
+          selected: activeDrawerDestination == null && t == selectedTab,
+          onTap: onTabSelected == null
+              ? null
+              : () {
+                  AppHaptics.activate();
+                  onTabSelected!(t);
+                },
+        );
+    RoleSidebarItem drawer(
+      IconData icon,
+      String label,
+      String group,
+      VoidCallback onTap, {
+      AdminDrawerDestination? destination,
+    }) => RoleSidebarItem(
+      icon: icon,
+      label: label,
+      group: group,
+      selected: destination != null && destination == activeDrawerDestination,
+      onTap: () {
+        AppHaptics.activate();
+        onTap();
+      },
+    );
+    return [
+      tab(AdminTab.dashboard, 'Overview'),
+      tab(AdminTab.activity, 'Overview'),
+      if (isSuperAdmin && openAlerts != null)
+        drawer(AppIcons.warning, 'Alerts', 'Overview', openAlerts),
+      if (isSuperAdmin && openRouting != null)
+        drawer(AppIcons.location, 'Report Routing', 'Overview', openRouting),
+      tab(AdminTab.users, 'People'),
+      if (isSuperAdmin && onOpenRoleManagement != null)
+        drawer(
+          AppIcons.roleManagement,
+          'Role Management',
+          'People',
+          onOpenRoleManagement!,
+          destination: AdminDrawerDestination.roleManagement,
+        ),
+      if (!isSuperAdmin)
+        tab(AdminTab.maintenance, 'People', label: 'Maintenance Teams')
+      else if (AdminSession.instance.canManageTeams &&
+          onOpenMaintenanceTeams != null)
+        drawer(
+          AppIcons.maintenanceTeam,
+          'Maintenance Teams',
+          'People',
+          onOpenMaintenanceTeams!,
+          destination: AdminDrawerDestination.maintenanceTeams,
+        ),
+      if (isSuperAdmin) tab(AdminTab.settings, 'Account'),
+      if (isSuperAdmin && onOpenProfile != null)
+        drawer(
+          AppIcons.profile,
+          'Admin Profile',
+          'Account',
+          onOpenProfile!,
+          destination: AdminDrawerDestination.adminProfile,
+        ),
+    ];
   }
 }
 
