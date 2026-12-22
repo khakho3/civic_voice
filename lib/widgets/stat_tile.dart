@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../core/theme/app_theme.dart';
+import 'stat_cell.dart';
 
 /// A single borderless stat — icon, value, label, optional delta. Replaces
 /// the "grid of fully-carded tiles, each with its own decorated icon-badge
@@ -34,64 +35,17 @@ class StatTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-    final colorScheme = Theme.of(context).colorScheme;
     final semantic = AppSemanticColors.of(context);
-    // Glyph and delta are foregrounds on the surface: a hue passed in (gold
-    // by default) is drawn with its readable ink, never the raw fill hue.
-    final tint = semantic.foregroundFor(iconColor ?? semantic.actionText);
-
-    final content = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(icon, size: AppIconSize.md, color: tint),
-        const SizedBox(height: AppSpacing.xs),
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.baseline,
-          textBaseline: TextBaseline.alphabetic,
-          children: [
-            Flexible(
-              child: Text(
-                value,
-                style: textTheme.headlineSmall,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-            if (delta != null) ...[
-              const SizedBox(width: 4),
-              Text(
-                delta!,
-                style: textTheme.labelSmall?.copyWith(
-                  color: deltaColor == null
-                      ? colorScheme.onSurfaceVariant
-                      : semantic.foregroundFor(deltaColor!),
-                  fontWeight: AppFontWeight.semiBold,
-                ),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ],
-          ],
-        ),
-        const SizedBox(height: 2),
-        Text(
-          label,
-          style: textTheme.bodySmall?.copyWith(
-            color: colorScheme.onSurfaceVariant,
-          ),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-        ),
-      ],
-    );
-
-    if (onTap == null) return content;
-    return InkWell(
+    // Kept for its callers; it is now the shared stat cell (number top
+    // left, tinted icon top right, label under the number).
+    return StatCell(
+      value: value,
+      label: label,
+      icon: icon,
+      accent: iconColor ?? deltaColor ?? semantic.actionText,
+      delta: delta,
       onTap: onTap,
-      borderRadius: AppRadius.allSm,
-      child: Padding(padding: const EdgeInsets.all(4), child: content),
+      padding: const EdgeInsets.all(AppSpacing.xs),
     );
   }
 }

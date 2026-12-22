@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 
 import '../core/theme/app_theme.dart';
 import 'glass_card.dart';
+import 'stat_cell.dart';
 
-/// The shared icon, value and label hierarchy used by role dashboards.
+/// A standalone stats card holding one [StatCell] (number top left, tinted
+/// icon top right, label under the number).
 class DashboardStatCard extends StatelessWidget {
   const DashboardStatCard({
     super.key,
@@ -28,45 +30,17 @@ class DashboardStatCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
     final card = GlassCard(
-      padding: const EdgeInsets.all(AppSpacing.sm),
+      padding: EdgeInsets.zero,
       onTap: onTap,
       border: selected
           ? Border.all(color: Theme.of(context).colorScheme.primary, width: 2)
           : null,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            width: AppIconSize.lg,
-            height: AppIconSize.lg,
-            decoration: BoxDecoration(
-              color: accentColor.withValues(alpha: 0.12),
-              borderRadius: AppRadius.allSm,
-            ),
-            child: Icon(
-              icon,
-              size: AppIconSize.sm + 2,
-              color: AppSemanticColors.of(context).foregroundFor(accentColor),
-            ),
-          ),
-          const Spacer(),
-          Text(
-            value,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: textTheme.headlineSmall,
-          ),
-          Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: textTheme.bodySmall?.copyWith(
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
-            ),
-          ),
-        ],
+      child: StatCell(
+        value: value,
+        label: label,
+        icon: icon,
+        accent: accentColor,
       ),
     );
     if (onTap == null) return card;

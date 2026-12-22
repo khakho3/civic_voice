@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../../widgets/stat_cell.dart';
+
 import '../../../core/theme/app_theme.dart';
 import '../../../utils/time_greeting.dart';
 import '../models/dashboard_data.dart';
@@ -458,52 +460,8 @@ class _Metric extends StatelessWidget {
   final IconData icon;
 
   @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final tint = AppSemanticColors.of(context).foregroundFor(accent);
-    return Semantics(
-      container: true,
-      excludeSemantics: true,
-      label: '$label, $value',
-      child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.md),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    '$value',
-                    style: theme.textTheme.headlineMedium?.copyWith(
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
-                  ),
-                ),
-                const SizedBox(width: AppSpacing.sm),
-                Container(
-                  width: AppIconSize.lg,
-                  height: AppIconSize.lg,
-                  decoration: BoxDecoration(
-                    color: accent.withValues(alpha: 0.12),
-                    borderRadius: AppRadius.allSm,
-                  ),
-                  child: Icon(icon, size: AppIconSize.md, color: tint),
-                ),
-              ],
-            ),
-            const SizedBox(height: AppSpacing.xs),
-            Text(
-              label,
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) =>
+      StatCell(value: '$value', label: label, icon: icon, accent: accent);
 }
 
 class _RecentReportsSection extends StatelessWidget {

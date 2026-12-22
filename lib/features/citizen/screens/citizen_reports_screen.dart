@@ -37,12 +37,6 @@ enum _ReportFilter {
 @visibleForTesting
 const double citizenReportsSplitWidth = 880;
 
-/// Height of each My Reports total at 1x text: the icon badge and padding
-/// stay fixed, the number and label grow with the text size.
-@visibleForTesting
-const double citizenReportsStatHeight = 116;
-const double _statFixedHeight = 60;
-
 class CitizenReportsScreen extends StatefulWidget {
   const CitizenReportsScreen({super.key});
 
@@ -495,51 +489,47 @@ class _ReportsStatsRow extends StatelessWidget {
     void toggle(_ReportFilter value) =>
         onFilter(filter == value ? _ReportFilter.all : value);
 
-    final height =
-        _statFixedHeight +
-        MediaQuery.textScalerOf(
-          context,
-        ).scale(citizenReportsStatHeight - _statFixedHeight);
-    Widget tile(Widget child) => Expanded(
-      child: SizedBox(height: height, child: child),
-    );
+    Widget tile(Widget child) => Expanded(child: child);
 
-    return Row(
-      key: const ValueKey('citizen-reports-totals'),
-      children: [
-        tile(
-          DashboardStatCard(
-            icon: AppIcons.report,
-            label: 'Submitted',
-            value: '${reports.length}',
-            accentColor: Theme.of(context).colorScheme.primary,
-            selected: filter == _ReportFilter.all,
-            onTap: () => onFilter(_ReportFilter.all),
+    return IntrinsicHeight(
+      child: Row(
+        key: const ValueKey('citizen-reports-totals'),
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          tile(
+            DashboardStatCard(
+              icon: AppIcons.report,
+              label: 'Submitted',
+              value: '${reports.length}',
+              accentColor: Theme.of(context).colorScheme.primary,
+              selected: filter == _ReportFilter.all,
+              onTap: () => onFilter(_ReportFilter.all),
+            ),
           ),
-        ),
-        const SizedBox(width: AppSpacing.sm),
-        tile(
-          DashboardStatCard(
-            icon: AppIcons.activityPulse,
-            label: 'Active',
-            value: '$activeCount',
-            accentColor: semantic.statusInProgress,
-            selected: filter == _ReportFilter.active,
-            onTap: () => toggle(_ReportFilter.active),
+          const SizedBox(width: AppSpacing.sm),
+          tile(
+            DashboardStatCard(
+              icon: AppIcons.activityPulse,
+              label: 'Active',
+              value: '$activeCount',
+              accentColor: semantic.statusInProgress,
+              selected: filter == _ReportFilter.active,
+              onTap: () => toggle(_ReportFilter.active),
+            ),
           ),
-        ),
-        const SizedBox(width: AppSpacing.sm),
-        tile(
-          DashboardStatCard(
-            icon: AppIcons.statusResolved,
-            label: 'Resolved',
-            value: '$resolvedCount',
-            accentColor: semantic.success,
-            selected: filter == _ReportFilter.resolved,
-            onTap: () => toggle(_ReportFilter.resolved),
+          const SizedBox(width: AppSpacing.sm),
+          tile(
+            DashboardStatCard(
+              icon: AppIcons.statusResolved,
+              label: 'Resolved',
+              value: '$resolvedCount',
+              accentColor: semantic.success,
+              selected: filter == _ReportFilter.resolved,
+              onTap: () => toggle(_ReportFilter.resolved),
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }

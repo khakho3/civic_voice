@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../../widgets/stat_cell.dart';
+
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/ghana_refresh_indicator.dart';
 import '../../../models/assembly.dart';
@@ -441,18 +443,26 @@ class _LoadedContent extends StatelessWidget {
 
     final metrics = [
       _DashboardMetric(
+        icon: AppIcons.team,
+        tone: _MetricTone.primary,
         label: 'Total Users',
         value: _formatCount(stats.totalUsers),
       ),
       _DashboardMetric(
+        icon: AppIcons.roleManagement,
+        tone: _MetricTone.assigned,
         label: 'Active Roles',
         value: _formatCount(stats.activeRoles),
       ),
       _DashboardMetric(
+        icon: AppIcons.activityLog,
+        tone: _MetricTone.inProgress,
         label: 'Admin Actions (24h)',
         value: _formatCount(stats.adminActions),
       ),
       _DashboardMetric(
+        icon: AppIcons.warning,
+        tone: _MetricTone.underReview,
         label: 'Alert events',
         value: _formatCount(stats.alertEvents),
       ),
@@ -635,37 +645,39 @@ class _LoadedContent extends StatelessWidget {
   }
 }
 
+enum _MetricTone { primary, assigned, inProgress, underReview }
+
 class _DashboardMetric extends StatelessWidget {
-  const _DashboardMetric({required this.label, required this.value});
+  const _DashboardMetric({
+    required this.label,
+    required this.value,
+    required this.icon,
+    required this.tone,
+  });
 
   final String label;
   final String value;
+  final IconData icon;
+  final _MetricTone tone;
 
   @override
   Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-    final colorScheme = Theme.of(context).colorScheme;
-    return Column(
+    final semantic = AppSemanticColors.of(context);
+    final accent = switch (tone) {
+      _MetricTone.primary => Theme.of(context).colorScheme.primary,
+      _MetricTone.assigned => semantic.statusAssigned,
+      _MetricTone.inProgress => semantic.statusInProgress,
+      _MetricTone.underReview => semantic.statusUnderReview,
+    };
+    return KeyedSubtree(
       key: ValueKey('admin-dashboard-metric-$label'),
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(
-          value,
-          style: textTheme.headlineSmall,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-        ),
-        const SizedBox(height: 2),
-        Text(
-          label,
-          style: textTheme.bodySmall?.copyWith(
-            color: colorScheme.onSurfaceVariant,
-          ),
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-        ),
-      ],
+      child: StatCell(
+        value: value,
+        label: label,
+        icon: icon,
+        accent: accent,
+        padding: const EdgeInsets.all(AppSpacing.xs),
+      ),
     );
   }
 }
