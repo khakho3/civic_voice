@@ -88,4 +88,45 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('report-history-card')), findsNothing);
   });
+
+  testWidgets(
+    'stage changes get icons, updates inside a stage get dots, current stage is larger',
+    (tester) async {
+      final steps = JourneyStep.listFrom(raw);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: JourneyHistoryView(
+                steps: steps,
+                open: true,
+                onToggle: () {},
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('journey-stage-SUBMITTED')),
+        findsOneWidget,
+      );
+      // The assignment is the latest stage change; progress and the field
+      // issue after it are updates inside that stage.
+      final current = find.byKey(const ValueKey('journey-current-stage'));
+      expect(current, findsOneWidget);
+      expect(
+        tester.getSize(current).width,
+        greaterThan(
+          tester
+              .getSize(find.byKey(const ValueKey('journey-stage-SUBMITTED')))
+              .width,
+        ),
+      );
+      expect(find.byKey(const ValueKey('journey-sub-dot')), findsNWidgets(2));
+      expect(JourneyStep.currentStageIndex(steps), 1);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }
