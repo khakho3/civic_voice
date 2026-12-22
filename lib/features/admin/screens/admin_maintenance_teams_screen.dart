@@ -1,5 +1,7 @@
 import '../../../widgets/validation_attention.dart';
 import 'package:flutter/material.dart';
+
+import '../../../widgets/stat_cell.dart';
 import '../../../widgets/busy_indicator.dart';
 
 import '../../../widgets/search_filter_list.dart';
@@ -660,6 +662,55 @@ class AdminMaintenanceTeamDetailsScreen extends StatelessWidget {
   }
 }
 
+/// What an admin acts on here: how many crews and people there are, and
+/// which crews still need a lead or members. From the loaded team list.
+class _TeamTotals extends StatelessWidget {
+  const _TeamTotals({required this.teams});
+
+  final List<MaintenanceTeam> teams;
+
+  @override
+  Widget build(BuildContext context) {
+    final semantic = AppSemanticColors.of(context);
+    final members = teams.fold<int>(
+      0,
+      (sum, team) => sum + team.memberUserIds.length,
+    );
+    return KeyedSubtree(
+      key: const ValueKey('admin-team-totals'),
+      child: StatCellGrid(
+        columns: MediaQuery.sizeOf(context).width >= 880 ? 4 : 2,
+        cells: [
+          StatCell(
+            value: '${teams.length}',
+            label: 'Teams',
+            icon: AppIcons.maintenanceTeam,
+            accent: Theme.of(context).colorScheme.primary,
+          ),
+          StatCell(
+            value: '$members',
+            label: 'Crew members',
+            icon: AppIcons.team,
+            accent: semantic.statusInProgress,
+          ),
+          StatCell(
+            value: '${teams.where((t) => t.leadUserId == null).length}',
+            label: 'Without a lead',
+            icon: AppIcons.teamLead,
+            accent: semantic.statusUnderReview,
+          ),
+          StatCell(
+            value: '${teams.where((t) => t.memberUserIds.isEmpty).length}',
+            label: 'No members yet',
+            icon: AppIcons.warning,
+            accent: semantic.error,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _TeamListView extends StatelessWidget {
   const _TeamListView({
     required this.teams,
@@ -738,6 +789,10 @@ class _TeamListView extends StatelessWidget {
                 bottomInset + AppSpacing.xl,
               ),
               children: [
+                if (teams.isNotEmpty) ...[
+                  _TeamTotals(teams: teams),
+                  const SizedBox(height: AppSpacing.md),
+                ],
                 if (AdminSession.instance.isSuperAdmin) ...[
                   _MaintenanceTeamsJurisdictionPicker(
                     region: region,
