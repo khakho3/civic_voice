@@ -405,7 +405,7 @@ class _AdminUserManagementScreenState extends State<AdminUserManagementScreen> {
     required bool showStale,
   }) {
     return switch (viewState) {
-      AdminUserManagementViewState.loading => const _LoadingSkeleton(),
+      AdminUserManagementViewState.loading => const _PageLoading(),
       AdminUserManagementViewState.loaded => Padding(
         padding: EdgeInsets.only(
           top: AdminScaffold.contentPadding(context).top,
@@ -987,89 +987,14 @@ class _Pill extends StatelessWidget {
   }
 }
 
-// ---------------------------------------------------------------------------
-// Loading skeleton
-// ---------------------------------------------------------------------------
-
-class _LoadingSkeleton extends StatefulWidget {
-  const _LoadingSkeleton();
-
-  @override
-  State<_LoadingSkeleton> createState() => _LoadingSkeletonState();
-}
-
-class _LoadingSkeletonState extends State<_LoadingSkeleton>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 1000),
-  )..repeat(reverse: true);
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
+class _PageLoading extends StatelessWidget {
+  const _PageLoading();
 
   @override
   Widget build(BuildContext context) {
-    final base = Theme.of(context).colorScheme.surfaceContainer;
-    final highlight = Theme.of(context).colorScheme.surfaceContainerLow;
-    final reduceMotion =
-        MediaQuery.maybeOf(context)?.disableAnimations ?? false;
-    final chromeInset = AdminScaffold.contentPadding(context);
-
-    Widget block({double? width, double height = 16, double? radius}) {
-      return AnimatedBuilder(
-        animation: _controller,
-        builder: (context, _) {
-          return Container(
-            width: width,
-            height: height,
-            decoration: BoxDecoration(
-              color: Color.lerp(
-                base,
-                highlight,
-                reduceMotion ? 0.5 : _controller.value,
-              ),
-              borderRadius: BorderRadius.circular(radius ?? 4),
-            ),
-          );
-        },
-      );
-    }
-
-    return ListView(
-      padding: EdgeInsets.fromLTRB(
-        AppSpacing.md,
-        chromeInset.top + AppSpacing.md,
-        AppSpacing.md,
-        chromeInset.bottom + AppSpacing.xl,
-      ),
-      children: [
-        block(height: 24, width: 200),
-        const SizedBox(height: AppSpacing.sm),
-        block(height: 16, width: 260),
-        const SizedBox(height: AppSpacing.md),
-        block(height: 48, radius: 12),
-        const SizedBox(height: AppSpacing.md),
-        Row(
-          children: [
-            block(width: 56, height: 32, radius: 20),
-            const SizedBox(width: AppSpacing.xs),
-            block(width: 80, height: 32, radius: 20),
-            const SizedBox(width: AppSpacing.xs),
-            block(width: 64, height: 32, radius: 20),
-            const SizedBox(width: AppSpacing.xs),
-            block(width: 80, height: 32, radius: 20),
-          ],
-        ),
-        const SizedBox(height: AppSpacing.lg),
-        for (var i = 0; i < 6; i++) ...[
-          block(height: 64, radius: 12),
-          const SizedBox(height: AppSpacing.sm),
-        ],
-      ],
+    return Padding(
+      padding: AdminScaffold.contentPadding(context),
+      child: const GhanaLoadingIndicator(label: 'Loading users…'),
     );
   }
 }

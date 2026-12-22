@@ -191,7 +191,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
 
   Widget _dashboardBody() {
     if (_state == AdminDashboardViewState.loading) {
-      return const _LoadingSkeleton();
+      return const _PageLoading();
     }
 
     Widget buildBody(BuildContext context) {
@@ -334,7 +334,7 @@ class _DashboardBody extends StatelessWidget {
         switch (state) {
           // AdminDashboardViewState.loading never actually reaches this
           // widget (the parent screen routes it straight to
-          // _LoadingSkeleton instead) — grouped in here only because Dart
+          // _PageLoading instead) — grouped in here only because Dart
           // requires this switch to be exhaustive.
           AdminDashboardViewState.loading ||
           AdminDashboardViewState.loaded => _LoadedContent(
@@ -714,102 +714,14 @@ class _ManagementRow extends StatelessWidget {
   }
 }
 
-// ---------------------------------------------------------------------------
-// Loading skeleton
-// ---------------------------------------------------------------------------
-
-class _LoadingSkeleton extends StatefulWidget {
-  const _LoadingSkeleton();
-
-  @override
-  State<_LoadingSkeleton> createState() => _LoadingSkeletonState();
-}
-
-class _LoadingSkeletonState extends State<_LoadingSkeleton>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 1000),
-  )..repeat(reverse: true);
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
+class _PageLoading extends StatelessWidget {
+  const _PageLoading();
 
   @override
   Widget build(BuildContext context) {
-    final base = Theme.of(context).colorScheme.surfaceContainer;
-    final highlight = Theme.of(context).colorScheme.surfaceContainerLow;
-    final reduceMotion =
-        MediaQuery.maybeOf(context)?.disableAnimations ?? false;
-    final chromeInset = AdminScaffold.contentPadding(context);
-
-    Widget block({double? width, double height = 16, double? radius}) {
-      return AnimatedBuilder(
-        animation: _controller,
-        builder: (context, _) {
-          return Container(
-            width: width,
-            height: height,
-            decoration: BoxDecoration(
-              color: Color.lerp(
-                base,
-                highlight,
-                reduceMotion ? 0.5 : _controller.value,
-              ),
-              borderRadius: BorderRadius.circular(radius ?? 4),
-            ),
-          );
-        },
-      );
-    }
-
-    return ListView(
-      padding: EdgeInsets.fromLTRB(
-        AppSpacing.md,
-        chromeInset.top + AppSpacing.md,
-        AppSpacing.md,
-        chromeInset.bottom + AppSpacing.xl,
-      ),
-      children: [
-        block(height: 24, width: 200),
-        const SizedBox(height: AppSpacing.sm),
-        block(height: 32, width: 180, radius: 20),
-        const SizedBox(height: AppSpacing.lg),
-        IntrinsicHeight(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Expanded(child: block(height: 100, radius: 12)),
-              const SizedBox(width: AppSpacing.sm),
-              Expanded(child: block(height: 100, radius: 12)),
-            ],
-          ),
-        ),
-        const SizedBox(height: AppSpacing.sm),
-        IntrinsicHeight(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Expanded(child: block(height: 100, radius: 12)),
-              const SizedBox(width: AppSpacing.sm),
-              Expanded(child: block(height: 100, radius: 12)),
-            ],
-          ),
-        ),
-        const SizedBox(height: AppSpacing.lg),
-        block(height: 16, width: 120),
-        const SizedBox(height: AppSpacing.sm),
-        block(height: 72, radius: 12),
-        const SizedBox(height: AppSpacing.sm),
-        block(height: 72, radius: 12),
-        const SizedBox(height: AppSpacing.sm),
-        block(height: 72, radius: 12),
-        const SizedBox(height: AppSpacing.lg),
-        block(height: 220, radius: 12),
-      ],
+    return Padding(
+      padding: AdminScaffold.contentPadding(context),
+      child: const GhanaLoadingIndicator(label: 'Loading dashboard…'),
     );
   }
 }

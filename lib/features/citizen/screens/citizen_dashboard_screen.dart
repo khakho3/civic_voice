@@ -1516,51 +1516,10 @@ class _DashboardLoading extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ListView(
+    return Padding(
       key: const ValueKey('dashboard-loading'),
-      padding: EdgeInsets.fromLTRB(
-        AppSpacing.md,
-        civicContentPadding(context).top + AppSpacing.md,
-        AppSpacing.md,
-        civicContentPadding(context).bottom + AppSpacing.md,
-      ),
-      children: const [
-        _SkeletonBlock(widthFactor: 0.86, height: 72),
-        SizedBox(height: AppSpacing.md),
-        _SkeletonBlock(widthFactor: 0.72, height: 24),
-        SizedBox(height: AppSpacing.xl),
-        _SkeletonBlock(widthFactor: 1, height: 292),
-        SizedBox(height: AppSpacing.xl),
-        Row(
-          children: [
-            Expanded(child: _SkeletonBlock(widthFactor: 1, height: 136)),
-            SizedBox(width: AppSpacing.md),
-            Expanded(child: _SkeletonBlock(widthFactor: 1, height: 136)),
-          ],
-        ),
-      ],
-    );
-  }
-}
-
-class _SkeletonBlock extends StatelessWidget {
-  const _SkeletonBlock({required this.widthFactor, required this.height});
-
-  final double widthFactor;
-  final double height;
-
-  @override
-  Widget build(BuildContext context) {
-    return FractionallySizedBox(
-      alignment: Alignment.centerLeft,
-      widthFactor: widthFactor,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: Theme.of(context).colorScheme.surfaceContainerLow,
-          borderRadius: AppRadius.allMd,
-        ),
-        child: SizedBox(height: height),
-      ),
+      padding: civicContentPadding(context),
+      child: const GhanaLoadingIndicator(label: 'Loading dashboard…'),
     );
   }
 }

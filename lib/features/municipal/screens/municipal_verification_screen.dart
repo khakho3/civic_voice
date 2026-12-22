@@ -890,10 +890,6 @@ class _QuickReasonChip extends StatelessWidget {
   }
 }
 
-// ---------------------------------------------------------------------------
-// Loading skeleton — no actions shown, per the approved frame.
-// ---------------------------------------------------------------------------
-
 class _ActionBar extends StatelessWidget {
   const _ActionBar({
     required this.canVerify,
