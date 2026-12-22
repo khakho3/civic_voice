@@ -110,6 +110,7 @@ class _MunicipalActiveReportsScreenState
   List<IncomingReportItem> _data = _activeReportsFromDirectory();
   final _searchController = TextEditingController();
   ActiveReportFilter _filter = ActiveReportFilter.all;
+  String? _selectedId;
   ActiveReportSort _sort = ActiveReportSort.mostRecent;
 
   @override
@@ -269,6 +270,9 @@ class _MunicipalActiveReportsScreenState
                   onFilterChanged: (filter) => setState(() => _filter = filter),
                   onSortTap: _showSortMenu,
                   onReportTap: widget.onReportTap,
+                  selectedId: _selectedId,
+                  onSelect: (report) =>
+                      setState(() => _selectedId = report.referenceId),
                 ),
               ),
               MunicipalActiveReportsViewState.offline => GhanaRefreshIndicator(
@@ -282,6 +286,9 @@ class _MunicipalActiveReportsScreenState
                   onFilterChanged: (filter) => setState(() => _filter = filter),
                   onSortTap: _showSortMenu,
                   onReportTap: widget.onReportTap,
+                  selectedId: _selectedId,
+                  onSelect: (report) =>
+                      setState(() => _selectedId = report.referenceId),
                 ),
               ),
               MunicipalActiveReportsViewState.empty => Padding(
@@ -375,6 +382,8 @@ class _ActiveReportsBody extends StatelessWidget {
     required this.onFilterChanged,
     required this.onSortTap,
     this.onReportTap,
+    this.selectedId,
+    this.onSelect,
   });
 
   final List<IncomingReportItem> reports;
@@ -385,6 +394,8 @@ class _ActiveReportsBody extends StatelessWidget {
   final ValueChanged<ActiveReportFilter> onFilterChanged;
   final VoidCallback onSortTap;
   final ValueChanged<IncomingReportItem>? onReportTap;
+  final String? selectedId;
+  final ValueChanged<IncomingReportItem>? onSelect;
 
   @override
   Widget build(BuildContext context) {
@@ -421,50 +432,206 @@ class _ActiveReportsBody extends StatelessWidget {
           padding: EdgeInsets.zero,
         ),
       ),
-      child: ListView(
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: MunicipalScaffold.reportListPadding(context),
-        children: [
-          Row(
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final wide =
+              onSelect != null &&
+              reports.isNotEmpty &&
+              constraints.maxWidth >= municipalActiveSplitWidth;
+          IncomingReportItem? pane;
+          if (wide) {
+            pane = reports.firstWhere(
+              (report) => report.referenceId == selectedId,
+              orElse: () => reports.first,
+            );
+          }
+          final list = ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: MunicipalScaffold.reportListPadding(context),
             children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      '${reports.length} report${reports.length == 1 ? '' : 's'}'
+                      '${cached ? ' · cached' : ''}',
+                      style: textTheme.bodySmall,
+                    ),
+                  ),
+                  TextButton(onPressed: onSortTap, child: const Text('Sort')),
+                ],
+              ),
+              if (reports.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.all(AppSpacing.xl),
+                  child: Text(
+                    'No reports match your search.',
+                    style: textTheme.bodyMedium,
+                    textAlign: TextAlign.center,
+                  ),
+                )
+              else
+                for (final report in reports) ...[
+                  const SizedBox(height: AppSpacing.sm),
+                  _ActiveReportCard(
+                    key: ValueKey(
+                      'municipal-active-card-${report.referenceId}',
+                    ),
+                    report: report,
+                    selected: pane?.referenceId == report.referenceId,
+                    onTap: wide
+                        ? () => onSelect!(report)
+                        : onReportTap == null
+                        ? null
+                        : () => onReportTap!(report),
+                  ),
+                ],
+            ],
+          );
+          if (pane == null) return list;
+          final picked = pane;
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(flex: 2, child: list),
               Expanded(
-                child: Text(
-                  '${reports.length} report${reports.length == 1 ? '' : 's'}'
-                  '${cached ? ' · cached' : ''}',
-                  style: textTheme.bodySmall,
+                flex: 3,
+                child: _ActiveDetail(
+                  key: ValueKey('municipal-active-pane-${picked.referenceId}'),
+                  report: picked,
+                  onOpen: onReportTap == null
+                      ? null
+                      : () => onReportTap!(picked),
                 ),
               ),
-              TextButton(onPressed: onSortTap, child: const Text('Sort')),
             ],
-          ),
-          if (reports.isEmpty)
-            Padding(
-              padding: const EdgeInsets.all(AppSpacing.xl),
-              child: Text(
-                'No reports match your search.',
-                style: textTheme.bodyMedium,
-                textAlign: TextAlign.center,
-              ),
-            )
-          else
-            for (final report in reports) ...[
-              const SizedBox(height: AppSpacing.sm),
-              _ActiveReportCard(
-                report: report,
-                onTap: onReportTap == null ? null : () => onReportTap!(report),
-              ),
-            ],
-        ],
+          );
+        },
       ),
     );
   }
 }
 
+/// Content width at which Active Reports shows the list and the picked
+/// report side by side (Figma Municipal / Active reports desktop).
+@visibleForTesting
+const double municipalActiveSplitWidth = 880;
+
+/// Wide-screen detail pane. Updates and sign-off stay on Report Progress,
+/// so the pane opens it rather than copying those flows.
+class _ActiveDetail extends StatelessWidget {
+  const _ActiveDetail({super.key, required this.report, this.onOpen});
+
+  final IncomingReportItem report;
+  final VoidCallback? onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    final colorScheme = Theme.of(context).colorScheme;
+    final secondary = colorScheme.onSurfaceVariant;
+    final progress = report.progressPercent ?? 0;
+    Widget fact(IconData icon, String label, String value) => Padding(
+      padding: const EdgeInsets.only(top: AppSpacing.sm),
+      child: Row(
+        children: [
+          Icon(icon, size: AppIconSize.sm, color: secondary),
+          const SizedBox(width: AppSpacing.xs),
+          Text(label, style: textTheme.bodyMedium?.copyWith(color: secondary)),
+          const SizedBox(width: AppSpacing.md),
+          Expanded(
+            child: Text(
+              value,
+              textAlign: TextAlign.end,
+              style: textTheme.bodyMedium,
+            ),
+          ),
+        ],
+      ),
+    );
+    return ListView(
+      padding: MunicipalScaffold.reportListPadding(context),
+      children: [
+        GlassCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              MunicipalReportHeading(
+                title: report.title,
+                referenceId: report.referenceId,
+                status: report.status,
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              Text(
+                'Updated ${report.updatedLabel ?? report.timeAgo}',
+                style: textTheme.bodySmall,
+              ),
+              if (report.description.isNotEmpty) ...[
+                const SizedBox(height: AppSpacing.sm),
+                Text(report.description, style: textTheme.bodyMedium),
+              ],
+              const SizedBox(height: AppSpacing.md),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'PROGRESS',
+                      style: textTheme.labelSmall?.copyWith(
+                        letterSpacing: 0.96,
+                      ),
+                    ),
+                  ),
+                  Text('$progress%', style: textTheme.titleSmall),
+                ],
+              ),
+              const SizedBox(height: 4),
+              ClipRRect(
+                borderRadius: AppRadius.allXs,
+                child: LinearProgressIndicator(
+                  value: progress / 100,
+                  minHeight: 6,
+                  backgroundColor: colorScheme.surfaceContainer,
+                  color: report.status.color,
+                ),
+              ),
+              fact(
+                AppIcons.team,
+                'Assigned team',
+                report.teamName ?? 'Unassigned',
+              ),
+              fact(AppIcons.location, 'Location', report.locationLabel),
+              fact(AppIcons.report, 'Category', report.category.label),
+            ],
+          ),
+        ),
+        const SizedBox(height: AppSpacing.md),
+        Align(
+          alignment: Alignment.centerRight,
+          child: FilledButton(
+            onPressed: onOpen,
+            child: Text(
+              report.status == ReportStatus.pendingApproval
+                  ? 'Review completion'
+                  : 'Open progress',
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 class _ActiveReportCard extends StatelessWidget {
-  const _ActiveReportCard({required this.report, this.onTap});
+  const _ActiveReportCard({
+    super.key,
+    required this.report,
+    this.onTap,
+    this.selected = false,
+  });
 
   final IncomingReportItem report;
   final VoidCallback? onTap;
+  final bool selected;
 
   @override
   Widget build(BuildContext context) {
@@ -473,6 +640,9 @@ class _ActiveReportCard extends StatelessWidget {
 
     return GlassCard(
       onTap: onTap,
+      border: selected
+          ? Border.all(color: colorScheme.primary, width: 1.5)
+          : null,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
