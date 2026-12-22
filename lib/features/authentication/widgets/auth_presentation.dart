@@ -209,7 +209,7 @@ class _WideHeroAuthLayout extends StatelessWidget {
         key: const ValueKey('auth-wide-hero'),
         fit: StackFit.expand,
         children: [
-          const AuthIllustrationHero(),
+          const AuthIllustrationHero(dimmed: true),
           SafeArea(
             child: Padding(
               padding: const EdgeInsets.all(AppSpacing.xl),
@@ -488,7 +488,7 @@ class _IllustrationAuthLayout extends StatelessWidget {
       child: Stack(
         fit: StackFit.expand,
         children: [
-          const AuthIllustrationHero(),
+          const AuthIllustrationHero(dimmed: true),
           Positioned.fill(
             child: Padding(
               key: const ValueKey('auth-hero-sheet'),
@@ -616,7 +616,15 @@ class _IllustrationAuthLayout extends StatelessWidget {
 
 /// Full-screen CivicVoice illustration shown only on Login and Registration.
 class AuthIllustrationHero extends StatelessWidget {
-  const AuthIllustrationHero({super.key});
+  const AuthIllustrationHero({super.key, this.dimmed = false});
+
+  /// Full-screen photo behind the Login/Create Account sheet: a 24% charcoal
+  /// scrim over it, light and dark, the same as web's `.auth-layout--hero`.
+  /// The side photo on wide recovery screens stays undimmed, as on web.
+  final bool dimmed;
+
+  /// Opacity of the scrim when [dimmed] (web: 24% of --scrim-strong).
+  static const double dimOpacity = 0.24;
 
   /// Left-biased landmark focal point for portrait crops. A centered square
   /// crop cuts into the start of the Black Star Square sign on tall phones;
@@ -625,15 +633,27 @@ class AuthIllustrationHero extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final image = Image.asset(
+      AppAssets.authHero,
+      fit: BoxFit.cover,
+      alignment: focalAlignment,
+      excludeFromSemantics: true,
+    );
     return Semantics(
       image: true,
       label: 'CivicVoice community reporting illustration',
-      child: Image.asset(
-        AppAssets.authHero,
-        fit: BoxFit.cover,
-        alignment: focalAlignment,
-        excludeFromSemantics: true,
-      ),
+      child: dimmed
+          ? Stack(
+              fit: StackFit.expand,
+              children: [
+                image,
+                ColoredBox(
+                  key: const ValueKey('auth-hero-dim'),
+                  color: AppColors.scrimStrong.withValues(alpha: dimOpacity),
+                ),
+              ],
+            )
+          : image,
     );
   }
 }

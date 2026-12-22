@@ -995,6 +995,11 @@ void main() {
       final heroImage = tester.widget<Image>(imageUsing(AppAssets.authHero));
       expect(heroImage.fit, BoxFit.cover);
       expect(heroImage.alignment, AuthIllustrationHero.focalAlignment);
+      // Photo dimmed 24% like web's hero (light and dark).
+      final dim = tester.widget<ColoredBox>(
+        find.byKey(const ValueKey('auth-hero-dim')),
+      );
+      expect(dim.color, AppColors.scrimStrong.withValues(alpha: 0.24));
       expect(find.byType(BackdropFilter), findsNWidgets(2));
       expect(find.byType(AuthFormSurface), findsNothing);
       final resolvedSemantic = Theme.of(
