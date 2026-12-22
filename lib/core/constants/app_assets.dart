@@ -6,32 +6,20 @@
 library;
 
 /// Branding assets — see `assets/branding/` and the pubspec `assets:` list.
+/// Launcher-icon and splash sources (logo.png, icon_flat.png,
+/// icon_foreground.png, icon_monochrome.png, favicon.png) stay in the repo for
+/// the icon tools but are not bundled: no screen draws them (Dec 22, size).
 abstract final class AppAssets {
   const AppAssets._();
 
-  /// Master raster logo for the approved CivicVoice mark.
-  static const String logoPng = 'assets/branding/logo.png';
-
   /// In-app usage logo (e.g. app bar, splash, empty states).
-  static const String logoApp = 'assets/branding/logo_app.png';
+  static const String logoApp = 'assets/branding/logo_app.webp';
 
   /// Illustration hero used by the Login and Registration screens.
-  static const String authHero = 'assets/branding/auth_hero.png';
-
-  /// The same source as the app's launcher icon, for full-bleed in-app branding.
-  static const String iconFlat = 'assets/branding/icon_flat.png';
-
-  /// Transparent foreground used by native adaptive launcher icons.
-  static const String iconForeground = 'assets/branding/icon_foreground.png';
-
-  /// Alpha-only foreground used by Android's themed launcher icons.
-  static const String iconMonochrome = 'assets/branding/icon_monochrome.png';
+  static const String authHero = 'assets/branding/auth_hero.webp';
 
   /// Centered mark used by the native splash configuration.
   static const String splashIcon = 'assets/branding/splash_icon.png';
-
-  /// App favicon exported from the approved brand master.
-  static const String favicon = 'assets/branding/favicon.png';
 
   /// SIL Open Font License for the bundled Inter font files.
   static const String interLicense = 'assets/fonts/Inter-OFL.txt';
