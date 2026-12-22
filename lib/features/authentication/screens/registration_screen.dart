@@ -219,6 +219,7 @@ class _RegistrationScreenState extends State<RegistrationScreen>
     final muted = theme.colorScheme.onSurfaceVariant;
     await showDialog<void>(
       context: context,
+      animationStyle: AppMotion.dialogAnimation(context),
       builder: (context) => AlertDialog(
         // Opaque, not the theme's glass default: a scrolling list of points
         // is long-form content, which §19.10 keeps off glass.

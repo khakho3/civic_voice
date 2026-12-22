@@ -163,6 +163,7 @@ class _UpdateProgressScreenState extends State<UpdateProgressScreen> {
   Future<bool> _confirmCameraUse() async {
     final allowed = await showDialog<bool>(
       context: context,
+      animationStyle: AppMotion.dialogAnimation(context),
       builder: (context) => GlassDialogBackdrop(
         child: AlertDialog(
           title: const Text('Allow camera access?'),

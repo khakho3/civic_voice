@@ -41,6 +41,7 @@ Future<bool> showConfirmDialog(
 }) async {
   final result = await showDialog<bool>(
     context: context,
+    animationStyle: AppMotion.dialogAnimation(context),
     builder: (context) => GlassDialogBackdrop(
       child: _ConfirmDialog(
         title: title,

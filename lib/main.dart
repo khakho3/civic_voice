@@ -420,6 +420,7 @@ Future<void> _offerNotificationPermissionAfterLogin(
     final blocked = status.isPermanentlyDenied || status.isRestricted;
     final allow = await showDialog<bool>(
       context: context,
+      animationStyle: AppMotion.dialogAnimation(context),
       barrierDismissible: false,
       builder: (context) => GlassDialogBackdrop(
         child: AlertDialog(

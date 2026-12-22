@@ -68,6 +68,15 @@ abstract final class AppMotion {
     return reduceMotion(context) ? Duration.zero : base;
   }
 
+  /// Dialog motion for `showDialog(animationStyle: ...)`. The framework's
+  /// dialog route fades for 150ms even when reduced motion is on, so every
+  /// dialog passes this: a 200ms fade in, 100ms out (as sheets), and none
+  /// under reduced motion.
+  static AnimationStyle dialogAnimation(BuildContext context) => AnimationStyle(
+    duration: duration(context, AppMotionDuration.standard),
+    reverseDuration: duration(context, AppMotionDuration.fast),
+  );
+
   /// Whether the platform asks for reduced motion. Nonessential movement
   /// (entrances, shakes, looping indicators) must stop or hold a static
   /// frame when this is true.
