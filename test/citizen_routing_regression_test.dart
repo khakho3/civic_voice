@@ -120,6 +120,46 @@ void main() {
       expect(selected.assembly, 'Ga West');
     },
   );
+  testWidgets(
+    'tracking tells the citizen finished work was sent back and why',
+    (tester) async {
+      final directory = ReportCrudService.instance;
+      final previous = directory.reports.value;
+      addTearDown(() => directory.reports.value = previous);
+      CivicReport report(String id, ReportStatus status) => CivicReport(
+        id: id,
+        referenceNumber: 'CV-$id',
+        title: 'Test gutter',
+        location: 'Test street',
+        timeLabel: 'Just now',
+        status: status,
+        sendBackReason: 'The outlet is still blocked.',
+      );
+      directory.reports.value = [
+        report('returned', ReportStatus.inProgress),
+        report('resubmitted', ReportStatus.pendingApproval),
+      ];
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: const ReportTrackingScreen(reportId: 'returned'),
+        ),
+      );
+      expect(find.text('Sent back to the team'), findsOneWidget);
+      expect(find.text('Reason: The outlet is still blocked.'), findsOneWidget);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: const ReportTrackingScreen(
+            key: ValueKey('resubmitted'),
+            reportId: 'resubmitted',
+          ),
+        ),
+      );
+      expect(find.text('Sent back to the team'), findsNothing);
+    },
+  );
   testWidgets('real unresolved report shows coverage notice in tracking', (
     tester,
   ) async {
