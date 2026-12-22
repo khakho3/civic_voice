@@ -27,6 +27,11 @@ enum _ReportFilter {
   final String label;
 }
 
+/// Content width at which My Reports shows tracking beside the list, the
+/// same threshold as the other Flutter split screens.
+@visibleForTesting
+const double citizenReportsSplitWidth = 880;
+
 class CitizenReportsScreen extends StatefulWidget {
   const CitizenReportsScreen({super.key});
 
@@ -37,6 +42,8 @@ class CitizenReportsScreen extends StatefulWidget {
 }
 
 class _CitizenReportsScreenState extends State<CitizenReportsScreen> {
+  String? _selectedId;
+
   final TextEditingController _searchController = TextEditingController();
   _ReportFilter _filter = _ReportFilter.all;
 
@@ -135,67 +142,114 @@ class _CitizenReportsScreenState extends State<CitizenReportsScreen> {
                   final visibleReports = _applyFilters(reports);
                   final chromeInset = civicContentPadding(context);
 
-                  return Padding(
-                    padding: EdgeInsets.only(top: chromeInset.top),
-                    child: SearchFilterList(
-                      header: SearchFilterHeader(
-                        screenKey: 'citizen-reports',
-                        hintText: 'Search your reports',
-                        query: _searchController.text,
-                        onQueryChanged: (value) =>
-                            _searchController.text = value,
-                        results: (term) => [
-                          for (final item in _applyFilters(
-                            reports,
-                            queryOverride: term,
-                          ))
-                            FocusedSearchResult(
-                              title: item.title,
-                              subtitle: item.referenceNumber,
-                              onSelected: () => Navigator.of(context).push(
-                                MaterialPageRoute<void>(
-                                  builder: (_) =>
-                                      ReportTrackingScreen(reportId: item.id),
+                  return LayoutBuilder(
+                    builder: (context, constraints) {
+                      // Wide: list on the left, the picked report's tracking on
+                      // the right (2:3), as in Figma My Reports desktop and web.
+                      final wide =
+                          constraints.maxWidth >= citizenReportsSplitWidth &&
+                          visibleReports.isNotEmpty;
+                      final pane = !wide
+                          ? null
+                          : visibleReports.firstWhere(
+                              (item) => item.id == _selectedId,
+                              orElse: () => visibleReports.first,
+                            );
+                      final list = SearchFilterList(
+                        header: SearchFilterHeader(
+                          screenKey: 'citizen-reports',
+                          hintText: 'Search your reports',
+                          query: _searchController.text,
+                          onQueryChanged: (value) =>
+                              _searchController.text = value,
+                          results: (term) => [
+                            for (final item in _applyFilters(
+                              reports,
+                              queryOverride: term,
+                            ))
+                              FocusedSearchResult(
+                                title: item.title,
+                                subtitle: item.referenceNumber,
+                                onSelected: () => pane != null
+                                    ? setState(() => _selectedId = item.id)
+                                    : Navigator.of(context).push(
+                                        MaterialPageRoute<void>(
+                                          builder: (_) => ReportTrackingScreen(
+                                            reportId: item.id,
+                                          ),
+                                        ),
+                                      ),
+                              ),
+                          ],
+                          filters: _ReportFilterBar(
+                            selected: _filter,
+                            onSelected: (filter) =>
+                                setState(() => _filter = filter),
+                          ),
+                        ),
+                        child: ListView(
+                          // Stays draggable even when a short list fits the
+                          // viewport — otherwise pull-to-refresh silently
+                          // wouldn't trigger whenever there are few reports.
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          padding: EdgeInsets.fromLTRB(
+                            horizontalPadding,
+                            AppSpacing.md,
+                            horizontalPadding,
+                            chromeInset.bottom + AppSpacing.xl,
+                          ),
+                          children: [
+                            const _ReportsIntro(),
+                            const SizedBox(height: AppSpacing.lg),
+                            _ReportsStatsRow(reports: reports),
+                            const SizedBox(height: AppSpacing.lg),
+                            if (reports.isEmpty)
+                              _ReportsEmptyState(
+                                onCreateReport: _openCreateReport,
+                              )
+                            else if (visibleReports.isEmpty)
+                              const _NoFilteredReports()
+                            else
+                              for (final report in visibleReports) ...[
+                                _ReportHistoryCard(
+                                  report: report,
+                                  selected: pane?.id == report.id,
+                                  onOpen: pane == null
+                                      ? null
+                                      : () => setState(
+                                          () => _selectedId = report.id,
+                                        ),
                                 ),
+                                const SizedBox(height: AppSpacing.md),
+                              ],
+                          ],
+                        ),
+                      );
+                      final listArea = Padding(
+                        padding: EdgeInsets.only(top: chromeInset.top),
+                        child: list,
+                      );
+                      if (pane == null) return listArea;
+                      return Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Expanded(flex: 2, child: listArea),
+                          Expanded(
+                            flex: 3,
+                            child: ReportTrackingDetails(
+                              key: ValueKey('reports-tracking-pane-${pane.id}'),
+                              report: pane,
+                              padding: EdgeInsets.fromLTRB(
+                                AppSpacing.md,
+                                chromeInset.top + AppSpacing.md,
+                                horizontalPadding,
+                                chromeInset.bottom + AppSpacing.xl,
                               ),
                             ),
+                          ),
                         ],
-                        filters: _ReportFilterBar(
-                          selected: _filter,
-                          onSelected: (filter) =>
-                              setState(() => _filter = filter),
-                        ),
-                      ),
-                      child: ListView(
-                        // Stays draggable even when a short list fits the
-                        // viewport — otherwise pull-to-refresh silently
-                        // wouldn't trigger whenever there are few reports.
-                        physics: const AlwaysScrollableScrollPhysics(),
-                        padding: EdgeInsets.fromLTRB(
-                          horizontalPadding,
-                          AppSpacing.md,
-                          horizontalPadding,
-                          chromeInset.bottom + AppSpacing.xl,
-                        ),
-                        children: [
-                          const _ReportsIntro(),
-                          const SizedBox(height: AppSpacing.lg),
-                          _ReportsStatsRow(reports: reports),
-                          const SizedBox(height: AppSpacing.lg),
-                          if (reports.isEmpty)
-                            _ReportsEmptyState(
-                              onCreateReport: _openCreateReport,
-                            )
-                          else if (visibleReports.isEmpty)
-                            const _NoFilteredReports()
-                          else
-                            for (final report in visibleReports) ...[
-                              _ReportHistoryCard(report: report),
-                              const SizedBox(height: AppSpacing.md),
-                            ],
-                        ],
-                      ),
-                    ),
+                      );
+                    },
                   );
                 },
               ),
@@ -259,11 +313,24 @@ class _ReportFilterBar extends StatelessWidget {
 }
 
 class _ReportHistoryCard extends StatelessWidget {
-  const _ReportHistoryCard({required this.report});
+  const _ReportHistoryCard({
+    required this.report,
+    this.selected = false,
+    this.onOpen,
+  });
 
   final CivicReport report;
+  final bool selected;
+
+  /// Replaces opening the Track Report screen (wide layout shows the report
+  /// in the pane beside the list instead).
+  final VoidCallback? onOpen;
 
   void _openTracking(BuildContext context) {
+    if (onOpen != null) {
+      onOpen!();
+      return;
+    }
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => ReportTrackingScreen(reportId: report.id),
@@ -288,6 +355,8 @@ class _ReportHistoryCard extends StatelessWidget {
       container: true,
       button: true,
       label: semanticLabel,
+      // Only the wide list has a selection to announce.
+      selected: onOpen == null ? null : selected,
       hint: 'Opens report tracking',
       onTap: () => _openTracking(context),
       excludeSemantics: true,
@@ -300,9 +369,18 @@ class _ReportHistoryCard extends StatelessWidget {
           onTap: () => _openTracking(context),
           child: Ink(
             decoration: BoxDecoration(
-              color: theme.colorScheme.surface,
+              color: selected
+                  ? Color.alphaBlend(
+                      theme.colorScheme.primary.withValues(alpha: 0.08),
+                      theme.colorScheme.surface,
+                    )
+                  : theme.colorScheme.surface,
               borderRadius: AppRadius.allLg,
-              border: Border.all(color: theme.colorScheme.outlineVariant),
+              border: Border.all(
+                color: selected
+                    ? theme.colorScheme.primary
+                    : theme.colorScheme.outlineVariant,
+              ),
             ),
             padding: const EdgeInsets.all(AppSpacing.md),
             child: Column(

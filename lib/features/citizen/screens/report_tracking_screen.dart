@@ -92,33 +92,14 @@ class ReportTrackingScreen extends StatelessWidget {
 
                 final chromeInset = civicContentPadding(context);
 
-                return ListView(
+                return ReportTrackingDetails(
+                  report: report,
                   padding: EdgeInsets.fromLTRB(
                     horizontalPadding,
                     chromeInset.top + AppSpacing.xl,
                     horizontalPadding,
                     chromeInset.bottom + AppSpacing.xl,
                   ),
-                  children: [
-                    _ReportSummaryCard(report: report),
-                    if (report.status == ReportStatus.submitted &&
-                        report.hasMunicipalCoverage != true) ...[
-                      const SizedBox(height: AppSpacing.md),
-                      PendingCoverageNotice(
-                        coverageUnknown: report.hasMunicipalCoverage == null,
-                      ),
-                    ],
-                    const SizedBox(height: AppSpacing.md),
-                    _CurrentStatusCard(report: report),
-                    const SizedBox(height: AppSpacing.md),
-                    _TrackingProgress(report: report),
-                    const SizedBox(height: AppSpacing.lg),
-                    _LatestUpdateCard(report: report),
-                    const SizedBox(height: AppSpacing.lg),
-                    _TrackingDetails(report: report),
-                    const SizedBox(height: AppSpacing.lg),
-                    _TrackingLocation(report: report),
-                  ],
                 );
               },
             ),
@@ -155,6 +136,45 @@ class ReportTrackingScreen extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The tracking cards for one report, as a scrollable list. The Track Report
+/// screen uses it full width, and My Reports shows it beside the list on wide
+/// screens.
+class ReportTrackingDetails extends StatelessWidget {
+  const ReportTrackingDetails({
+    super.key,
+    required this.report,
+    this.padding = EdgeInsets.zero,
+  });
+
+  final CivicReport report;
+  final EdgeInsets padding;
+
+  @override
+  Widget build(BuildContext context) => ListView(
+    padding: padding,
+    children: [
+      _ReportSummaryCard(report: report),
+      if (report.status == ReportStatus.submitted &&
+          report.hasMunicipalCoverage != true) ...[
+        const SizedBox(height: AppSpacing.md),
+        PendingCoverageNotice(
+          coverageUnknown: report.hasMunicipalCoverage == null,
+        ),
+      ],
+      const SizedBox(height: AppSpacing.md),
+      _CurrentStatusCard(report: report),
+      const SizedBox(height: AppSpacing.md),
+      _TrackingProgress(report: report),
+      const SizedBox(height: AppSpacing.lg),
+      _LatestUpdateCard(report: report),
+      const SizedBox(height: AppSpacing.lg),
+      _TrackingDetails(report: report),
+      const SizedBox(height: AppSpacing.lg),
+      _TrackingLocation(report: report),
+    ],
+  );
 }
 
 double _statusProgress(ReportStatus status) {

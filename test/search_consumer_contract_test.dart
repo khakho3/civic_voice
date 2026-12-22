@@ -30,6 +30,7 @@ import 'package:civic_voice/services/app_cache_service.dart';
 import 'package:civic_voice/services/mock_auth_service.dart';
 import 'package:civic_voice/widgets/focused_search.dart';
 import 'package:civic_voice/widgets/civic_filter_chip.dart';
+import 'package:civic_voice/features/citizen/screens/report_tracking_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -229,7 +230,16 @@ void main() {
               .where(
                 (state) =>
                     axisDirectionToAxis(state.position.axisDirection) ==
-                    Axis.vertical,
+                        Axis.vertical &&
+                    // Wide My Reports scrolls the tracking pane on its own;
+                    // the contract is about the searchable list.
+                    find
+                        .ancestor(
+                          of: find.byWidget(state.widget),
+                          matching: find.byType(ReportTrackingDetails),
+                        )
+                        .evaluate()
+                        .isEmpty,
               )
               .last;
           final list = find.byWidget(vertical.widget);
