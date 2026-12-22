@@ -125,7 +125,8 @@ class _AboutScreenState extends State<AboutScreen> {
                       child: Text(
                         'CivicVoice',
                         textAlign: TextAlign.center,
-                        style: textTheme.headlineSmall?.copyWith(
+                        // 24px semibold, same as web's About heading.
+                        style: textTheme.headlineMedium?.copyWith(
                           fontWeight: AppFontWeight.semiBold,
                         ),
                       ),
