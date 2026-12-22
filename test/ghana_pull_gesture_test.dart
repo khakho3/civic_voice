@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:civic_voice/core/theme/app_theme.dart';
@@ -199,25 +200,141 @@ void main() {
     expect(h.refreshes, 0);
   });
 
-  testWidgets('armed disc turns solid Ghana gold', (tester) async {
+  Iterable<CustomPaint> stars(WidgetTester tester) => tester
+      .widgetList<CustomPaint>(
+        find.descendant(
+          of: find.byType(CustomRefreshIndicator),
+          matching: find.byType(CustomPaint),
+        ),
+      )
+      .where((p) => p.painter.runtimeType.toString() == '_StarPainter');
+
+  double starTurn(WidgetTester tester) {
+    final star = find
+        .descendant(
+          of: find.byType(CustomRefreshIndicator),
+          matching: find.byType(CustomPaint),
+        )
+        .evaluate()
+        .firstWhere(
+          (e) =>
+              (e.widget as CustomPaint).painter.runtimeType.toString() ==
+              '_StarPainter',
+        );
+    final turn = star
+        .findAncestorWidgetOfExactType<Transform>()!
+        .transform
+        .getRotation();
+    return math.atan2(turn.entry(1, 0), turn.entry(0, 0));
+  }
+
+  testWidgets('a pull opens the dark panel with the green star, no logo', (
+    tester,
+  ) async {
     final h = _Harness(tester);
     await h.pump();
     final g = await h.grab();
-    await h.move(g, 260);
-    await tester.pump(const Duration(milliseconds: 300));
-    final discs = tester.widgetList<DecoratedBox>(
-      find.descendant(
-        of: find.byType(CustomRefreshIndicator),
-        matching: find.byType(DecoratedBox),
-      ),
-    );
+    await h.move(g, 40);
+    await tester.pump();
+    final indicator = find.byType(CustomRefreshIndicator);
     expect(
-      discs.any(
-        (d) => (d.decoration as BoxDecoration?)?.color == AppColors.ghanaGold,
-      ),
+      tester
+          .widgetList<ColoredBox>(
+            find.descendant(of: indicator, matching: find.byType(ColoredBox)),
+          )
+          .any((box) => box.color == const Color(0xFF121212)),
       isTrue,
+    );
+    expect(stars(tester), hasLength(1));
+    // The flag bar waits for the release.
+    expect(find.byKey(const ValueKey('ghana-refresh-bar')), findsNothing);
+    expect(
+      find.descendant(of: indicator, matching: find.byType(Image)),
+      findsNothing,
     );
     await g.up();
     await tester.pumpAndSettle();
+  });
+
+  testWidgets('the star turns with the finger', (tester) async {
+    final h = _Harness(tester);
+    await h.pump();
+    final g = await h.grab();
+    await h.move(g, 30);
+    final early = starTurn(tester);
+    await h.move(g, 30);
+    final later = starTurn(tester);
+    expect(later.abs(), greaterThan(early.abs()));
+    await g.up();
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('on release the content eases back while the star spins, and '
+      'the flag bar runs pinned under the top bar until done', (tester) async {
+    final done = Completer<void>();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        home: Scaffold(
+          body: GhanaRefreshIndicator(
+            onRefresh: () => done.future,
+            child: ListView.builder(
+              physics: const AlwaysScrollableScrollPhysics(),
+              itemCount: 60,
+              itemBuilder: (_, i) =>
+                  SizedBox(height: 56, child: Text('Row $i')),
+            ),
+          ),
+        ),
+      ),
+    );
+    double offset() => tester
+        .widget<Transform>(find.byKey(const ValueKey('ghana-refresh-content')))
+        .transform
+        .getTranslation()
+        .y;
+    final bar = find.byKey(const ValueKey('ghana-refresh-bar'));
+    final g = await tester.startGesture(
+      tester.getCenter(find.byType(ListView)),
+    );
+    for (var i = 0; i < 20; i++) {
+      await g.moveBy(const Offset(0, 13));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    expect(bar, findsNothing);
+    await g.up();
+    // Settle, then the return: sample every frame.
+    final steps = <double>[];
+    final turns = <double>[];
+    for (var i = 0; i < 40; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+      steps.add(offset());
+      if (stars(tester).isNotEmpty) turns.add(starTurn(tester));
+    }
+    expect(offset(), 0, reason: 'content is back under the top bar');
+    var biggest = 0.0;
+    for (var i = 1; i < steps.length; i++) {
+      biggest = math.max(biggest, steps[i - 1] - steps[i]);
+    }
+    expect(biggest, lessThan(GhanaRefreshIndicator.indicatorHeight / 3));
+    expect(steps.where((y) => y > 0 && y < 70).length, greaterThan(4));
+    // The star kept turning while the panel closed over it.
+    expect(turns.toSet().length, greaterThan(3));
+    // The bar runs pinned at the top while the refresh is still going.
+    expect(bar, findsOneWidget);
+    expect(tester.getTopLeft(bar).dy, 0);
+    expect(tester.getSize(bar).height, 4);
+    // Never see-through: no Opacity between the bar and the page.
+    expect(
+      find.ancestor(of: bar, matching: find.byType(Opacity)),
+      findsNothing,
+    );
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(tester.getTopLeft(bar).dy, 0);
+
+    done.complete();
+    await tester.pumpAndSettle();
+    expect(bar, findsNothing);
+    expect(offset(), 0);
   });
 }

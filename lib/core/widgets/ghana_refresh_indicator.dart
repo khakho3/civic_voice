@@ -115,80 +115,24 @@ class _GhanaRefreshIndicatorState extends State<GhanaRefreshIndicator> {
               settleDuration: Duration.zero,
               finalizeDuration: Duration.zero,
             )
-          : const RefreshIndicatorDurations(),
-      builder: (BuildContext context, Widget child, IndicatorController controller) {
-        // Star owns every state before a refresh is actually running (drag,
-        // released-but-not-armed retract, armed, settle-into-armed); bar owns
-        // everything from the moment loading actually starts through its
-        // post-load hold and retract. Together they cover every non-idle
-        // IndicatorState with no state left uncovered by either — that gap
-        // (a blank frame between the two) was the bug being fixed here.
-        final showStar =
-            controller.isDragging ||
-            controller.isCanceling ||
-            controller.isArmed ||
-            controller.isSettling;
-        final showBar =
-            controller.isLoading ||
-            controller.isComplete ||
-            controller.isFinalizing;
-
-        // controller.value runs 0..1.5 (IndicatorController.maxValue), not
-        // 0..1 — the extra range is overscroll past "armed". Clamping keeps
-        // layout extent (box height, content push-down) from overshooting
-        // indicatorHeight during an aggressive pull.
-        final pullFraction = controller.value.clamp(0.0, 1.0);
-
-        return Stack(
-          children: [
-            // Phase A: The Mascot (Black Star) that pulls down.
-            if (showStar)
-              Positioned(
-                top: topOffset,
-                left: 0,
-                right: 0,
-                height: _indicatorHeight * pullFraction,
-                child: Center(
-                  child: OverflowBox(
-                    minWidth: 0,
-                    minHeight: 0,
-                    maxWidth: _PullStar.extent,
-                    maxHeight: _PullStar.extent,
-                    child: _PullStar(
-                      progress: pullFraction,
-                      rawValue: controller.value,
-                      armed: controller.isArmed || controller.isSettling,
-                      reduceMotion: reduceMotion,
-                    ),
-                  ),
-                ),
-              ),
-
-            // Phase B: The main content — pushed down with the pull while
-            // dragging/settling, then eased back up to 0 exactly once when
-            // loading starts, so it hugs the top divider while the bar runs.
-            _RefreshContent(
-              // Preserve the snap animation when the star/bar siblings change.
-              key: const ValueKey('ghana-refresh-content'),
+          // Soft, Snapchat-style: a slower cancel, and a gentle fade of the
+          // flag bar once the refresh is done. No "complete" pause: its
+          // timer would outlive a screen that swaps the list for an error
+          // state.
+          : const RefreshIndicatorDurations(
+              cancelDuration: Duration(milliseconds: 350),
+              settleDuration: Duration(milliseconds: 200),
+              finalizeDuration: Duration(milliseconds: 250),
+            ),
+      builder:
+          (BuildContext context, Widget child, IndicatorController controller) {
+            return _PullStage(
               controller: controller,
-              indicatorHeight: _indicatorHeight,
-              showBar: showBar,
+              topOffset: topOffset,
               reduceMotion: reduceMotion,
               child: _GhanaRefreshScope(controller: controller, child: child),
-            ),
-
-            // Phase C: The linear progress indicator — shown through loading,
-            // its post-load hold, and its retract, matching showBar above.
-            if (showBar)
-              Positioned(
-                top: topOffset,
-                left: 0,
-                right: 0,
-                child: const _GhanaLinearProgress(),
-              ),
-          ],
-        );
-      },
+            );
+          },
       child: ScrollConfiguration(behavior: _behavior, child: widget.child),
     );
   }
@@ -305,154 +249,257 @@ class GhanaPullPhysics extends ScrollPhysics {
   }
 }
 
-/// The Black Star on a Ghana-gold disc that grows with the pull.
+/// Lays out one pull, Snapchat-style.
 ///
-/// Below the threshold the disc is a faint gold wash; once armed it turns
-/// solid gold with a black star, the flag's own center. The armed change is
-/// an implicit tween, so disarming mid-change reverses from wherever it is.
-class _PullStar extends StatelessWidget {
-  const _PullStar({
-    required this.progress,
-    required this.rawValue,
-    required this.armed,
+/// While the finger pulls, a dark panel opens between the top bar and the
+/// content, with the green star turning in it. On release the star keeps
+/// spinning and, once the refresh starts, the content eases back up to the
+/// top bar over [_returnDuration], closing the panel over the star. As it
+/// returns, the flag bar grows in, pinned under the top bar (it never moves
+/// with the content), and runs until the refresh is done, then shrinks away.
+class _PullStage extends StatefulWidget {
+  const _PullStage({
+    required this.controller,
+    required this.topOffset,
     required this.reduceMotion,
+    required this.child,
   });
 
-  static const double extent = 44;
-  static const double _starSize = 26;
-
-  final double progress;
-  final double rawValue;
-  final bool armed;
+  final IndicatorController controller;
+  final double topOffset;
   final bool reduceMotion;
+  final Widget child;
+
+  @override
+  State<_PullStage> createState() => _PullStageState();
+}
+
+class _PullStageState extends State<_PullStage>
+    with SingleTickerProviderStateMixin {
+  static const _returnDuration = Duration(milliseconds: 350);
+  static const double _height = GhanaRefreshIndicator.indicatorHeight;
+
+  late final AnimationController _back = AnimationController(
+    vsync: this,
+    duration: widget.reduceMotion ? Duration.zero : _returnDuration,
+  );
+  bool _loading = false;
+
+  bool get _running {
+    final c = widget.controller;
+    return c.isLoading || c.isComplete || c.isFinalizing;
+  }
+
+  @override
+  void didUpdateWidget(_PullStage old) {
+    super.didUpdateWidget(old);
+    _back.duration = widget.reduceMotion ? Duration.zero : _returnDuration;
+    final running = _running;
+    if (running && !_loading) {
+      _back.forward(from: 0);
+    } else if (!running && _loading) {
+      _back.value = 0;
+    }
+    _loading = running;
+  }
+
+  @override
+  void dispose() {
+    _back.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    // Plain black reads as a void on a dark background — Ghana Gold keeps
-    // the star clearly a star before the disc fills in dark mode. Once the
-    // disc is solid gold, black is the flag's star in both themes.
-    final restingStar = Theme.of(context).brightness == Brightness.dark
-        ? AppColors.ghanaGold
-        : Colors.black;
-    return TweenAnimationBuilder<double>(
-      tween: Tween<double>(end: armed ? 1.0 : 0.0),
-      duration: reduceMotion
-          ? Duration.zero
-          : AppMotionDuration.fast + const Duration(milliseconds: 40),
-      curve: AppMotionCurve.decelerate,
-      builder: (context, armedT, _) {
-        final disc = Color.lerp(
-          AppColors.ghanaGold.withValues(alpha: 0.28 * progress),
-          AppColors.ghanaGold,
-          armedT,
-        )!;
-        final star = Color.lerp(restingStar, Colors.black, armedT)!;
-        return Transform.scale(
-          scale: progress,
-          child: SizedBox.square(
-            dimension: extent,
-            child: DecoratedBox(
-              decoration: BoxDecoration(color: disc, shape: BoxShape.circle),
-              child: Center(
-                child: Transform.rotate(
-                  // Raw (unclamped) value on purpose: overpulling past
-                  // armed keeps turning it as tactile feedback. Decorative,
-                  // so reduced motion holds it upright.
-                  angle: reduceMotion ? 0 : rawValue * 2 * math.pi,
-                  // A hand-drawn 5-pointed star, not Icons.star — the
-                  // Material glyph is rounded/generic and doesn't read as the
-                  // flag's Black Star specifically.
-                  child: SizedBox.square(
-                    dimension: _starSize,
-                    child: CustomPaint(painter: _StarPainter(color: star)),
+    final c = widget.controller;
+    final pull = c.value.clamp(0.0, 1.0);
+    final released = c.isSettling || _running;
+    return AnimatedBuilder(
+      animation: _back,
+      child: widget.child,
+      builder: (context, content) {
+        final back = _running
+            ? Curves.easeOutCubic.transform(_back.value)
+            : 0.0;
+        final open = _running ? 1.0 - back : pull;
+        final height = _height * open;
+        // The bar grows in as the content returns, then shrinks away with
+        // the package's finalize step once the refresh is done.
+        final bar = !_running
+            ? 0.0
+            : c.isFinalizing
+            ? c.value.clamp(0.0, 1.0)
+            : back;
+        return Stack(
+          children: [
+            if (!c.isIdle && height > 0.5)
+              Positioned(
+                top: widget.topOffset,
+                left: 0,
+                right: 0,
+                height: height,
+                child: _PullPanel(
+                  progress: open,
+                  rawValue: c.value,
+                  armed: c.isArmed || released,
+                  spinning: released,
+                  reduceMotion: widget.reduceMotion,
+                ),
+              ),
+            Transform.translate(
+              key: const ValueKey('ghana-refresh-content'),
+              offset: Offset(0, height),
+              child: content,
+            ),
+            if (_running)
+              Positioned(
+                top: widget.topOffset,
+                left: 0,
+                right: 0,
+                // Grows in and out by height, never by opacity: a half
+                // transparent bar over a light page turns pastel and looks
+                // foggy, while over a dark page it only looks dim.
+                child: ClipRect(
+                  key: const ValueKey('ghana-refresh-bar'),
+                  child: Align(
+                    alignment: Alignment.topCenter,
+                    heightFactor: bar,
+                    child: const _GhanaLinearProgress(),
                   ),
                 ),
               ),
-            ),
-          ),
+          ],
         );
       },
     );
   }
 }
 
-/// Positions [child] under the pull indicator.
+/// The dark panel the pull reveals above the content, with the flag's Black
+/// Star in green turning in it.
 ///
-/// During drag/cancel/armed/settling it tracks `controller.value` directly,
-/// frame-for-frame (the pull itself is already rubber-banded by
-/// [GhanaPullPhysics]) — no animation of its own, since the package already
-/// drives that value with a real, eased [AnimationController] during
-/// settling/canceling/finalizing, and 1:1 with the finger during a raw drag.
-/// Re-animating an already-animating value on top (the previous
-/// `TweenAnimationBuilder` with a `end` that changed every frame) was what
-/// made the content visibly lag behind the finger throughout the whole drag.
-///
-/// The one moment that genuinely needs an animation this widget owns itself
-/// is the instant loading starts: `controller.value` stays pinned at its
-/// armed rest value for the entire loading/complete/finalizing stretch, but
-/// content should snap up to 0 right when the bar takes over. That's a real
-/// one-shot transition, triggered exactly once on the `showBar` flip.
-class _RefreshContent extends StatefulWidget {
-  const _RefreshContent({
-    super.key,
-    required this.controller,
-    required this.indicatorHeight,
-    required this.showBar,
+/// Dark in both themes, like Snapchat's solid pull panel. The star grows in
+/// with the pull and turns with the finger; once armed it settles at full
+/// size, and while the refresh runs it keeps turning on its own. The flag bar is not part of the panel: it
+/// sits pinned under the top bar (see [_PullStage]).
+class _PullPanel extends StatelessWidget {
+  const _PullPanel({
+    required this.progress,
+    required this.rawValue,
+    required this.armed,
+    required this.spinning,
     required this.reduceMotion,
-    required this.child,
   });
 
-  final IndicatorController controller;
-  final double indicatorHeight;
-  final bool showBar;
+  /// Near-black, the same in light and dark.
+  static const Color panelColor = Color(0xFF121212);
+
+  /// The star's green: the flag's green lifted so it reads on the dark
+  /// panel (the flag's own 0xFF006B3F is too dark there).
+  static const Color starGreen = Color(0xFF22A45D);
+  static const double starSize = 30;
+
+  final double progress;
+  final double rawValue;
+  final bool armed;
+  final bool spinning;
   final bool reduceMotion;
-  final Widget child;
 
   @override
-  State<_RefreshContent> createState() => _RefreshContentState();
+  Widget build(BuildContext context) {
+    return ClipRect(
+      child: ColoredBox(
+        color: panelColor,
+        child: Stack(
+          children: [
+            Center(
+              child: OverflowBox(
+                maxWidth: starSize,
+                maxHeight: starSize,
+                child: TweenAnimationBuilder<double>(
+                  tween: Tween<double>(end: armed ? 1.0 : 0.0),
+                  duration: reduceMotion
+                      ? Duration.zero
+                      : const Duration(milliseconds: 200),
+                  curve: Curves.easeOutBack,
+                  builder: (context, armedT, star) => Transform.scale(
+                    scale: (0.4 + 0.6 * progress) * (1 + 0.08 * armedT),
+                    child: Opacity(
+                      opacity: (0.35 + 0.65 * progress).clamp(0.0, 1.0),
+                      child: star,
+                    ),
+                  ),
+                  child: _SpinningStar(
+                    dragAngle: reduceMotion ? 0 : rawValue * 2 * math.pi,
+                    spinning: spinning && !reduceMotion,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
-class _RefreshContentState extends State<_RefreshContent>
-    with SingleTickerProviderStateMixin {
-  static const _snapDuration = Duration(milliseconds: 250);
+/// The star turns with the finger while pulling, then keeps turning on its
+/// own, from where the finger left it, while the refresh runs.
+class _SpinningStar extends StatefulWidget {
+  const _SpinningStar({required this.dragAngle, required this.spinning});
 
-  late final AnimationController _snap = AnimationController(
-    vsync: this,
-    duration: widget.reduceMotion ? Duration.zero : _snapDuration,
-  );
+  final double dragAngle;
+  final bool spinning;
 
   @override
-  void didUpdateWidget(covariant _RefreshContent oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    _snap.duration = widget.reduceMotion ? Duration.zero : _snapDuration;
-    if (widget.showBar && !oldWidget.showBar) {
-      _snap.forward(from: 0.0);
-    } else if (!widget.showBar && oldWidget.showBar) {
-      _snap.value = 0.0;
+  State<_SpinningStar> createState() => _SpinningStarState();
+}
+
+class _SpinningStarState extends State<_SpinningStar>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _spin = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1100),
+  );
+  double _base = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.spinning) _spin.repeat();
+  }
+
+  @override
+  void didUpdateWidget(_SpinningStar old) {
+    super.didUpdateWidget(old);
+    if (widget.spinning && !old.spinning) {
+      _base = old.dragAngle;
+      _spin.repeat();
+    } else if (!widget.spinning && old.spinning) {
+      _spin.stop();
     }
   }
 
   @override
   void dispose() {
-    _snap.dispose();
+    _spin.dispose();
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) {
-    final pullFraction = widget.controller.value.clamp(0.0, 1.0);
-    return AnimatedBuilder(
-      animation: _snap,
-      builder: (context, child) {
-        final settled = widget.showBar
-            ? Curves.easeOut.transform(_snap.value)
-            : 0.0;
-        final offset = widget.indicatorHeight * pullFraction * (1.0 - settled);
-        return Transform.translate(offset: Offset(0.0, offset), child: child);
-      },
-      child: widget.child,
-    );
-  }
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: _spin,
+    builder: (context, star) => Transform.rotate(
+      angle: widget.spinning
+          ? _base + _spin.value * 2 * math.pi
+          : widget.dragAngle,
+      child: star,
+    ),
+    child: const SizedBox.square(
+      dimension: _PullPanel.starSize,
+      child: CustomPaint(painter: _StarPainter(color: _PullPanel.starGreen)),
+    ),
+  );
 }
 
 class _GhanaRefreshScope extends InheritedWidget {
@@ -498,6 +545,48 @@ class GhanaLoadingIndicator extends StatelessWidget {
   }
 }
 
+/// A plain 5-pointed star (tip up), filled solid: the flag's Black Star,
+/// drawn rather than shipped as an image.
+class _StarPainter extends CustomPainter {
+  const _StarPainter({required this.color});
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height / 2);
+    final outerRadius = size.shortestSide / 2;
+    // ~0.4x outer is a bold, simple point — closer to how a small national
+    // Black Star mark actually reads at 36px than a slender golden-ratio
+    // star (~0.38x) that thins out to nearly invisible tips at this size.
+    final innerRadius = outerRadius * 0.4;
+    const points = 5;
+    const angleStep = math.pi / points;
+    final path = Path();
+    for (var i = 0; i < points * 2; i++) {
+      final radius = i.isEven ? outerRadius : innerRadius;
+      final angle = -math.pi / 2 + i * angleStep;
+      final point = Offset(
+        center.dx + radius * math.cos(angle),
+        center.dy + radius * math.sin(angle),
+      );
+      if (i == 0) {
+        path.moveTo(point.dx, point.dy);
+      } else {
+        path.lineTo(point.dx, point.dy);
+      }
+    }
+    path.close();
+    canvas.drawPath(path, Paint()..color = color);
+  }
+
+  @override
+  bool shouldRepaint(covariant _StarPainter oldDelegate) =>
+      color != oldDelegate.color;
+}
+
+/// The flag's red, gold and green marching across a thin bar pinned under
+/// the top bar while a refresh runs.
 class _GhanaLinearProgress extends StatefulWidget {
   const _GhanaLinearProgress();
 
@@ -573,47 +662,4 @@ class _GhanaLinearProgressState extends State<_GhanaLinearProgress>
       },
     );
   }
-}
-
-/// A plain 5-pointed star (tip up), filled solid — CustomPainter instead
-/// of an image asset, so this costs nothing in app size and scales/rotates
-/// cleanly at any size instead of shipping a raster. Black in light mode
-/// (the flag's actual Black Star); Ghana Gold in dark mode, where black
-/// would all but vanish against the background.
-class _StarPainter extends CustomPainter {
-  const _StarPainter({required this.color});
-
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final center = Offset(size.width / 2, size.height / 2);
-    final outerRadius = size.shortestSide / 2;
-    // ~0.4x outer is a bold, simple point — closer to how a small national
-    // Black Star mark actually reads at 36px than a slender golden-ratio
-    // star (~0.38x) that thins out to nearly invisible tips at this size.
-    final innerRadius = outerRadius * 0.4;
-    const points = 5;
-    const angleStep = math.pi / points;
-    final path = Path();
-    for (var i = 0; i < points * 2; i++) {
-      final radius = i.isEven ? outerRadius : innerRadius;
-      final angle = -math.pi / 2 + i * angleStep;
-      final point = Offset(
-        center.dx + radius * math.cos(angle),
-        center.dy + radius * math.sin(angle),
-      );
-      if (i == 0) {
-        path.moveTo(point.dx, point.dy);
-      } else {
-        path.lineTo(point.dx, point.dy);
-      }
-    }
-    path.close();
-    canvas.drawPath(path, Paint()..color = color);
-  }
-
-  @override
-  bool shouldRepaint(covariant _StarPainter oldDelegate) =>
-      color != oldDelegate.color;
 }
