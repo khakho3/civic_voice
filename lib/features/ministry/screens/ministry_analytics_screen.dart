@@ -427,167 +427,270 @@ class _AnalyticsContent extends StatelessWidget {
       AnalyticsDimension.status => 'Status Distribution',
       AnalyticsDimension.municipality => 'Municipality Resolution Rates',
     };
-    return ListView(
-      padding: EdgeInsets.fromLTRB(
-        AppSpacing.md,
-        0,
-        AppSpacing.md,
-        chromeInset.bottom + AppSpacing.xl,
-      ),
-      children: [
-        IntrinsicHeight(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Expanded(
-                child: _StatCard(
-                  label: 'Total Reports',
-                  value: _formatThousands(data.totalReports),
-                ),
-              ),
-              const SizedBox(width: AppSpacing.sm),
-              Expanded(
-                child: _StatCard(
-                  label: 'Resolution Rate',
-                  value: '${data.resolutionRate}%',
-                ),
-              ),
-            ],
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final wide =
+            constraints.maxWidth - AppSpacing.md * 2 >=
+            ministryAnalyticsSplitWidth;
+        return ListView(
+          padding: EdgeInsets.fromLTRB(
+            AppSpacing.md,
+            0,
+            AppSpacing.md,
+            chromeInset.bottom + AppSpacing.xl,
           ),
-        ),
-        const SizedBox(height: AppSpacing.md),
-        GlassCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Expanded(
-                    child: Text('Report Trends', style: textTheme.titleMedium),
-                  ),
-                  Icon(
-                    AppIcons.trendUp,
-                    size: AppIconSize.md,
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  ),
-                ],
-              ),
-              const SizedBox(height: AppSpacing.md),
-              SimpleBarChart(
-                values: data.trendValues,
-                labels: data.trendBucketLabels.isEmpty
-                    ? null
-                    : data.trendBucketLabels,
-              ),
-              if (data.trendBucketLabels.isEmpty) ...[
-                const SizedBox(height: AppSpacing.sm),
-                Wrap(
-                  alignment: WrapAlignment.spaceBetween,
-                  runSpacing: AppSpacing.xs,
-                  children: [
-                    Text(data.trendStartLabel, style: textTheme.bodySmall),
-                    Text(data.trendMidLabel, style: textTheme.bodySmall),
-                    Text(data.trendEndLabel, style: textTheme.bodySmall),
-                  ],
-                ),
-              ],
-            ],
-          ),
-        ),
-        const SizedBox(height: AppSpacing.md),
-        GlassCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(breakdownTitle, style: textTheme.titleMedium),
-              const SizedBox(height: AppSpacing.md),
-              for (final item in breakdown) ...[
-                RankedBar(
-                  label: item.label,
-                  value: item.percent,
-                  color: item.color,
-                ),
-                if (item != breakdown.last)
-                  const SizedBox(height: AppSpacing.sm),
-              ],
-            ],
-          ),
-        ),
-        const SizedBox(height: AppSpacing.md),
-        GlassCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Expanded(
-                    child: Text('Report Status', style: textTheme.titleMedium),
-                  ),
-                  Icon(
-                    AppIcons.chartBreakdown,
-                    size: AppIconSize.md,
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  ),
-                ],
-              ),
-              const SizedBox(height: AppSpacing.md),
-              Row(
-                children: [
-                  SizedBox(
-                    width: 96,
-                    height: 96,
-                    child: CustomPaint(
-                      painter: _StatusDonutPainter(data.statusDistribution),
+                    child: _StatCard(
+                      label: 'Total Reports',
+                      value: _formatThousands(data.totalReports),
                     ),
                   ),
-                  const SizedBox(width: AppSpacing.lg),
+                  const SizedBox(width: AppSpacing.sm),
                   Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        for (final slice in data.statusDistribution)
-                          Padding(
-                            padding: const EdgeInsets.only(
-                              bottom: AppSpacing.xs,
-                            ),
-                            child: Row(
+                    child: _StatCard(
+                      label: 'Resolution Rate',
+                      value: '${data.resolutionRate}%',
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            if (wide)
+              IntrinsicHeight(
+                key: const ValueKey('ministry-analytics-split'),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(
+                      child: GlassCard(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
-                                Container(
-                                  width: 8,
-                                  height: 8,
-                                  decoration: BoxDecoration(
-                                    color: slice.color,
-                                    shape: BoxShape.circle,
-                                  ),
-                                ),
-                                const SizedBox(width: AppSpacing.xs),
                                 Expanded(
                                   child: Text(
-                                    slice.label,
-                                    style: textTheme.bodyMedium,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
+                                    'Report Trends',
+                                    style: textTheme.titleMedium,
                                   ),
+                                ),
+                                Icon(
+                                  AppIcons.trendUp,
+                                  size: AppIconSize.md,
+                                  color: Theme.of(
+                                    context,
+                                  ).colorScheme.onSurfaceVariant,
                                 ),
                               ],
                             ),
+                            const SizedBox(height: AppSpacing.md),
+                            SimpleBarChart(
+                              values: data.trendValues,
+                              labels: data.trendBucketLabels.isEmpty
+                                  ? null
+                                  : data.trendBucketLabels,
+                            ),
+                            if (data.trendBucketLabels.isEmpty) ...[
+                              const SizedBox(height: AppSpacing.sm),
+                              Wrap(
+                                alignment: WrapAlignment.spaceBetween,
+                                runSpacing: AppSpacing.xs,
+                                children: [
+                                  Text(
+                                    data.trendStartLabel,
+                                    style: textTheme.bodySmall,
+                                  ),
+                                  Text(
+                                    data.trendMidLabel,
+                                    style: textTheme.bodySmall,
+                                  ),
+                                  Text(
+                                    data.trendEndLabel,
+                                    style: textTheme.bodySmall,
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.md),
+                    Expanded(
+                      child: GlassCard(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(breakdownTitle, style: textTheme.titleMedium),
+                            const SizedBox(height: AppSpacing.md),
+                            for (final item in breakdown) ...[
+                              RankedBar(
+                                label: item.label,
+                                value: item.percent,
+                                color: item.color,
+                              ),
+                              if (item != breakdown.last)
+                                const SizedBox(height: AppSpacing.sm),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              )
+            else ...[
+              GlassCard(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Expanded(
+                          child: Text(
+                            'Report Trends',
+                            style: textTheme.titleMedium,
                           ),
+                        ),
+                        Icon(
+                          AppIcons.trendUp,
+                          size: AppIconSize.md,
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
                       ],
                     ),
+                    const SizedBox(height: AppSpacing.md),
+                    SimpleBarChart(
+                      values: data.trendValues,
+                      labels: data.trendBucketLabels.isEmpty
+                          ? null
+                          : data.trendBucketLabels,
+                    ),
+                    if (data.trendBucketLabels.isEmpty) ...[
+                      const SizedBox(height: AppSpacing.sm),
+                      Wrap(
+                        alignment: WrapAlignment.spaceBetween,
+                        runSpacing: AppSpacing.xs,
+                        children: [
+                          Text(
+                            data.trendStartLabel,
+                            style: textTheme.bodySmall,
+                          ),
+                          Text(data.trendMidLabel, style: textTheme.bodySmall),
+                          Text(data.trendEndLabel, style: textTheme.bodySmall),
+                        ],
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              const SizedBox(height: AppSpacing.md),
+              GlassCard(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(breakdownTitle, style: textTheme.titleMedium),
+                    const SizedBox(height: AppSpacing.md),
+                    for (final item in breakdown) ...[
+                      RankedBar(
+                        label: item.label,
+                        value: item.percent,
+                        color: item.color,
+                      ),
+                      if (item != breakdown.last)
+                        const SizedBox(height: AppSpacing.sm),
+                    ],
+                  ],
+                ),
+              ),
+            ],
+            const SizedBox(height: AppSpacing.md),
+            GlassCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Report Status',
+                          style: textTheme.titleMedium,
+                        ),
+                      ),
+                      Icon(
+                        AppIcons.chartBreakdown,
+                        size: AppIconSize.md,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  Row(
+                    children: [
+                      SizedBox(
+                        width: 96,
+                        height: 96,
+                        child: CustomPaint(
+                          painter: _StatusDonutPainter(data.statusDistribution),
+                        ),
+                      ),
+                      const SizedBox(width: AppSpacing.lg),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            for (final slice in data.statusDistribution)
+                              Padding(
+                                padding: const EdgeInsets.only(
+                                  bottom: AppSpacing.xs,
+                                ),
+                                child: Row(
+                                  children: [
+                                    Container(
+                                      width: 8,
+                                      height: 8,
+                                      decoration: BoxDecoration(
+                                        color: slice.color,
+                                        shape: BoxShape.circle,
+                                      ),
+                                    ),
+                                    const SizedBox(width: AppSpacing.xs),
+                                    Expanded(
+                                      child: Text(
+                                        slice.label,
+                                        style: textTheme.bodyMedium,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               ),
-            ],
-          ),
-        ),
-        const SizedBox(height: AppSpacing.md),
-        _TrendInsightsCallout(
-          text: data.trendInsight,
-          onViewReportInsights: onViewReportInsights,
-        ),
-      ],
+            ),
+            const SizedBox(height: AppSpacing.md),
+            _TrendInsightsCallout(
+              text: data.trendInsight,
+              onViewReportInsights: onViewReportInsights,
+            ),
+          ],
+        );
+      },
     );
   }
 
@@ -830,3 +933,7 @@ class _LoadingSkeletonState extends State<_LoadingSkeleton>
     );
   }
 }
+
+/// Content width at which Analytics puts Report Trends beside the
+/// distribution card, matching web #50.
+const double ministryAnalyticsSplitWidth = 880;
