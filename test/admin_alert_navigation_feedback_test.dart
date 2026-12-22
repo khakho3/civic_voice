@@ -38,6 +38,9 @@ void main() {
     testWidgets('drawer opens the existing alert route and closes dark=$dark', (
       tester,
     ) async {
+      tester.view.physicalSize = const Size(412, 915);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
       await tester.pumpWidget(
         MaterialApp(
           theme: dark ? AppTheme.dark : AppTheme.light,

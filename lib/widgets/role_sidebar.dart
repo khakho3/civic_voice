@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../core/theme/app_theme.dart';
 import '../core/widgets/press_scale.dart';
+import '../services/app_haptics.dart';
 import 'count_badge.dart';
 
 /// One destination in a [RoleSidebar].
@@ -116,6 +117,13 @@ class RoleSidebar extends StatelessWidget {
   }
 }
 
+VoidCallback? _withHaptics(VoidCallback? onTap) => onTap == null
+    ? null
+    : () {
+        AppHaptics.activate();
+        onTap();
+      };
+
 class _SidebarBrand extends StatelessWidget {
   const _SidebarBrand({required this.extended});
 
@@ -165,12 +173,12 @@ class _SidebarAction extends StatelessWidget {
   Widget build(BuildContext context) => PressScale(
     child: extended
         ? FilledButton.icon(
-            onPressed: action.onTap,
+            onPressed: _withHaptics(action.onTap),
             icon: Icon(action.icon, size: AppIconSize.md),
             label: Text(action.label),
           )
         : FilledButton(
-            onPressed: action.onTap,
+            onPressed: _withHaptics(action.onTap),
             style: FilledButton.styleFrom(padding: EdgeInsets.zero),
             child: Tooltip(
               message: action.label,
@@ -230,6 +238,7 @@ class _SidebarItem extends StatelessWidget {
   Widget build(BuildContext context) {
     final semantic = AppSemanticColors.of(context);
     final colors = Theme.of(context).colorScheme;
+    final onTap = _withHaptics(item.onTap);
     final icon = Icon(
       item.icon,
       size: AppIconSize.md,
@@ -270,7 +279,7 @@ class _SidebarItem extends StatelessWidget {
         enabled: item.onTap != null,
         label: count > 0 ? '${item.label}, $count' : item.label,
         excludeSemantics: true,
-        onTap: item.onTap,
+        onTap: onTap,
         child: SizedBox(
           height: AppDimensions.controlHeightStandard,
           child: Padding(
@@ -282,7 +291,7 @@ class _SidebarItem extends StatelessWidget {
               borderRadius: AppRadius.allSm,
               clipBehavior: Clip.antiAlias,
               child: InkWell(
-                onTap: item.onTap,
+                onTap: onTap,
                 child: Padding(
                   padding: EdgeInsets.symmetric(
                     horizontal: extended ? AppSpacing.sm : 0,

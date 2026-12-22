@@ -300,6 +300,12 @@ Future<void> _openMaintenanceTeamDetailsRoute(
   await tester.pumpAndSettle();
 }
 
+void _usePhone(WidgetTester tester) {
+  tester.view.physicalSize = const Size(412, 915);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+}
+
 void main() {
   // ---------------------------------------------------------------------
   // ADM-001 Admin Dashboard
@@ -997,6 +1003,7 @@ void main() {
   testWidgets(
     'Admin header menu and notification controls have one accessible label each',
     (WidgetTester tester) async {
+    _usePhone(tester);
       SharedPreferences.setMockInitialValues({});
       await MockAuthService().initialize();
       await MockAuthService().selectRole(
@@ -1073,6 +1080,7 @@ void main() {
   testWidgets('Admin header preserves Back and disabled-control semantics', (
     WidgetTester tester,
   ) async {
+    _usePhone(tester);
     SharedPreferences.setMockInitialValues({});
     await MockAuthService().initialize();
     await MockAuthService().selectRole(
@@ -1277,6 +1285,7 @@ void main() {
   testWidgets('Admin drawer closes with native Back and barrier dismissal', (
     WidgetTester tester,
   ) async {
+    _usePhone(tester);
     await tester.pumpWidget(
       MaterialApp(theme: AppTheme.light, home: const AdminDashboardScreen()),
     );
@@ -1293,7 +1302,7 @@ void main() {
     await tester.tap(find.byIcon(AppIcons.menu));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
-    await tester.tapAt(const Offset(410, 400));
+    await tester.tapAt(const Offset(405, 400));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.byType(Drawer), findsNothing);
@@ -4460,6 +4469,7 @@ void main() {
   testWidgets(
     'Admin Team edit form header Back uses the same guarded discard flow',
     (WidgetTester tester) async {
+    _usePhone(tester);
       final team = _seedAdminMaintenanceTeamFixture();
       await _openMaintenanceTeamFormRoute(tester, team: team);
       await tester.enterText(find.byType(TextField).first, 'Renamed Crew');
@@ -4511,6 +4521,7 @@ void main() {
   testWidgets(
     'Admin Team Details uses the header Back and keeps Maintenance Teams active',
     (WidgetTester tester) async {
+    _usePhone(tester);
       SharedPreferences.setMockInitialValues({});
       await MockAuthService().initialize();
       await MockAuthService().selectRole(
@@ -4550,6 +4561,7 @@ void main() {
   testWidgets('Admin Team Details missing-team view provides header Back', (
     WidgetTester tester,
   ) async {
+    _usePhone(tester);
     final directory = MaintenanceTeamDirectory.instance;
     final originalTeams = directory.teams.value;
     final originalState = directory.state.value;

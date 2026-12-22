@@ -200,10 +200,7 @@ class CivicNavFrame extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (!RoleSidebar.showsFor(context)) return child;
-    void go(int index) {
-      AppHaptics.activate();
-      nav.onDestinationSelected(index);
-    }
+    final go = nav.onDestinationSelected;
 
     return Row(
       crossAxisAlignment: CrossAxisAlignment.stretch,

@@ -37,6 +37,9 @@ void main() {
     testWidgets(
       '${shell.key} navigation follows live haptics preference without data reset',
       (tester) async {
+        tester.view.physicalSize = const Size(412, 915);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
         SharedPreferences.setMockInitialValues({});
         await AppCacheService.instance.initialize();
         AppHaptics.resetForTest();

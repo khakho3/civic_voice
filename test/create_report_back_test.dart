@@ -46,7 +46,7 @@ void main() {
 
   Future<void> openCreate(WidgetTester tester, {required bool phone}) async {
     await tester.tap(
-      phone ? find.byIcon(AppIcons.add).last : find.text('Create'),
+      phone ? find.byIcon(AppIcons.add).last : find.text('Create report'),
     );
     await tester.pumpAndSettle();
     expect(find.byType(CreateReportScreen), findsOneWidget);

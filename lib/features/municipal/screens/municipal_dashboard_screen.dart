@@ -424,7 +424,7 @@ class _MetricsPanel extends StatelessWidget {
                 .clamp(1.0, double.infinity);
         final availableWidth = constraints.maxWidth / textScale;
         final columns = switch (availableWidth) {
-          >= 720 => 4,
+          >= 640 => 4,
           >= 272 => 2,
           _ => 1,
         };

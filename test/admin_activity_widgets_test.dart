@@ -676,6 +676,9 @@ void main() {
   testWidgets(
     'session clear immediately removes a loaded detail from the visible route',
     (tester) async {
+      tester.view.physicalSize = const Size(412, 915);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
       final repo = AdminActivityRepository(
         owner: () => 'admin',
         credential: () async => 'fixture',
@@ -736,7 +739,11 @@ void main() {
             await tester.pumpAndSettle();
             expect(tester.takeException(), isNull);
             for (var i = 0; i < 4; i++) {
-              await tester.drag(find.byType(ListView), const Offset(0, -4000));
+              // Beside the sidebar, which is a list too, the page is the last.
+              await tester.drag(
+                find.byType(ListView).last,
+                const Offset(0, -4000),
+              );
               await tester.pumpAndSettle();
             }
             if (width < 760) {

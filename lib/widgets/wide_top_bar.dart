@@ -44,6 +44,9 @@ class WideTopBar extends StatelessWidget {
     final textTheme = Theme.of(context).textTheme;
     final colors = Theme.of(context).colorScheme;
     final account = this.account;
+    // At large text sizes there is only room for the title.
+    final showParent =
+        parent != null && MediaQuery.textScalerOf(context).scale(1) <= 1.3;
     return Material(
       color: Theme.of(context).scaffoldBackgroundColor,
       shape: Border(bottom: BorderSide(color: semantic.glassBorder)),
@@ -66,7 +69,7 @@ class WideTopBar extends StatelessWidget {
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      if (parent != null)
+                      if (showParent)
                         Text(
                           parent!,
                           maxLines: 1,
