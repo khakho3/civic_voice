@@ -40,7 +40,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('Next then Previous returns to Report; Previous only on Track', (
+  testWidgets('no Previous button; swiping back returns to Report', (
     tester,
   ) async {
     await tester.pumpWidget(_welcome());
@@ -49,33 +49,61 @@ void main() {
 
     await tester.tap(_next());
     await tester.pumpAndSettle();
-    expect(find.widgetWithText(TextButton, 'Previous'), findsOneWidget);
+    expect(find.text('Track.'), findsOneWidget);
+    expect(find.text('Previous'), findsNothing);
 
-    await tester.tap(find.widgetWithText(TextButton, 'Previous'));
+    await tester.fling(find.byType(PageView), const Offset(400, 0), 1000);
     await tester.pumpAndSettle();
     expect(find.text('Report.'), findsOneWidget);
-    expect(find.text('Previous'), findsNothing);
   });
 
-  testWidgets('artwork does not jump when Previous appears', (tester) async {
+  testWidgets('picture, dots and Next stay put between pages', (tester) async {
     await tester.pumpWidget(_welcome());
     await tester.pumpAndSettle();
-    final reportArt = tester.getRect(find.byType(Image).first);
+    final art = find.byKey(const ValueKey('onboarding-artwork'));
+    final reportArt = tester.getRect(art);
+    final reportNext = tester.getRect(_next());
 
     await tester.tap(_next());
     await tester.pumpAndSettle();
-    final trackArt = tester.getRect(
-      find.descendant(
-        of: find.ancestor(
-          of: find.text('Track.'),
-          matching: find.byType(SingleChildScrollView),
-        ),
-        matching: find.byType(Image),
-      ),
-    );
 
-    expect(trackArt.top, reportArt.top);
-    expect(trackArt.height, reportArt.height);
+    expect(tester.getRect(art), reportArt);
+    expect(tester.getRect(_next()), reportNext);
+  });
+
+  testWidgets('Next fades fully out before Get Started fades in', (
+    tester,
+  ) async {
+    await tester.pumpWidget(_welcome());
+    await tester.pumpAndSettle();
+    await tester.tap(_next());
+    await tester.pumpAndSettle();
+    await tester.tap(_next());
+    // Mid-way through the swap the two labels never show together.
+    for (var i = 0; i < 12; i++) {
+      await tester.pump(const Duration(milliseconds: 25));
+      final next = find.text('Next');
+      final started = find.text('Get Started');
+      if (next.evaluate().isNotEmpty && started.evaluate().isNotEmpty) {
+        double opacityOf(Finder f) {
+          var o = 1.0;
+          for (final fade in tester.widgetList<FadeTransition>(
+            find.ancestor(of: f, matching: find.byType(FadeTransition)),
+          )) {
+            o *= fade.opacity.value;
+          }
+          return o;
+        }
+
+        expect(
+          opacityOf(next) == 0 || opacityOf(started) == 0,
+          isTrue,
+          reason: 'Next and Get Started overlapped at ${(i + 1) * 25} ms',
+        );
+      }
+    }
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(FilledButton, 'Get Started'), findsOneWidget);
   });
 
   testWidgets('Skip travels to the final slide with its actions', (

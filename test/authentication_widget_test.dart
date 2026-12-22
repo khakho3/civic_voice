@@ -489,7 +489,7 @@ void main() {
     expect(find.widgetWithText(FilledButton, 'Get Started'), findsOneWidget);
   });
 
-  testWidgets('only the Track onboarding slide exposes Previous', (
+  testWidgets('onboarding has no Previous button on any slide', (
     WidgetTester tester,
   ) async {
     await tester.pumpWidget(
@@ -509,12 +509,12 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Track.'), findsOneWidget);
-    expect(find.widgetWithText(TextButton, 'Previous'), findsOneWidget);
+    expect(find.text('Previous'), findsNothing);
 
-    await tester.tap(find.widgetWithText(TextButton, 'Previous'));
+    await tester.tap(find.widgetWithText(FilledButton, 'Next'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Report.'), findsOneWidget);
+    expect(find.text('Resolve.'), findsOneWidget);
     expect(find.text('Previous'), findsNothing);
   });
 
