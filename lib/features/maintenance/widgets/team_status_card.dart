@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../services/api_client.dart';
 import '../../../utils/civic_date.dart';
+import '../../../widgets/info_button.dart';
 
 /// The team's status as the server works it out (API #16).
 class CrewTeamStatus {
@@ -225,11 +226,25 @@ class _MaintenanceTeamStatusCardState extends State<MaintenanceTeamStatusCard> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text(
-                      status.name,
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        fontWeight: AppFontWeight.semiBold,
-                      ),
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            status.name,
+                            style: theme.textTheme.titleSmall?.copyWith(
+                              fontWeight: AppFontWeight.semiBold,
+                            ),
+                          ),
+                        ),
+                        if (!status.isLead)
+                          const InfoButton(
+                            title: 'Team status',
+                            message:
+                                'Busy and Available update on their own from '
+                                'your open jobs. Your team lead can set Off '
+                                'duty.',
+                          ),
+                      ],
                     ),
                     Text(
                       status.label,
@@ -253,16 +268,6 @@ class _MaintenanceTeamStatusCardState extends State<MaintenanceTeamStatusCard> {
                       )),
             ],
           ),
-          if (!status.isLead) ...[
-            const SizedBox(height: AppSpacing.xs),
-            Text(
-              'Busy and Available update on their own from your open jobs. '
-              'Your team lead can set Off duty.',
-              style: theme.textTheme.labelSmall?.copyWith(
-                color: colors.onSurfaceVariant,
-              ),
-            ),
-          ],
           if (_error != null) ...[
             const SizedBox(height: AppSpacing.xs),
             Text(

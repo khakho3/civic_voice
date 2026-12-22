@@ -169,8 +169,8 @@ class _AdminCreateUserScreenState extends State<AdminCreateUserScreen> {
       context,
       title: 'Create account?',
       message:
-          '$name will be provisioned as a ${_role.label} with sign-in '
-          'access to CivicVoice.',
+          '$name will be provisioned as a ${_role.label}. They get an SMS '
+          'at $phone with a link to set their password.',
       confirmLabel: 'Create',
     );
     if (!confirmed || !mounted) return;
@@ -372,15 +372,12 @@ class _AdminCreateUserScreenState extends State<AdminCreateUserScreen> {
                       if (jurisdictionLocked)
                         _Section(
                           title: 'Your Jurisdiction',
+                          info:
+                              'You can only create accounts in your own '
+                              'assembly.',
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(
-                                'You can only provision accounts within your '
-                                'own assembly.',
-                                style: Theme.of(context).textTheme.bodySmall,
-                              ),
-                              const SizedBox(height: AppSpacing.sm),
                               _ReadOnlyField(
                                 label: 'Assembly',
                                 value:
@@ -394,6 +391,9 @@ class _AdminCreateUserScreenState extends State<AdminCreateUserScreen> {
                         const SizedBox(height: AppSpacing.lg),
                       _Section(
                         title: 'Account Details',
+                        info:
+                            'They get an SMS with a link to set their own '
+                            'password.',
                         child: Column(
                           children: [
                             _TextField(
@@ -555,14 +555,15 @@ class _AccountCreationFrozenBanner extends StatelessWidget {
 }
 
 class _Section extends StatelessWidget {
-  const _Section({required this.title, required this.child});
+  const _Section({required this.title, this.info, required this.child});
 
   final String title;
+  final String? info;
   final Widget child;
 
   @override
   Widget build(BuildContext context) =>
-      FormSectionCard(title: title, child: child);
+      FormSectionCard(title: title, info: info, child: child);
 }
 
 class _TextField extends StatelessWidget {

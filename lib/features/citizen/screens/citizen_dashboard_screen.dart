@@ -362,7 +362,7 @@ class _CitizenDashboardScreenState extends State<CitizenDashboardScreen>
         SnackBar(
           content: Text(
             uncertain
-                ? 'We could not verify this confirmation. Refresh Nearby Issues before trying again.'
+                ? 'We could not verify this confirmation. Refresh Nearby Reports before trying again.'
                 : error.message,
           ),
         ),
@@ -962,7 +962,7 @@ class _ReportHeroCard extends StatelessWidget {
           ),
           const SizedBox(height: AppSpacing.md),
           Text(
-            'Submit reports about roads, sanitation, lighting, water, security, or other public infrastructure issues.',
+            'Share an issue in your community with its location and clear photos.',
             style: theme.textTheme.bodyLarge?.copyWith(
               color: onPrimary.withValues(alpha: 0.85),
             ),
@@ -1026,7 +1026,7 @@ class _QuickActionGrid extends StatelessWidget {
   static const _actions = [
     (AppIcons.add, 'Report Issue', 'Submit a new report'),
     (AppIcons.report, 'My Reports', 'View report history'),
-    (AppIcons.pinned, 'Nearby Issues', 'See local activity'),
+    (AppIcons.pinned, 'Nearby Reports', 'Check nearby issues'),
     (AppIcons.notificationsActive, 'Alerts', 'View notifications'),
   ];
 

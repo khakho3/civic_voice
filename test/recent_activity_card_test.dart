@@ -155,4 +155,26 @@ void main() {
     );
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('a note can carry its explanation behind the info icon', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        home: const Scaffold(
+          body: RecentActivityCard(
+            events: [],
+            note: 'Audit collection is off',
+            noteInfo: 'Existing history stays.',
+          ),
+        ),
+      ),
+    );
+    expect(find.text('Audit collection is off'), findsOneWidget);
+    expect(find.text('Existing history stays.'), findsNothing);
+    await tester.tap(find.byTooltip('About Audit collection'));
+    await tester.pumpAndSettle();
+    expect(find.text('Existing history stays.'), findsOneWidget);
+  });
 }

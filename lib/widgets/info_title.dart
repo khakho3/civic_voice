@@ -10,10 +10,14 @@ class InfoTitle extends StatelessWidget {
     super.key,
     required this.title,
     required this.message,
+    this.infoTitle,
     this.style,
   });
 
   final String title, message;
+
+  /// Names the help when the heading itself reads badly after "About".
+  final String? infoTitle;
   final TextStyle? style;
 
   @override
@@ -29,7 +33,7 @@ class InfoTitle extends StatelessWidget {
             ),
           ),
         ),
-        ProfileInfoButton(title: title, message: message),
+        ProfileInfoButton(title: infoTitle ?? title, message: message),
       ],
     );
   }
