@@ -9,6 +9,7 @@ import '../models/maintenance_task.dart';
 import '../models/maintenance_profile.dart';
 import 'maintenance_session.dart';
 import 'maintenance_update_service.dart';
+import '../../../services/report_rows.dart';
 
 /// In-memory source of truth for the current technician's assigned tasks —
 /// mirrors [MaintenanceTeamDirectory]'s shape (a `ValueNotifier` singleton)
@@ -143,10 +144,10 @@ class MaintenanceTaskDirectory {
           owner != _owner()) {
         return;
       }
-      tasks.value = response
-          .map(MaintenanceTask.fromApi)
-          .where(canReadTask)
-          .toList();
+      tasks.value = parseReportRows(
+        response,
+        MaintenanceTask.fromApi,
+      ).where(canReadTask).toList();
       hasLiveSnapshot = true;
     } catch (exception) {
       if (revision == _sessionRevision &&

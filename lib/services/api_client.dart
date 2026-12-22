@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:http_parser/http_parser.dart';
 import '../models/trust_standing.dart';
 import 'maintenance_status_service.dart';
+import 'report_rows.dart';
 
 /// Thin wrapper around civic_voice_api (c:\Projects\mobile\servers\civic_voice_api).
 /// Auth uses server-verified password handoffs and signed session sync;
@@ -637,7 +638,7 @@ class ApiClient {
     required String idToken,
   }) async {
     final result = await _get('/api/reports', idToken: idToken);
-    return (result['reports'] as List).cast<Map<String, dynamic>>();
+    return reportRowsFrom(result['reports']);
   }
 
   Future<List<Map<String, dynamic>>> fetchNearbySeconding({

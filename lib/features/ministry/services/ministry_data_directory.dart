@@ -16,6 +16,7 @@ import '../models/ministry_dashboard_data.dart';
 import '../models/ministry_report_insights_data.dart';
 import '../models/ministry_reports_data.dart';
 import '../models/municipal_performance_data.dart';
+import '../../../services/report_rows.dart';
 
 /// National, read-only Ministry projection built from the same live reports
 /// the operational modules update. This prevents dashboard, analytics,
@@ -142,9 +143,10 @@ class MinistryDataDirectory {
       ]);
       // Parse both endpoint responses before publishing either one. A report
       // list and its municipal contacts are one Ministry snapshot.
-      final fetchedReports = results[0]
-          .map(IncomingReportItem.fromApi)
-          .toList();
+      final fetchedReports = parseReportRows(
+        results[0],
+        IncomingReportItem.fromApi,
+      );
       final fetchedContacts = <String, List<MinistryOfficerContact>>{};
       for (final json in results[1]) {
         final region = _regionFromName(json['region'] as String?);
