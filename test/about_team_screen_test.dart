@@ -7,6 +7,9 @@ void main() {
   testWidgets('Team and thanks: intro sits on a card under "Who built it"', (
     tester,
   ) async {
+    tester.view.physicalSize = const Size(390, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
     await tester.pumpWidget(
       MaterialApp(theme: AppTheme.light, home: const AboutTeamScreen()),
     );
