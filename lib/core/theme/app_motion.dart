@@ -14,6 +14,11 @@ library;
 
 import 'package:flutter/material.dart';
 
+import 'flow_transitions.dart';
+
+export 'flow_transitions.dart'
+    show FlowPageTransitionsBuilder, FlowTransition, FlowTransitions;
+
 /// Standard animation durations, aligned to the Material 3 motion scale.
 abstract final class AppMotionDuration {
   const AppMotionDuration._();
@@ -62,23 +67,19 @@ abstract final class AppMotion {
   static bool reduceMotion(BuildContext context) =>
       MediaQuery.maybeOf(context)?.disableAnimations ?? false;
 
-  /// The one route-transition builder every platform target uses — wired
-  /// into both [AppLightTheme] and [AppDarkTheme] so it applies to every
-  /// `MaterialPageRoute` app-wide with no per-route changes. Material 3's
-  /// Fade-Forwards transition (incoming page fades+slides in from the
-  /// trailing edge, outgoing page fades back) — subtle and modern rather
-  /// than the platform-default zoom. Framework-level, so it honors
-  /// `MediaQuery.disableAnimations` automatically without needing
-  /// [duration] above.
-  static const PageTransitionsTheme pageTransitionsTheme =
-      PageTransitionsTheme(
-        builders: {
-          TargetPlatform.android: FadeForwardsPageTransitionsBuilder(),
-          TargetPlatform.iOS: FadeForwardsPageTransitionsBuilder(),
-          TargetPlatform.macOS: FadeForwardsPageTransitionsBuilder(),
-          TargetPlatform.windows: FadeForwardsPageTransitionsBuilder(),
-          TargetPlatform.linux: FadeForwardsPageTransitionsBuilder(),
-          TargetPlatform.fuchsia: FadeForwardsPageTransitionsBuilder(),
-        },
-      );
+  /// The one route-transition builder every platform target uses, wired
+  /// into both [AppLightTheme] and [AppDarkTheme]. It picks the transition by
+  /// flow (see [FlowPageTransitionsBuilder]): steps slide, finished tasks
+  /// grow in, sign-in and the lock screen crossfade, and drilling into a
+  /// detail keeps Fade-Forwards (iOS keeps its native slide and swipe-back).
+  static const PageTransitionsTheme pageTransitionsTheme = PageTransitionsTheme(
+    builders: {
+      TargetPlatform.android: FlowPageTransitionsBuilder(),
+      TargetPlatform.iOS: FlowPageTransitionsBuilder(),
+      TargetPlatform.macOS: FlowPageTransitionsBuilder(),
+      TargetPlatform.windows: FlowPageTransitionsBuilder(),
+      TargetPlatform.linux: FlowPageTransitionsBuilder(),
+      TargetPlatform.fuchsia: FlowPageTransitionsBuilder(),
+    },
+  );
 }
