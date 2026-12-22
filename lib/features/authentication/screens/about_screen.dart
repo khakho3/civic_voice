@@ -111,8 +111,9 @@ class _AboutScreenState extends State<AboutScreen> {
                         label: 'CivicVoice logo',
                         child: Image.asset(
                           AppAssets.logoApp,
-                          width: 80,
-                          height: 80,
+                          // 64px, same as web's About logo.
+                          width: AppSpacing.xxxxl,
+                          height: AppSpacing.xxxxl,
                           fit: BoxFit.contain,
                           excludeFromSemantics: true,
                         ),

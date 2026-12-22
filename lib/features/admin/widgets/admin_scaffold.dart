@@ -484,8 +484,8 @@ class _AdminDrawer extends StatelessWidget {
                       children: [
                         Image.asset(
                           AppAssets.logoApp,
-                          width: AppIconSize.lg,
-                          height: AppIconSize.lg,
+                          width: AppIconSize.xl,
+                          height: AppIconSize.xl,
                         ),
                         const SizedBox(width: AppSpacing.sm),
                         Text('CivicVoice', style: textTheme.titleLarge),
