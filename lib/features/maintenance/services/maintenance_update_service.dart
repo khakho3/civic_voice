@@ -87,6 +87,7 @@ class MaintenanceUpdateService {
     required String notes,
     required List<String> photos,
     required MaintenanceUpdate update,
+    int? progressPercent,
     required void Function() checkOwnership,
   }) async {
     final id = task.apiId ?? task.id;
@@ -110,6 +111,9 @@ class MaintenanceUpdateService {
         if (result['id'] != id ||
             result['assignedTeamId'] != task.teamId ||
             result['status'] != fields['status'] ||
+            (fields.containsKey('progressPercent') &&
+                result['progressPercent'] !=
+                    int.parse(fields['progressPercent']!)) ||
             (fields.containsKey('maintenanceProgressNotes') &&
                 result['maintenanceProgressNotes'] !=
                     fields['maintenanceProgressNotes']) ||
@@ -137,8 +141,13 @@ class MaintenanceUpdateService {
           'maintenanceFailureNotes': '',
         } else if (status == MaintenanceTaskStatus.failed)
           'maintenanceFailureNotes': notes.trim()
-        else if (notes.trim().isNotEmpty)
-          'maintenanceProgressNotes': notes.trim(),
+        else ...{
+          if (notes.trim().isNotEmpty) 'maintenanceProgressNotes': notes.trim(),
+          if (progressPercent != null &&
+              progressPercent > 0 &&
+              progressPercent < 100)
+            'progressPercent': '$progressPercent',
+        },
       }, submitting ? frozenPhotos : const []);
     } finally {
       _saving.remove(id);

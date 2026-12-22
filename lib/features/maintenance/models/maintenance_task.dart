@@ -82,6 +82,7 @@ class MaintenanceTask {
     this.resolutionPhotoUrls = const [],
     this.completionNotes,
     this.progressNotes,
+    this.progressPercent,
     this.fieldIssueNotes,
     this.completedAtLabel,
     this.completedWeekday,
@@ -136,6 +137,9 @@ class MaintenanceTask {
   final String? completionNotes;
   final String? progressNotes;
 
+  /// Server-kept share of the work done, 0 to 100, or null when not recorded.
+  final int? progressPercent;
+
   /// A recorded obstacle keeps the server task open and editable.
   final String? fieldIssueNotes;
 
@@ -180,6 +184,7 @@ class MaintenanceTask {
     MaintenanceTaskStatus? status,
     String? completionNotes,
     String? progressNotes,
+    int? progressPercent,
     String? fieldIssueNotes,
     String? completedAtLabel,
     int? completedWeekday,
@@ -207,6 +212,7 @@ class MaintenanceTask {
       resolutionPhotoUrls: resolutionPhotoUrls ?? this.resolutionPhotoUrls,
       completionNotes: completionNotes ?? this.completionNotes,
       progressNotes: progressNotes ?? this.progressNotes,
+      progressPercent: progressPercent ?? this.progressPercent,
       fieldIssueNotes: fieldIssueNotes ?? this.fieldIssueNotes,
       completedAtLabel: completedAtLabel ?? this.completedAtLabel,
       completedWeekday: completedWeekday ?? this.completedWeekday,
@@ -278,6 +284,7 @@ class MaintenanceTask {
       resolutionPhotoUrls: resolutionPhotos,
       completionNotes: json['resolutionNotes'] as String?,
       progressNotes: (json['maintenanceProgressNotes'] as String?)?.trim(),
+      progressPercent: _progressPercentFrom(json['progressPercent']),
       fieldIssueNotes: failed?.isNotEmpty == true ? failed : null,
       completedAtLabel: status == 'PENDING_APPROVAL'
           ? formatCivicTimestamp(
@@ -433,3 +440,6 @@ List<MaintenanceTask> mockMaintenanceTasks() {
     ),
   ];
 }
+
+int? _progressPercentFrom(Object? value) =>
+    value is int && value >= 0 && value <= 100 ? value : null;
