@@ -2,19 +2,30 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 
 import '../core/theme/app_colors.dart';
+import '../core/theme/app_motion.dart';
+
+/// Web's `--ease-emphasized`, `cubic-bezier(0.2, 0, 0, 1)`: moves at once and
+/// settles gently. Not Flutter's `easeInOutCubicEmphasized`, which waits and
+/// then covers nearly half the distance in one 60 Hz frame.
+const Curve navCurve = Cubic(0.2, 0, 0, 1);
 
 /// The selected state for every role's bottom bar, WhatsApp-style: a neutral
 /// pill behind the selected tab's icon that grows out sideways from the
 /// icon's centre when the tab becomes active, while the old tab's pill
 /// shrinks back. The icon and label turn gold separately.
 ///
-/// Matches web's bottom nav (same iconBadgeSurface colour, full radius and
-/// 240 ms emphasized ease). Each role's screens are separate routes with
-/// their own bar, so the grow is timed from one shared clock rather than
-/// from each bar's own start: a bar built mid-switch (the new route's, or
-/// the one [StillBottomNav] flies during the switch) picks up the grow at
-/// the same point, and the switch reads as one bar that never moved. No
-/// motion when the platform asks for reduced motion.
+/// Matches web's bottom nav: same iconBadgeSurface colour, full radius, a
+/// 240 ms grow on [navCurve] and a 120 ms fade. Each role's screens are
+/// separate routes with their own bar, so the grow runs on one shared clock
+/// rather than from each bar's own start: a bar built mid-switch (the new
+/// route's, or the one [StillBottomNav] flies during the switch) picks up the
+/// grow at the same point, and the switch reads as one bar that never moved.
+///
+/// The clock counts frames shown, not wall time. Building the next screen can
+/// hold a frame for longer than the whole grow, and a wall clock would then
+/// draw the pill already open. So the grow starts on the first frame after
+/// the switch, and one slow frame moves it on by [maxStep] at most. No motion
+/// when the platform asks for reduced motion.
 class NavPillIcon extends StatefulWidget {
   const NavPillIcon({
     super.key,
@@ -29,6 +40,10 @@ class NavPillIcon extends StatefulWidget {
   final Widget child;
 
   static const duration = Duration(milliseconds: 240);
+  static const fadeDuration = Duration(milliseconds: 120);
+
+  /// The most one frame can move the grow on.
+  static const maxStep = Duration(milliseconds: 32);
 
   /// The selected pill's size, the same as web's (48 + 8 by 32).
   static const double pillWidth = 56;
@@ -37,14 +52,35 @@ class NavPillIcon extends StatefulWidget {
   // The bar's last switch, shared by every bar instance.
   static Object? _current;
   static Object? _previous;
-  static Duration? _changedAt;
+  static Duration _elapsed = duration;
+  static Duration? _lastFrame;
 
   /// For tests: forget the last switch.
   @visibleForTesting
   static void reset() {
     _current = null;
     _previous = null;
-    _changedAt = null;
+    _elapsed = duration;
+    _lastFrame = null;
+  }
+
+  static void _select(Object id) {
+    if (_current == id) return;
+    _previous = _current;
+    _current = id;
+    // The very first bar shows its pill already open.
+    _elapsed = _previous == null ? duration : Duration.zero;
+    _lastFrame = null;
+  }
+
+  /// Moves the clock on to [frame]. Every bar on screen calls this with the
+  /// same frame time, so only the first call in a frame counts.
+  static void _advanceTo(Duration frame) {
+    final last = _lastFrame;
+    _lastFrame = frame;
+    if (last == null || frame <= last) return;
+    final step = frame - last;
+    _elapsed += step < maxStep ? step : maxStep;
   }
 
   @override
@@ -54,34 +90,13 @@ class NavPillIcon extends StatefulWidget {
 class _NavPillIconState extends State<NavPillIcon>
     with SingleTickerProviderStateMixin {
   late final Ticker _ticker = createTicker((_) {
-    if (!mounted) return;
+    NavPillIcon._advanceTo(SchedulerBinding.instance.currentFrameTimeStamp);
     setState(() {});
-    if (_progress() >= 1) _ticker.stop();
+    if (NavPillIcon._elapsed >= NavPillIcon.duration) _ticker.stop();
   });
 
-  Duration get _now {
-    final binding = SchedulerBinding.instance;
-    return binding.hasScheduledFrame ||
-            binding.schedulerPhase != SchedulerPhase.idle
-        ? binding.currentFrameTimeStamp
-        : binding.currentSystemFrameTimeStamp;
-  }
-
-  double _progress() {
-    final at = NavPillIcon._changedAt;
-    if (at == null) return 1;
-    final elapsed = (_now - at).inMicroseconds;
-    return (elapsed / NavPillIcon.duration.inMicroseconds).clamp(0.0, 1.0);
-  }
-
-  void _noteSelection() {
-    if (!widget.selected || NavPillIcon._current == widget.id) return;
-    final first = NavPillIcon._current == null;
-    NavPillIcon._previous = NavPillIcon._current;
-    NavPillIcon._current = widget.id;
-    // The very first bar shows its pill already open.
-    NavPillIcon._changedAt = first ? null : _now;
-  }
+  static double _progress(Duration of) =>
+      (NavPillIcon._elapsed.inMicroseconds / of.inMicroseconds).clamp(0.0, 1.0);
 
   @override
   void dispose() {
@@ -91,17 +106,20 @@ class _NavPillIconState extends State<NavPillIcon>
 
   @override
   Widget build(BuildContext context) {
-    _noteSelection();
-    final reduce = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
-    final t = reduce ? 1.0 : _progress();
-    if (t < 1 && !_ticker.isActive) _ticker.start();
-    final eased = Curves.easeInOutCubicEmphasized.transform(t);
-    final double open;
-    if (widget.selected) {
-      open = NavPillIcon._current == widget.id ? eased : 1;
-    } else {
-      open = NavPillIcon._previous == widget.id ? 1 - eased : 0;
-    }
+    if (widget.selected) NavPillIcon._select(widget.id);
+    final reduce = AppMotion.reduceMotion(context);
+    if (reduce) NavPillIcon._elapsed = NavPillIcon.duration;
+    final growing = NavPillIcon._elapsed < NavPillIcon.duration;
+    if (growing && !_ticker.isActive) _ticker.start();
+    final grow = growing
+        ? navCurve.transform(_progress(NavPillIcon.duration))
+        : 1.0;
+    final fade = growing
+        ? AppMotionCurve.standard.transform(_progress(NavPillIcon.fadeDuration))
+        : 1.0;
+    final leaving = !widget.selected && NavPillIcon._previous == widget.id;
+    final double open = widget.selected ? grow : (leaving ? 1 - grow : 0);
+    final double opacity = widget.selected ? fade : (leaving ? 1 - fade : 0);
     final surface = AppSemanticColors.of(context).iconBadgeSurface;
     return Stack(
       alignment: Alignment.center,
@@ -116,7 +134,7 @@ class _NavPillIconState extends State<NavPillIcon>
               minHeight: NavPillIcon.pillHeight,
               maxHeight: NavPillIcon.pillHeight,
               child: Opacity(
-                opacity: (open * 2).clamp(0.0, 1.0),
+                opacity: opacity,
                 child: Transform(
                   alignment: Alignment.center,
                   transform: Matrix4.diagonal3Values(0.3 + 0.7 * open, 1, 1),
@@ -181,7 +199,7 @@ class NavSelectedPill extends StatelessWidget {
     final reduce = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
     return AnimatedContainer(
       duration: reduce ? Duration.zero : duration,
-      curve: Curves.easeInOutCubicEmphasized,
+      curve: navCurve,
       decoration: BoxDecoration(
         color: selected
             ? AppSemanticColors.of(context).iconBadgeSurface

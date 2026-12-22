@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
@@ -23,6 +24,38 @@ class ThemePreferenceRow extends StatefulWidget {
 
 class _ThemePreferenceRowState extends State<ThemePreferenceRow> {
   final MenuController _menuController = MenuController();
+  double _rowWidth = 0;
+
+  static const double _minMenuWidth = 220;
+
+  /// Wide enough for the longest option at the current text size, but never
+  /// past the row's own 16px insets.
+  double _menuWidth(BuildContext context, TextStyle? style) {
+    var label = 0.0;
+    for (final option in _options) {
+      final painter = TextPainter(
+        text: TextSpan(text: option.label, style: style),
+        textDirection: Directionality.of(context),
+        textScaler: MediaQuery.textScalerOf(context),
+      )..layout();
+      label = math.max(label, painter.width);
+      painter.dispose();
+    }
+    // Both icons with their gaps, the side padding and the border.
+    const extras = (AppIconSize.sm + AppSpacing.md) * 2 + AppSpacing.md * 2 + 2;
+    final widest = math.max(0.0, _rowWidth - AppSpacing.md * 2);
+    return math.min(widest, math.max(_minMenuWidth, label + extras));
+  }
+
+  void _toggle(BuildContext anchor) {
+    if (_menuController.isOpen) {
+      _menuController.close();
+      return;
+    }
+    // The menu is placed from the row's width, so read it just before opening.
+    setState(() => _rowWidth = anchor.size?.width ?? 0);
+    _menuController.open();
+  }
 
   static const _options = <({ThemeMode mode, String label, IconData icon})>[
     (
@@ -42,7 +75,13 @@ class _ThemePreferenceRowState extends State<ThemePreferenceRow> {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final selectedInk = AppSemanticColors.of(context).actionText;
+    final selectedStyle = theme.textTheme.bodyLarge?.copyWith(
+      fontWeight: AppFontWeight.semiBold,
+    );
+    final menuWidth = _menuWidth(context, selectedStyle);
 
     return ValueListenableBuilder<ThemeMode>(
       valueListenable: ThemeController.mode,
@@ -51,29 +90,51 @@ class _ThemePreferenceRowState extends State<ThemePreferenceRow> {
         return MenuAnchor(
           controller: _menuController,
           consumeOutsideTap: true,
-          alignmentOffset: const Offset(AppSpacing.md, 0),
-          style: const MenuStyle(
-            padding: WidgetStatePropertyAll(
-              EdgeInsets.symmetric(vertical: AppSpacing.xs),
-            ),
+          // Right edges line up: the menu ends where the chevron ends.
+          alignmentOffset: Offset(
+            _rowWidth - AppSpacing.md - menuWidth,
+            AppSpacing.xs,
           ),
+          style: const MenuStyle(alignment: Alignment.bottomLeft),
           menuChildren: [
             for (final option in _options)
               MenuItemButton(
                 onPressed: () => _select(option.mode),
+                style: MenuItemButton.styleFrom(
+                  fixedSize: Size.fromWidth(menuWidth),
+                  minimumSize: const Size(
+                    0,
+                    AppDimensions.controlHeightStandard,
+                  ),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.md,
+                  ),
+                  backgroundColor: option.mode == mode
+                      ? AppMenuTheme.selectedFill
+                      : null,
+                  foregroundColor: option.mode == mode
+                      ? selectedInk
+                      : colorScheme.onSurface,
+                  iconColor: option.mode == mode
+                      ? selectedInk
+                      : colorScheme.onSurfaceVariant,
+                  textStyle: option.mode == mode
+                      ? selectedStyle
+                      : theme.textTheme.bodyLarge,
+                ),
                 leadingIcon: Icon(option.icon, size: AppIconSize.sm),
                 trailingIcon: option.mode == mode
                     ? Icon(
                         AppIcons.success,
                         size: AppIconSize.sm,
                         semanticLabel: 'Selected',
-                        color: AppSemanticColors.of(context).actionText,
+                        color: selectedInk,
                       )
                     : null,
                 child: Text(option.label),
               ),
           ],
-          builder: (context, controller, _) => Semantics(
+          builder: (anchorContext, _, _) => Semantics(
             button: true,
             label: 'Theme',
             value: selected.label,
@@ -90,8 +151,7 @@ class _ThemePreferenceRowState extends State<ThemePreferenceRow> {
                 size: AppIconSize.sm,
                 color: colorScheme.onSurfaceVariant,
               ),
-              onTap: () =>
-                  controller.isOpen ? controller.close() : controller.open(),
+              onTap: () => _toggle(anchorContext),
             ),
           ),
         );

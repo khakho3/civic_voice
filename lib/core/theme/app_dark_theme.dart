@@ -14,6 +14,7 @@ import 'app_colors.dart';
 import 'app_elevation.dart';
 import 'app_icons.dart';
 import 'app_interaction.dart';
+import 'app_menu_theme.dart';
 import 'app_motion.dart';
 import 'app_radius.dart';
 import 'app_typography.dart';
@@ -73,6 +74,8 @@ abstract final class AppDarkTheme {
 
     extensions: const <ThemeExtension<dynamic>>[AppSemanticColors.dark],
 
+    menuTheme: AppMenuTheme.menu(Brightness.dark),
+    popupMenuTheme: AppMenuTheme.popup(Brightness.dark),
     iconButtonTheme: IconButtonThemeData(
       style: ButtonStyle(
         overlayColor: AppInteraction.overlay(_colorScheme.onSurfaceVariant),

@@ -81,11 +81,63 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Inbox').last);
     await tester.pump();
+    // The grow starts on the first frame after the switch.
+    await tester.pump(const Duration(milliseconds: 16));
     await tester.pump(const Duration(milliseconds: 60));
     final mid = _pillOpen(tester, MunicipalTab.inbox);
     expect(mid, greaterThan(0));
     expect(mid, lessThan(1));
     await tester.pumpAndSettle();
+  });
+
+  testWidgets(
+    'a slow frame while the next page builds does not skip the grow',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: Builder(builder: (c) => _page(c, MunicipalTab.dashboard)),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Inbox').last);
+      await tester.pump();
+      // Each frame takes longer than the whole 240 ms grow.
+      final seen = <double>[];
+      for (var i = 0; i < 12; i++) {
+        await tester.pump(const Duration(milliseconds: 300));
+        seen.add(_pillOpen(tester, MunicipalTab.inbox));
+      }
+      expect(seen.first, closeTo(0, 0.01));
+      expect(
+        seen.where((open) => open > 0.02 && open < 0.98).length,
+        greaterThanOrEqualTo(5),
+      );
+      expect(seen.last, closeTo(1, 0.01));
+    },
+  );
+
+  testWidgets('reduced motion shows the new pill open at once', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(disableAnimations: true),
+          child: child!,
+        ),
+        home: Builder(builder: (c) => _page(c, MunicipalTab.dashboard)),
+      ),
+    );
+    await tester.tap(find.text('Inbox').last);
+    await tester.pump();
+    await tester.pump();
+    expect(_pillOpen(tester, MunicipalTab.inbox), closeTo(1, 0.01));
   });
 
   testWidgets('an unread dot on a new bar shows at once, and pops only when '
