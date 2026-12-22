@@ -674,6 +674,36 @@ class ApiClient {
     return result['report'] as Map<String, dynamic>;
   }
 
+  /// The signed-in crew member's own team status (API #16).
+  Future<Map<String, dynamic>> getTeamStatus({required String idToken}) async {
+    final result = await _get('/api/maintenance/team/status', idToken: idToken);
+    return result['team'] as Map<String, dynamic>;
+  }
+
+  /// Team lead only: set Off duty (optionally until [until]) or back on.
+  Future<Map<String, dynamic>> setTeamOffDuty({
+    required bool offDuty,
+    DateTime? until,
+    required String idToken,
+  }) async {
+    final response = await _bounded(
+      http.put(
+        Uri.parse('$baseUrl/api/maintenance/team/status'),
+        headers: {
+          ..._versionHeader,
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer $idToken',
+        },
+        body: jsonEncode({
+          'offDuty': offDuty,
+          if (offDuty && until != null)
+            'until': until.toUtc().toIso8601String(),
+        }),
+      ),
+    );
+    return _decode(response)['team'] as Map<String, dynamic>;
+  }
+
   Future<Map<String, dynamic>> claimReportReview(
     String id, {
     required String idToken,

@@ -1,4 +1,5 @@
 import '../../../models/assembly.dart';
+import '../../../utils/civic_date.dart';
 import '../../../models/ghana_assemblies_data.dart';
 import '../../../models/region.dart';
 import '../../../models/team_availability.dart';
@@ -15,6 +16,8 @@ class MaintenanceTeam {
     this.leadName,
     this.leadPhone,
     this.availability = TeamAvailability.available,
+    this.openJobs = 0,
+    this.offDutyUntil,
   });
 
   final String teamId;
@@ -42,6 +45,23 @@ class MaintenanceTeam {
   /// instead of a fixed-forever mock value.
   final TeamAvailability availability;
 
+  /// Assigned and in-progress jobs, as the server counted them (Busy comes
+  /// from these; nobody sets it by hand).
+  final int openJobs;
+
+  /// When an Off duty set by the lead ends by itself; null means until the
+  /// lead turns it back.
+  final DateTime? offDutyUntil;
+
+  /// The badge text: "Busy · 3 open jobs", "Off duty until Tue, Dec 22".
+  String get availabilityLabel => switch (availability) {
+    TeamAvailability.busy when openJobs > 0 =>
+      'Busy · $openJobs open ${openJobs == 1 ? 'job' : 'jobs'}',
+    TeamAvailability.offDuty when offDutyUntil != null =>
+      'Off duty until ${formatCivicDate(offDutyUntil!.toLocal())}',
+    _ => availability.label,
+  };
+
   factory MaintenanceTeam.fromApi(Map<String, dynamic> json) {
     final region = Region.values.firstWhere(
       (item) => item.name == json['region'],
@@ -67,6 +87,8 @@ class MaintenanceTeam {
       leadName: (json['lead'] as Map<String, dynamic>?)?['fullName'] as String?,
       leadPhone: (json['lead'] as Map<String, dynamic>?)?['phone'] as String?,
       availability: availability,
+      openJobs: json['openJobs'] is int ? json['openJobs'] as int : 0,
+      offDutyUntil: DateTime.tryParse(json['offDutyUntil'] as String? ?? ''),
       createdAt:
           DateTime.tryParse(json['createdAt'] as String? ?? '') ??
           DateTime.now(),
@@ -104,6 +126,8 @@ class MaintenanceTeam {
       leadName: identical(leadUserId, _unset) ? leadName : null,
       leadPhone: identical(leadUserId, _unset) ? leadPhone : null,
       availability: availability ?? this.availability,
+      openJobs: openJobs,
+      offDutyUntil: offDutyUntil,
     );
   }
 
