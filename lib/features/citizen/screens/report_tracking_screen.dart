@@ -166,6 +166,11 @@ class ReportTrackingDetails extends StatelessWidget {
       ],
       const SizedBox(height: AppSpacing.md),
       _CurrentStatusCard(report: report),
+      if (report.status == ReportStatus.inProgress &&
+          report.sendBackReason?.trim().isNotEmpty == true) ...[
+        const SizedBox(height: AppSpacing.md),
+        _SentBackNotice(reason: report.sendBackReason!.trim()),
+      ],
       const SizedBox(height: AppSpacing.md),
       _TrackingProgress(report: report),
       ReportHistoryCard(reportId: report.id, reloadKey: report.status),
@@ -969,6 +974,59 @@ class _MissingReportState extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// Shown while a completion the officer sent back is being redone, so the
+/// reporter knows why the report went from "awaiting confirmation" back to
+/// "in progress". Same wording as the web tracking page.
+class _SentBackNotice extends StatelessWidget {
+  const _SentBackNotice({required this.reason});
+
+  final String reason;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final semantic = AppSemanticColors.of(context);
+    return CivicGlassCard(
+      key: const ValueKey('citizen-sent-back-notice'),
+      borderRadius: AppRadius.allLg,
+      backgroundColor: theme.colorScheme.surface,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(AppIcons.statusSentBack, color: semantic.warningText),
+          const SizedBox(width: AppSpacing.md),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Sent back to the team',
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: AppFontWeight.bold,
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.xs),
+                Text(
+                  'The officer checked the finished work and asked the team '
+                  'to do more before closing this report.',
+                  style: theme.textTheme.bodySmall,
+                ),
+                const SizedBox(height: AppSpacing.xs),
+                Text(
+                  'Reason: $reason',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
