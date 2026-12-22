@@ -14,6 +14,12 @@ const privacyNoticeUrl = String.fromEnvironment(
   defaultValue: 'https://civicvoice.eraaxis.com/privacy',
 );
 
+/// Opens the Privacy Notice in an in-app browser tab (Chrome Custom Tabs on
+/// Android, SFSafariViewController on iPhone), so people stay in CivicVoice
+/// and there's one copy of the text: the public page (Franz, Dec 22).
+Future<bool> openPrivacyNotice() =>
+    launchUrl(Uri.parse(privacyNoticeUrl), mode: LaunchMode.inAppBrowserView);
+
 /// The short Privacy & Data Use overview shown at sign-up.
 const privacyPoints = <(String, String)>[
   (
@@ -245,10 +251,7 @@ class _RegistrationScreenState extends State<RegistrationScreen>
         actions: [
           if (privacyNoticeUrl.isNotEmpty)
             TextButton(
-              onPressed: () => launchUrl(
-                Uri.parse(privacyNoticeUrl),
-                mode: LaunchMode.externalApplication,
-              ),
+              onPressed: openPrivacyNotice,
               child: const Text('Read the full Privacy Notice'),
             ),
           TextButton(

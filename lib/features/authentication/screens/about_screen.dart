@@ -8,7 +8,7 @@ import '../../../widgets/detail_header.dart';
 import '../../../widgets/profile_action_row.dart';
 import '../../../widgets/profile_section.dart';
 import 'about_team_screen.dart';
-import 'registration_screen.dart' show privacyNoticeUrl;
+import 'registration_screen.dart' show openPrivacyNotice, privacyNoticeUrl;
 
 typedef AboutLinkLauncher = Future<bool> Function(Uri uri);
 typedef PackageInfoLoader = Future<PackageInfo> Function();
@@ -45,6 +45,23 @@ class _AboutScreenState extends State<AboutScreen> {
     var launched = false;
     try {
       launched = await (widget.linkLauncher ?? launchUrl)(uri);
+    } catch (_) {
+      launched = false;
+    }
+    if (!launched && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not open this link.')),
+      );
+    }
+  }
+
+  /// In an in-app browser tab, not the external browser (Franz, Dec 22).
+  Future<void> _openPrivacyNotice() async {
+    final launcher = widget.linkLauncher;
+    if (launcher != null) return _openLink(Uri.parse(privacyNoticeUrl));
+    var launched = false;
+    try {
+      launched = await openPrivacyNotice();
     } catch (_) {
       launched = false;
     }
@@ -248,7 +265,7 @@ class _AboutScreenState extends State<AboutScreen> {
                             icon: AppIcons.shield,
                             label: 'Privacy Notice',
                             caption: 'How CivicVoice handles your information',
-                            onTap: () => _openLink(Uri.parse(privacyNoticeUrl)),
+                            onTap: _openPrivacyNotice,
                           ),
                       ],
                     ),
