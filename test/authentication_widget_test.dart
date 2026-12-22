@@ -1350,7 +1350,7 @@ void main() {
       ),
     );
 
-    await tester.enterText(find.byType(TextField), '0000');
+    await tester.enterText(find.byType(TextField), '000000');
     await tester.pump();
     await tester.tap(find.widgetWithText(FilledButton, 'Verify Code'));
     await tester.pump();
