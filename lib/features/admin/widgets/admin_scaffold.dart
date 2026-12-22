@@ -186,10 +186,41 @@ class AdminScaffold extends StatelessWidget {
     );
   }
 
+  /// Super Admin pages reached from the drawer that aren't bottom-bar tabs
+  /// (Role Management, Maintenance Teams, Admin Profile). They show a back
+  /// button instead of the menu and no bottom bar (Franz, Dec 22), like the
+  /// Profile page for roles without a Profile tab.
+  static bool isDrawerPage({
+    required bool superAdmin,
+    required AdminDrawerDestination? destination,
+    required AdminTab? tab,
+  }) =>
+      superAdmin &&
+      destination != null &&
+      (tab == null || tab == AdminTab.maintenance);
+
   @override
   Widget build(BuildContext context) {
     final keyboardVisible = MediaQuery.viewInsetsOf(context).bottom > 0;
     final isSuperAdmin = AdminSession.instance.isSuperAdmin;
+    final drawerPage = isDrawerPage(
+      superAdmin: isSuperAdmin,
+      destination: activeDrawerDestination,
+      tab: selectedTab,
+    );
+    // Back to where they came from; home if the page was opened directly.
+    final back =
+        onBack ??
+        (drawerPage
+            ? () {
+                final navigator = Navigator.of(context);
+                if (navigator.canPop()) {
+                  navigator.pop();
+                } else {
+                  onTabSelected?.call(AdminTab.dashboard);
+                }
+              }
+            : null);
     return Scaffold(
       // The header/nav are Align-positioned in a Stack below, not real
       // Scaffold slots, so the default (true) resize made the *whole* Stack
@@ -232,14 +263,15 @@ class AdminScaffold extends StatelessWidget {
                 tab: selectedTab,
                 onNotificationsTap: onNotificationsTap,
                 onOpenProfile: onOpenProfile,
-                onBack: onBack,
+                onBack: back,
+                showMenu: !drawerPage,
                 titleOverride: headerTitle,
                 showAccountMenu:
                     activeDrawerDestination !=
                     AdminDrawerDestination.adminProfile,
               ),
             ),
-            if (!keyboardVisible && !hideBottomNav)
+            if (!keyboardVisible && !hideBottomNav && !drawerPage)
               Align(
                 alignment: Alignment.bottomCenter,
                 child: _BottomNav(
@@ -262,8 +294,10 @@ class _Header extends StatelessWidget {
     this.onBack,
     this.titleOverride,
     required this.showAccountMenu,
+    this.showMenu = true,
   });
 
+  final bool showMenu;
   final AdminTab? tab;
   final VoidCallback? onNotificationsTap;
   final VoidCallback? onOpenProfile;
@@ -289,13 +323,15 @@ class _Header extends StatelessWidget {
             child: isSuperAdmin
                 ? Row(
                     children: [
-                      _IconButton(
-                        icon: AppIcons.menu,
-                        onPressed: () => Scaffold.of(context).openDrawer(),
-                        semanticLabel: 'Open navigation menu',
-                        semantic: semantic,
-                      ),
-                      const SizedBox(width: AppSpacing.xs),
+                      if (showMenu) ...[
+                        _IconButton(
+                          icon: AppIcons.menu,
+                          onPressed: () => Scaffold.of(context).openDrawer(),
+                          semanticLabel: 'Open navigation menu',
+                          semantic: semantic,
+                        ),
+                        const SizedBox(width: AppSpacing.xs),
+                      ],
                       if (onBack != null) ...[
                         _IconButton(
                           icon: AppIcons.back,

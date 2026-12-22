@@ -1254,120 +1254,21 @@ void main() {
   });
 
   testWidgets(
-    'Admin drawer marks only Role Management as the active destination',
+    'Super Admin drawer pages show a back button and no menu or bottom bar',
     (WidgetTester tester) async {
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.light,
-          home: const AdminRoleManagementScreen(),
-        ),
-      );
-      await tester.pump();
-      await tester.tap(find.byIcon(AppIcons.menu));
-      await tester.pumpAndSettle();
-
-      final roleTile = find.ancestor(
-        of: find.descendant(
-          of: find.byType(Drawer),
-          matching: find.text('Role Management'),
-        ),
-        matching: find.byType(ListTile),
-      );
-      final profileTile = find.ancestor(
-        of: find.descendant(
-          of: find.byType(Drawer),
-          matching: find.text('Admin Profile'),
-        ),
-        matching: find.byType(ListTile),
-      );
-
-      expect(tester.widget<ListTile>(roleTile).selected, isTrue);
-      expect(tester.widget<ListTile>(profileTile).selected, isFalse);
-      expect(
-        tester.getSemantics(roleTile).flagsCollection.isSelected ==
-            Tristate.isTrue,
-        isTrue,
-      );
-      expect(
-        tester
-            .widgetList<ListTile>(
-              find.descendant(
-                of: find.byType(Drawer),
-                matching: find.byType(ListTile),
-              ),
-            )
-            .where((tile) => tile.selected)
-            .length,
-        1,
-      );
-    },
-  );
-
-  testWidgets('Admin drawer marks Admin Profile as the active destination', (
-    WidgetTester tester,
-  ) async {
-    await tester.pumpWidget(
-      MaterialApp(theme: AppTheme.light, home: const AdminProfileScreen()),
-    );
-    await tester.pump();
-    await tester.tap(find.byIcon(AppIcons.menu));
-    await tester.pumpAndSettle();
-
-    final profileTile = find.ancestor(
-      of: find.descendant(
-        of: find.byType(Drawer),
-        matching: find.text('Admin Profile'),
-      ),
-      matching: find.byType(ListTile),
-    );
-    expect(tester.widget<ListTile>(profileTile).selected, isTrue);
-    expect(
-      tester.getSemantics(profileTile).flagsCollection.isSelected ==
-          Tristate.isTrue,
-      isTrue,
-    );
-  });
-
-  testWidgets(
-    'Admin drawer keeps Maintenance Teams active across its route family',
-    (WidgetTester tester) async {
-      SharedPreferences.setMockInitialValues({});
-      await MockAuthService().initialize();
-      await MockAuthService().selectRole(
-        AppRole.systemAdministrator,
-        adminTier: AdminTier.superAdmin,
-      );
-      addTearDown(() => MockAuthService().clearUser());
-
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.light,
-          home: const AdminMaintenanceTeamsScreen(),
-        ),
-      );
-      await tester.pump();
-      await tester.tap(find.byIcon(AppIcons.menu));
-      await tester.pumpAndSettle();
-
-      final teamsTile = find.ancestor(
-        of: find.descendant(
-          of: find.byType(Drawer),
-          matching: find.text('Maintenance Teams'),
-        ),
-        matching: find.byType(ListTile),
-      );
-      expect(tester.widget<ListTile>(teamsTile).selected, isTrue);
-
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.light,
-          home: const AdminMaintenanceTeamFormScreen(),
-        ),
-      );
-      await tester.pump();
-      await tester.tap(find.byIcon(AppIcons.menu));
-      await tester.pumpAndSettle();
-      expect(tester.widget<ListTile>(teamsTile).selected, isTrue);
+      for (final screen in const <Widget>[
+        AdminRoleManagementScreen(),
+        AdminProfileScreen(),
+      ]) {
+        await tester.pumpWidget(
+          MaterialApp(theme: AppTheme.light, home: screen),
+        );
+        await tester.pump();
+        expect(find.byIcon(AppIcons.back), findsOneWidget);
+        expect(find.byIcon(AppIcons.menu), findsNothing);
+        expect(find.text('Home'), findsNothing);
+        expect(find.text('Users'), findsNothing);
+      }
     },
   );
 
@@ -2090,36 +1991,6 @@ void main() {
         ),
         findsOneWidget,
       );
-    },
-  );
-
-  testWidgets(
-    'Admin Role Management is a tab-shell screen: bottom nav stays visible '
-    'and switches tabs',
-    (WidgetTester tester) async {
-      tester.view.physicalSize = const Size(428, 2600);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
-
-      var usersTapped = false;
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.light,
-          home: AdminRoleManagementScreen(
-            onNavigateToUsers: () => usersTapped = true,
-          ),
-        ),
-      );
-      await tester.pump();
-
-      expect(find.text('Home'), findsOneWidget);
-      expect(find.text('Users'), findsOneWidget);
-      expect(find.text('Settings'), findsOneWidget);
-
-      await tester.tap(find.text('Users'));
-      await tester.pump();
-      expect(usersTapped, isTrue);
     },
   );
 
@@ -4508,7 +4379,7 @@ void main() {
       );
       await tester.pump();
 
-      expect(find.text('Home'), findsOneWidget);
+      expect(find.text('Home'), findsNothing);
 
       await tester.tap(find.byTooltip('Edit profile'));
       await tester.pumpAndSettle();
@@ -4547,7 +4418,7 @@ void main() {
       expect(find.text('Save changes'), findsNothing);
       expect(find.text('Platform Administration'), findsOneWidget);
       expect(find.text('Updated Administrator'), findsNothing);
-      expect(find.text('Home'), findsOneWidget);
+      expect(find.text('Home'), findsNothing);
     },
   );
 
@@ -4687,7 +4558,7 @@ void main() {
   );
 
   testWidgets(
-    'Super Admin Profile remains a tab-shell screen and switches tabs',
+    'Super Admin Profile is a drawer page: back goes home, no bottom bar',
     (WidgetTester tester) async {
       SharedPreferences.setMockInitialValues({});
       await MockAuthService().initialize();
@@ -4702,24 +4573,23 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
 
-      var usersTapped = false;
+      var homeTapped = false;
       await tester.pumpWidget(
         MaterialApp(
           theme: AppTheme.light,
-          home: AdminProfileScreen(onNavigateToUsers: () => usersTapped = true),
+          home: AdminProfileScreen(
+            onNavigateToDashboard: () => homeTapped = true,
+          ),
         ),
       );
       await tester.pump();
 
-      expect(find.text('Home'), findsOneWidget);
-      // Administrative scope details stay behind the info action, so these
-      // are now the unambiguous bottom-nav destinations.
-      expect(find.text('Users'), findsOneWidget);
-      expect(find.text('Settings'), findsOneWidget);
-
-      await tester.tap(find.text('Users'));
+      expect(find.text('Home'), findsNothing);
+      expect(find.text('Settings'), findsNothing);
+      // Opened directly (nothing to pop): back goes to the admin home.
+      await tester.tap(find.byIcon(AppIcons.back));
       await tester.pump();
-      expect(usersTapped, isTrue);
+      expect(homeTapped, isTrue);
     },
   );
 
@@ -5312,16 +5182,8 @@ void main() {
       expect(find.byTooltip('Back to maintenance teams'), findsNothing);
       expect(find.byIcon(AppIcons.back), findsOneWidget);
 
-      await tester.tap(find.byIcon(AppIcons.menu));
-      await tester.pumpAndSettle();
-      final teamsTile = find.ancestor(
-        of: find.descendant(
-          of: find.byType(Drawer),
-          matching: find.text('Maintenance Teams'),
-        ),
-        matching: find.byType(ListTile),
-      );
-      expect(tester.widget<ListTile>(teamsTile).selected, isTrue);
+      // A drawer page: no menu and no bottom bar, only the way back.
+      expect(find.byIcon(AppIcons.menu), findsNothing);
 
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
