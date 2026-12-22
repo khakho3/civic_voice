@@ -115,7 +115,49 @@ class _AdminUserDetailsScreenState extends State<AdminUserDetailsScreen>
   bool _reloading = false;
   bool _needsReload = false;
   bool _missingUser = false;
+  bool _sendingLink = false;
   String? _feedback;
+
+  /// Resend link (Franz, Dec 22): staff accounts that are on, never your own,
+  /// and only against the live API (a preview record has nothing to send to).
+  bool _canSendLink(bool ownAccount) =>
+      !ownAccount &&
+      _canReload &&
+      _user.role != AppRole.citizen &&
+      _user.status == AdminUserStatus.active &&
+      _user.phone.startsWith('+');
+
+  Future<void> _sendLink() async {
+    final directory = AdminUserDirectory.instance;
+    if (_sendingLink || _saving || directory.isOwnAccount(_user)) return;
+    final user = _user;
+    final confirmed = await showConfirmDialog(
+      context,
+      title: 'Send a new set-password link?',
+      message:
+          '${user.name} gets a new link by SMS at ${user.phone}. Any earlier '
+          'link stops working.',
+      confirmLabel: 'Send link',
+    );
+    if (!confirmed || !mounted) return;
+    final generation = directory.sessionGeneration;
+    setState(() => _sendingLink = true);
+    String message;
+    try {
+      await directory.sendPasswordLink(user);
+      message =
+          'New link sent to ${user.name}. Any earlier link no longer works.';
+    } catch (error) {
+      message = error is ApiException && error.statusCode == 502
+          ? 'The SMS could not be sent. Try again.'
+          : 'The link could not be sent. Check your connection and try again.';
+    }
+    if (!mounted || !directory.isSessionGenerationCurrent(generation)) return;
+    setState(() => _sendingLink = false);
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(message)));
+  }
 
   bool get _dirty =>
       (_role, _status, _tier, _region, _assembly) != _access(_user);
@@ -378,6 +420,8 @@ class _AdminUserDetailsScreenState extends State<AdminUserDetailsScreen>
         feedback: _feedback,
         onReload: _needsReload ? _reload : null,
         ownAccount: ownAccount,
+        onSendLink: _canSendLink(ownAccount) ? _sendLink : null,
+        sendingLink: _sendingLink,
       ),
       _ => CustomScrollView(
         physics: const AlwaysScrollableScrollPhysics(),
@@ -470,6 +514,8 @@ class _DetailsForm extends StatelessWidget {
     this.feedback,
     this.onReload,
     this.ownAccount = false,
+    this.onSendLink,
+    this.sendingLink = false,
   });
 
   final AdminUserItem user;
@@ -500,6 +546,10 @@ class _DetailsForm extends StatelessWidget {
   final Future<void> Function()? onReload;
   final bool ownAccount;
   final VoidCallback onSave;
+
+  /// Null hides the Set-password link section.
+  final VoidCallback? onSendLink;
+  final bool sendingLink;
 
   @override
   Widget build(BuildContext context) {
@@ -680,6 +730,33 @@ class _DetailsForm extends StatelessWidget {
             ],
           ),
         ),
+        if (onSendLink != null) ...[
+          const SizedBox(height: AppSpacing.lg),
+          _Section(
+            title: 'Set-password link',
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'Sends ${user.name} a new link by SMS to set their '
+                  'password. Any earlier link stops working.',
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                OutlinedButton(
+                  onPressed: sendingLink || saving ? null : onSendLink,
+                  child: BusyLabel(
+                    busy: sendingLink,
+                    busyLabel: 'Sending link',
+                    child: const Text('Resend link'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
         const SizedBox(height: AppSpacing.lg),
         Text(
           'Administrative actions',
