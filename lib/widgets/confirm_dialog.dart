@@ -25,6 +25,9 @@ import 'glass_dialog_backdrop.dart';
 /// While the dialog animates closed, its route ignores pointer and focus
 /// input (Flutter's `ModalRoute` does this during the reverse animation),
 /// so a rapid second tap cannot fire a second decision.
+///
+/// [confirmWord] is for very sensitive actions: a field asks the user to
+/// type it (any case) and the confirm button stays off until they do.
 Future<bool> showConfirmDialog(
   BuildContext context, {
   required String title,
@@ -33,6 +36,7 @@ Future<bool> showConfirmDialog(
   String cancelLabel = 'Cancel',
   bool destructive = false,
   IconData? icon,
+  String? confirmWord,
 }) async {
   final result = await showDialog<bool>(
     context: context,
@@ -44,13 +48,14 @@ Future<bool> showConfirmDialog(
         cancelLabel: cancelLabel,
         destructive: destructive,
         icon: icon,
+        confirmWord: confirmWord,
       ),
     ),
   );
   return result ?? false;
 }
 
-class _ConfirmDialog extends StatelessWidget {
+class _ConfirmDialog extends StatefulWidget {
   const _ConfirmDialog({
     required this.title,
     required this.message,
@@ -58,6 +63,7 @@ class _ConfirmDialog extends StatelessWidget {
     required this.cancelLabel,
     required this.destructive,
     this.icon,
+    this.confirmWord,
   });
 
   final String title;
@@ -66,9 +72,36 @@ class _ConfirmDialog extends StatelessWidget {
   final String cancelLabel;
   final bool destructive;
   final IconData? icon;
+  final String? confirmWord;
+
+  @override
+  State<_ConfirmDialog> createState() => _ConfirmDialogState();
+}
+
+class _ConfirmDialogState extends State<_ConfirmDialog> {
+  final _typed = TextEditingController();
+
+  @override
+  void dispose() {
+    _typed.dispose();
+    super.dispose();
+  }
+
+  bool get _wordMissing {
+    final word = widget.confirmWord;
+    if (word == null) return false;
+    return _typed.text.trim().toUpperCase() != word.toUpperCase();
+  }
 
   @override
   Widget build(BuildContext context) {
+    final title = widget.title;
+    final message = widget.message;
+    final confirmLabel = widget.confirmLabel;
+    final cancelLabel = widget.cancelLabel;
+    final destructive = widget.destructive;
+    final icon = widget.icon;
+    final word = widget.confirmWord;
     final theme = Theme.of(context);
     final semantic = AppSemanticColors.of(context);
     final isDark = theme.brightness == Brightness.dark;
@@ -78,7 +111,26 @@ class _ConfirmDialog extends StatelessWidget {
           ? null
           : _ConfirmIcon(icon: icon!, destructive: destructive),
       title: Text(title),
-      content: Text(message),
+      content: word == null
+          ? Text(message)
+          : Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(message),
+                const SizedBox(height: AppSpacing.md),
+                TextField(
+                  controller: _typed,
+                  autocorrect: false,
+                  enableSuggestions: false,
+                  textCapitalization: TextCapitalization.characters,
+                  decoration: InputDecoration(
+                    labelText: 'Type $word to confirm',
+                  ),
+                  onChanged: (_) => setState(() {}),
+                ),
+              ],
+            ),
       actionsAlignment: MainAxisAlignment.end,
       actionsOverflowAlignment: OverflowBarAlignment.end,
       actionsOverflowButtonSpacing: AppSpacing.sm,
@@ -101,10 +153,12 @@ class _ConfirmDialog extends StatelessWidget {
                   foregroundColor: semantic.onError,
                 )
               : null,
-          onPressed: () {
-            AppHaptics.activate();
-            Navigator.of(context).pop(true);
-          },
+          onPressed: _wordMissing
+              ? null
+              : () {
+                  AppHaptics.activate();
+                  Navigator.of(context).pop(true);
+                },
           child: Text(confirmLabel),
         ),
       ],

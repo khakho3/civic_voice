@@ -1837,6 +1837,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Delete this account permanently?'), findsOneWidget);
+    await tester.enterText(find.byType(TextField).last, 'DELETE');
+    await tester.pump();
     await tester.tap(find.text('Delete Account'));
     await tester.pumpAndSettle();
 

@@ -264,6 +264,7 @@ class _AdminUserManagementScreenState extends State<AdminUserManagementScreen> {
           'this account will also be permanently deleted.',
       confirmLabel: 'Delete Account',
       destructive: true,
+      confirmWord: 'DELETE',
     );
     if (!confirmed || !mounted) return;
     try {

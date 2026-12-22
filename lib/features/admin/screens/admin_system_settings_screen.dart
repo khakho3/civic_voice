@@ -326,6 +326,7 @@ class _AdminSystemSettingsScreenState extends State<AdminSystemSettingsScreen> {
       message: message,
       confirmLabel: confirmLabel,
       destructive: true,
+      confirmWord: turningOn ? 'MAINTENANCE' : null,
     );
     if (!confirmed ||
         !mounted ||
