@@ -53,6 +53,8 @@ void main() {
 
     await tester.pump(const Duration(seconds: 1));
     await tester.pump();
+    // Opening animation over the home, then it goes.
+    await tester.pump(const Duration(milliseconds: 600));
     expect(splash(), findsNothing);
     expect(find.byType(CitizenDashboardScreen), findsOneWidget);
     expect(releases, 1);

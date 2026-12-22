@@ -1,5 +1,6 @@
 import 'services/startup_connection.dart';
 import 'services/maintenance_status_service.dart';
+import 'widgets/launch_reveal.dart';
 import 'widgets/startup_unreachable_view.dart';
 import 'widgets/offline_session_banner.dart';
 import 'widgets/maintenance_gate.dart';
@@ -708,6 +709,9 @@ class _CivicVoiceAppState extends State<CivicVoiceApp>
   DateTime? _backgroundedAt;
   bool _biometricLockShowing = false;
   late bool _sessionRestoreComplete;
+
+  /// Plays the opening animation once, on a real cold start only.
+  late final bool _playLaunchReveal = widget._releaseLaunchFrame != null;
   VoidCallback? _releaseLaunchFrame;
   Timer? _launchFrameTimer;
   Timer? _startupBudgetTimer;
@@ -1036,22 +1040,25 @@ class _CivicVoiceAppState extends State<CivicVoiceApp>
             themeMode: themeMode,
             themeAnimationDuration: AppMotionDuration.emphasized,
             themeAnimationCurve: AppMotionCurve.emphasized,
-            builder: (context, child) => MaintenanceGate(
-              isSuperAdmin: () => MockAuthService().isSuperAdmin,
-              roleChanges: MockAuthService().changes,
-              onAdminSignIn: _maintenanceAdminSignIn,
-              onOpenSettings: () => _navigatorKey.currentState?.pushNamed(
-                AppRoutes.adminSystemSettings,
-              ),
-              child: AppUpdateGate(
-                installedVersion: ApiClient.appVersion,
-                storeUrl: _appStoreUrl,
-                child: AnnouncementBanner(
-                  child: OfflineSessionBanner(
-                    isSignedIn: () =>
-                        MockAuthService().getCurrentRole() != null,
-                    onRetry: _retryConnection,
-                    child: child ?? const SizedBox.shrink(),
+            builder: (context, child) => LaunchReveal(
+              enabled: _playLaunchReveal,
+              child: MaintenanceGate(
+                isSuperAdmin: () => MockAuthService().isSuperAdmin,
+                roleChanges: MockAuthService().changes,
+                onAdminSignIn: _maintenanceAdminSignIn,
+                onOpenSettings: () => _navigatorKey.currentState?.pushNamed(
+                  AppRoutes.adminSystemSettings,
+                ),
+                child: AppUpdateGate(
+                  installedVersion: ApiClient.appVersion,
+                  storeUrl: _appStoreUrl,
+                  child: AnnouncementBanner(
+                    child: OfflineSessionBanner(
+                      isSignedIn: () =>
+                          MockAuthService().getCurrentRole() != null,
+                      onRetry: _retryConnection,
+                      child: child ?? const SizedBox.shrink(),
+                    ),
                   ),
                 ),
               ),
