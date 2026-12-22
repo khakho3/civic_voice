@@ -224,138 +224,140 @@ class CivicBottomNav extends StatelessWidget {
     final semantic = AppSemanticColors.of(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final compact = constraints.maxWidth < 360;
-        final fabSize = compact ? 56.0 : 64.0;
-        final barHeight = (compact ? 74.0 : 80.0) + bottomInset;
+    return StillBottomNav(
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final compact = constraints.maxWidth < 360;
+          final fabSize = compact ? 56.0 : 64.0;
+          final barHeight = (compact ? 74.0 : 80.0) + bottomInset;
 
-        return SizedBox(
-          width: double.infinity,
-          child: SizedBox(
-            height: barHeight + 8,
-            child: Stack(
-              clipBehavior: Clip.none,
-              alignment: Alignment.topCenter,
-              children: [
-                Positioned(
-                  left: 0,
-                  right: 0,
-                  bottom: 0,
-                  child: GlassBar(
-                    borderRadius: AppComponentRadius.bottomSheet,
-                    border: Border.all(
-                      color: Theme.of(
-                        context,
-                      ).colorScheme.outlineVariant.withValues(alpha: 0.36),
-                    ),
-                    child: Container(
-                      height: barHeight,
-                      padding: EdgeInsets.fromLTRB(
-                        AppSpacing.sm,
-                        AppSpacing.sm,
-                        AppSpacing.sm,
-                        AppSpacing.sm + bottomInset,
+          return SizedBox(
+            width: double.infinity,
+            child: SizedBox(
+              height: barHeight + 8,
+              child: Stack(
+                clipBehavior: Clip.none,
+                alignment: Alignment.topCenter,
+                children: [
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    child: GlassBar(
+                      borderRadius: AppComponentRadius.bottomSheet,
+                      border: Border.all(
+                        color: Theme.of(
+                          context,
+                        ).colorScheme.outlineVariant.withValues(alpha: 0.36),
                       ),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: _BottomNavItem(
-                              icon: AppIcons.home,
-                              label: 'Home',
-                              selected: selectedIndex == 0,
-                              compact: compact,
-                              onTap: () => onDestinationSelected(0),
-                            ),
-                          ),
-                          Expanded(
-                            child: _BottomNavItem(
-                              icon: AppIcons.report,
-                              label: 'Reports',
-                              selected: selectedIndex == 1,
-                              compact: compact,
-                              onTap: () => onDestinationSelected(1),
-                            ),
-                          ),
-                          const Expanded(child: SizedBox.shrink()),
-                          Expanded(
-                            child: AnimatedBuilder(
-                              animation: Listenable.merge([
-                                ReportCrudService.instance.reports,
-                                NotificationDirectory.instance.readIds,
-                              ]),
-                              builder: (context, _) => _BottomNavItem(
-                                icon: AppIcons.notifications,
-                                label: 'Alerts',
-                                selected: selectedIndex == 3,
+                      child: Container(
+                        height: barHeight,
+                        padding: EdgeInsets.fromLTRB(
+                          AppSpacing.sm,
+                          AppSpacing.sm,
+                          AppSpacing.sm,
+                          AppSpacing.sm + bottomInset,
+                        ),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: _BottomNavItem(
+                                icon: AppIcons.home,
+                                label: 'Home',
+                                selected: selectedIndex == 0,
                                 compact: compact,
-                                showDot: NotificationDirectory.instance
-                                    .hasUnread(
-                                      NotificationDirectory.instance
-                                          .forCitizen(),
-                                    ),
-                                onTap: () => onDestinationSelected(3),
+                                onTap: () => onDestinationSelected(0),
                               ),
                             ),
-                          ),
-                          Expanded(
-                            child: _BottomNavItem(
-                              icon: AppIcons.profile,
-                              label: 'Profile',
-                              selected: selectedIndex == 4,
-                              compact: compact,
-                              onTap: () => onDestinationSelected(4),
+                            Expanded(
+                              child: _BottomNavItem(
+                                icon: AppIcons.report,
+                                label: 'Reports',
+                                selected: selectedIndex == 1,
+                                compact: compact,
+                                onTap: () => onDestinationSelected(1),
+                              ),
                             ),
-                          ),
-                        ],
+                            const Expanded(child: SizedBox.shrink()),
+                            Expanded(
+                              child: AnimatedBuilder(
+                                animation: Listenable.merge([
+                                  ReportCrudService.instance.reports,
+                                  NotificationDirectory.instance.readIds,
+                                ]),
+                                builder: (context, _) => _BottomNavItem(
+                                  icon: AppIcons.notifications,
+                                  label: 'Alerts',
+                                  selected: selectedIndex == 3,
+                                  compact: compact,
+                                  showDot: NotificationDirectory.instance
+                                      .hasUnread(
+                                        NotificationDirectory.instance
+                                            .forCitizen(),
+                                      ),
+                                  onTap: () => onDestinationSelected(3),
+                                ),
+                              ),
+                            ),
+                            Expanded(
+                              child: _BottomNavItem(
+                                icon: AppIcons.profile,
+                                label: 'Profile',
+                                selected: selectedIndex == 4,
+                                compact: compact,
+                                onTap: () => onDestinationSelected(4),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
-                ),
-                Positioned(
-                  top: 0,
-                  child: Tooltip(
-                    message: 'Create report',
-                    // Gold fill with dark brand ink (11.47:1) — white on
-                    // gold is 1.47:1. Dark mode keeps the shadow matte and
-                    // adds the control border so the disc separates from
-                    // charcoal (web AppShell.css parity).
-                    child: Material(
-                      color: semantic.actionFill,
-                      elevation: AppElevation.level3,
-                      shadowColor: isDark
-                          ? AppColorsDark.canvas
-                          : AppColors.primary.withValues(alpha: 0.28),
-                      shape: CircleBorder(
-                        side: isDark
-                            ? BorderSide(color: semantic.controlBorder)
-                            : BorderSide.none,
-                      ),
-                      child: InkWell(
-                        customBorder: const CircleBorder(),
-                        onTap: () {
-                          AppHaptics.activate();
-                          onDestinationSelected(2);
-                        },
-                        child: SizedBox.square(
-                          dimension: fabSize,
-                          child: Icon(
-                            AppIcons.add,
-                            color: semantic.onAction,
-                            size: compact
-                                ? AppIconSize.standard
-                                : AppIconSize.lg,
+                  Positioned(
+                    top: 0,
+                    child: Tooltip(
+                      message: 'Create report',
+                      // Gold fill with dark brand ink (11.47:1) — white on
+                      // gold is 1.47:1. Dark mode keeps the shadow matte and
+                      // adds the control border so the disc separates from
+                      // charcoal (web AppShell.css parity).
+                      child: Material(
+                        color: semantic.actionFill,
+                        elevation: AppElevation.level3,
+                        shadowColor: isDark
+                            ? AppColorsDark.canvas
+                            : AppColors.primary.withValues(alpha: 0.28),
+                        shape: CircleBorder(
+                          side: isDark
+                              ? BorderSide(color: semantic.controlBorder)
+                              : BorderSide.none,
+                        ),
+                        child: InkWell(
+                          customBorder: const CircleBorder(),
+                          onTap: () {
+                            AppHaptics.activate();
+                            onDestinationSelected(2);
+                          },
+                          child: SizedBox.square(
+                            dimension: fabSize,
+                            child: Icon(
+                              AppIcons.add,
+                              color: semantic.onAction,
+                              size: compact
+                                  ? AppIconSize.standard
+                                  : AppIconSize.lg,
+                            ),
                           ),
                         ),
                       ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
-        );
-      },
+          );
+        },
+      ),
     );
   }
 }
@@ -390,25 +392,26 @@ class _BottomNavItem extends StatelessWidget {
 
     return Tooltip(
       message: label,
-      child: NavSelectedPill(
-        selected: selected,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(999),
-          onTap: () {
-            AppHaptics.activate();
-            onTap();
-          },
-          // Tab labels stop growing at 1.3x text: past that, icon and label
-          // no longer fit the fixed-height bar (at 1.5x the label overflowed).
-          // The tooltip still gives the full label at any size.
-          child: SizedBox(
-            height: compact ? 52 : 56,
-            child: MediaQuery.withClampedTextScaling(
-              maxScaleFactor: 1.3,
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  UnreadDotBadge(
+      child: InkWell(
+        borderRadius: BorderRadius.circular(999),
+        onTap: () {
+          AppHaptics.activate();
+          onTap();
+        },
+        // Tab labels stop growing at 1.3x text: past that, icon and label
+        // no longer fit the fixed-height bar (at 1.5x the label overflowed).
+        // The tooltip still gives the full label at any size.
+        child: SizedBox(
+          height: compact ? 52 : 56,
+          child: MediaQuery.withClampedTextScaling(
+            maxScaleFactor: 1.3,
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                NavPillIcon(
+                  id: label,
+                  selected: selected,
+                  child: UnreadDotBadge(
                     show: showDot,
                     child: Icon(
                       icon,
@@ -416,21 +419,21 @@ class _BottomNavItem extends StatelessWidget {
                       size: compact ? AppIconSize.md : AppIconSize.standard,
                     ),
                   ),
-                  SizedBox(height: compact ? 2 : AppSpacing.xs),
-                  Text(
-                    label,
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      color: color,
-                      fontSize: compact ? 10 : null,
-                      fontWeight: selected
-                          ? AppFontWeight.semiBold
-                          : AppFontWeight.medium,
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+                ),
+                SizedBox(height: compact ? 2 : AppSpacing.xs),
+                Text(
+                  label,
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: color,
+                    fontSize: compact ? 10 : null,
+                    fontWeight: selected
+                        ? AppFontWeight.semiBold
+                        : AppFontWeight.medium,
                   ),
-                ],
-              ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ],
             ),
           ),
         ),

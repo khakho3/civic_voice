@@ -336,33 +336,35 @@ class _BottomNav extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final semantic = Theme.of(context).extension<AppSemanticColors>()!;
-    return GlassBar(
-      border: Border(top: BorderSide(color: semantic.glassBorder)),
-      child: SafeArea(
-        top: false,
-        child: SizedBox(
-          height: MunicipalScaffold.bottomNavHeight(context),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
-            child: Row(
-              children: [
-                for (final tab in MunicipalTab.values) ...[
-                  Expanded(
-                    child: _NavItem(
-                      tab: tab,
-                      isSelected: tab == selected,
-                      onTap: onSelected == null
-                          ? null
-                          : () {
-                              AppHaptics.activate();
-                              onSelected!(tab);
-                            },
+    return StillBottomNav(
+      child: GlassBar(
+        border: Border(top: BorderSide(color: semantic.glassBorder)),
+        child: SafeArea(
+          top: false,
+          child: SizedBox(
+            height: MunicipalScaffold.bottomNavHeight(context),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
+              child: Row(
+                children: [
+                  for (final tab in MunicipalTab.values) ...[
+                    Expanded(
+                      child: _NavItem(
+                        tab: tab,
+                        isSelected: tab == selected,
+                        onTap: onSelected == null
+                            ? null
+                            : () {
+                                AppHaptics.activate();
+                                onSelected!(tab);
+                              },
+                      ),
                     ),
-                  ),
-                  if (tab != MunicipalTab.values.last)
-                    const SizedBox(width: AppSpacing.sm),
+                    if (tab != MunicipalTab.values.last)
+                      const SizedBox(width: AppSpacing.sm),
+                  ],
                 ],
-              ],
+              ),
             ),
           ),
         ),
@@ -371,8 +373,8 @@ class _BottomNav extends StatelessWidget {
   }
 }
 
-/// Active state is a color/weight change plus the shared [NavSelectedPill]
-/// fade, matching Citizen's `CivicBottomNav` and the web nav bars (web #20).
+/// Active state is a color/weight change plus the shared [NavPillIcon]
+/// grow-out pill, matching Citizen's `CivicBottomNav` and the web nav bars (web #20).
 class _NavItem extends StatelessWidget {
   const _NavItem({required this.tab, required this.isSelected, this.onTap});
 
@@ -388,49 +390,53 @@ class _NavItem extends StatelessWidget {
         ? AppSemanticColors.of(context).actionText
         : (isDark ? AppColorsDark.secondaryText : AppColorsLight.secondaryText);
 
-    return NavSelectedPill(
-      selected: isSelected,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(999),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              if (tab == MunicipalTab.inbox)
-                AnimatedBuilder(
-                  animation: Listenable.merge([
-                    MunicipalReportDirectory.instance.reports,
-                    NotificationDirectory.instance.readIds,
-                  ]),
-                  builder: (context, _) => UnreadDotBadge(
-                    show: NotificationDirectory.instance.hasUnread(
-                      NotificationDirectory.instance.forMunicipal(),
-                    ),
-                    child: Icon(
+    return InkWell(
+      borderRadius: BorderRadius.circular(999),
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            NavPillIcon(
+              id: tab,
+              selected: isSelected,
+              child: tab == MunicipalTab.inbox
+                  ? AnimatedBuilder(
+                      animation: Listenable.merge([
+                        MunicipalReportDirectory.instance.reports,
+                        NotificationDirectory.instance.readIds,
+                      ]),
+                      builder: (context, _) => UnreadDotBadge(
+                        show: NotificationDirectory.instance.hasUnread(
+                          NotificationDirectory.instance.forMunicipal(),
+                        ),
+                        child: Icon(
+                          tab.icon,
+                          size: AppIconSize.standard,
+                          color: foreground,
+                        ),
+                      ),
+                    )
+                  : Icon(
                       tab.icon,
-                      size: AppIconSize.md,
+                      size: AppIconSize.standard,
                       color: foreground,
                     ),
-                  ),
-                )
-              else
-                Icon(tab.icon, size: AppIconSize.md, color: foreground),
-              const SizedBox(height: AppSpacing.xs),
-              Text(
-                tab.label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: textTheme.labelMedium?.copyWith(
-                  color: foreground,
-                  fontWeight: isSelected
-                      ? AppFontWeight.semiBold
-                      : AppFontWeight.medium,
-                ),
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            Text(
+              tab.label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: textTheme.labelMedium?.copyWith(
+                color: foreground,
+                fontWeight: isSelected
+                    ? AppFontWeight.semiBold
+                    : AppFontWeight.medium,
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
