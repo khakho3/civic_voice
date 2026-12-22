@@ -204,6 +204,10 @@ class _CitizenReportsScreenState extends State<CitizenReportsScreen> {
                                       ? setState(() => _selectedId = item.id)
                                       : Navigator.of(context).push(
                                           MaterialPageRoute<void>(
+                                            settings: const RouteSettings(
+                                              name: ReportTrackingScreen
+                                                  .routeName,
+                                            ),
                                             builder: (_) =>
                                                 ReportTrackingScreen(
                                                   reportId: item.id,
@@ -355,6 +359,7 @@ class _ReportHistoryCard extends StatelessWidget {
     }
     Navigator.of(context).push(
       MaterialPageRoute<void>(
+        settings: const RouteSettings(name: ReportTrackingScreen.routeName),
         builder: (_) => ReportTrackingScreen(reportId: report.id),
       ),
     );
@@ -662,10 +667,12 @@ class _ReportsEmptyState extends StatelessWidget {
           const SizedBox(height: AppSpacing.lg),
           SizedBox(
             width: double.infinity,
-            child: PressScale(child: FilledButton(
-              onPressed: onCreateReport,
-              child: const Text('Create Report'),
-            )),
+            child: PressScale(
+              child: FilledButton(
+                onPressed: onCreateReport,
+                child: const Text('Create Report'),
+              ),
+            ),
           ),
         ],
       ),

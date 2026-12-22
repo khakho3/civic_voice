@@ -30,11 +30,9 @@ class CitizenAlertsScreen extends StatelessWidget {
     );
   }
 
+  /// Opens Create on top of this screen, so its Back returns here.
   void _openCreateReport(BuildContext context) {
-    Navigator.of(context).pushAndRemoveUntil(
-      citizenCreateReportTabRoute(context),
-      (route) => route.isFirst,
-    );
+    Navigator.of(context).push(citizenCreateReportTabRoute(context));
   }
 
   void _openProfile(BuildContext context) {
@@ -108,6 +106,7 @@ class _CitizenAlertsBodyState extends State<_CitizenAlertsBody> {
   void _pushTracking(String reportId) {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
+        settings: const RouteSettings(name: ReportTrackingScreen.routeName),
         builder: (_) => ReportTrackingScreen(reportId: reportId),
       ),
     );
