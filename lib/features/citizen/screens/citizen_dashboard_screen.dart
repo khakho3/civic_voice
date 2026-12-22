@@ -542,6 +542,43 @@ class _DashboardBody extends StatelessWidget {
   }
 }
 
+/// Phone order: hero, standing, the rest. Wide: hero and the rest on the
+/// left (2), standing on the right (1).
+List<Widget> _homeSections({
+  required bool wide,
+  required List<Widget> hero,
+  required List<Widget> side,
+  required List<Widget> rest,
+}) {
+  if (!wide) return [...hero, ...side, ...rest];
+  return [
+    Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          flex: 2,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [...hero, ...rest],
+          ),
+        ),
+        const SizedBox(width: AppSpacing.xl),
+        Expanded(
+          child: Column(
+            key: const ValueKey('citizen-home-side-column'),
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: side,
+          ),
+        ),
+      ],
+    ),
+  ];
+}
+
+/// Width of the Home content area at which the side column appears.
+@visibleForTesting
+const double citizenHomeSplitWidth = 880;
+
 class _DashboardContent extends StatelessWidget {
   const _DashboardContent({
     required this.reports,
@@ -571,6 +608,51 @@ class _DashboardContent extends StatelessWidget {
       builder: (context, constraints) {
         final compact = constraints.maxWidth < 360;
         final horizontalPadding = compact ? AppSpacing.sm : AppSpacing.md;
+        // Desktop: standing (or the guest notice) moves into a side column
+        // next to the greeting, 2:1, as in the Figma Citizen Home desktop
+        // frame and web. Measured on this screen's own width, so it starts
+        // at the same 880px content width as the other Flutter split screens.
+        final wide = constraints.maxWidth >= citizenHomeSplitWidth;
+
+        final hero = <Widget>[
+          _ReportHeroCard(
+            actionsDisabled: actionsDisabled,
+            onReportNow: () => Navigator.of(
+              context,
+            ).push(citizenCreateReportTabRoute(context)),
+            onViewReports: onViewReports,
+          ),
+          const SizedBox(height: AppSpacing.xl),
+          if (actionsDisabled) ...[
+            const _InlineStateBanner(
+              icon: AppIcons.warning,
+              title: 'Actions disabled',
+              message:
+                  'Reporting is temporarily unavailable during maintenance.',
+            ),
+            const SizedBox(height: AppSpacing.xl),
+          ],
+        ];
+        const side = <Widget>[
+          _CitizenStandingSummary(),
+          _GuestDashboardNotice(),
+        ];
+        final rest = <Widget>[
+          if (nearbySecondingReport != null) ...[
+            NearbySecondingCard(
+              report: nearbySecondingReport!,
+              busy: secondingBusy,
+              onConfirm: onConfirmNearby,
+              onNotSure: onDismissNearby,
+            ),
+            const SizedBox(height: AppSpacing.xl),
+          ],
+          const _QuickActionGrid(),
+          const SizedBox(height: AppSpacing.xl),
+          _AnalyticsRow(reports: reports),
+          const SizedBox(height: AppSpacing.xl),
+          _RecentReportsSection(reports: reports, onViewReports: onViewReports),
+        ];
 
         return ListView(
           padding: EdgeInsets.fromLTRB(
@@ -594,42 +676,7 @@ class _DashboardContent extends StatelessWidget {
               ),
             ),
             const SizedBox(height: AppSpacing.xl),
-            _ReportHeroCard(
-              actionsDisabled: actionsDisabled,
-              onReportNow: () => Navigator.of(
-                context,
-              ).push(citizenCreateReportTabRoute(context)),
-              onViewReports: onViewReports,
-            ),
-            const SizedBox(height: AppSpacing.xl),
-            if (actionsDisabled) ...[
-              const _InlineStateBanner(
-                icon: AppIcons.warning,
-                title: 'Actions disabled',
-                message:
-                    'Reporting is temporarily unavailable during maintenance.',
-              ),
-              const SizedBox(height: AppSpacing.xl),
-            ],
-            const _CitizenStandingSummary(),
-            const _GuestDashboardNotice(),
-            if (nearbySecondingReport != null) ...[
-              NearbySecondingCard(
-                report: nearbySecondingReport!,
-                busy: secondingBusy,
-                onConfirm: onConfirmNearby,
-                onNotSure: onDismissNearby,
-              ),
-              const SizedBox(height: AppSpacing.xl),
-            ],
-            const _QuickActionGrid(),
-            const SizedBox(height: AppSpacing.xl),
-            _AnalyticsRow(reports: reports),
-            const SizedBox(height: AppSpacing.xl),
-            _RecentReportsSection(
-              reports: reports,
-              onViewReports: onViewReports,
-            ),
+            ..._homeSections(wide: wide, hero: hero, side: side, rest: rest),
           ],
         );
       },
@@ -737,28 +784,34 @@ class _DashboardEmptyContent extends StatelessWidget {
               ),
             ),
             const SizedBox(height: AppSpacing.xl),
-            _ReportHeroCard(
-              actionsDisabled: false,
-              onReportNow: onCreateReport,
-              onViewReports: null,
+            ..._homeSections(
+              wide: constraints.maxWidth >= citizenHomeSplitWidth,
+              hero: [
+                _ReportHeroCard(
+                  actionsDisabled: false,
+                  onReportNow: onCreateReport,
+                  onViewReports: null,
+                ),
+                const SizedBox(height: AppSpacing.xl),
+              ],
+              side: const [_CitizenStandingSummary(), _GuestDashboardNotice()],
+              rest: [
+                if (nearbySecondingReport != null) ...[
+                  NearbySecondingCard(
+                    report: nearbySecondingReport!,
+                    busy: secondingBusy,
+                    onConfirm: onConfirmNearby,
+                    onNotSure: onDismissNearby,
+                  ),
+                  const SizedBox(height: AppSpacing.xl),
+                ],
+                const _QuickActionGrid(),
+                const SizedBox(height: AppSpacing.xl),
+                const _EmptyAnalyticsRow(),
+                const SizedBox(height: AppSpacing.xl),
+                _EmptyRecentReportsCard(onCreateReport: onCreateReport),
+              ],
             ),
-            const SizedBox(height: AppSpacing.xl),
-            const _CitizenStandingSummary(),
-            const _GuestDashboardNotice(),
-            if (nearbySecondingReport != null) ...[
-              NearbySecondingCard(
-                report: nearbySecondingReport!,
-                busy: secondingBusy,
-                onConfirm: onConfirmNearby,
-                onNotSure: onDismissNearby,
-              ),
-              const SizedBox(height: AppSpacing.xl),
-            ],
-            const _QuickActionGrid(),
-            const SizedBox(height: AppSpacing.xl),
-            const _EmptyAnalyticsRow(),
-            const SizedBox(height: AppSpacing.xl),
-            _EmptyRecentReportsCard(onCreateReport: onCreateReport),
           ],
         );
       },
