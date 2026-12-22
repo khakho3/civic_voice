@@ -410,6 +410,26 @@ class _ReferencePermissionResult extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Export doesn't exist yet for anyone (Franz, Dec 22), same as web.
+    if (permission == PermissionType.exportReports) {
+      final text = compact
+          ? 'Not available yet'
+          : '${tier.label}: Not available yet';
+      return Semantics(
+        container: true,
+        label:
+            'Reference permission: ${permission.label} is not available yet.',
+        child: ExcludeSemantics(
+          child: Text(
+            text,
+            textAlign: compact ? TextAlign.center : TextAlign.start,
+            style: Theme.of(context).textTheme.labelMedium?.copyWith(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ),
+      );
+    }
     final label =
         'Reference permission: ${tier.label} '
         '${allowed ? 'allows' : 'does not include'} ${permission.label}.';
