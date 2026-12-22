@@ -102,7 +102,7 @@ void main() {
         ),
       );
       await tester.pump();
-      expect(find.text('2 / 3 photos'), findsOneWidget);
+      expect(find.text('2 of 3 added.'), findsOneWidget);
     });
   });
 

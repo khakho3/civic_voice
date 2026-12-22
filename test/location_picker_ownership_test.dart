@@ -416,7 +416,7 @@ void main() {
       await controller.initialize();
       expect((await controller.confirmSelection())!.latitude, 5.6);
       expect(controller.selectedLocation!.assembly, isNull);
-      expect(controller.statusMessage, contains('Address unavailable'));
+      expect(controller.statusMessage, contains('could not be found'));
     },
   );
   testWidgets('late GPS after disposal cannot notify or set a pin', (

@@ -239,13 +239,17 @@ void main() {
         longitude: -0.2,
         region: Region.greaterAccra,
         assembly: 'Accra',
+        photoPaths: ['one.jpg', 'two.jpg'],
       ),
     );
 
     await tester.pumpWidget(
-      MaterialApp(theme: AppTheme.light, home: const CreateReportScreen()),
+      MaterialApp(
+        theme: AppTheme.light,
+        home: const CreateReportScreen(resumeAt: ReportDraftStep.details),
+      ),
     );
-    await tester.pump();
+    await tester.pumpAndSettle();
 
     final values = tester
         .widgetList<TextField>(find.byType(TextField))
@@ -253,7 +257,11 @@ void main() {
         .toList();
     expect(values, contains('Broken traffic light'));
     expect(values, contains('The junction is unsafe at night.'));
-    expect(find.text('Independence Avenue, Accra'), findsWidgets);
+    await tester.ensureVisible(find.text('Back'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Back'));
+    await tester.pumpAndSettle();
+    expect(find.text('Independence Avenue, Accra'), findsOneWidget);
   });
 
   testWidgets(
@@ -312,10 +320,21 @@ void main() {
   testWidgets(
     'completed report disposal does not resurrect the cleared draft',
     (tester) async {
-      await tester.pumpWidget(
-        MaterialApp(theme: AppTheme.light, home: const CreateReportScreen()),
+      await AppCacheService.instance.saveReportDraft(
+        ReportDraft.empty.copyWith(
+          location: 'Pin',
+          latitude: 5.8,
+          longitude: -0.1,
+          photoPaths: ['one.jpg', 'two.jpg'],
+        ),
       );
-      await tester.pump();
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: const CreateReportScreen(resumeAt: ReportDraftStep.details),
+        ),
+      );
+      await tester.pumpAndSettle();
 
       final fields = find.byType(TextField);
       await tester.enterText(fields.at(0), 'Already submitted title');
@@ -323,7 +342,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 400));
       expect(AppCacheService.instance.reportDraft?.title, isNotEmpty);
 
-      await AppCacheService.instance.clearReportDraft();
+      await tester.runAsync(AppCacheService.instance.clearReportDraft);
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump();
 
@@ -334,12 +353,8 @@ void main() {
       );
       await tester.pump();
 
-      final restoredValues = tester
-          .widgetList<TextField>(find.byType(TextField))
-          .map((field) => field.controller?.text)
-          .toList();
-      expect(restoredValues, isNot(contains('Already submitted title')));
-      expect(restoredValues, isNot(contains('Already submitted description')));
+      expect(find.text('0 of 5 added. 2 more needed.'), findsOneWidget);
+      expect(find.text('Discard draft'), findsNothing);
     },
   );
 }

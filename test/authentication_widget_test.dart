@@ -20,6 +20,8 @@ import 'package:civic_voice/features/authentication/widgets/auth_presentation.da
 import 'package:civic_voice/features/citizen/models/report_draft.dart';
 import 'package:civic_voice/features/citizen/screens/citizen_dashboard_screen.dart';
 import 'package:civic_voice/features/citizen/screens/create_report_screen.dart';
+import 'package:civic_voice/features/citizen/screens/location_picker_screen.dart';
+import 'package:civic_voice/features/citizen/widgets/report_details_step.dart';
 import 'package:civic_voice/features/citizen/screens/photo_upload_screen.dart';
 import 'package:civic_voice/features/citizen/screens/review_report_screen.dart';
 import 'package:civic_voice/main.dart';
@@ -218,12 +220,18 @@ void main() {
           await tester.binding.handlePopRoute();
           await tester.pumpAndSettle();
         }
+        if (photoCount == 2) {
+          expect(find.byType(ReportDetailsStep), findsOneWidget);
+          expect(cache.activeReportStep, ReportDraftStep.details);
+          await tester.binding.handlePopRoute();
+          await tester.pumpAndSettle();
+          expect(find.byType(LocationPickerScreen), findsOneWidget);
+          expect(cache.activeReportStep, ReportDraftStep.place);
+          await tester.binding.handlePopRoute();
+          await tester.pumpAndSettle();
+        }
         expect(find.byType(PhotoUploadScreen), findsOneWidget);
         expect(cache.activeReportStep, ReportDraftStep.photos);
-        await tester.binding.handlePopRoute();
-        await tester.pumpAndSettle();
-        expect(find.byType(CreateReportScreen), findsOneWidget);
-        expect(cache.activeReportStep, ReportDraftStep.details);
         await tester.binding.handlePopRoute();
         await tester.pumpAndSettle();
         expect(find.byType(CitizenDashboardScreen), findsOneWidget);

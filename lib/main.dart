@@ -65,11 +65,8 @@ import 'features/citizen/screens/citizen_dashboard_screen.dart';
 import 'features/citizen/screens/citizen_profile_screen.dart';
 import 'features/citizen/screens/citizen_reports_screen.dart';
 import 'features/citizen/screens/create_report_screen.dart';
-import 'features/citizen/screens/location_picker_screen.dart';
-import 'features/citizen/screens/photo_upload_screen.dart';
 import 'features/citizen/screens/report_submitted_screen.dart';
 import 'features/citizen/screens/report_tracking_screen.dart';
-import 'features/citizen/screens/review_report_screen.dart';
 import 'features/citizen/services/profile_crud_service.dart';
 import 'features/citizen/services/notification_permission_service.dart';
 import 'features/ministry/models/municipal_performance_data.dart';
@@ -216,12 +213,11 @@ class _CitizenDraftRouteObserver extends NavigatorObserver {
         MockAuthService().getCurrentRole() != AppRole.citizen) {
       return;
     }
-    final step = switch (name) {
-      AppRoutes.citizenCreateReport => ReportDraftStep.details,
-      AppRoutes.citizenPhotoUpload => ReportDraftStep.photos,
-      AppRoutes.citizenReviewReport => ReportDraftStep.review,
-      _ => null,
-    };
+    // Create Report is one page and saves its own step.
+    if (name == AppRoutes.citizenCreateReport) return;
+    final step = name == AppRoutes.citizenReviewReport
+        ? ReportDraftStep.review
+        : null;
     // The initial dashboard is built before the saved step is opened. Later
     // navigation to the dashboard or another screen ends the active flow.
     if (step == null && previousTopRoute == null) return;
@@ -617,8 +613,6 @@ abstract final class AppRoutes {
   static const citizenProfile = '/citizen/profile';
   static const citizenReports = '/citizen/reports';
   static const citizenCreateReport = '/citizen/create-report';
-  static const citizenLocationPicker = '/citizen/location-picker';
-  static const citizenPhotoUpload = '/citizen/photo-upload';
   static const citizenReportSubmitted = '/citizen/report-submitted';
   static const citizenReportTracking = '/citizen/report-tracking';
   static const citizenReviewReport = '/citizen/review-report';
@@ -1163,10 +1157,6 @@ class _CivicVoiceAppState extends State<CivicVoiceApp>
               ),
               AppRoutes.citizenReports: (_) => const CitizenReportsScreen(),
               AppRoutes.citizenCreateReport: (_) => const CreateReportScreen(),
-              AppRoutes.citizenLocationPicker: (_) =>
-                  const LocationPickerScreen(),
-              AppRoutes.citizenPhotoUpload: (_) => const PhotoUploadScreen(),
-              AppRoutes.citizenReviewReport: (_) => const ReviewReportScreen(),
               AppRoutes.citizenReportSubmitted: (_) =>
                   const ReportSubmittedScreen(),
               AppRoutes.citizenReportTracking: (context) =>

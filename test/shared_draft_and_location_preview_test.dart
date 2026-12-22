@@ -108,14 +108,18 @@ void main() {
             ),
           );
           await tester.pumpAndSettle();
-          final selected = find.byKey(
-            ValueKey(review ? 'review-draft-photo-1' : 'photo-two.jpg-gallery'),
-          );
+          final selected = review
+              ? find.text('3 photos')
+              : find.byKey(const ValueKey('photo-two.jpg-gallery'));
           await tester.ensureVisible(selected);
           await tester.tap(selected);
           await tester.pumpAndSettle();
           expect(find.byType(EvidenceImageViewer), findsOneWidget);
-          expect(find.text('2 / 3'), findsOneWidget);
+          expect(find.text(review ? '1 / 3' : '2 / 3'), findsOneWidget);
+          if (review) {
+            await tester.drag(find.byType(PageView), const Offset(-500, 0));
+            await tester.pumpAndSettle();
+          }
           await tester.drag(find.byType(PageView), const Offset(-500, 0));
           await tester.pumpAndSettle();
           expect(find.text('3 / 3'), findsOneWidget);

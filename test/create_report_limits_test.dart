@@ -1,4 +1,5 @@
 import 'package:civic_voice/core/theme/app_theme.dart';
+import 'package:civic_voice/features/citizen/models/report_draft.dart';
 import 'package:civic_voice/features/citizen/screens/create_report_screen.dart';
 import 'package:civic_voice/services/app_cache_service.dart';
 import 'package:flutter/material.dart';
@@ -18,10 +19,21 @@ void main() {
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    await tester.pumpWidget(
-      MaterialApp(theme: AppTheme.light, home: const CreateReportScreen()),
+    await AppCacheService.instance.saveReportDraft(
+      ReportDraft.empty.copyWith(
+        location: 'Pin',
+        latitude: 5.8,
+        longitude: -0.1,
+        photoPaths: ['one.jpg', 'two.jpg'],
+      ),
     );
-    await tester.pump();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        home: const CreateReportScreen(resumeAt: ReportDraftStep.details),
+      ),
+    );
+    await tester.pumpAndSettle();
   }
 
   TextEditingController controllerAt(WidgetTester tester, int index) => tester
@@ -47,8 +59,7 @@ void main() {
 
     await tester.enterText(find.byType(TextField).at(0), 'ab');
     await tester.pump();
-    await tester.ensureVisible(find.text('Continue to Photos'));
-    await tester.tap(find.text('Continue to Photos'));
+    await tester.tap(find.text('Continue'));
     await tester.pumpAndSettle();
 
     expect(find.text('Use at least 3 characters'), findsOneWidget);

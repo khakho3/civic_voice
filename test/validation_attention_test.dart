@@ -1,5 +1,6 @@
 import 'package:civic_voice/widgets/validation_attention.dart';
 import 'package:civic_voice/core/theme/app_theme.dart';
+import 'package:civic_voice/features/citizen/models/report_draft.dart';
 import 'package:civic_voice/features/citizen/screens/create_report_screen.dart';
 import 'package:civic_voice/features/citizen/screens/photo_upload_screen.dart';
 import 'package:civic_voice/services/app_cache_service.dart';
@@ -112,13 +113,22 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
+    await AppCacheService.instance.saveReportDraft(
+      ReportDraft.empty.copyWith(
+        location: 'Pin',
+        latitude: 5.8,
+        longitude: -0.1,
+        photoPaths: ['one.jpg', 'two.jpg'],
+      ),
+    );
     await tester.pumpWidget(
-      MaterialApp(theme: AppTheme.light, home: const CreateReportScreen()),
+      MaterialApp(
+        theme: AppTheme.light,
+        home: const CreateReportScreen(resumeAt: ReportDraftStep.details),
+      ),
     );
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Continue to Photos'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Continue to Photos'));
+    await tester.tap(find.text('Continue'));
     await tester.pumpAndSettle();
     final field = tester.widget<EditableText>(find.byType(EditableText).first);
     expect(field.focusNode.hasFocus, isTrue);
@@ -127,7 +137,7 @@ void main() {
       tester.getBottomLeft(find.byType(TextField).first).dy,
       lessThan(640),
     );
-    expect(find.byType(PhotoUploadScreen), findsNothing);
+    expect(find.text('Add a title'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
   testWidgets('missing photos disable Continue and show the requirement', (
