@@ -21,6 +21,7 @@ import '../widgets/officer_contact_row.dart';
 import '../../../widgets/app_state_message.dart';
 import '../../../widgets/status_badge.dart';
 import 'package:civic_voice/core/widgets/press_scale.dart';
+import '../../../widgets/app_message.dart';
 
 /// MUN-005 — Assign Maintenance Team.
 ///
@@ -244,12 +245,10 @@ class _MunicipalAssignTeamScreenState extends State<MunicipalAssignTeamScreen> {
     } catch (_) {
       if (!mounted) return;
       setState(() => _state = MunicipalAssignTeamViewState.empty);
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Could not refresh teams. Check your connection and try again.',
-          ),
-        ),
+      showAppMessage(
+        context,
+        'Could not refresh teams. Check your connection and try again.',
+        tone: AppMessageTone.error,
       );
     }
   }

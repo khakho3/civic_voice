@@ -28,6 +28,7 @@ import '../widgets/near_you_section.dart';
 import 'citizen_tab_routes.dart';
 import 'report_tracking_screen.dart';
 import 'package:civic_voice/core/widgets/press_scale.dart';
+import '../../../widgets/app_message.dart';
 
 typedef NearbySecondingLoader =
     Future<List<NearbySecondingReport>> Function(
@@ -341,8 +342,10 @@ class _CitizenDashboardScreenState extends State<CitizenDashboardScreen>
       await AppCacheService.instance.markSecondingSeen(report.id);
       removeCard = true;
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Thanks for confirming this report.')),
+      showAppMessage(
+        context,
+        'Thanks for confirming this report.',
+        tone: AppMessageTone.success,
       );
     } on ApiException catch (error) {
       if (!mounted || account != AppCacheService.instance.activeAccountId) {
@@ -358,21 +361,21 @@ class _CitizenDashboardScreenState extends State<CitizenDashboardScreen>
         removeCard = true;
       }
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            uncertain
-                ? 'We could not verify this confirmation. Refresh Nearby Issues before trying again.'
-                : error.message,
-          ),
-        ),
+      showAppMessage(
+        context,
+        uncertain
+            ? 'We could not verify this confirmation. Refresh Nearby Issues before trying again.'
+            : error.message,
+        tone: AppMessageTone.error,
       );
     } catch (_) {
       if (!mounted || account != AppCacheService.instance.activeAccountId) {
         return;
       }
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not confirm this report.')),
+      showAppMessage(
+        context,
+        'Could not confirm this report.',
+        tone: AppMessageTone.error,
       );
     } finally {
       if (mounted) {

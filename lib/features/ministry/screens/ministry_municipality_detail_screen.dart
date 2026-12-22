@@ -6,6 +6,7 @@ import '../../../widgets/detail_header.dart';
 import '../../../widgets/glass_card.dart';
 import '../models/municipal_performance_data.dart';
 import 'package:civic_voice/core/widgets/press_scale.dart';
+import '../../../widgets/app_message.dart';
 
 /// Drill-down opened from a Municipal Performance "Regional Leaders" row or
 /// a Dashboard "Municipality Performance" row — the actual next step a
@@ -47,8 +48,10 @@ class MinistryMunicipalityDetailScreen extends StatelessWidget {
       launched = false;
     }
     if (!launched && context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not open ${uri.scheme} on this device.')),
+      showAppMessage(
+        context,
+        'Could not open ${uri.scheme} on this device.',
+        tone: AppMessageTone.error,
       );
     }
   }

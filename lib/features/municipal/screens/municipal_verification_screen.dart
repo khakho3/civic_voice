@@ -16,6 +16,7 @@ import '../../../widgets/status_badge.dart';
 import '../widgets/municipal_detail_header.dart';
 import '../widgets/officer_contact_row.dart';
 import 'package:civic_voice/core/widgets/press_scale.dart';
+import '../../../widgets/app_message.dart';
 
 /// MUN-004 — Verify / Reject Report.
 ///
@@ -210,12 +211,10 @@ class _MunicipalVerificationScreenState
     if (_submitting || _state != MunicipalVerificationViewState.loaded) return;
     final reason = _reasonController.text.trim();
     if (reason.isEmpty || _selectedQuickReason == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Choose a rejection category and add a reason before rejecting this report.',
-          ),
-        ),
+      showAppMessage(
+        context,
+        'Choose a rejection category and add a reason before rejecting this report.',
+        tone: AppMessageTone.warning,
       );
       return;
     }

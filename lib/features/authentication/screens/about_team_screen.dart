@@ -4,6 +4,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../widgets/detail_header.dart';
 import '../../../widgets/profile_section.dart';
+import '../../../widgets/app_message.dart';
 
 /// Team and thanks: the students who built CivicVoice and the people who
 /// helped, each a row with initials that opens their public page.
@@ -72,8 +73,10 @@ class AboutTeamScreen extends StatelessWidget {
         launched = false;
       }
       if (!launched && context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Could not open this link.')),
+        showAppMessage(
+          context,
+          'Could not open this link.',
+          tone: AppMessageTone.error,
         );
       }
     }

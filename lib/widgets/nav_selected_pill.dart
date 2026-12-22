@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 
 import '../core/theme/app_colors.dart';
+import 'app_message.dart';
 
 /// The selected state for every role's bottom bar, WhatsApp-style: a neutral
 /// pill behind the selected tab's icon that grows out sideways from the
@@ -149,11 +150,15 @@ class StillBottomNav extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => Hero(
-    tag: heroTag,
-    transitionOnUserGestures: true,
-    child: Material(type: MaterialType.transparency, child: child),
-  );
+  Widget build(BuildContext context) =>
+      // Outside the Hero, which swaps its child out while the nav flies.
+      AppMessageClearance.bottomNav(
+        child: Hero(
+          tag: heroTag,
+          transitionOnUserGestures: true,
+          child: Material(type: MaterialType.transparency, child: child),
+        ),
+      );
 }
 
 /// The one selected state for the tablet sidebar: a neutral pill behind
