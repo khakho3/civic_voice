@@ -6,6 +6,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../features/citizen/models/report_draft.dart';
+import 'screen_privacy_service.dart';
 
 /// Small, device-local persistence for UX state that must survive navigation
 /// and process restarts. Authentication credentials remain Firebase's job.
@@ -113,6 +114,7 @@ class AppCacheService {
   Future<void> initialize({String? accountId = 'default'}) async {
     _preferences = await SharedPreferences.getInstance();
     await activateAccount(accountId);
+    unawaited(ScreenPrivacyService.instance.syncAppLock(biometricLockEnabled));
   }
 
   Future<void> activateAccount(String? accountId) async {
@@ -198,6 +200,7 @@ class AppCacheService {
     final preferences = _preferences ?? await SharedPreferences.getInstance();
     _preferences = preferences;
     await preferences.setBool(_biometricLockEnabledKey, value);
+    unawaited(ScreenPrivacyService.instance.syncAppLock(value));
   }
 
   Future<void> setHapticFeedbackEnabled(bool value) async {
