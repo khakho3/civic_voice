@@ -167,19 +167,22 @@ class _AboutScreenState extends State<AboutScreen> {
                       ),
                     ),
                     const SizedBox(height: AppSpacing.lg),
-                    const _HowItWorks(),
+                    const _AboutSectionLabel('What it is'),
                     const SizedBox(height: AppSpacing.sm),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: AppSpacing.md,
+                    Container(
+                      key: const ValueKey('about-what-it-is'),
+                      padding: const EdgeInsets.all(AppSpacing.md),
+                      decoration: BoxDecoration(
+                        color: AppSemanticColors.of(context).profileRowSurface,
+                        borderRadius: AppComponentRadius.card,
                       ),
                       child: Text(
                         "Built for Ghana's District, Municipal and Metropolitan Assemblies. Every report is judged on its evidence, every citizen's voice counts the same, and officers, maintenance teams and the Ministry work from one shared record.",
-                        style: textTheme.bodySmall?.copyWith(
-                          color: colorScheme.onSurfaceVariant,
-                        ),
+                        style: textTheme.bodyMedium,
                       ),
                     ),
+                    const SizedBox(height: AppSpacing.lg),
+                    const _HowItWorks(),
                     ValueListenableBuilder(
                       valueListenable:
                           MaintenanceStatusService.instance.supportContact,
@@ -342,20 +345,7 @@ class _HowItWorks extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
-          child: Semantics(
-            header: true,
-            child: Text(
-              'How it works',
-              style: theme.textTheme.bodyMedium?.copyWith(
-                fontSize: AppFontSize.bodySmall,
-                fontWeight: AppFontWeight.medium,
-                color: muted,
-              ),
-            ),
-          ),
-        ),
+        const _AboutSectionLabel('How it works'),
         const SizedBox(height: AppSpacing.sm),
         LayoutBuilder(
           builder: (context, constraints) {
@@ -387,6 +377,32 @@ class _HowItWorks extends StatelessWidget {
           },
         ),
       ],
+    );
+  }
+}
+
+/// Section label in the same style as ProfileSection's titles.
+class _AboutSectionLabel extends StatelessWidget {
+  const _AboutSectionLabel(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+      child: Semantics(
+        header: true,
+        child: Text(
+          text,
+          style: theme.textTheme.bodyMedium?.copyWith(
+            fontSize: AppFontSize.bodySmall,
+            fontWeight: AppFontWeight.medium,
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+      ),
     );
   }
 }
