@@ -20,6 +20,7 @@ import '../services/admin_session.dart';
 import '../services/admin_user_directory.dart';
 import '../widgets/admin_scaffold.dart';
 import '../widgets/region_assembly_picker.dart';
+import '../../../services/screen_privacy_service.dart';
 
 /// ADM-003 — User Details.
 ///
@@ -100,7 +101,8 @@ class AdminUserDetailsScreen extends StatefulWidget {
   State<AdminUserDetailsScreen> createState() => _AdminUserDetailsScreenState();
 }
 
-class _AdminUserDetailsScreenState extends State<AdminUserDetailsScreen> {
+class _AdminUserDetailsScreenState extends State<AdminUserDetailsScreen>
+    with SecureScreenMixin {
   late AdminUserDetailsViewState _state = widget.initialState;
   late AdminUserItem _user = widget.user;
   late AppRole _role = widget.user.role;

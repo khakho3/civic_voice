@@ -13,6 +13,7 @@ void main() {
 
   setUp(() {
     calls.clear();
+    ScreenPrivacyService.instance.resetForTesting();
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(ScreenPrivacyService.channel, (call) async {
           calls.add(call);
@@ -59,12 +60,12 @@ void main() {
       ),
     );
     await tester.pump();
-    expect(calls.map((c) => '${c.method}:${c.arguments}'), ['setLocked:true']);
+    expect(calls.map((c) => '${c.method}:${c.arguments}'), ['setSecure:true']);
 
     await tester.pumpWidget(const MaterialApp(home: SizedBox()));
     expect(calls.map((c) => '${c.method}:${c.arguments}'), [
-      'setLocked:true',
-      'setLocked:false',
+      'setSecure:true',
+      'setSecure:false',
     ]);
   });
 
@@ -73,5 +74,30 @@ void main() {
         .setMockMethodCallHandler(ScreenPrivacyService.channel, null);
     await ScreenPrivacyService.instance.setLocked(true);
     await ScreenPrivacyService.instance.syncAppLock(true);
+  });
+
+  test('private screens stay blocked until the last one closes', () async {
+    final service = ScreenPrivacyService.instance;
+    await service.holdSecure();
+    await service.setLocked(true);
+    await service.setLocked(false);
+    expect(service.secure, isTrue);
+    await service.releaseSecure();
+    expect(service.secure, isFalse);
+    expect(calls.map((c) => '${c.method}:${c.arguments}'), [
+      'setSecure:true',
+      'setSecure:true',
+      'setSecure:true',
+      'setSecure:false',
+    ]);
+  });
+
+  testWidgets('a SecureScreen blocks while shown', (tester) async {
+    await tester.pumpWidget(
+      const MaterialApp(home: SecureScreen(child: Text('code'))),
+    );
+    expect(ScreenPrivacyService.instance.secure, isTrue);
+    await tester.pumpWidget(const MaterialApp(home: SizedBox()));
+    expect(ScreenPrivacyService.instance.secure, isFalse);
   });
 }

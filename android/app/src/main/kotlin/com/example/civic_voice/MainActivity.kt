@@ -9,13 +9,14 @@ import android.view.WindowManager
 import java.security.MessageDigest
 
 class MainActivity : FlutterFragmentActivity() {
-    // Screen privacy (Dec 22): block screenshots only while the lock
-    // screen shows; with App Lock on, keep the Recents preview blank.
+    // Screen privacy (Dec 22): block screenshots while the lock screen or
+    // a private screen (code entry, passwords, Admin user details) shows;
+    // with App Lock on, keep the Recents preview blank.
     private var appLockEnabled = false
-    private var locked = false
+    private var secure = false
 
     private fun applySecureFlag() {
-        if (locked) {
+        if (secure) {
             window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         } else {
             window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
@@ -52,8 +53,8 @@ class MainActivity : FlutterFragmentActivity() {
                     }
                     result.success(null)
                 }
-                call.method == "setLocked" -> {
-                    locked = value
+                call.method == "setSecure" -> {
+                    secure = value
                     applySecureFlag()
                     result.success(null)
                 }

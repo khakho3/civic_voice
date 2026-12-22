@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:civic_voice/core/theme/app_theme.dart';
 import 'package:civic_voice/features/authentication/widgets/auth_presentation.dart';
 import 'package:civic_voice/widgets/busy_indicator.dart';
+import '../../../services/screen_privacy_service.dart';
 
 /// Approved states for AUTH-003 Login Screen.
 enum LoginViewState {
@@ -41,7 +42,7 @@ class LoginScreen extends StatefulWidget {
   State<LoginScreen> createState() => _LoginScreenState();
 }
 
-class _LoginScreenState extends State<LoginScreen> {
+class _LoginScreenState extends State<LoginScreen> with SecureScreenMixin {
   final _formKey = GlobalKey<FormState>();
 
   final _phoneController = TextEditingController();

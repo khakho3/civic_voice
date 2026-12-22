@@ -8,6 +8,7 @@ import 'package:civic_voice/features/authentication/widgets/set_new_password_for
 import 'package:civic_voice/services/api_client.dart';
 import 'package:civic_voice/services/auth_failure_message.dart';
 import 'package:civic_voice/services/password_change_session.dart';
+import '../../../services/screen_privacy_service.dart';
 
 enum _ChangePasswordStep { phone, otp, password }
 
@@ -28,7 +29,8 @@ class ChangePasswordScreen extends StatefulWidget {
   State<ChangePasswordScreen> createState() => _ChangePasswordScreenState();
 }
 
-class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
+class _ChangePasswordScreenState extends State<ChangePasswordScreen>
+    with SecureScreenMixin {
   final _formKey = GlobalKey<FormState>();
   final _phoneController = TextEditingController();
   _ChangePasswordStep _step = _ChangePasswordStep.phone;
