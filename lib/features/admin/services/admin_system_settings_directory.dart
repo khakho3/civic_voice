@@ -280,6 +280,10 @@ class AdminSystemSettingsDirectory {
             ? null
             : draft.reportsPausedMessage.trim(),
       },
+      if (draft.minAppVersionSupported)
+        'minAppVersion': draft.minAppVersion.trim().isEmpty
+            ? null
+            : draft.minAppVersion.trim(),
       // Only an explicit null cancels a window, so it is sent only when it
       // changed.
       if (draft.maintenanceWindowSupported &&
@@ -301,7 +305,8 @@ class AdminSystemSettingsDirectory {
         parsed.maintenanceMessage != previous.maintenanceMessage ||
         !parsed.sameMaintenanceWindow(previous) ||
         parsed.reportsPaused != previous.reportsPaused ||
-        parsed.reportsPausedMessage != previous.reportsPausedMessage) {
+        parsed.reportsPausedMessage != previous.reportsPausedMessage ||
+        parsed.minAppVersion != previous.minAppVersion) {
       unawaited(MaintenanceStatusService.instance.refresh());
     }
 

@@ -13,6 +13,13 @@ import 'maintenance_status_service.dart';
 class ApiClient {
   ApiClient._();
 
+  /// The installed app's version (major.minor.patch), set once at startup.
+  /// Sent with each call so the API can ask an old app to update.
+  static String? appVersion;
+
+  Map<String, String> get _versionHeader =>
+      appVersion == null ? const {} : {'X-CivicVoice-App-Version': appVersion!};
+
   static final ApiClient instance = ApiClient._();
   static const _requestTimeout = Duration(seconds: 20);
   static const _uploadTimeout = Duration(seconds: 75);
@@ -70,6 +77,16 @@ class ApiClient {
         message: 'New reports are paused for now.$note Your draft is saved.',
       );
     }
+    // The API asks an app older than its minimum version to update first.
+    if (response.statusCode == 426 &&
+        decoded['code'] == 'APP_UPDATE_REQUIRED') {
+      MaintenanceStatusService.instance.reportUpdateRequired(decoded);
+      throw const ApiException(
+        statusCode: 426,
+        code: 'APP_UPDATE_REQUIRED',
+        message: 'Update CivicVoice to keep using it.',
+      );
+    }
     if (response.statusCode == 503 && decoded['code'] == 'MAINTENANCE') {
       MaintenanceStatusService.instance.reportBlocked(decoded);
       final message = decoded['message'];
@@ -125,6 +142,7 @@ class ApiClient {
       http.post(
         Uri.parse('$baseUrl$path'),
         headers: {
+          ..._versionHeader,
           'Content-Type': 'application/json',
           if (idToken != null) 'Authorization': 'Bearer $idToken',
         },
@@ -143,7 +161,7 @@ class ApiClient {
       await _bounded(
         http.get(
           Uri.parse('$baseUrl$path'),
-          headers: {'Authorization': 'Bearer $idToken'},
+          headers: {..._versionHeader, 'Authorization': 'Bearer $idToken'},
         ),
       ),
     );
@@ -158,6 +176,7 @@ class ApiClient {
       http.patch(
         Uri.parse('$baseUrl$path'),
         headers: {
+          ..._versionHeader,
           'Content-Type': 'application/json',
           'Authorization': 'Bearer $idToken',
         },
@@ -189,7 +208,7 @@ class ApiClient {
       await _bounded(
         http.delete(
           Uri.parse('$baseUrl/api/reports/$id'),
-          headers: {'Authorization': 'Bearer $idToken'},
+          headers: {..._versionHeader, 'Authorization': 'Bearer $idToken'},
         ),
       ),
     );
@@ -203,6 +222,7 @@ class ApiClient {
     Map<String, List<String>> files = const {},
   }) async {
     final request = http.MultipartRequest(method, Uri.parse('$baseUrl$path'))
+      ..headers.addAll(_versionHeader)
       ..headers['Authorization'] = 'Bearer $idToken'
       ..fields.addAll(fields);
     for (final entry in files.entries) {
@@ -320,7 +340,7 @@ class ApiClient {
     final response = await _bounded(
       http.post(
         Uri.parse('$baseUrl/api/auth/password-login'),
-        headers: {'Content-Type': 'application/json'},
+        headers: {..._versionHeader, 'Content-Type': 'application/json'},
         body: jsonEncode({'phone': phone, 'password': password}),
       ),
     );
@@ -364,6 +384,7 @@ class ApiClient {
         http.post(
           Uri.parse('$baseUrl/api/auth/session-events'),
           headers: {
+            ..._versionHeader,
             'Content-Type': 'application/json',
             'Authorization': 'Bearer $idToken',
           },
@@ -601,7 +622,7 @@ class ApiClient {
       await _bounded(
         http.delete(
           Uri.parse('$baseUrl/api/admin/maintenance-teams/$teamId'),
-          headers: {'Authorization': 'Bearer $idToken'},
+          headers: {..._versionHeader, 'Authorization': 'Bearer $idToken'},
         ),
       ),
     );
@@ -822,7 +843,7 @@ class ApiClient {
   /// Public: no token, so it also works while signed out.
   Future<Map<String, dynamic>> getStatus() async => _decode(
     await _bounded(
-      http.get(Uri.parse('$baseUrl/api/status')),
+      http.get(Uri.parse('$baseUrl/api/status'), headers: _versionHeader),
       timeout: const Duration(seconds: 8),
     ),
   );
@@ -873,7 +894,7 @@ class ApiClient {
       await _bounded(
         http.delete(
           Uri.parse('$baseUrl/api/admin/users/$userId'),
-          headers: {'Authorization': 'Bearer $idToken'},
+          headers: {..._versionHeader, 'Authorization': 'Bearer $idToken'},
         ),
       ),
     );

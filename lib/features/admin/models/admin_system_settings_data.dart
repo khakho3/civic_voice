@@ -52,6 +52,8 @@ class SystemSettingsData {
     this.reportsPausedSupported = false,
     this.reportsPaused = false,
     this.reportsPausedMessage = '',
+    this.minAppVersionSupported = false,
+    this.minAppVersion = '',
   });
 
   /// Limits on a planned window, matching civic_voice_api.
@@ -73,6 +75,13 @@ class SystemSettingsData {
 
   /// Shown to citizens while reports are paused. Empty means the default.
   final String reportsPausedMessage;
+
+  /// True when the API's settings response carries `minAppVersion`.
+  final bool minAppVersionSupported;
+
+  /// The oldest phone app version (major.minor.patch) allowed to use the
+  /// API. Empty means no minimum. The web is never blocked by it.
+  final String minAppVersion;
 
   /// Real when [maintenanceSupported]: while on, only Super Admins can use
   /// CivicVoice (the API returns 503 MAINTENANCE to everyone else). Against
@@ -178,6 +187,11 @@ class SystemSettingsData {
             (pausedMessage != null && pausedMessage is! String))) {
       throw const FormatException('Report pause settings are invalid');
     }
+    final versionSupported = json.containsKey('minAppVersion');
+    final minVersion = json['minAppVersion'];
+    if (versionSupported && minVersion != null && minVersion is! String) {
+      throw const FormatException('Minimum app version is invalid');
+    }
     final windowStart = rawStart is String
         ? DateTime.tryParse(rawStart)?.toLocal()
         : null;
@@ -202,6 +216,8 @@ class SystemSettingsData {
       reportsPausedMessage: pausedSupported && pausedMessage is String
           ? pausedMessage
           : '',
+      minAppVersionSupported: versionSupported,
+      minAppVersion: versionSupported && minVersion is String ? minVersion : '',
       sessionTimeout: sessionTimeout,
       auditLogging: auditLogging,
       publicStatusPage: false,
@@ -221,6 +237,7 @@ class SystemSettingsData {
     bool clearMaintenanceWindow = false,
     bool? reportsPaused,
     String? reportsPausedMessage,
+    String? minAppVersion,
   }) {
     return SystemSettingsData(
       maintenanceMode: maintenanceMode ?? this.maintenanceMode,
@@ -241,6 +258,8 @@ class SystemSettingsData {
       reportsPausedSupported: reportsPausedSupported,
       reportsPaused: reportsPaused ?? this.reportsPaused,
       reportsPausedMessage: reportsPausedMessage ?? this.reportsPausedMessage,
+      minAppVersionSupported: minAppVersionSupported,
+      minAppVersion: minAppVersion ?? this.minAppVersion,
     );
   }
 
@@ -258,7 +277,9 @@ class SystemSettingsData {
       sameMaintenanceWindow(other) &&
       other.reportsPausedSupported == reportsPausedSupported &&
       other.reportsPaused == reportsPaused &&
-      other.reportsPausedMessage == reportsPausedMessage;
+      other.reportsPausedMessage == reportsPausedMessage &&
+      other.minAppVersionSupported == minAppVersionSupported &&
+      other.minAppVersion == minAppVersion;
 
   @override
   int get hashCode => Object.hash(
@@ -275,6 +296,8 @@ class SystemSettingsData {
     reportsPausedSupported,
     reportsPaused,
     reportsPausedMessage,
+    minAppVersionSupported,
+    minAppVersion,
   );
 }
 
