@@ -135,11 +135,9 @@ class _CitizenProfileScreenState extends State<CitizenProfileScreen>
     );
   }
 
+  /// Opens Create on top of this screen, so its Back returns here.
   void _openCreateReport(BuildContext context) {
-    Navigator.of(context).pushAndRemoveUntil(
-      citizenCreateReportTabRoute(context),
-      (route) => route.isFirst,
-    );
+    Navigator.of(context).push(citizenCreateReportTabRoute(context));
   }
 
   void _openAlerts(BuildContext context) {

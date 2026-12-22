@@ -850,15 +850,20 @@ class _CreateReportScreenState extends State<CreateReportScreen>
           ),
           Align(
             alignment: Alignment.topCenter,
-            // No onBack — this is a bottom-nav destination (index 2), not a
-            // drill-down; tapping Home in the bottom nav below already does
-            // the exact same maybePop(), so a header back arrow here was
-            // pure redundancy, matching the same fix applied to every other
-            // primary tab in this module.
+            // Create has no bottom nav, so it always shows Back. Every entry
+            // point pushes it on top of the screen it came from; Home is only
+            // the fallback when nothing is below it.
             child: CivicTopBar(
               title: 'Create Report',
               showNotifications: false,
-              onBack: () => Navigator.of(context).maybePop(),
+              onBack: () {
+                final navigator = Navigator.of(context);
+                if (navigator.canPop()) {
+                  navigator.maybePop();
+                } else {
+                  navigator.pushReplacement(citizenDashboardTabRoute(context));
+                }
+              },
             ),
           ),
         ],
