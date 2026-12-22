@@ -34,16 +34,21 @@ class MinistryDataDirectory {
     Future<List<Map<String, dynamic>>> Function(String token)? contactsFetcher,
     ValueNotifier<List<IncomingReportItem>>? reportsNotifier,
     void Function(bool hasLiveSnapshot)? sourceSnapshotPublisher,
-  }) : _firebaseAvailable = firebaseAvailable ?? (() => Firebase.apps.isNotEmpty),
+  }) : _firebaseAvailable =
+           firebaseAvailable ?? (() => Firebase.apps.isNotEmpty),
        _tokenProvider = tokenProvider ?? _firebaseIdToken,
-       _reportsFetcher = reportsFetcher ??
+       _reportsFetcher =
+           reportsFetcher ??
            ((token) => ApiClient.instance.listReports(idToken: token)),
-       _contactsFetcher = contactsFetcher ??
-           ((token) =>
-               ApiClient.instance.listMinistryMunicipalContacts(idToken: token)),
+       _contactsFetcher =
+           contactsFetcher ??
+           ((token) => ApiClient.instance.listMinistryMunicipalContacts(
+             idToken: token,
+           )),
        _reportsNotifier =
            reportsNotifier ?? MunicipalReportDirectory.instance.reports,
-       _sourceSnapshotPublisher = sourceSnapshotPublisher ??
+       _sourceSnapshotPublisher =
+           sourceSnapshotPublisher ??
            ((hasLiveSnapshot) =>
                MunicipalReportDirectory.instance.hasLiveSnapshot =
                    hasLiveSnapshot);
@@ -137,7 +142,9 @@ class MinistryDataDirectory {
       ]);
       // Parse both endpoint responses before publishing either one. A report
       // list and its municipal contacts are one Ministry snapshot.
-      final fetchedReports = results[0].map(IncomingReportItem.fromApi).toList();
+      final fetchedReports = results[0]
+          .map(IncomingReportItem.fromApi)
+          .toList();
       final fetchedContacts = <String, List<MinistryOfficerContact>>{};
       for (final json in results[1]) {
         final region = _regionFromName(json['region'] as String?);

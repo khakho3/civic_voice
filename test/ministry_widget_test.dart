@@ -522,6 +522,23 @@ void main() {
     expect(data.insights.count(ReportStatus.pendingApproval), 1240);
     expect(data.insights.percent(ReportStatus.pendingApproval), 5);
     expect(data.insights.count(ReportStatus.rejected), 40);
+    // Same wording as web's Quick Insights: count and share to one decimal.
+    expect(
+      data.insights.shareLabel(ReportStatus.pendingApproval),
+      '1,240 reports · 5%',
+    );
+    expect(
+      const QuickInsights(
+        statusCounts: {ReportStatus.submitted: 3, ReportStatus.resolved: 13},
+      ).shareLabel(ReportStatus.submitted),
+      '3 reports · 18.8%',
+    );
+    expect(
+      const QuickInsights(
+        statusCounts: {ReportStatus.submitted: 1, ReportStatus.resolved: 1},
+      ).shareLabel(ReportStatus.submitted),
+      '1 report · 50%',
+    );
   });
 
   testWidgets(

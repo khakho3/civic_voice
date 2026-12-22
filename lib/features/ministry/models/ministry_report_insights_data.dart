@@ -93,7 +93,8 @@ class MinistryReportInsightsData {
 
   int count(ReportStatus status) => statusCounts[status] ?? 0;
 
-  int get totalReports => statusCounts.values.fold(0, (sum, count) => sum + count);
+  int get totalReports =>
+      statusCounts.values.fold(0, (sum, count) => sum + count);
 
   int get openBacklog =>
       count(ReportStatus.submitted) +
