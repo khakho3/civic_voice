@@ -10,6 +10,7 @@ import '../services/municipal_report_directory.dart';
 import '../../../widgets/glass_card.dart';
 import '../../../core/widgets/ghana_refresh_indicator.dart';
 import '../widgets/municipal_scaffold.dart';
+import '../widgets/team_performance_card.dart';
 import '../../../widgets/app_state_message.dart';
 import '../widgets/municipal_report_heading.dart';
 
@@ -313,6 +314,10 @@ class _DashboardContent extends StatelessWidget {
             );
           },
         ),
+        if (!empty) ...[
+          const SizedBox(height: AppSpacing.lg),
+          TeamPerformanceCard(rows: data.teamPerformance),
+        ],
       ],
     );
   }
