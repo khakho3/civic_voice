@@ -525,6 +525,7 @@ class _RegistrationScreenState extends State<RegistrationScreen>
             Text('Already have an account?', style: theme.textTheme.bodySmall),
             TextButton(
               onPressed: _isDisabled ? null : widget.onLogin,
+              style: authLinkStyle(context),
               child: const Text('Login'),
             ),
           ],

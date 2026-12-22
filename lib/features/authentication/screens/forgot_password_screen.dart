@@ -155,6 +155,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
         alignment: Alignment.center,
         child: TextButton(
           onPressed: widget.onBackToLogin,
+          style: authLinkStyle(context),
           child: const Text('Back to Login'),
         ),
       ),
