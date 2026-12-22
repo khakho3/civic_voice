@@ -47,6 +47,7 @@ class _AssignedTasksScreenState extends State<AssignedTasksScreen> {
   bool _manualRefresh = false;
   String _query = '';
   MaintenanceTaskStatus? _statusFilter;
+  String? _selectedId;
 
   @override
   Widget build(BuildContext context) {
@@ -152,6 +153,8 @@ class _AssignedTasksScreenState extends State<AssignedTasksScreen> {
           onQueryChanged: (value) => setState(() => _query = value),
           onStatusChanged: (value) => setState(() => _statusFilter = value),
           onOpenTaskDetails: widget.onOpenTaskDetails,
+          selectedId: _selectedId,
+          onSelect: (id) => setState(() => _selectedId = id),
         );
     }
   }
@@ -166,6 +169,8 @@ class _AssignedTasksContent extends StatelessWidget {
     required this.onQueryChanged,
     required this.onStatusChanged,
     required this.onOpenTaskDetails,
+    this.selectedId,
+    this.onSelect,
   });
 
   final List<MaintenanceTask> tasks;
@@ -175,6 +180,8 @@ class _AssignedTasksContent extends StatelessWidget {
   final ValueChanged<String> onQueryChanged;
   final ValueChanged<MaintenanceTaskStatus?> onStatusChanged;
   final ValueChanged<String>? onOpenTaskDetails;
+  final String? selectedId;
+  final ValueChanged<String>? onSelect;
 
   @override
   Widget build(BuildContext context) {
@@ -220,44 +227,200 @@ class _AssignedTasksContent extends StatelessWidget {
                 onStatusChanged: onStatusChanged,
               ),
             ),
-            child: ListView(
-              // Stays draggable even when a short/filtered task list fits the
-              // viewport — otherwise pull-to-refresh silently wouldn't trigger.
-              physics: const AlwaysScrollableScrollPhysics(),
-              padding: EdgeInsets.fromLTRB(
-                AppSpacing.md,
-                AppSpacing.md,
-                AppSpacing.md,
-                chromeInset.bottom + AppSpacing.xl,
-              ),
-              children: [
-                _QueueOverview(tasks: tasks),
-                const SizedBox(height: AppSpacing.md),
-                Row(
-                  children: [
-                    Text('Queue', style: textTheme.titleMedium),
-                    const SizedBox(width: AppSpacing.sm),
-                    _CountPill(count: filteredTasks.length),
-                  ],
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                ...filteredTasks.map(
-                  (task) => Padding(
-                    padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-                    child: _TaskCard(
-                      task: task,
-                      onOpenDetails: onOpenTaskDetails == null
-                          ? null
-                          : () => onOpenTaskDetails!(task.id),
-                    ),
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final wide =
+                    onSelect != null &&
+                    !disabled &&
+                    filteredTasks.isNotEmpty &&
+                    constraints.maxWidth >= maintenanceTasksSplitWidth;
+                MaintenanceTask? pane;
+                if (wide) {
+                  pane = filteredTasks.firstWhere(
+                    (task) => task.id == selectedId,
+                    orElse: () => filteredTasks.first,
+                  );
+                }
+                final list = ListView(
+                  // Stays draggable even when a short/filtered task list fits the
+                  // viewport — otherwise pull-to-refresh silently wouldn't trigger.
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: EdgeInsets.fromLTRB(
+                    AppSpacing.md,
+                    AppSpacing.md,
+                    AppSpacing.md,
+                    chromeInset.bottom + AppSpacing.xl,
                   ),
-                ),
-                if (filteredTasks.isEmpty) const _NoMatchesCard(),
-              ],
+                  children: [
+                    _QueueOverview(tasks: tasks),
+                    const SizedBox(height: AppSpacing.md),
+                    Row(
+                      children: [
+                        Text('Queue', style: textTheme.titleMedium),
+                        const SizedBox(width: AppSpacing.sm),
+                        _CountPill(count: filteredTasks.length),
+                      ],
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                    ...filteredTasks.map(
+                      (task) => Padding(
+                        padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                        child: _TaskCard(
+                          key: ValueKey('maintenance-task-card-${task.id}'),
+                          task: task,
+                          selected: pane?.id == task.id,
+                          onOpenDetails: pane != null
+                              ? () => onSelect!(task.id)
+                              : onOpenTaskDetails == null
+                              ? null
+                              : () => onOpenTaskDetails!(task.id),
+                        ),
+                      ),
+                    ),
+                    if (filteredTasks.isEmpty) const _NoMatchesCard(),
+                  ],
+                );
+                if (pane == null) return list;
+                final picked = pane;
+                return Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(flex: 2, child: list),
+                    Expanded(
+                      flex: 3,
+                      child: _TaskPane(
+                        key: ValueKey('maintenance-tasks-pane-${picked.id}'),
+                        task: picked,
+                        bottomInset: chromeInset.bottom,
+                        onOpen: onOpenTaskDetails == null
+                            ? null
+                            : () => onOpenTaskDetails!(picked.id),
+                      ),
+                    ),
+                  ],
+                );
+              },
             ),
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Content width at which Assigned Tasks shows the queue and the picked task
+/// side by side (Figma Maintenance / Tasks desktop).
+@visibleForTesting
+const double maintenanceTasksSplitWidth = 880;
+
+/// Wide-screen task pane. Progress updates, photos and the map stay on Task
+/// Details, so the pane opens it.
+class _TaskPane extends StatelessWidget {
+  const _TaskPane({
+    super.key,
+    required this.task,
+    required this.bottomInset,
+    this.onOpen,
+  });
+
+  final MaintenanceTask task;
+  final double bottomInset;
+  final VoidCallback? onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    final secondary = Theme.of(context).colorScheme.onSurfaceVariant;
+    final brightness = Theme.of(context).brightness;
+    final waiting = task.status == MaintenanceTaskStatus.pendingApproval;
+    final returned = !waiting && (task.sendBackReason ?? '').isNotEmpty;
+    Widget fact(String label, String value) => Padding(
+      padding: const EdgeInsets.only(top: AppSpacing.sm),
+      child: Row(
+        children: [
+          Text(label, style: textTheme.bodyMedium?.copyWith(color: secondary)),
+          const SizedBox(width: AppSpacing.md),
+          Expanded(
+            child: Text(
+              value,
+              textAlign: TextAlign.end,
+              style: textTheme.bodyMedium,
+            ),
+          ),
+        ],
+      ),
+    );
+    Widget note(String title, String body) => GlassCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(title, style: textTheme.titleSmall),
+          const SizedBox(height: AppSpacing.xs),
+          Text(body, style: textTheme.bodySmall),
+        ],
+      ),
+    );
+    return ListView(
+      padding: EdgeInsets.fromLTRB(
+        AppSpacing.md,
+        AppSpacing.md,
+        AppSpacing.md,
+        bottomInset + AppSpacing.xl,
+      ),
+      children: [
+        GlassCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      '${task.id} · ${task.category}',
+                      style: textTheme.bodySmall,
+                    ),
+                  ),
+                  TintedBadge(
+                    label: task.status.label,
+                    color: task.status.color,
+                    textColor: task.status.badgeTextColor(brightness),
+                  ),
+                ],
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              Text(task.title, style: textTheme.titleLarge),
+              const SizedBox(height: AppSpacing.sm),
+              Text(task.description, style: textTheme.bodyMedium),
+              fact(
+                'Location',
+                '${task.locationLabel} · ${task.distanceLabel} away',
+              ),
+              fact('When', task.eta),
+              if ((task.teamName ?? '').isNotEmpty)
+                fact('Team', task.teamName!),
+            ],
+          ),
+        ),
+        if (returned) ...[
+          const SizedBox(height: AppSpacing.md),
+          note('Returned for rework', task.sendBackReason!),
+        ],
+        if (waiting) ...[
+          const SizedBox(height: AppSpacing.md),
+          note(
+            'Sent for approval',
+            'A municipal officer is checking your photos.',
+          ),
+        ],
+        const SizedBox(height: AppSpacing.md),
+        Align(
+          alignment: Alignment.centerRight,
+          child: FilledButton(
+            onPressed: onOpen,
+            child: Text(returned ? 'Fix and resend' : 'Open task'),
+          ),
+        ),
+      ],
     );
   }
 }
@@ -450,10 +613,16 @@ class _NoMatchesCard extends StatelessWidget {
 /// badge plus a priority badge plus three more meta chips, none of them
 /// matching how any other module's report/task cards actually look.
 class _TaskCard extends StatelessWidget {
-  const _TaskCard({required this.task, required this.onOpenDetails});
+  const _TaskCard({
+    super.key,
+    required this.task,
+    required this.onOpenDetails,
+    this.selected = false,
+  });
 
   final MaintenanceTask task;
   final VoidCallback? onOpenDetails;
+  final bool selected;
 
   @override
   Widget build(BuildContext context) {
@@ -464,6 +633,9 @@ class _TaskCard extends StatelessWidget {
 
     return GlassCard(
       onTap: onOpenDetails,
+      border: selected
+          ? Border.all(color: colorScheme.primary, width: 1.5)
+          : null,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
