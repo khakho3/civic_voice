@@ -1,3 +1,4 @@
+import 'package:civic_voice/core/widgets/press_scale.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_theme.dart';
@@ -82,10 +83,10 @@ class TeamPerformanceCard extends StatelessWidget {
                   ),
                 ),
                 if (rows.length > limit)
-                  TextButton(
+                  PressScale(child: TextButton(
                     onPressed: () => _seeAll(context),
                     child: const Text('See all'),
-                  ),
+                  )),
               ],
             ),
             const SizedBox(height: AppSpacing.xs),

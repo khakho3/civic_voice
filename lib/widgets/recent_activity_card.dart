@@ -1,3 +1,4 @@
+import 'package:civic_voice/core/widgets/press_scale.dart';
 import 'package:flutter/material.dart';
 
 import '../core/theme/app_colors.dart';
@@ -57,7 +58,7 @@ class RecentActivityCard extends StatelessWidget {
               ),
             ),
             if (onSeeAll != null)
-              TextButton(onPressed: onSeeAll, child: const Text('See all')),
+              PressScale(child: TextButton(onPressed: onSeeAll, child: const Text('See all'))),
           ],
         ),
         if (note != null) ...[

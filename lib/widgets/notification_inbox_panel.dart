@@ -1,3 +1,4 @@
+import 'package:civic_voice/core/widgets/press_scale.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 
@@ -173,9 +174,11 @@ class _NotificationInboxPanelState extends State<NotificationInboxPanel>
                 icon: AppIcons.warning,
                 message: 'Could not load notifications. Please try again.',
               ),
-              TextButton(
-                onPressed: busy ? null : () => _inbox.refresh(reset: true),
-                child: const Text('Retry'),
+              PressScale(
+                child: TextButton(
+                  onPressed: busy ? null : () => _inbox.refresh(reset: true),
+                  child: const Text('Retry'),
+                ),
               ),
             ] else ...[
               if (page.rows.isNotEmpty)
@@ -192,21 +195,26 @@ class _NotificationInboxPanelState extends State<NotificationInboxPanel>
                 Wrap(
                   spacing: AppSpacing.sm,
                   children: [
-                    TextButton(
-                      onPressed: blocked || page.rows.isEmpty
-                          ? null
-                          : () => _inbox.act(
-                              page.rows.map((row) => row.id).toList(),
-                              'read',
-                            ),
-                      child: const Text('Mark all read'),
+                    PressScale(
+                      child: TextButton(
+                        onPressed: blocked || page.rows.isEmpty
+                            ? null
+                            : () => _inbox.act(
+                                page.rows.map((row) => row.id).toList(),
+                                'read',
+                              ),
+                        child: const Text('Mark all read'),
+                      ),
                     ),
-                    TextButton(
-                      onPressed: blocked || page.rows.isEmpty
-                          ? null
-                          : () =>
-                                _clear(page.rows.map((row) => row.id).toList()),
-                      child: const Text('Clear'),
+                    PressScale(
+                      child: TextButton(
+                        onPressed: blocked || page.rows.isEmpty
+                            ? null
+                            : () => _clear(
+                                page.rows.map((row) => row.id).toList(),
+                              ),
+                        child: const Text('Clear'),
+                      ),
                     ),
                   ],
                 ),
@@ -304,30 +312,36 @@ class _NotificationInboxPanelState extends State<NotificationInboxPanel>
               Wrap(
                 children: [
                   if (_inbox.canPrevious || _inbox.canNext)
-                    TextButton(
-                      onPressed: blocked || !_inbox.canPrevious
-                          ? null
-                          : _inbox.previous,
-                      child: const Text('Previous page'),
+                    PressScale(
+                      child: TextButton(
+                        onPressed: blocked || !_inbox.canPrevious
+                            ? null
+                            : _inbox.previous,
+                        child: const Text('Previous page'),
+                      ),
                     ),
                   if (_inbox.canPrevious || _inbox.canNext)
-                    TextButton(
-                      onPressed: blocked || !_inbox.canNext
-                          ? null
-                          : _inbox.next,
-                      child: const Text('Next page'),
+                    PressScale(
+                      child: TextButton(
+                        onPressed: blocked || !_inbox.canNext
+                            ? null
+                            : _inbox.next,
+                        child: const Text('Next page'),
+                      ),
                     ),
                   if (_inbox.uncertain ||
                       _inbox.error != null ||
                       _navigationError != null)
-                    TextButton(
-                      onPressed: busy
-                          ? null
-                          : () {
-                              setState(() => _navigationError = null);
-                              unawaited(_inbox.refresh());
-                            },
-                      child: const Text('Retry'),
+                    PressScale(
+                      child: TextButton(
+                        onPressed: busy
+                            ? null
+                            : () {
+                                setState(() => _navigationError = null);
+                                unawaited(_inbox.refresh());
+                              },
+                        child: const Text('Retry'),
+                      ),
                     ),
                 ],
               ),

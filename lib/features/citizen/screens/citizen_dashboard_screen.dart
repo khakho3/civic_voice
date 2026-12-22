@@ -27,6 +27,7 @@ import '../widgets/nearby_reports_sheet.dart';
 import '../widgets/near_you_section.dart';
 import 'citizen_tab_routes.dart';
 import 'report_tracking_screen.dart';
+import 'package:civic_voice/core/widgets/press_scale.dart';
 
 typedef NearbySecondingLoader =
     Future<List<NearbySecondingReport>> Function(
@@ -406,11 +407,11 @@ class _CitizenDashboardScreenState extends State<CitizenDashboardScreen>
             title: Text(title),
             content: Text(message),
             actions: [
-              TextButton(
+              PressScale(child: TextButton(
                 onPressed: () => Navigator.of(context).pop(),
                 child: const Text('Not Now'),
-              ),
-              FilledButton(
+              )),
+              PressScale(child: FilledButton(
                 onPressed: () async {
                   continuing = true;
                   Navigator.of(context).pop();
@@ -420,7 +421,7 @@ class _CitizenDashboardScreenState extends State<CitizenDashboardScreen>
                   }
                 },
                 child: Text(actionLabel),
-              ),
+              )),
             ],
           ),
         );
@@ -968,7 +969,7 @@ class _ReportHeroCard extends StatelessWidget {
           const SizedBox(height: AppSpacing.lg),
           SizedBox(
             width: double.infinity,
-            child: FilledButton(
+            child: PressScale(child: FilledButton(
               onPressed: actionsDisabled ? null : onReportNow,
               style: FilledButton.styleFrom(
                 backgroundColor: onPrimary,
@@ -983,12 +984,12 @@ class _ReportHeroCard extends StatelessWidget {
                 ),
               ),
               child: const Text('Report Now'),
-            ),
+            )),
           ),
           const SizedBox(height: AppSpacing.md),
           SizedBox(
             width: double.infinity,
-            child: OutlinedButton(
+            child: PressScale(child: OutlinedButton(
               onPressed: actionsDisabled ? null : onViewReports,
               style:
                   OutlinedButton.styleFrom(
@@ -1010,7 +1011,7 @@ class _ReportHeroCard extends StatelessWidget {
                     ),
                   ),
               child: const Text('View My Reports'),
-            ),
+            )),
           ),
         ],
       ),
@@ -1249,7 +1250,7 @@ class _RecentReportsSection extends StatelessWidget {
             Expanded(
               child: Text('Recent Reports', style: theme.textTheme.titleLarge),
             ),
-            TextButton(onPressed: onViewReports, child: const Text('View all')),
+            PressScale(child: TextButton(onPressed: onViewReports, child: const Text('View all'))),
           ],
         ),
         const SizedBox(height: AppSpacing.md),
@@ -1315,10 +1316,10 @@ class _EmptyRecentReportsCard extends StatelessWidget {
                     const SizedBox(height: AppSpacing.md),
                     Align(
                       alignment: Alignment.centerLeft,
-                      child: FilledButton(
+                      child: PressScale(child: FilledButton(
                         onPressed: onCreateReport,
                         child: const Text('Report Now'),
-                      ),
+                      )),
                     ),
                   ],
                 ),
@@ -1455,11 +1456,11 @@ class _InlineStateBanner extends StatelessWidget {
                   const SizedBox(height: AppSpacing.sm),
                   Align(
                     alignment: Alignment.centerLeft,
-                    child: TextButton(
+                    child: PressScale(child: TextButton(
                       onPressed: onAction,
                       style: TextButton.styleFrom(padding: EdgeInsets.zero),
                       child: Text(actionLabel!),
-                    ),
+                    )),
                   ),
                 ],
               ],

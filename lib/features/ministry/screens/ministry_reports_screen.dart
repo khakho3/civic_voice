@@ -14,6 +14,7 @@ import '../../../widgets/status_badge.dart';
 import '../models/ministry_reports_data.dart';
 import '../widgets/ministry_scaffold.dart';
 import '../widgets/region_picker_chip.dart';
+import 'package:civic_voice/core/widgets/press_scale.dart';
 
 /// MIN-004 — Reports Overview.
 ///
@@ -818,10 +819,10 @@ class _ReportPane extends StatelessWidget {
             const SizedBox(height: AppSpacing.md),
             Align(
               alignment: AlignmentDirectional.centerStart,
-              child: FilledButton(
+              child: PressScale(child: FilledButton(
                 onPressed: onViewReportInsights,
                 child: const Text('Open Report Insights'),
-              ),
+              )),
             ),
           ],
         ],
@@ -855,7 +856,7 @@ class _InlineEmptyHint extends StatelessWidget {
             textAlign: TextAlign.center,
           ),
           const SizedBox(height: AppSpacing.xs),
-          TextButton(onPressed: onClear, child: const Text('Clear')),
+          PressScale(child: TextButton(onPressed: onClear, child: const Text('Clear'))),
         ],
       ),
     );

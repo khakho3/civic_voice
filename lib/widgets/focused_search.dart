@@ -5,6 +5,7 @@ import '../core/theme/app_theme.dart';
 import '../services/app_cache_service.dart';
 import '../services/app_haptics.dart';
 import 'confirm_dialog.dart';
+import 'package:civic_voice/core/widgets/press_scale.dart';
 
 /// One row in a focused-search result list.
 @immutable
@@ -297,7 +298,7 @@ class _HistoryList extends StatelessWidget {
                   ),
                 ),
               ),
-              TextButton(onPressed: onClear, child: const Text('Clear')),
+              PressScale(child: TextButton(onPressed: onClear, child: const Text('Clear'))),
             ],
           ),
         ),

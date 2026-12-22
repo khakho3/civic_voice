@@ -4,6 +4,7 @@ import '../../../widgets/busy_indicator.dart';
 
 import '../../../core/theme/app_theme.dart';
 import 'civic_glass_card.dart';
+import 'package:civic_voice/core/widgets/press_scale.dart';
 
 class NearbySecondingReport {
   const NearbySecondingReport({
@@ -144,21 +145,21 @@ class NearbySecondingCard extends StatelessWidget {
           Row(
             children: [
               Expanded(
-                child: OutlinedButton(
+                child: PressScale(child: OutlinedButton(
                   onPressed: busy ? null : onNotSure,
                   child: const Text('Not sure'),
-                ),
+                )),
               ),
               const SizedBox(width: AppSpacing.sm),
               Expanded(
-                child: FilledButton(
+                child: PressScale(child: FilledButton(
                   onPressed: busy ? null : onConfirm,
                   child: BusyLabel(
                     busy: busy,
                     busyLabel: 'Confirming report',
                     child: const Text("Confirm it's still there"),
                   ),
-                ),
+                )),
               ),
             ],
           ),

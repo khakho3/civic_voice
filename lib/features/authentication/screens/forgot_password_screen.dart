@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:civic_voice/core/theme/app_theme.dart';
 import 'package:civic_voice/features/authentication/widgets/auth_presentation.dart';
 import 'package:civic_voice/widgets/busy_indicator.dart';
+import 'package:civic_voice/core/widgets/press_scale.dart';
 
 /// Approved states for AUTH-005 Forgot Password Screen.
 enum ForgotPasswordViewState {
@@ -125,7 +126,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
             const SizedBox(height: AppSpacing.md),
             SizedBox(
               width: double.infinity,
-              child: FilledButton(
+              child: PressScale(child: FilledButton(
                 onPressed: _isDisabled ? null : _submitForm,
                 child: BusyLabel(
                   busy: _isLoading,
@@ -139,7 +140,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                     ],
                   ),
                 ),
-              ),
+              )),
             ),
             if (_showStatusPanel) ...[
               const SizedBox(height: AppSpacing.md),
@@ -153,11 +154,11 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
       ),
       footer: Align(
         alignment: Alignment.center,
-        child: TextButton(
+        child: PressScale(child: TextButton(
           onPressed: widget.onBackToLogin,
           style: authLinkStyle(context),
           child: const Text('Back to Login'),
-        ),
+        )),
       ),
     );
   }

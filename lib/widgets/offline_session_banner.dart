@@ -1,3 +1,4 @@
+import 'package:civic_voice/core/widgets/press_scale.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -68,11 +69,11 @@ class OfflineSessionBanner extends StatelessWidget {
                       ),
                       // No tooltip: the banner sits above the navigator, so
                       // there is no Overlay for one.
-                      TextButton(
+                      PressScale(child: TextButton(
                         key: const ValueKey('offline-session-retry'),
                         onPressed: retrying ? null : () => unawaited(onRetry()),
                         child: Text(retrying ? 'Trying' : 'Retry'),
-                      ),
+                      )),
                     ],
                   ),
                 ),

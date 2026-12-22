@@ -13,6 +13,7 @@ import '../../../widgets/text_filter_chips.dart';
 import '../widgets/municipal_scaffold.dart';
 import '../widgets/municipal_report_heading.dart';
 import '../../../widgets/app_state_message.dart';
+import 'package:civic_voice/core/widgets/press_scale.dart';
 
 /// MUN-002 — Incoming Reports (Figma section "02 - Incoming Messages").
 ///
@@ -731,10 +732,10 @@ class _InboxNoResults extends StatelessWidget {
           const SizedBox(height: AppSpacing.lg),
           SizedBox(
             width: double.infinity,
-            child: FilledButton(
+            child: PressScale(child: FilledButton(
               onPressed: onClearFilters,
               child: const Text('Clear all filters'),
-            ),
+            )),
           ),
         ],
       ),
@@ -844,10 +845,10 @@ class _InboxDetail extends StatelessWidget {
         const SizedBox(height: AppSpacing.md),
         Align(
           alignment: Alignment.centerRight,
-          child: FilledButton(
+          child: PressScale(child: FilledButton(
             onPressed: onReview,
             child: const Text('Review report'),
-          ),
+          )),
         ),
       ],
     );

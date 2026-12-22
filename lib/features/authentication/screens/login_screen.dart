@@ -1,3 +1,4 @@
+import 'package:civic_voice/core/widgets/press_scale.dart';
 import 'package:civic_voice/widgets/validation_attention.dart';
 import 'package:flutter/material.dart';
 
@@ -186,21 +187,25 @@ class _LoginScreenState extends State<LoginScreen> with SecureScreenMixin {
             ),
             Align(
               alignment: Alignment.centerRight,
-              child: TextButton(
-                onPressed: _isDisabled ? null : widget.onForgotPassword,
-                style: authLinkStyle(context, padding: EdgeInsets.zero),
-                child: const Text('Forgot Password?'),
+              child: PressScale(
+                child: TextButton(
+                  onPressed: _isDisabled ? null : widget.onForgotPassword,
+                  style: authLinkStyle(context, padding: EdgeInsets.zero),
+                  child: const Text('Forgot Password?'),
+                ),
               ),
             ),
             const SizedBox(height: AppSpacing.sm),
             SizedBox(
               width: double.infinity,
-              child: FilledButton(
-                onPressed: _isDisabled ? null : _submitForm,
-                child: BusyLabel(
-                  busy: _isLoading,
-                  busyLabel: 'Signing in',
-                  child: const Text('Sign In'),
+              child: PressScale(
+                child: FilledButton(
+                  onPressed: _isDisabled ? null : _submitForm,
+                  child: BusyLabel(
+                    busy: _isLoading,
+                    busyLabel: 'Signing in',
+                    child: const Text('Sign In'),
+                  ),
                 ),
               ),
             ),
@@ -216,10 +221,12 @@ class _LoginScreenState extends State<LoginScreen> with SecureScreenMixin {
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             Text("Don't have an account?", style: theme.textTheme.bodySmall),
-            TextButton(
-              onPressed: _isDisabled ? null : widget.onRegister,
-              style: authLinkStyle(context),
-              child: const Text('Register'),
+            PressScale(
+              child: TextButton(
+                onPressed: _isDisabled ? null : widget.onRegister,
+                style: authLinkStyle(context),
+                child: const Text('Register'),
+              ),
             ),
           ],
         ),

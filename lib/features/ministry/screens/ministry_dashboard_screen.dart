@@ -1,3 +1,4 @@
+import 'package:civic_voice/core/widgets/press_scale.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_theme.dart';
@@ -251,9 +252,11 @@ class _ZeroDashboardContent extends StatelessWidget {
                 style: textTheme.bodyMedium,
               ),
               const SizedBox(height: AppSpacing.md),
-              TextButton(
-                onPressed: onRefresh == null ? null : () => onRefresh!(),
-                child: const Text('Refresh'),
+              PressScale(
+                child: TextButton(
+                  onPressed: onRefresh == null ? null : () => onRefresh!(),
+                  child: const Text('Refresh'),
+                ),
               ),
             ],
           ),
@@ -300,9 +303,11 @@ class _DashboardContent extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
-              TextButton(
-                onPressed: onViewAllMunicipalities,
-                child: const Text('View All'),
+              PressScale(
+                child: TextButton(
+                  onPressed: onViewAllMunicipalities,
+                  child: const Text('View All'),
+                ),
               ),
             ],
           ),

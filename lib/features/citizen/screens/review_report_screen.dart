@@ -1,3 +1,4 @@
+import 'package:civic_voice/core/widgets/press_scale.dart';
 import '../../../widgets/report_location_map_screen.dart';
 import '../../../widgets/evidence_image_viewer.dart';
 import 'package:civic_voice/core/theme/app_map_style.dart';
@@ -713,23 +714,27 @@ class _SubmitCard extends StatelessWidget {
             style: theme.textTheme.bodyMedium,
           ),
           const SizedBox(height: AppSpacing.lg),
-          OutlinedButton(
-            onPressed: submitting ? null : onBack,
-            child: Text(pending ? 'My Reports' : 'Back to Photos'),
+          PressScale(
+            child: OutlinedButton(
+              onPressed: submitting ? null : onBack,
+              child: Text(pending ? 'My Reports' : 'Back to Photos'),
+            ),
           ),
           const SizedBox(height: AppSpacing.sm),
-          FilledButton(
-            onPressed: submitting || paused ? null : onSubmit,
-            child: BusyLabel(
-              busy: submitting,
-              busyLabel: 'Submitting report',
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(AppIcons.statusSubmitted),
-                  const SizedBox(width: AppSpacing.sm),
-                  Text(pending ? 'Check submission again' : 'Submit Report'),
-                ],
+          PressScale(
+            child: FilledButton(
+              onPressed: submitting || paused ? null : onSubmit,
+              child: BusyLabel(
+                busy: submitting,
+                busyLabel: 'Submitting report',
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(AppIcons.statusSubmitted),
+                    const SizedBox(width: AppSpacing.sm),
+                    Text(pending ? 'Check submission again' : 'Submit Report'),
+                  ],
+                ),
               ),
             ),
           ),

@@ -1,3 +1,4 @@
+import 'package:civic_voice/core/widgets/press_scale.dart';
 import 'dart:async';
 import '../../../widgets/wide_split_layout.dart';
 import '../../../widgets/civic_filter_chip.dart';
@@ -366,16 +367,20 @@ class _AdminAlertsScreenState extends State<AdminAlertsScreen> {
                           child: Text('Loading more alerts…'),
                         ),
                       if (_moreError != null && page != null)
-                        TextButton(
-                          onPressed: _more == null ? _loadMore : null,
-                          child: Text(_moreError!),
+                        PressScale(
+                          child: TextButton(
+                            onPressed: _more == null ? _loadMore : null,
+                            child: Text(_moreError!),
+                          ),
                         ),
                     ],
                   ),
                 ),
-                TextButton(
-                  onPressed: _source.loading ? null : _reload,
-                  child: const Text('Refresh alerts'),
+                PressScale(
+                  child: TextButton(
+                    onPressed: _source.loading ? null : _reload,
+                    child: const Text('Refresh alerts'),
+                  ),
                 ),
               ],
             ),
@@ -543,13 +548,16 @@ class _AdminAlertReviewScreenState extends State<AdminAlertReviewScreen> {
                           _geography(alert),
                           style: Theme.of(context).textTheme.bodySmall,
                         ),
-                        TextButton(
-                          onPressed: () => Navigator.of(context).push(
-                            MaterialPageRoute<void>(
-                              builder: (_) => _OriginalAlertEvent(alert: alert),
+                        PressScale(
+                          child: TextButton(
+                            onPressed: () => Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                builder: (_) =>
+                                    _OriginalAlertEvent(alert: alert),
+                              ),
                             ),
+                            child: const Text('View original audit event'),
                           ),
-                          child: const Text('View original audit event'),
                         ),
                       ],
                     ),
@@ -632,11 +640,13 @@ class _AdminAlertReviewScreenState extends State<AdminAlertReviewScreen> {
                     ),
                   ],
                 ),
-              TextButton(
-                onPressed: _source.loading || _source.writing || _confirming
-                    ? null
-                    : _source.load,
-                child: const Text('Reload alert'),
+              PressScale(
+                child: TextButton(
+                  onPressed: _source.loading || _source.writing || _confirming
+                      ? null
+                      : _source.load,
+                  child: const Text('Reload alert'),
+                ),
               ),
             ],
           ),
@@ -655,13 +665,17 @@ class _AdminAlertReviewScreenState extends State<AdminAlertReviewScreen> {
       child: Text(label),
     );
     return action == 'RESOLVE'
-        ? FilledButton(
-            onPressed: enabled ? () => _review(action, state) : null,
-            child: child,
+        ? PressScale(
+            child: FilledButton(
+              onPressed: enabled ? () => _review(action, state) : null,
+              child: child,
+            ),
           )
-        : OutlinedButton(
-            onPressed: enabled ? () => _review(action, state) : null,
-            child: child,
+        : PressScale(
+            child: OutlinedButton(
+              onPressed: enabled ? () => _review(action, state) : null,
+              child: child,
+            ),
           );
   }
 }

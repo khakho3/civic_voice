@@ -1,3 +1,4 @@
+import 'package:civic_voice/core/widgets/press_scale.dart';
 import '../../../widgets/validation_attention.dart';
 import 'package:civic_voice/features/maintenance/widgets/team_status_card.dart';
 import '../../../widgets/evidence_image_viewer.dart';
@@ -169,13 +170,17 @@ class _UpdateProgressScreenState extends State<UpdateProgressScreen> {
             'Civic Voice will open your phone camera so you can capture real-time completion evidence.',
           ),
           actions: [
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(false),
-              child: const Text('Not Now'),
+            PressScale(
+              child: TextButton(
+                onPressed: () => Navigator.of(context).pop(false),
+                child: const Text('Not Now'),
+              ),
             ),
-            FilledButton(
-              onPressed: () => Navigator.of(context).pop(true),
-              child: const Text('Allow Camera'),
+            PressScale(
+              child: FilledButton(
+                onPressed: () => Navigator.of(context).pop(true),
+                child: const Text('Allow Camera'),
+              ),
             ),
           ],
         ),
@@ -701,33 +706,39 @@ class _UpdateProgressForm extends StatelessWidget {
     final actions = <Widget>[
       const SizedBox(height: AppSpacing.xl),
       if (validationError != null) ...[
-        TextButton(
-          onPressed: submitting ? null : onRefresh,
-          child: const Text('Refresh task'),
+        PressScale(
+          child: TextButton(
+            onPressed: submitting ? null : onRefresh,
+            child: const Text('Refresh task'),
+          ),
         ),
         const SizedBox(height: AppSpacing.sm),
       ],
       SizedBox(
         width: double.infinity,
-        child: TextButton(
-          onPressed: onDiscard,
-          child: const Text('Discard Draft'),
+        child: PressScale(
+          child: TextButton(
+            onPressed: onDiscard,
+            child: const Text('Discard Draft'),
+          ),
         ),
       ),
       const SizedBox(height: AppSpacing.sm),
       SizedBox(
         width: double.infinity,
-        child: FilledButton(
-          onPressed: submitting ? null : onSave,
-          child: BusyLabel(
-            busy: submitting,
-            busyLabel: selectedStatus == MaintenanceTaskStatus.completed
-                ? 'Submitting for approval'
-                : 'Saving update',
-            child: Text(
-              selectedStatus == MaintenanceTaskStatus.completed
-                  ? 'Submit for Approval'
-                  : 'Save Update',
+        child: PressScale(
+          child: FilledButton(
+            onPressed: submitting ? null : onSave,
+            child: BusyLabel(
+              busy: submitting,
+              busyLabel: selectedStatus == MaintenanceTaskStatus.completed
+                  ? 'Submitting for approval'
+                  : 'Saving update',
+              child: Text(
+                selectedStatus == MaintenanceTaskStatus.completed
+                    ? 'Submit for Approval'
+                    : 'Save Update',
+              ),
             ),
           ),
         ),

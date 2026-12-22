@@ -1,3 +1,4 @@
+import 'package:civic_voice/core/widgets/press_scale.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -145,28 +146,34 @@ class _BioLockScreenState extends State<BioLockScreen> {
                             unavailableMessage: _unavailableMessage,
                           ),
                           const SizedBox(height: AppSpacing.xl),
-                          TextButton.icon(
-                            onPressed: () {
-                              if (_scope.isCurrent) widget.onLogOut();
-                            },
-                            style: TextButton.styleFrom(
-                              foregroundColor: AppColors.error,
+                          PressScale(
+                            child: TextButton.icon(
+                              onPressed: () {
+                                if (_scope.isCurrent) widget.onLogOut();
+                              },
+                              style: TextButton.styleFrom(
+                                foregroundColor: AppColors.error,
+                              ),
+                              icon: const Icon(AppIcons.logOut),
+                              label: const Text('Log Out'),
                             ),
-                            icon: const Icon(AppIcons.logOut),
-                            label: const Text('Log Out'),
                           ),
                           if (_phase == _LockPhase.failed) ...[
                             const SizedBox(height: AppSpacing.sm),
-                            FilledButton.icon(
-                              onPressed: _authenticate,
-                              icon: const Icon(AppIcons.biometricLock),
-                              label: const Text('Unlock'),
+                            PressScale(
+                              child: FilledButton.icon(
+                                onPressed: _authenticate,
+                                icon: const Icon(AppIcons.biometricLock),
+                                label: const Text('Unlock'),
+                              ),
                             ),
                           ] else if (_phase == _LockPhase.unavailable) ...[
                             const SizedBox(height: AppSpacing.sm),
-                            FilledButton(
-                              onPressed: _continueWithoutBiometrics,
-                              child: const Text('Continue'),
+                            PressScale(
+                              child: FilledButton(
+                                onPressed: _continueWithoutBiometrics,
+                                child: const Text('Continue'),
+                              ),
                             ),
                           ],
                         ],

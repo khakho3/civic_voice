@@ -1,3 +1,4 @@
+import 'package:civic_voice/core/widgets/press_scale.dart';
 import 'package:flutter/material.dart';
 import 'package:civic_voice/core/theme/app_theme.dart';
 
@@ -222,10 +223,12 @@ class _TaskCompletedContent extends StatelessWidget {
       const SizedBox(height: AppSpacing.xl),
       SizedBox(
         width: double.infinity,
-        child: FilledButton.icon(
-          onPressed: onNavigateToDashboard,
-          icon: const Icon(AppIcons.back),
-          label: const Text('Back to Task Details'),
+        child: PressScale(
+          child: FilledButton.icon(
+            onPressed: onNavigateToDashboard,
+            icon: const Icon(AppIcons.back),
+            label: const Text('Back to Task Details'),
+          ),
         ),
       ),
     ];

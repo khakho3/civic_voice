@@ -1,3 +1,4 @@
+import 'package:civic_voice/core/widgets/press_scale.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../../widgets/wide_split_layout.dart';
@@ -171,34 +172,41 @@ class _AdminReportRoutingScreenState extends State<AdminReportRoutingScreen> {
                   Wrap(
                     spacing: AppSpacing.sm,
                     children: [
-                      TextButton(
-                        onPressed: _source.loading || _cursors.length < 2
-                            ? null
-                            : () => _change(() => _cursors = [null]),
-                        child: const Text('First page'),
+                      PressScale(
+                        child: TextButton(
+                          onPressed: _source.loading || _cursors.length < 2
+                              ? null
+                              : () => _change(() => _cursors = [null]),
+                          child: const Text('First page'),
+                        ),
                       ),
-                      TextButton(
-                        onPressed:
-                            _source.loading ||
-                                page.nextCursor == null ||
-                                _cursors.contains(page.nextCursor)
-                            ? null
-                            : () => _change(
-                                () => _cursors = [..._cursors, page.nextCursor],
-                              ),
-                        child: const Text('Next page'),
+                      PressScale(
+                        child: TextButton(
+                          onPressed:
+                              _source.loading ||
+                                  page.nextCursor == null ||
+                                  _cursors.contains(page.nextCursor)
+                              ? null
+                              : () => _change(
+                                  () =>
+                                      _cursors = [..._cursors, page.nextCursor],
+                                ),
+                          child: const Text('Next page'),
+                        ),
                       ),
                     ],
                   ),
                 ],
-                TextButton(
-                  onPressed: _source.loading
-                      ? null
-                      : () {
-                          setState(() => _changing = false);
-                          unawaited(_source.load());
-                        },
-                  child: const Text('Refresh queue'),
+                PressScale(
+                  child: TextButton(
+                    onPressed: _source.loading
+                        ? null
+                        : () {
+                            setState(() => _changing = false);
+                            unawaited(_source.load());
+                          },
+                    child: const Text('Refresh queue'),
+                  ),
                 ),
               ],
             ),
@@ -527,15 +535,17 @@ class _AdminReportRoutingDetailScreenState
                                         const Text(
                                           'The change is unconfirmed or the report changed. Reload before trying again. Your reason has been retained.',
                                         ),
-                                      FilledButton(
-                                        onPressed:
-                                            locked || _change?.valid != true
-                                            ? null
-                                            : _save,
-                                        child: Text(
-                                          _source.writing
-                                              ? 'Saving routing…'
-                                              : 'Confirm routing area',
+                                      PressScale(
+                                        child: FilledButton(
+                                          onPressed:
+                                              locked || _change?.valid != true
+                                              ? null
+                                              : _save,
+                                          child: Text(
+                                            _source.writing
+                                                ? 'Saving routing…'
+                                                : 'Confirm routing area',
+                                          ),
                                         ),
                                       ),
                                     ],
@@ -543,11 +553,13 @@ class _AdminReportRoutingDetailScreenState
                                 ),
                             ],
                           ),
-                        TextButton(
-                          onPressed: _source.writing || _confirming
-                              ? null
-                              : _reload,
-                          child: const Text('Reload report'),
+                        PressScale(
+                          child: TextButton(
+                            onPressed: _source.writing || _confirming
+                                ? null
+                                : _reload,
+                            child: const Text('Reload report'),
+                          ),
                         ),
                       ],
                     ),

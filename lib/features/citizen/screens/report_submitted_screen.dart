@@ -1,3 +1,4 @@
+import 'package:civic_voice/core/widgets/press_scale.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_theme.dart';
@@ -382,19 +383,25 @@ class _ActionCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           // Main action last: at the bottom of the stack (Franz, Dec 21).
-          TextButton(
-            onPressed: onAnother,
-            child: const Text('Submit Another Report'),
+          PressScale(
+            child: TextButton(
+              onPressed: onAnother,
+              child: const Text('Submit Another Report'),
+            ),
           ),
-          OutlinedButton(
-            onPressed: onDashboard,
-            child: const Text('Return to Dashboard'),
+          PressScale(
+            child: OutlinedButton(
+              onPressed: onDashboard,
+              child: const Text('Return to Dashboard'),
+            ),
           ),
           if (onTrack != null) ...[
             const SizedBox(height: AppSpacing.sm),
-            FilledButton(
-              onPressed: onTrack!,
-              child: const Text('Track My Report'),
+            PressScale(
+              child: FilledButton(
+                onPressed: onTrack!,
+                child: const Text('Track My Report'),
+              ),
             ),
           ],
         ],

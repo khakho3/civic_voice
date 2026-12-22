@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../core/theme/app_theme.dart';
 import '../services/app_haptics.dart';
 import 'glass_dialog_backdrop.dart';
+import 'package:civic_voice/core/widgets/press_scale.dart';
 
 /// Shows a confirm/cancel [AlertDialog] and resolves to whether the user
 /// confirmed — `false` for both "Cancel" and dismissing the dialog (tap
@@ -135,7 +136,7 @@ class _ConfirmDialogState extends State<_ConfirmDialog> {
       actionsOverflowAlignment: OverflowBarAlignment.end,
       actionsOverflowButtonSpacing: AppSpacing.sm,
       actions: [
-        TextButton(
+        PressScale(child: TextButton(
           // Dark theme keeps Cancel neutral so the gold/red confirm is the
           // single emphasized action (web confirm-dialog.css parity).
           style: isDark
@@ -145,8 +146,8 @@ class _ConfirmDialogState extends State<_ConfirmDialog> {
               : null,
           onPressed: () => Navigator.of(context).pop(false),
           child: Text(cancelLabel),
-        ),
-        FilledButton(
+        )),
+        PressScale(child: FilledButton(
           style: destructive
               ? FilledButton.styleFrom(
                   backgroundColor: semantic.error,
@@ -160,7 +161,7 @@ class _ConfirmDialogState extends State<_ConfirmDialog> {
                   Navigator.of(context).pop(true);
                 },
           child: Text(confirmLabel),
-        ),
+        )),
       ],
     );
   }

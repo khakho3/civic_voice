@@ -1,3 +1,4 @@
+import 'package:civic_voice/core/widgets/press_scale.dart';
 import 'services/startup_connection.dart';
 import 'services/maintenance_status_service.dart';
 import 'widgets/launch_reveal.dart';
@@ -433,13 +434,17 @@ Future<void> _offerNotificationPermissionAfterLogin(
                 : 'Allow notifications so CivicVoice can alert you about report updates and tasks even when the app is closed.',
           ),
           actions: [
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(false),
-              child: const Text('Not Now'),
+            PressScale(
+              child: TextButton(
+                onPressed: () => Navigator.of(context).pop(false),
+                child: const Text('Not Now'),
+              ),
             ),
-            FilledButton(
-              onPressed: () => Navigator.of(context).pop(true),
-              child: Text(blocked ? 'Open Settings' : 'Allow'),
+            PressScale(
+              child: FilledButton(
+                onPressed: () => Navigator.of(context).pop(true),
+                child: Text(blocked ? 'Open Settings' : 'Allow'),
+              ),
             ),
           ],
         ),
@@ -2505,9 +2510,11 @@ Widget _missingRouteRecord(
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: AppSpacing.md),
-            FilledButton(
-              onPressed: () => _replaceWith(context, returnRoute),
-              child: const Text('Go back'),
+            PressScale(
+              child: FilledButton(
+                onPressed: () => _replaceWith(context, returnRoute),
+                child: const Text('Go back'),
+              ),
             ),
           ],
         ),

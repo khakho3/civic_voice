@@ -1,3 +1,4 @@
+import 'package:civic_voice/core/widgets/press_scale.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
@@ -267,16 +268,16 @@ class _DuplicateSuggestionsPanelState extends State<DuplicateSuggestionsPanel> {
                         runSpacing: AppSpacing.xs,
                         alignment: WrapAlignment.end,
                         children: [
-                          TextButton(
+                          PressScale(child: TextButton(
                             style: _dense,
                             onPressed: _busy ? null : () => _dismiss(item),
                             child: const Text('Different issue'),
-                          ),
-                          FilledButton(
+                          )),
+                          PressScale(child: FilledButton(
                             style: _dense,
                             onPressed: _busy ? null : () => _combine(item),
                             child: const Text('Same issue: combine'),
-                          ),
+                          )),
                         ],
                       ),
                     ],

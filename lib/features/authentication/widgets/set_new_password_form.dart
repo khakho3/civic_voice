@@ -5,6 +5,7 @@ import '../../../services/auth_failure_message.dart';
 import 'package:civic_voice/core/theme/app_theme.dart';
 import 'package:civic_voice/features/authentication/widgets/auth_presentation.dart';
 import 'package:civic_voice/widgets/busy_indicator.dart';
+import 'package:civic_voice/core/widgets/press_scale.dart';
 
 class SetNewPasswordForm extends StatefulWidget {
   const SetNewPasswordForm({
@@ -151,14 +152,14 @@ class _SetNewPasswordFormState extends State<SetNewPasswordForm> {
           const SizedBox(height: AppSpacing.lg),
           SizedBox(
             width: double.infinity,
-            child: FilledButton(
+            child: PressScale(child: FilledButton(
               onPressed: disabled ? null : _submit,
               child: BusyLabel(
                 busy: _saving,
                 busyLabel: 'Saving password',
                 child: Text(widget.submitLabel),
               ),
-            ),
+            )),
           ),
         ],
       ),

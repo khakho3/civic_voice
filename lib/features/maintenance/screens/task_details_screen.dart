@@ -1,3 +1,4 @@
+import 'package:civic_voice/core/widgets/press_scale.dart';
 import 'package:civic_voice/core/theme/app_map_style.dart';
 import 'package:civic_voice/features/maintenance/widgets/team_status_card.dart';
 import 'package:civic_voice/widgets/journey_history.dart';
@@ -238,10 +239,12 @@ class _TaskDetailsContent extends StatelessWidget {
               CrewUpdateGate(
                 child: SizedBox(
                   width: double.infinity,
-                  child: FilledButton.icon(
-                    onPressed: onUpdateProgress,
-                    icon: const Icon(AppIcons.edit),
-                    label: const Text('Update Progress'),
+                  child: PressScale(
+                    child: FilledButton.icon(
+                      onPressed: onUpdateProgress,
+                      icon: const Icon(AppIcons.edit),
+                      label: const Text('Update Progress'),
+                    ),
                   ),
                 ),
               )
@@ -667,30 +670,32 @@ class _ProblemLocationMapState extends State<_ProblemLocationMap> {
                 Positioned(
                   right: AppSpacing.md,
                   bottom: AppSpacing.md,
-                  child: FilledButton.tonalIcon(
-                    onPressed: () {
-                      if (!ReportLocationMapScreen.valid(
-                        task.latitude,
-                        task.longitude,
-                      )) {
-                        return;
-                      }
-                      Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => MaintenanceTaskAccess(
-                            taskId: task.id,
-                            onBack: () => Navigator.of(context).maybePop(),
-                            builder: (_, current) => ReportLocationMapScreen(
-                              latitude: current.latitude,
-                              longitude: current.longitude,
-                              label: current.locationLabel,
+                  child: PressScale(
+                    child: FilledButton.tonalIcon(
+                      onPressed: () {
+                        if (!ReportLocationMapScreen.valid(
+                          task.latitude,
+                          task.longitude,
+                        )) {
+                          return;
+                        }
+                        Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => MaintenanceTaskAccess(
+                              taskId: task.id,
+                              onBack: () => Navigator.of(context).maybePop(),
+                              builder: (_, current) => ReportLocationMapScreen(
+                                latitude: current.latitude,
+                                longitude: current.longitude,
+                                label: current.locationLabel,
+                              ),
                             ),
                           ),
-                        ),
-                      );
-                    },
-                    icon: const Icon(AppIcons.navigate),
-                    label: const Text('View Map'),
+                        );
+                      },
+                      icon: const Icon(AppIcons.navigate),
+                      label: const Text('View Map'),
+                    ),
                   ),
                 ),
               ],
@@ -735,10 +740,12 @@ class _ProblemLocationMapState extends State<_ProblemLocationMap> {
                 const SizedBox(height: AppSpacing.md),
                 SizedBox(
                   width: double.infinity,
-                  child: OutlinedButton.icon(
-                    onPressed: () => _openInMaps(context),
-                    icon: const Icon(AppIcons.navigate),
-                    label: const Text('Open in Maps'),
+                  child: PressScale(
+                    child: OutlinedButton.icon(
+                      onPressed: () => _openInMaps(context),
+                      icon: const Icon(AppIcons.navigate),
+                      label: const Text('Open in Maps'),
+                    ),
                   ),
                 ),
               ],

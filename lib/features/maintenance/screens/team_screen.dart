@@ -1,3 +1,4 @@
+import 'package:civic_voice/core/widgets/press_scale.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -201,7 +202,7 @@ class _TeamScreenState extends State<TeamScreen> {
                 style: theme.textTheme.titleMedium,
               ),
               const SizedBox(height: AppSpacing.sm),
-              FilledButton(onPressed: _load, child: const Text('Try again')),
+              PressScale(child: FilledButton(onPressed: _load, child: const Text('Try again'))),
             ],
           ),
         ),

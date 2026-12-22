@@ -1,3 +1,4 @@
+import 'package:civic_voice/core/widgets/press_scale.dart';
 import '../../../widgets/recent_activity_card.dart';
 import 'dart:async';
 
@@ -577,9 +578,11 @@ class _LoadedContent extends StatelessWidget {
               style: textTheme.bodySmall,
             ),
             const SizedBox(height: AppSpacing.xs),
-            const OutlinedButton(
-              onPressed: null,
-              child: Text('View alert events'),
+            const PressScale(
+              child: OutlinedButton(
+                onPressed: null,
+                child: Text('View alert events'),
+              ),
             ),
             const SizedBox(height: AppSpacing.xl),
             if (wide)

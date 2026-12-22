@@ -1,3 +1,4 @@
+import 'package:civic_voice/core/widgets/press_scale.dart';
 import 'validation_attention.dart';
 import 'package:flutter/material.dart';
 
@@ -328,17 +329,21 @@ class _ProfileNameEditSheetState extends State<ProfileNameEditSheet> {
                 ),
               ),
               const SizedBox(height: AppSpacing.md),
-              TextButton(
-                onPressed: _saving ? null : _cancel,
-                child: const Text('Cancel'),
+              PressScale(
+                child: TextButton(
+                  onPressed: _saving ? null : _cancel,
+                  child: const Text('Cancel'),
+                ),
               ),
               const SizedBox(height: AppSpacing.sm),
-              FilledButton(
-                onPressed: _saving ? null : _save,
-                child: BusyLabel(
-                  busy: _saving,
-                  busyLabel: 'Saving changes',
-                  child: const Text('Save changes'),
+              PressScale(
+                child: FilledButton(
+                  onPressed: _saving ? null : _save,
+                  child: BusyLabel(
+                    busy: _saving,
+                    busyLabel: 'Saving changes',
+                    child: const Text('Save changes'),
+                  ),
                 ),
               ),
             ],

@@ -1,3 +1,4 @@
+import 'package:civic_voice/core/widgets/press_scale.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 
@@ -576,7 +577,7 @@ class _JobWarnings extends StatelessWidget {
                       ),
                     ),
                   const SizedBox(height: AppSpacing.xs),
-                  TextButton(
+                  PressScale(child: TextButton(
                     key: const ValueKey('admin-overview-job-warnings-open'),
                     onPressed: onOpenAlerts,
                     style: TextButton.styleFrom(
@@ -584,7 +585,7 @@ class _JobWarnings extends StatelessWidget {
                       foregroundColor: semantic.actionText,
                     ),
                     child: const Text('Open Alerts'),
-                  ),
+                  )),
                 ],
               ),
             ),

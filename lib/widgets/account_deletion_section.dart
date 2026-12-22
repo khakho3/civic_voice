@@ -1,3 +1,4 @@
+import 'package:civic_voice/core/widgets/press_scale.dart';
 import 'package:flutter/material.dart';
 
 import '../core/theme/app_theme.dart';
@@ -101,10 +102,10 @@ class _AccountDeletionSectionState extends State<AccountDeletionSection> {
               ),
             ],
             const SizedBox(height: AppSpacing.sm),
-            OutlinedButton(
+            PressScale(child: OutlinedButton(
               onPressed: _busy ? null : _keep,
               child: Text(_busy ? 'Keeping your account…' : 'Keep my account'),
-            ),
+            )),
           ],
         ),
       );
@@ -218,11 +219,11 @@ class _DeleteSheetState extends State<_DeleteSheet> {
             ),
           ),
           const SizedBox(height: AppSpacing.md),
-          TextButton(
+          PressScale(child: TextButton(
             onPressed: _busy ? null : () => Navigator.of(context).pop(),
             child: const Text('Cancel'),
-          ),
-          FilledButton(
+          )),
+          PressScale(child: FilledButton(
             key: const ValueKey('account-deletion-confirm'),
             style: FilledButton.styleFrom(
               backgroundColor: semantic.errorText,
@@ -230,7 +231,7 @@ class _DeleteSheetState extends State<_DeleteSheet> {
             ),
             onPressed: _matches && !_busy ? _confirm : null,
             child: Text(_busy ? 'Scheduling…' : 'Delete in 30 days'),
-          ),
+          )),
         ],
       ),
     );

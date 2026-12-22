@@ -1,3 +1,4 @@
+import 'package:civic_voice/core/widgets/press_scale.dart';
 import '../../../widgets/validation_attention.dart';
 import 'package:flutter/material.dart';
 
@@ -554,20 +555,24 @@ class _AdminMaintenanceTeamFormScreenState
                         Row(
                           children: [
                             Expanded(
-                              child: OutlinedButton(
-                                onPressed: _saving ? null : _cancel,
-                                child: const Text('Cancel'),
+                              child: PressScale(
+                                child: OutlinedButton(
+                                  onPressed: _saving ? null : _cancel,
+                                  child: const Text('Cancel'),
+                                ),
                               ),
                             ),
                             const SizedBox(width: AppSpacing.sm),
                             Expanded(
-                              child: FilledButton(
-                                onPressed: _saving ? null : _save,
-                                child: BusyLabel(
-                                  busy: _saving,
-                                  busyLabel: 'Saving team',
-                                  child: Text(
-                                    _editing ? 'Save Changes' : 'Create Team',
+                              child: PressScale(
+                                child: FilledButton(
+                                  onPressed: _saving ? null : _save,
+                                  child: BusyLabel(
+                                    busy: _saving,
+                                    busyLabel: 'Saving team',
+                                    child: Text(
+                                      _editing ? 'Save Changes' : 'Create Team',
+                                    ),
                                   ),
                                 ),
                               ),
@@ -1597,7 +1602,9 @@ class _InlineEmptyHint extends StatelessWidget {
             textAlign: TextAlign.center,
           ),
           const SizedBox(height: AppSpacing.xs),
-          TextButton(onPressed: onClear, child: const Text('Clear')),
+          PressScale(
+            child: TextButton(onPressed: onClear, child: const Text('Clear')),
+          ),
         ],
       ),
     );

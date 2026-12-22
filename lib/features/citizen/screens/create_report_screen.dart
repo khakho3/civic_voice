@@ -1,3 +1,4 @@
+import 'package:civic_voice/core/widgets/press_scale.dart';
 import '../../../widgets/validation_attention.dart';
 import 'package:civic_voice/core/theme/app_map_style.dart';
 import 'dart:async';
@@ -675,11 +676,13 @@ class _CreateReportScreenState extends State<CreateReportScreen>
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Text(_recoveryError!),
-                      TextButton(
-                        onPressed: () => Navigator.of(
-                          context,
-                        ).pushReplacement(citizenReportsTabRoute(context)),
-                        child: const Text('My Reports'),
+                      PressScale(
+                        child: TextButton(
+                          onPressed: () => Navigator.of(
+                            context,
+                          ).pushReplacement(citizenReportsTabRoute(context)),
+                          child: const Text('My Reports'),
+                        ),
                       ),
                     ],
                   ),
@@ -800,25 +803,27 @@ class _CreateReportScreenState extends State<CreateReportScreen>
                                 borderRadius: AppRadius.allXl,
                                 child: SizedBox(
                                   width: double.infinity,
-                                  child: FilledButton.icon(
-                                    onPressed:
-                                        _isDisabled ||
-                                            _continuing ||
-                                            _discarding
-                                        ? null
-                                        : _continueToPhotos,
-                                    icon: Icon(
-                                      intake.reportsPaused
-                                          ? AppIcons.search
-                                          : AppIcons.chevronRight,
-                                    ),
-                                    label: BusyLabel(
-                                      busy: _checkingDuplicates,
-                                      busyLabel: 'Checking similar reports',
-                                      child: Text(
+                                  child: PressScale(
+                                    child: FilledButton.icon(
+                                      onPressed:
+                                          _isDisabled ||
+                                              _continuing ||
+                                              _discarding
+                                          ? null
+                                          : _continueToPhotos,
+                                      icon: Icon(
                                         intake.reportsPaused
-                                            ? 'Check for an existing report'
-                                            : 'Continue to Photos',
+                                            ? AppIcons.search
+                                            : AppIcons.chevronRight,
+                                      ),
+                                      label: BusyLabel(
+                                        busy: _checkingDuplicates,
+                                        busyLabel: 'Checking similar reports',
+                                        child: Text(
+                                          intake.reportsPaused
+                                              ? 'Check for an existing report'
+                                              : 'Continue to Photos',
+                                        ),
                                       ),
                                     ),
                                   ),
@@ -828,11 +833,13 @@ class _CreateReportScreenState extends State<CreateReportScreen>
                           ),
                         ),
                         if (!_isDisabled && _recoveryError == null)
-                          TextButton(
-                            onPressed: _continuing || _discarding
-                                ? null
-                                : _discardDraft,
-                            child: const Text('Discard draft'),
+                          PressScale(
+                            child: TextButton(
+                              onPressed: _continuing || _discarding
+                                  ? null
+                                  : _discardDraft,
+                              child: const Text('Discard draft'),
+                            ),
                           ),
                       ],
                     ),
@@ -1206,32 +1213,42 @@ class _LocationCard extends StatelessWidget {
               SizedBox(
                 width: double.infinity,
                 child: state == CreateReportViewState.gpsDisabled
-                    ? OutlinedButton.icon(
-                        onPressed: loading ? null : onOpenLocationSettings,
-                        icon: const Icon(AppIcons.settings),
-                        label: const Text('Open Location Settings'),
+                    ? PressScale(
+                        child: OutlinedButton.icon(
+                          onPressed: loading ? null : onOpenLocationSettings,
+                          icon: const Icon(AppIcons.settings),
+                          label: const Text('Open Location Settings'),
+                        ),
                       )
                     : state == CreateReportViewState.permissionDenied
-                    ? OutlinedButton.icon(
-                        onPressed: loading ? null : onOpenAppSettings,
-                        icon: const Icon(AppIcons.settings),
-                        label: const Text('Open App Settings'),
+                    ? PressScale(
+                        child: OutlinedButton.icon(
+                          onPressed: loading ? null : onOpenAppSettings,
+                          icon: const Icon(AppIcons.settings),
+                          label: const Text('Open App Settings'),
+                        ),
                       )
-                    : OutlinedButton.icon(
-                        onPressed: loading ? null : onCaptureLocation,
-                        icon: const Icon(AppIcons.location),
-                        label: Text(
-                          hasLocation ? 'Refresh Location' : 'Capture Location',
+                    : PressScale(
+                        child: OutlinedButton.icon(
+                          onPressed: loading ? null : onCaptureLocation,
+                          icon: const Icon(AppIcons.location),
+                          label: Text(
+                            hasLocation
+                                ? 'Refresh Location'
+                                : 'Capture Location',
+                          ),
                         ),
                       ),
               ),
               if (error != null) ...[
                 const SizedBox(height: AppSpacing.xs),
                 Center(
-                  child: TextButton.icon(
-                    onPressed: onShowLocationError,
-                    icon: const Icon(AppIcons.info),
-                    label: const Text('Details'),
+                  child: PressScale(
+                    child: TextButton.icon(
+                      onPressed: onShowLocationError,
+                      icon: const Icon(AppIcons.info),
+                      label: const Text('Details'),
+                    ),
                   ),
                 ),
               ],

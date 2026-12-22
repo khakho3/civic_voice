@@ -1,3 +1,4 @@
+import 'package:civic_voice/core/widgets/press_scale.dart';
 import '../../../widgets/report_location_map_screen.dart';
 import '../../../core/widgets/ghana_refresh_indicator.dart';
 import 'package:flutter/material.dart';
@@ -555,21 +556,25 @@ class _ActionBar extends StatelessWidget {
         children: [
           SizedBox(
             width: double.infinity,
-            child: OutlinedButton(
-              onPressed: null,
-              child: const Tooltip(
-                message: 'Archiving is not available in this release.',
-                child: Text('Archive Report'),
+            child: PressScale(
+              child: OutlinedButton(
+                onPressed: null,
+                child: const Tooltip(
+                  message: 'Archiving is not available in this release.',
+                  child: Text('Archive Report'),
+                ),
               ),
             ),
           ),
           const SizedBox(height: AppSpacing.sm),
           SizedBox(
             width: double.infinity,
-            child: FilledButton.icon(
-              onPressed: () => _shareSummary(context),
-              icon: const Icon(AppIcons.share, size: AppIconSize.sm + 2),
-              label: const Text('Share Summary'),
+            child: PressScale(
+              child: FilledButton.icon(
+                onPressed: () => _shareSummary(context),
+                icon: const Icon(AppIcons.share, size: AppIconSize.sm + 2),
+                label: const Text('Share Summary'),
+              ),
             ),
           ),
         ],

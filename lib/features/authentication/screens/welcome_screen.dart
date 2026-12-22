@@ -1,3 +1,4 @@
+import 'package:civic_voice/core/widgets/press_scale.dart';
 import 'dart:ui' as ui;
 
 import '../widgets/auth_presentation.dart';
@@ -463,29 +464,31 @@ class _OnboardingSkip extends StatelessWidget {
                   clipper: const ShapeBorderClipper(shape: StadiumBorder()),
                   child: BackdropFilter(
                     filter: ui.ImageFilter.blur(sigmaX: 12, sigmaY: 12),
-                    child: TextButton(
-                      onPressed: onPressed,
-                      style: TextButton.styleFrom(
-                        foregroundColor: colorScheme.onSurfaceVariant,
-                        backgroundColor: colorScheme.surface.withValues(
-                          alpha: 0.85,
-                        ),
-                        minimumSize: const Size(48, 36),
-                        tapTargetSize: MaterialTapTargetSize.padded,
-                        shape: StadiumBorder(
-                          side: BorderSide(
-                            color: colorScheme.outlineVariant.withValues(
-                              alpha: 0.5,
+                    child: PressScale(
+                      child: TextButton(
+                        onPressed: onPressed,
+                        style: TextButton.styleFrom(
+                          foregroundColor: colorScheme.onSurfaceVariant,
+                          backgroundColor: colorScheme.surface.withValues(
+                            alpha: 0.85,
+                          ),
+                          minimumSize: const Size(48, 36),
+                          tapTargetSize: MaterialTapTargetSize.padded,
+                          shape: StadiumBorder(
+                            side: BorderSide(
+                              color: colorScheme.outlineVariant.withValues(
+                                alpha: 0.5,
+                              ),
                             ),
                           ),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppSpacing.md,
+                          ),
+                          textStyle: Theme.of(context).textTheme.labelMedium
+                              ?.copyWith(fontWeight: AppFontWeight.medium),
                         ),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: AppSpacing.md,
-                        ),
-                        textStyle: Theme.of(context).textTheme.labelMedium
-                            ?.copyWith(fontWeight: AppFontWeight.medium),
+                        child: const Text('Skip'),
                       ),
-                      child: const Text('Skip'),
                     ),
                   ),
                 ),
@@ -555,44 +558,48 @@ class _OnboardingActions extends StatelessWidget {
                   children: [
                     SizedBox(
                       width: double.infinity,
-                      child: TextButton(
-                        onPressed: _isFinalPage && !signupsPaused
-                            ? onContinueAsGuest
-                            : null,
-                        style: TextButton.styleFrom(
-                          foregroundColor: colorScheme.onSurface,
-                          textStyle: theme.textTheme.labelLarge?.copyWith(
-                            fontWeight: AppFontWeight.semiBold,
+                      child: PressScale(
+                        child: TextButton(
+                          onPressed: _isFinalPage && !signupsPaused
+                              ? onContinueAsGuest
+                              : null,
+                          style: TextButton.styleFrom(
+                            foregroundColor: colorScheme.onSurface,
+                            textStyle: theme.textTheme.labelLarge?.copyWith(
+                              fontWeight: AppFontWeight.semiBold,
+                            ),
                           ),
+                          child: const Text('Continue as Guest'),
                         ),
-                        child: const Text('Continue as Guest'),
                       ),
                     ),
                     const SizedBox(height: AppSpacing.xs),
                     SizedBox(
                       width: double.infinity,
-                      child: TextButton(
-                        onPressed: _isFinalPage ? onLogin : null,
-                        style: TextButton.styleFrom(
-                          foregroundColor: colorScheme.onSurfaceVariant,
-                          textStyle: theme.textTheme.bodySmall,
-                        ),
-                        child: Text.rich(
-                          TextSpan(
-                            text: 'Already have an account? ',
-                            children: [
-                              TextSpan(
-                                text: 'Log in',
-                                style: TextStyle(
-                                  color: theme.brightness == Brightness.dark
-                                      ? colorScheme.primary
-                                      : AppColors.primaryText,
-                                  fontWeight: AppFontWeight.semiBold,
-                                ),
-                              ),
-                            ],
+                      child: PressScale(
+                        child: TextButton(
+                          onPressed: _isFinalPage ? onLogin : null,
+                          style: TextButton.styleFrom(
+                            foregroundColor: colorScheme.onSurfaceVariant,
+                            textStyle: theme.textTheme.bodySmall,
                           ),
-                          textAlign: TextAlign.center,
+                          child: Text.rich(
+                            TextSpan(
+                              text: 'Already have an account? ',
+                              children: [
+                                TextSpan(
+                                  text: 'Log in',
+                                  style: TextStyle(
+                                    color: theme.brightness == Brightness.dark
+                                        ? colorScheme.primary
+                                        : AppColors.primaryText,
+                                    fontWeight: AppFontWeight.semiBold,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            textAlign: TextAlign.center,
+                          ),
                         ),
                       ),
                     ),
@@ -621,24 +628,26 @@ class _OnboardingActions extends StatelessWidget {
           ],
           SizedBox(
             width: double.infinity,
-            child: FilledButton(
-              onPressed: _isFinalPage
-                  ? (signupsPaused ? null : onGetStarted)
-                  : onNext,
-              // Fade-through: "Next" fades fully out before "Get Started"
-              // fades in, so the two labels never overlap or flash.
-              child: AnimatedSwitcher(
-                duration: fade,
-                transitionBuilder: (child, animation) => FadeTransition(
-                  opacity: CurvedAnimation(
-                    parent: animation,
-                    curve: const Interval(0.5, 1, curve: Curves.easeOut),
+            child: PressScale(
+              child: FilledButton(
+                onPressed: _isFinalPage
+                    ? (signupsPaused ? null : onGetStarted)
+                    : onNext,
+                // Fade-through: "Next" fades fully out before "Get Started"
+                // fades in, so the two labels never overlap or flash.
+                child: AnimatedSwitcher(
+                  duration: fade,
+                  transitionBuilder: (child, animation) => FadeTransition(
+                    opacity: CurvedAnimation(
+                      parent: animation,
+                      curve: const Interval(0.5, 1, curve: Curves.easeOut),
+                    ),
+                    child: child,
                   ),
-                  child: child,
-                ),
-                child: Text(
-                  _isFinalPage ? 'Get Started' : 'Next',
-                  key: ValueKey(_isFinalPage),
+                  child: Text(
+                    _isFinalPage ? 'Get Started' : 'Next',
+                    key: ValueKey(_isFinalPage),
+                  ),
                 ),
               ),
             ),
