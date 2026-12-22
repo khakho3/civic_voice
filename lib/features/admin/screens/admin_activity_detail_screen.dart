@@ -338,17 +338,9 @@ class _Summary extends StatelessWidget {
             ),
           ],
           const SizedBox(height: AppSpacing.sm),
-          Row(
-            children: [
-              Icon(AppIcons.eta, size: AppIconSize.sm, color: muted),
-              const SizedBox(width: AppSpacing.xs + 2),
-              Flexible(
-                child: Text(
-                  formatCivicFullMoment(event.item.timestamp),
-                  style: theme.textTheme.bodySmall?.copyWith(color: muted),
-                ),
-              ),
-            ],
+          CompactIconLine(
+            icon: AppIcons.eta,
+            text: formatCivicFullMoment(event.item.timestamp),
           ),
         ],
       ),

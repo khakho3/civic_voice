@@ -8,6 +8,7 @@ import 'info_button.dart';
 /// colour is never the only signal.
 enum CompactTone {
   neutral,
+  strong,
   info,
   success,
   warning,
@@ -18,6 +19,7 @@ enum CompactTone {
     final semantic = AppSemanticColors.of(context);
     return switch (this) {
       CompactTone.neutral => Theme.of(context).colorScheme.onSurfaceVariant,
+      CompactTone.strong => Theme.of(context).colorScheme.onSurface,
       CompactTone.info => semantic.infoText,
       CompactTone.success => semantic.successText,
       CompactTone.warning => semantic.warningText,
@@ -153,8 +155,11 @@ class CompactRecordRow extends StatelessWidget {
     required this.title,
     required this.onTap,
     this.tone,
+    this.bar = false,
+    this.eyebrow,
     this.time,
     this.meta,
+    this.metaIcon,
     this.tags = const [],
     this.selected = false,
   });
@@ -162,10 +167,41 @@ class CompactRecordRow extends StatelessWidget {
   final String title;
   final VoidCallback? onTap;
   final CompactTone? tone;
+
+  /// Draws [tone] as a bar down the row's edge instead of a dot (Figma 7:74).
+  final bool bar;
+
+  /// A quiet reference over the title. The time then sits beside it.
+  final String? eyebrow;
   final String? time;
   final String? meta;
+  final IconData? metaIcon;
   final List<CompactTag> tags;
   final bool selected;
+
+  static Widget _line(
+    String text,
+    TextStyle? style,
+    String? end,
+    TextStyle? endStyle,
+  ) => Row(
+    crossAxisAlignment: CrossAxisAlignment.baseline,
+    textBaseline: TextBaseline.alphabetic,
+    children: [
+      Expanded(
+        child: Text(
+          text,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: style,
+        ),
+      ),
+      if (end != null) ...[
+        const SizedBox(width: AppSpacing.sm),
+        Text(end, style: endStyle),
+      ],
+    ],
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -192,45 +228,66 @@ class CompactRecordRow extends StatelessWidget {
             child: Row(
               children: [
                 Expanded(
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                  child: Stack(
                     children: [
-                      if (tone != null)
-                        Padding(
-                          padding: const EdgeInsets.only(
-                            top: 7,
-                            right: AppSpacing.sm + AppSpacing.xs,
+                      if (tone != null && bar)
+                        PositionedDirectional(
+                          start: 0,
+                          top: AppSpacing.xs,
+                          bottom: AppSpacing.xs,
+                          width: AppSpacing.xs,
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: tone!.ink(context),
+                              borderRadius: AppRadius.allXs,
+                            ),
                           ),
+                        ),
+                      if (tone != null && !bar)
+                        PositionedDirectional(
+                          start: 0,
+                          top: 7,
                           child: CompactDot(tone: tone!),
                         ),
-                      Expanded(
+                      Padding(
+                        padding: EdgeInsetsDirectional.only(
+                          start: tone == null
+                              ? 0
+                              : bar
+                              ? AppSpacing.md
+                              : AppSpacing.md + AppSpacing.xs,
+                        ),
                         child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            Row(
-                              crossAxisAlignment: CrossAxisAlignment.baseline,
-                              textBaseline: TextBaseline.alphabetic,
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    title,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: theme.textTheme.labelLarge,
-                                  ),
-                                ),
-                                if (time != null) ...[
-                                  const SizedBox(width: AppSpacing.sm),
-                                  Text(time!, style: muted),
-                                ],
-                              ],
+                            if (eyebrow != null)
+                              _line(eyebrow!, muted, time, muted),
+                            _line(
+                              title,
+                              theme.textTheme.labelLarge,
+                              eyebrow == null ? time : null,
+                              muted,
                             ),
                             if (meta?.isNotEmpty ?? false)
-                              Text(
-                                meta!,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: muted,
+                              Row(
+                                children: [
+                                  if (metaIcon != null) ...[
+                                    Icon(
+                                      metaIcon,
+                                      size: AppIconSize.sm,
+                                      color: theme.colorScheme.onSurfaceVariant,
+                                    ),
+                                    const SizedBox(width: AppSpacing.xs),
+                                  ],
+                                  Expanded(
+                                    child: Text(
+                                      meta!,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: muted,
+                                    ),
+                                  ),
+                                ],
                               ),
                             if (tags.isNotEmpty)
                               Padding(
@@ -808,6 +865,214 @@ class ToolbarMenu<T> extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// A small icon and one quiet line, e.g. the time or the place.
+class CompactIconLine extends StatelessWidget {
+  const CompactIconLine({super.key, required this.icon, required this.text});
+
+  final IconData icon;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final muted = theme.colorScheme.onSurfaceVariant;
+    return Row(
+      children: [
+        Icon(icon, size: AppIconSize.sm, color: muted),
+        const SizedBox(width: AppSpacing.xs + 2),
+        Flexible(
+          child: Text(
+            text,
+            style: theme.textTheme.bodySmall?.copyWith(color: muted),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// One line about the state of what is on screen, with an optional explanation
+/// or action.
+class CompactNotice extends StatelessWidget {
+  const CompactNotice({
+    super.key,
+    required this.text,
+    this.info,
+    this.action,
+    this.onAction,
+  });
+
+  final String text;
+  final String? info;
+  final String? action;
+  final VoidCallback? onAction;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    children: [
+      Icon(
+        AppIcons.warning,
+        size: AppIconSize.sm,
+        color: AppSemanticColors.of(context).warningText,
+      ),
+      const SizedBox(width: AppSpacing.sm),
+      Flexible(
+        child: Semantics(
+          liveRegion: true,
+          child: Text(text, style: Theme.of(context).textTheme.bodySmall),
+        ),
+      ),
+      if (info != null) CompactInfo(title: text, message: info!),
+      if (action != null)
+        PressScale(
+          child: TextButton(onPressed: onAction, child: Text(action!)),
+        ),
+    ],
+  );
+}
+
+/// A bordered card for something the person has to know before going on, with
+/// one way forward. Errors are never put behind an info icon.
+class CompactAlertCard extends StatelessWidget {
+  const CompactAlertCard({
+    super.key,
+    required this.title,
+    required this.message,
+    this.tone = CompactTone.error,
+    this.action,
+    this.onAction,
+  });
+
+  final String title, message;
+  final CompactTone tone;
+  final String? action;
+  final VoidCallback? onAction;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return CompactCard(
+      borderColor: tone.ink(context),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Semantics(
+            liveRegion: true,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Icon(
+                      AppIcons.warning,
+                      size: AppIconSize.md,
+                      color: tone.ink(context),
+                    ),
+                    const SizedBox(width: AppSpacing.sm),
+                    Expanded(
+                      child: Text(title, style: theme.textTheme.labelLarge),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: AppSpacing.xs),
+                Text(
+                  message,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (action != null) ...[
+            const SizedBox(height: AppSpacing.sm),
+            PressScale(
+              child: OutlinedButton(onPressed: onAction, child: Text(action!)),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// "Load more alerts" under a list, or the reason more could not load.
+class CompactLoadMore extends StatelessWidget {
+  const CompactLoadMore({
+    super.key,
+    required this.noun,
+    required this.loading,
+    required this.failed,
+    required this.onLoad,
+  });
+
+  /// Plural: "events", "alerts".
+  final String noun;
+  final bool loading, failed;
+  final VoidCallback? onLoad;
+
+  @override
+  Widget build(BuildContext context) => failed
+      ? CompactNotice(
+          text: 'Could not load more $noun.',
+          action: 'Retry',
+          onAction: onLoad,
+        )
+      : Padding(
+          padding: const EdgeInsets.only(top: AppSpacing.md),
+          child: Center(
+            child: PressScale(
+              child: OutlinedButton(
+                onPressed: loading ? null : onLoad,
+                child: Text(loading ? 'Loading…' : 'Load more $noun'),
+              ),
+            ),
+          ),
+        );
+}
+
+/// Actions in equal widths on one line, the main one last. They stack when a
+/// narrow pane or large text leaves too little room for a label.
+class CompactActions extends StatelessWidget {
+  const CompactActions({super.key, required this.children});
+
+  final List<Widget> children;
+
+  static const double _minimumWidth = 128;
+
+  @override
+  Widget build(BuildContext context) {
+    final minimum = MediaQuery.textScalerOf(context).scale(_minimumWidth);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final stacked =
+            (constraints.maxWidth + AppSpacing.sm) / children.length -
+                AppSpacing.sm <
+            minimum;
+        if (!stacked) {
+          return Row(
+            children: [
+              for (final (index, child) in children.indexed) ...[
+                if (index > 0) const SizedBox(width: AppSpacing.sm),
+                Expanded(child: child),
+              ],
+            ],
+          );
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final (index, child) in children.indexed) ...[
+              if (index > 0) const SizedBox(height: AppSpacing.sm),
+              child,
+            ],
+          ],
+        );
+      },
     );
   }
 }

@@ -1,22 +1,28 @@
-import 'package:civic_voice/core/widgets/press_scale.dart';
 import 'dart:async';
-import '../../../widgets/wide_split_layout.dart';
-import '../../../widgets/civic_filter_chip.dart';
+
 import 'package:flutter/material.dart';
 
-import '../../../utils/civic_date.dart';
 import '../../../core/theme/app_theme.dart';
-import '../../../services/api_client.dart';
-import '../../../models/region.dart';
 import '../../../core/widgets/ghana_refresh_indicator.dart';
+import '../../../core/widgets/press_scale.dart';
+import '../../../services/api_client.dart';
+import '../../../utils/civic_date.dart';
+import '../../../widgets/app_state_message.dart';
 import '../../../widgets/busy_indicator.dart';
+import '../../../widgets/civic_filter_chip.dart';
+import '../../../widgets/compact_records.dart';
 import '../../../widgets/confirm_dialog.dart';
 import '../../../widgets/focused_search.dart';
+import '../../../widgets/info_button.dart';
+import '../../../widgets/list_detail_layout.dart';
 import '../../../widgets/search_filter_list.dart';
+import '../../../widgets/wide_split_layout.dart';
+import '../models/admin_audit.dart';
 import '../models/admin_overview.dart';
 import '../services/admin_overview_directory.dart';
 import '../services/admin_resource.dart';
-import '../../../widgets/info_title.dart';
+import '../services/admin_session.dart';
+import 'admin_activity_detail_screen.dart';
 
 typedef AlertPageFactory =
     AdminResource<AdminAlertPage> Function(
@@ -25,9 +31,19 @@ typedef AlertPageFactory =
       String? cursor,
     );
 
+typedef AlertDetailFactory =
+    AdminResource<AdminAlertDetail> Function(String id);
+
+/// Alerts and their follow-up (Figma 7:74, 7:184, 7:252 and 9:415). Wide
+/// screens show the list beside the picked alert.
 class AdminAlertsScreen extends StatefulWidget {
-  const AdminAlertsScreen({super.key, this.resourceFactory});
+  const AdminAlertsScreen({
+    super.key,
+    this.resourceFactory,
+    this.detailFactory,
+  });
   final AlertPageFactory? resourceFactory;
+  final AlertDetailFactory? detailFactory;
   @override
   State<AdminAlertsScreen> createState() => _AdminAlertsScreenState();
 }
@@ -37,7 +53,8 @@ class _AdminAlertsScreenState extends State<AdminAlertsScreen> {
   bool _changingView = false;
   final List<AdminAlert> _appended = [];
   final Set<String> _seenCursors = {};
-  String? _appendedOwner, _nextCursor, _moreError;
+  String? _appendedOwner, _nextCursor;
+  bool _moreFailed = false;
   AdminResource<AdminAlertPage>? _more;
   bool _continued = false;
   late AdminResource<AdminAlertPage> _source;
@@ -45,6 +62,11 @@ class _AdminAlertsScreenState extends State<AdminAlertsScreen> {
   String? _lastOwner;
   final _resultsKey = GlobalKey();
   double _resultHeight = 0;
+
+  /// The alert beside the list on wide screens, and notes typed there.
+  String? _selected;
+  final Map<String, String> _drafts = {};
+  final _reviewBusy = ValueNotifier(false);
   @override
   void initState() {
     super.initState();
@@ -89,7 +111,7 @@ class _AdminAlertsScreenState extends State<AdminAlertsScreen> {
       _seenCursors.clear();
       _appendedOwner = null;
       _nextCursor = null;
-      _moreError = null;
+      _moreFailed = false;
       _continued = false;
       _source.dispose();
       _changingView = true;
@@ -98,13 +120,27 @@ class _AdminAlertsScreenState extends State<AdminAlertsScreen> {
     });
   }
 
-  Future<void> _reload() async {
-    _change(() => _changingView = false);
+  /// Reads the same view again and keeps the rows until the answer arrives.
+  Future<void> _refresh() async {
+    final source = _source;
+    await source.load();
+    if (!mounted || source != _source) return;
+    setState(() {
+      _more?.dispose();
+      _more = null;
+      _appended.clear();
+      _seenCursors.clear();
+      _nextCursor = null;
+      _continued = false;
+      _moreFailed = false;
+    });
   }
+
+  String? get _next => _continued ? _nextCursor : _source.data?.nextCursor;
 
   Future<void> _loadMore() async {
     final page = _source.data, owner = _source.owner();
-    final cursor = _continued ? _nextCursor : page?.nextCursor;
+    final cursor = _next;
     if (_source.loading ||
         _more != null ||
         page == null ||
@@ -113,10 +149,7 @@ class _AdminAlertsScreenState extends State<AdminAlertsScreen> {
       return;
     }
     if (_seenCursors.contains(cursor)) {
-      setState(
-        () => _moreError =
-            'More alerts could not be verified. Refresh alerts to try again.',
-      );
+      setState(() => _moreFailed = true);
       return;
     }
     final state = _state, query = _query;
@@ -133,7 +166,7 @@ class _AdminAlertsScreenState extends State<AdminAlertsScreen> {
         );
     setState(() {
       _more = resource;
-      _moreError = null;
+      _moreFailed = false;
     });
     await resource.load();
     if (!mounted || _more != resource) return;
@@ -158,9 +191,7 @@ class _AdminAlertsScreenState extends State<AdminAlertsScreen> {
         _continued = true;
       });
     } else if (owner == _source.owner()) {
-      setState(
-        () => _moreError = 'More alerts could not be loaded. Please try again.',
-      );
+      setState(() => _moreFailed = true);
     }
     resource.dispose();
     if (mounted && _more == resource) setState(() => _more = null);
@@ -170,18 +201,28 @@ class _AdminAlertsScreenState extends State<AdminAlertsScreen> {
   void dispose() {
     _more?.dispose();
     _source.dispose();
+    _reviewBusy.dispose();
     super.dispose();
   }
 
-  Future<void> _open(AdminAlert alert) async {
-    if (_source.loading || _source.owner() == null) return;
+  Future<void> _open(AdminAlert alert, {required bool wide}) async {
+    if (_source.owner() == null) return;
+    if (wide) {
+      // Leaving mid-save would hide whether the save worked.
+      if (!_reviewBusy.value) setState(() => _selected = alert.id);
+      return;
+    }
+    if (_source.loading) return;
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => AdminAlertReviewScreen(id: alert.id),
+        builder: (_) => AdminAlertReviewScreen(
+          id: alert.id,
+          resourceFactory: widget.detailFactory,
+        ),
       ),
     );
     if (mounted) {
-      unawaited(_reload());
+      unawaited(_refresh());
       unawaited(AdminOverviewDirectory.instance.load());
     }
   }
@@ -199,221 +240,262 @@ class _AdminAlertsScreenState extends State<AdminAlertsScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Alerts')),
-    body: AnimatedBuilder(
-      animation: _source,
-      builder: (context, _) {
-        final page = _source.data;
-        final updating = _changingView && _source.loading;
-        // These are matches from a previously verified page for this same owner,
-        // never a cached total or an authoritative empty result for the new query.
-        final preview = updating && _lastOwner == _source.owner();
-        final alerts =
-            (page == null
-                ? null
-                : [
-                    ...page.alerts,
-                    if (_appendedOwner == _source.owner()) ..._appended,
-                  ]) ??
-            (preview ? _lastPage?.alerts.where(_matches).toList() : null) ??
-            <AdminAlert>[];
-        final interactive =
-            _source.owner() != null && (!_source.loading || _changingView);
-        return SearchFilterList(
-          header: SearchFilterHeader(
-            screenKey: 'admin-alert-reviews',
-            hintText: 'Search recorded alert events',
-            query: _query,
-            enabled: interactive,
-            onQueryChanged: (value) => _change(() {
-              _query = value.trim().substring(
-                0,
-                value.trim().length.clamp(0, 200),
-              );
-            }),
-            results: (term) => [
-              for (final alert in alerts)
-                if ('${alert.title} ${alert.description}'
-                    .toLowerCase()
-                    .contains(term.toLowerCase()))
-                  FocusedSearchResult(
-                    title: alert.title,
-                    subtitle: 'Current page · ${alert.state}',
-                    onSelected: updating ? null : () => _open(alert),
-                  ),
-            ],
-            filters: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: [
-                  for (final filter in const {
-                    'ACTIVE': 'Open and acknowledged',
-                    'OPEN': 'Open',
-                    'ACKNOWLEDGED': 'Acknowledged',
-                    'RESOLVED': 'Resolved',
-                    'ALL': 'All alerts',
-                  }.entries)
-                    Padding(
-                      padding: const EdgeInsets.only(right: AppSpacing.sm),
-                      child: CivicFilterChip(
-                        label: filter.value,
-                        selected: _state == filter.key,
-                        onTap: !interactive
-                            ? null
-                            : () {
-                                if (_state == filter.key) return;
-                                _change(() {
-                                  _state = filter.key;
-                                });
-                              },
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          ),
-          child: NotificationListener<ScrollNotification>(
-            onNotification: (notification) {
-              if (notification.depth == 0 &&
-                  notification.metrics.axis == Axis.vertical &&
-                  notification.metrics.extentAfter < 320 &&
-                  notification.metrics.pixels > 0 &&
-                  notification is ScrollUpdateNotification &&
-                  _moreError == null) {
-                unawaited(_loadMore());
-              }
-              return false;
-            },
-            child: ListView(
-              padding: const EdgeInsets.all(AppSpacing.md),
-              children: [
-                const InfoTitle(
-                  title: 'Alert follow-up',
-                  message:
-                      'Review alerts and record how they were handled. Acknowledged alerts stay open until resolved. Resolving an alert leaves the original event and report unchanged.',
+    appBar: AppBar(
+      title: const Text('Alerts'),
+      actions: const [
+        InfoButton(
+          title: 'Alerts',
+          message:
+              'Active shows open and acknowledged alerts. Resolving an alert leaves the original event and report unchanged.',
+        ),
+        SizedBox(width: AppSpacing.sm),
+      ],
+    ),
+    body: LayoutBuilder(
+      builder: (context, constraints) {
+        final wide = constraints.maxWidth >= ListDetailLayout.breakpoint;
+        final list = AnimatedBuilder(
+          animation: _source,
+          builder: (context, _) => _list(context, wide),
+        );
+        if (!wide) return list;
+        final id = _selected;
+        return ListDetailLayout(
+          listWidth: 440,
+          list: list,
+          detail: id == null
+              ? const ListDetailPlaceholder('Pick an alert to review it.')
+              : AdminAlertReview(
+                  key: ValueKey('alert-pane-$id'),
+                  id: id,
+                  resourceFactory: widget.detailFactory,
+                  drafts: _drafts,
+                  busy: _reviewBusy,
+                  onSaved: _refresh,
                 ),
-                const SizedBox(height: 16),
-                if (_source.loading && !updating)
-                  const GhanaLoadingIndicator(label: 'Loading alerts'),
-                if (_source.error != null || page == null && !_source.loading)
-                  Text(
-                    _source.error ??
-                        'A verified administrator session is required.',
-                  ),
-                ConstrainedBox(
-                  key: _resultsKey,
-                  constraints: BoxConstraints(
-                    minHeight: preview ? _resultHeight : 0,
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      _AlertResultSummary(
-                        total: page?.total,
-                        reserveTotal: preview ? _lastPage?.total : page?.total,
-                        updating: updating,
-                      ),
-                      if (page != null && alerts.isEmpty)
-                        const Padding(
-                          padding: EdgeInsets.symmetric(
-                            vertical: AppSpacing.sm,
-                          ),
-                          child: _AlertCard(
-                            children: [Text('No alerts match these filters.')],
-                          ),
-                        ),
-                      for (final alert in alerts)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 8, bottom: 8),
-                          child: _AlertCard(
-                            onTap: updating ? null : () => _open(alert),
-                            children: [
-                              Wrap(
-                                alignment: WrapAlignment.spaceBetween,
-                                spacing: 16,
-                                runSpacing: 8,
-                                children: [
-                                  _ReviewBadge(state: alert.state),
-                                  Text(
-                                    formatCivicTimestamp(alert.createdAt),
-                                    style: Theme.of(
-                                      context,
-                                    ).textTheme.bodySmall,
-                                  ),
-                                ],
-                              ),
-                              Text(
-                                alert.title,
-                                style: Theme.of(context).textTheme.titleLarge,
-                              ),
-                              Text(
-                                alert.description,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: Theme.of(context).textTheme.bodySmall,
-                              ),
-                              Text(
-                                alert.severity == 'CRITICAL'
-                                    ? 'Critical'
-                                    : 'Needs attention',
-                                style: Theme.of(context).textTheme.labelSmall,
-                              ),
-                            ],
-                          ),
-                        ),
-                      if (_more != null && page != null)
-                        const Padding(
-                          padding: EdgeInsets.all(AppSpacing.md),
-                          child: Text('Loading more alerts…'),
-                        ),
-                      if (_moreError != null && page != null)
-                        PressScale(
-                          child: TextButton(
-                            onPressed: _more == null ? _loadMore : null,
-                            child: Text(_moreError!),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-                PressScale(
-                  child: TextButton(
-                    onPressed: _source.loading ? null : _reload,
-                    child: const Text('Refresh alerts'),
-                  ),
-                ),
-              ],
-            ),
-          ),
         );
       },
     ),
   );
+
+  Widget _list(BuildContext context, bool wide) {
+    final page = _source.data;
+    final updating = _changingView && _source.loading;
+    // These are matches from a previously verified page for this same owner,
+    // never a cached total or an authoritative empty result for the new query.
+    final preview = updating && _lastOwner == _source.owner();
+    final alerts =
+        (page == null
+            ? null
+            : [
+                ...page.alerts,
+                if (_appendedOwner == _source.owner()) ..._appended,
+              ]) ??
+        (preview ? _lastPage?.alerts.where(_matches).toList() : null) ??
+        <AdminAlert>[];
+    final interactive =
+        _source.owner() != null && (!_source.loading || _changingView);
+    return GhanaRefreshIndicator(
+      onRefresh: _refresh,
+      child: SearchFilterList(
+        header: SearchFilterHeader(
+          screenKey: 'admin-alert-reviews',
+          hintText: 'Search alerts',
+          query: _query,
+          enabled: interactive,
+          onQueryChanged: (value) => _change(() {
+            _query = value.trim().substring(
+              0,
+              value.trim().length.clamp(0, 200),
+            );
+          }),
+          results: (term) => [
+            for (final alert in alerts)
+              if ('${alert.title} ${alert.description}'.toLowerCase().contains(
+                term.toLowerCase(),
+              ))
+                FocusedSearchResult(
+                  title: alert.title,
+                  subtitle: _stateLabel(alert.state),
+                  onSelected: updating ? null : () => _open(alert, wide: wide),
+                ),
+          ],
+          filters: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                for (final filter in const {
+                  'ACTIVE': 'Active',
+                  'OPEN': 'Open',
+                  'ACKNOWLEDGED': 'Acknowledged',
+                  'RESOLVED': 'Resolved',
+                  'ALL': 'All',
+                }.entries)
+                  Padding(
+                    padding: const EdgeInsets.only(right: AppSpacing.sm),
+                    child: CivicFilterChip(
+                      label: filter.value,
+                      showCheckmark: false,
+                      selected: _state == filter.key,
+                      trailing: _state == filter.key && page != null
+                          ? Text('${page.total}')
+                          : null,
+                      onTap: !interactive
+                          ? null
+                          : () {
+                              if (_state == filter.key) return;
+                              _change(() => _state = filter.key);
+                            },
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.md,
+            AppSpacing.sm,
+            AppSpacing.md,
+            AppSpacing.xl,
+          ),
+          children: [
+            if (_source.loading && page == null && !preview)
+              const GhanaLoadingIndicator(label: 'Loading alerts'),
+            if (_source.owner() == null)
+              const _AccessRequired()
+            else if (_source.error != null)
+              AppStateMessage(
+                icon: AppIcons.warning,
+                badgeColor: AppColors.error,
+                title: 'Unable to load alerts',
+                message: 'Check your connection and try again.',
+                primaryActionLabel: 'Retry',
+                onPrimaryAction: () {
+                  setState(() => _changingView = false);
+                  unawaited(_source.load());
+                },
+              ),
+            if (page != null && alerts.isEmpty)
+              AppStateMessage(
+                icon: AppIcons.noFilterMatch,
+                title: 'No matching alerts',
+                message: _query.isEmpty
+                    ? 'Nothing here right now.'
+                    : 'Try another search.',
+              ),
+            ConstrainedBox(
+              key: _resultsKey,
+              constraints: BoxConstraints(
+                minHeight: preview ? _resultHeight : 0,
+              ),
+              child: alerts.isEmpty
+                  ? const SizedBox.shrink()
+                  : Align(
+                      alignment: Alignment.topCenter,
+                      heightFactor: preview ? null : 1,
+                      child: CompactGroup(
+                        children: [
+                          for (final alert in alerts)
+                            CompactRecordRow(
+                              key: ValueKey('alert-${alert.id}'),
+                              tone: _severityTone(alert.severity),
+                              bar: true,
+                              title: alert.title,
+                              time: formatCivicMoment(alert.createdAt),
+                              meta: _place(alert),
+                              tags: _tags(alert),
+                              selected: wide && alert.id == _selected,
+                              onTap: updating
+                                  ? null
+                                  : () => _open(alert, wide: wide),
+                            ),
+                        ],
+                      ),
+                    ),
+            ),
+            if (page != null && (_moreFailed || _next != null))
+              CompactLoadMore(
+                noun: 'alerts',
+                loading: _more != null || _source.loading,
+                failed: _moreFailed,
+                onLoad: _loadMore,
+              ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
-class AdminAlertReviewScreen extends StatefulWidget {
+/// The review as a page of its own, for phones and links.
+class AdminAlertReviewScreen extends StatelessWidget {
   const AdminAlertReviewScreen({
     super.key,
     required this.id,
     this.resource,
+    this.resourceFactory,
     this.save,
   });
   final String id;
   final AdminResource<AdminAlertDetail>? resource;
-  final Future<Map<String, dynamic>> Function(
-    String token,
-    String action,
-    int revision,
-    String note,
-  )?
-  save;
+  final AlertDetailFactory? resourceFactory;
+  final AlertReviewSave? save;
+
   @override
-  State<AdminAlertReviewScreen> createState() => _AdminAlertReviewScreenState();
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Alert review')),
+    body: AdminAlertReview(
+      id: id,
+      resource: resource,
+      resourceFactory: resourceFactory,
+      save: save,
+    ),
+  );
 }
 
-class _AdminAlertReviewScreenState extends State<AdminAlertReviewScreen> {
+typedef AlertReviewSave =
+    Future<Map<String, dynamic>> Function(
+      String token,
+      String action,
+      int revision,
+      String note,
+    );
+
+/// One alert: what happened, the follow-up form and what was recorded before.
+class AdminAlertReview extends StatefulWidget {
+  const AdminAlertReview({
+    super.key,
+    required this.id,
+    this.resource,
+    this.resourceFactory,
+    this.save,
+    this.drafts,
+    this.busy,
+    this.onSaved,
+  });
+  final String id;
+
+  /// Stays with the caller. One from [resourceFactory] is disposed here.
+  final AdminResource<AdminAlertDetail>? resource;
+  final AlertDetailFactory? resourceFactory;
+  final AlertReviewSave? save;
+
+  /// Notes kept while the person looks at another alert in the same list.
+  final Map<String, String>? drafts;
+
+  /// True while a confirmation or save is open.
+  final ValueNotifier<bool>? busy;
+  final VoidCallback? onSaved;
+  @override
+  State<AdminAlertReview> createState() => _AdminAlertReviewState();
+}
+
+class _AdminAlertReviewState extends State<AdminAlertReview> {
   late final AdminResource<AdminAlertDetail> _source =
       widget.resource ??
+      widget.resourceFactory?.call(widget.id) ??
       AdminResource<AdminAlertDetail>(
         fetch: (token) async {
           if (!adminId(widget.id)) throw StateError('Invalid alert');
@@ -427,7 +509,7 @@ class _AdminAlertReviewScreenState extends State<AdminAlertReviewScreen> {
           return detail;
         },
       );
-  final _note = TextEditingController();
+  late final _note = TextEditingController(text: widget.drafts?[widget.id]);
   bool _confirming = false;
   @override
   void initState() {
@@ -437,6 +519,7 @@ class _AdminAlertReviewScreenState extends State<AdminAlertReviewScreen> {
 
   @override
   void dispose() {
+    widget.drafts?[widget.id] = _note.text;
     _note.dispose();
     if (widget.resource == null) _source.dispose();
     super.dispose();
@@ -456,12 +539,14 @@ class _AdminAlertReviewScreenState extends State<AdminAlertReviewScreen> {
       return;
     }
     setState(() => _confirming = true);
+    widget.busy?.value = true;
     try {
       final confirmed = await showConfirmDialog(
         context,
-        title: '${_actionLabel(action)}?',
-        message: note,
-        confirmLabel: _actionLabel(action),
+        title: _dialogs[action]!.$1,
+        quote: note,
+        message: _dialogs[action]!.$2,
+        confirmLabel: _dialogs[action]!.$3,
       );
       if (!confirmed || !mounted || _source.owner() != owner) return;
       final saved = await _source.mutate(
@@ -494,191 +579,183 @@ class _AdminAlertReviewScreenState extends State<AdminAlertReviewScreen> {
       );
       if (saved && mounted && _source.owner() == owner) {
         _note.clear();
+        widget.onSaved?.call();
         unawaited(AdminOverviewDirectory.instance.load());
       }
     } finally {
-      if (mounted) setState(() => _confirming = false);
+      if (mounted) {
+        widget.busy?.value = false;
+        setState(() => _confirming = false);
+      }
     }
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Alert review')),
-    body: AnimatedBuilder(
-      animation: _source,
-      builder: (context, _) {
-        final detail = _source.data, alert = detail?.alert;
-        final locked =
-            _source.loading ||
-            _source.writing ||
-            _source.uncertain ||
-            _confirming;
-        return SingleChildScrollView(
-          padding: const EdgeInsets.all(AppSpacing.md),
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: _source,
+    builder: (context, _) => GhanaRefreshIndicator(
+      onRefresh: _source.load,
+      child: LayoutBuilder(
+        builder: (context, constraints) => SingleChildScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.md,
+            AppSpacing.sm,
+            AppSpacing.md,
+            AppSpacing.xl,
+          ),
+          child: _content(context),
+        ),
+      ),
+    ),
+  );
+
+  Widget _content(BuildContext context) {
+    final detail = _source.data;
+    if (detail == null) {
+      if (_source.loading) {
+        return const GhanaLoadingIndicator(label: 'Loading alert');
+      }
+      if (_source.owner() == null) return const _AccessRequired();
+      return AppStateMessage(
+        icon: AppIcons.warning,
+        badgeColor: AppColors.error,
+        title: 'Unable to load this alert',
+        message: 'Check your connection and try again.',
+        primaryActionLabel: 'Retry',
+        onPrimaryAction: _source.load,
+      );
+    }
+    return WideSplitLayout(
+      breakpoint: 680,
+      even: true,
+      gap: AppSpacing.lg,
+      spacing: AppSpacing.md,
+      primary: [
+        _AlertSummary(
+          alert: detail.alert,
+          onOpenEvent: () => _openEvent(detail.alert),
+        ),
+      ],
+      secondary: [_form(context, detail.alert)],
+      primaryAfter: [_History(detail: detail)],
+    );
+  }
+
+  /// Super Admins open the full audit record. An assembly Admin may have
+  /// Activity turned off, so they get the snapshot the alert came with.
+  void _openEvent(AdminAlert alert) => unawaited(
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => AdminSession.instance.isSuperAdmin
+            ? AdminActivityDetailScreen(id: alert.id, fromActivity: true)
+            : _OriginalAlertEvent(alert: alert),
+      ),
+    ),
+  );
+
+  Widget _form(BuildContext context, AdminAlert alert) {
+    final theme = Theme.of(context);
+    final locked =
+        _source.loading || _source.writing || _source.uncertain || _confirming;
+    final actions = [
+      if (alert.state == 'OPEN') ('Acknowledge', 'ACKNOWLEDGE', 'ACKNOWLEDGED'),
+      if (alert.state != 'OPEN') ('Reopen', 'REOPEN', 'OPEN'),
+      if (alert.state != 'RESOLVED') ('Resolve', 'RESOLVE', 'RESOLVED'),
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (_source.uncertain) ...[
+          CompactAlertCard(
+            title: _source.conflict
+                ? 'Someone else updated this alert'
+                : 'The change could not be confirmed',
+            message: _source.conflict
+                ? 'Your note was not saved. Reload to see the latest state before you try again.'
+                : 'Reload before trying again. Your note is kept.',
+            action: 'Reload alert',
+            onAction: _source.load,
+          ),
+          const SizedBox(height: AppSpacing.md),
+        ],
+        CompactCard(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (_source.loading)
-                const GhanaLoadingIndicator(label: 'Loading alert'),
-              if (_source.error != null || detail == null && !_source.loading)
-                Semantics(
-                  liveRegion: true,
-                  child: Text(_source.error ?? 'This alert is unavailable.'),
+              Semantics(
+                header: true,
+                child: Text(
+                  'Alert follow-up',
+                  style: theme.textTheme.titleLarge,
                 ),
-              if (alert != null)
-                WideSplitLayout(
-                  spacing: 16,
-                  primary: [
-                    _AlertCard(
-                      children: [
-                        Text(
-                          '${alert.severity} · ${_stateLabel(alert.state)}',
-                          style: Theme.of(context).textTheme.labelSmall,
-                        ),
-                        Text(
-                          alert.title,
-                          style: Theme.of(context).textTheme.headlineSmall,
-                        ),
-                        Text(alert.description),
-                        Text(
-                          formatCivicTimestamp(alert.createdAt, precise: true),
-                          style: Theme.of(context).textTheme.bodySmall,
-                        ),
-                        Text(
-                          _geography(alert),
-                          style: Theme.of(context).textTheme.bodySmall,
-                        ),
-                        PressScale(
-                          child: TextButton(
-                            onPressed: () => Navigator.of(context).push(
-                              MaterialPageRoute<void>(
-                                builder: (_) =>
-                                    _OriginalAlertEvent(alert: alert),
-                              ),
-                            ),
-                            child: const Text('View original audit event'),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                  secondary: [
-                    _AlertCard(
-                      children: [
-                        const InfoTitle(
-                          title: 'Alert follow-up',
-                          message:
-                              'Record who is reviewing this alert and how it was handled. Resolving an alert leaves the original event and report unchanged.',
-                        ),
-                        TextField(
-                          controller: _note,
-                          enabled: !locked,
-                          minLines: 3,
-                          maxLines: 5,
-                          maxLength: 1000,
-                          onChanged: (_) => setState(() {}),
-                          decoration: const InputDecoration(
-                            labelText: 'Follow-up note',
-                            helperText:
-                                '10–1000 characters. Describe the follow-up; do not include passwords or private credentials.',
-                            helperMaxLines: 4,
-                          ),
-                        ),
-                        Wrap(
-                          spacing: AppSpacing.sm,
-                          runSpacing: AppSpacing.sm,
-                          children: [
-                            if (alert.state == 'OPEN')
-                              _action(
-                                'Acknowledge',
-                                'ACKNOWLEDGE',
-                                'ACKNOWLEDGED',
-                                locked,
-                              ),
-                            if (alert.state != 'RESOLVED')
-                              _action(
-                                'Resolve alert',
-                                'RESOLVE',
-                                'RESOLVED',
-                                locked,
-                              ),
-                            if (alert.state != 'OPEN')
-                              _action('Reopen alert', 'REOPEN', 'OPEN', locked),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ],
-                  primaryAfter: [
-                    _AlertCard(
-                      children: [
-                        Text(
-                          'Recorded follow-up',
-                          style: Theme.of(context).textTheme.titleLarge,
-                        ),
-                        if (detail!.actions.isEmpty)
-                          const Text('No follow-up recorded yet.'),
-                        for (final item in detail.actions) ...[
-                          Text(
-                            '${_stateLabel(item['state'])} · ${item['actorName']} (${item['actorPublicId']})',
-                            style: Theme.of(context).textTheme.titleSmall,
-                          ),
-                          Text(item['note']),
-                          Text(
-                            formatCivicTimestamp(
-                              adminInstant(item['createdAt']),
-                              precise: true,
-                            ),
-                            style: Theme.of(context).textTheme.bodySmall,
-                          ),
-                        ],
-                        if (detail.actionCount > detail.actions.length)
-                          Text(
-                            'Showing the latest ${detail.actions.length} of ${detail.actionCount} follow-up records.',
-                          ),
-                      ],
-                    ),
-                  ],
+              ),
+              const SizedBox(height: AppSpacing.md),
+              TextField(
+                controller: _note,
+                enabled: !locked,
+                minLines: 3,
+                maxLines: 5,
+                maxLength: 1000,
+                onChanged: (_) => setState(() {}),
+                decoration: const InputDecoration(
+                  labelText: 'Follow-up note',
+                  floatingLabelBehavior: FloatingLabelBehavior.always,
+                  hintText: 'Describe what you checked and what happens next',
+                  hintMaxLines: 2,
+                  helperText: "10 to 1000 characters. Don't include passwords.",
+                  helperMaxLines: 3,
                 ),
-              PressScale(
-                child: TextButton(
-                  onPressed: _source.loading || _source.writing || _confirming
-                      ? null
-                      : _source.load,
-                  child: const Text('Reload alert'),
-                ),
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              CompactActions(
+                children: [
+                  for (final item in actions)
+                    _action(item.$1, item.$2, item.$3, locked),
+                ],
               ),
             ],
           ),
-        );
-      },
-    ),
-  );
+        ),
+      ],
+    );
+  }
+
   Widget _action(String label, String action, String state, bool locked) {
-    final enabled =
-        !locked &&
-        _note.text.trim().length >= 10 &&
-        _note.text.trim().length <= 1000;
+    final note = _note.text.trim().length;
+    final enabled = !locked && note >= 10 && note <= 1000;
     final child = BusyLabel(
       busy: _source.writing,
       busyLabel: 'Saving alert review',
       child: Text(label),
     );
-    return action == 'RESOLVE'
-        ? PressScale(
-            child: FilledButton(
-              onPressed: enabled ? () => _review(action, state) : null,
-              child: child,
-            ),
-          )
-        : PressScale(
-            child: OutlinedButton(
-              onPressed: enabled ? () => _review(action, state) : null,
-              child: child,
-            ),
-          );
+    final onPressed = enabled ? () => _review(action, state) : null;
+    return PressScale(
+      child: action == 'RESOLVE'
+          ? FilledButton(onPressed: onPressed, child: child)
+          : OutlinedButton(onPressed: onPressed, child: child),
+    );
   }
 }
+
+/// Title, what happens next, confirm label.
+const _dialogs = {
+  'ACKNOWLEDGE': (
+    'Acknowledge this alert?',
+    'The alert stays active until it is resolved.',
+    'Acknowledge alert',
+  ),
+  'RESOLVE': (
+    'Resolve this alert?',
+    'The alert moves to Resolved. An admin can reopen it later.',
+    'Resolve alert',
+  ),
+  'REOPEN': (
+    'Reopen this alert?',
+    'The alert moves back to Open.',
+    'Reopen alert',
+  ),
+};
 
 String _stateLabel(String state) =>
     const {
@@ -687,142 +764,243 @@ String _stateLabel(String state) =>
       'RESOLVED': 'Resolved',
     }[state] ??
     state;
-String _actionLabel(String action) => const {
-  'ACKNOWLEDGE': 'Acknowledge',
-  'RESOLVE': 'Resolve alert',
-  'REOPEN': 'Reopen alert',
-}[action]!;
-String _geography(AdminAlert alert) {
-  final region =
-      Region.values.where((r) => r.name == alert.region).firstOrNull?.label ??
-      alert.region;
-  return '${region ?? 'National/system'} · ${alert.assembly ?? 'No assembly recorded'}';
+
+CompactTone _severityTone(String severity) =>
+    severity == 'CRITICAL' ? CompactTone.error : CompactTone.warning;
+
+List<CompactTag> _tags(AdminAlert alert) => [
+  CompactTag(
+    alert.severity == 'CRITICAL' ? 'Critical' : 'Needs attention',
+    tone: _severityTone(alert.severity),
+  ),
+  CompactTag(
+    _stateLabel(alert.state),
+    tone: alert.state == 'OPEN' ? CompactTone.strong : CompactTone.neutral,
+  ),
+];
+
+/// "Ashanti · Kumasi Metropolitan", or nothing when no place was recorded.
+String _place(AdminAlert alert) => [
+  ?auditRegion(alert.region),
+  ?auditAssembly(alert.assembly, region: alert.region),
+].join(' · ');
+
+class _AccessRequired extends StatelessWidget {
+  const _AccessRequired();
+
+  @override
+  Widget build(BuildContext context) => const AppStateMessage(
+    icon: AppIcons.permissionDenied,
+    badgeColor: AppColors.error,
+    title: 'Administrative access required',
+    message: 'Sign in with an active administrator account to view alerts.',
+  );
 }
 
-class _AlertResultSummary extends StatelessWidget {
-  const _AlertResultSummary({
-    required this.total,
-    required this.reserveTotal,
-    required this.updating,
-  });
-  final int? total, reserveTotal;
-  final bool updating;
+class _AlertSummary extends StatelessWidget {
+  const _AlertSummary({required this.alert, required this.onOpenEvent});
+
+  final AdminAlert alert;
+  final VoidCallback onOpenEvent;
 
   @override
   Widget build(BuildContext context) {
-    if (total == null && !updating) return const SizedBox(height: 24);
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final defaults = DefaultTextStyle.of(context);
-        final style = MediaQuery.boldTextOf(context)
-            ? defaults.style.copyWith(fontWeight: FontWeight.bold)
-            : defaults.style;
-        var height = 24.0;
-        // Reserve both labels at the actual width/text scale. A same-owner
-        // preview must not move when its count becomes the updating message.
-        for (final label in {
-          'Updating alerts…',
-          if (reserveTotal != null) '$reserveTotal matching alerts',
-        }) {
-          final painter = TextPainter(
-            text: TextSpan(text: label, style: style),
-            textDirection: Directionality.of(context),
-            textAlign: defaults.textAlign ?? TextAlign.start,
-            textScaler: MediaQuery.textScalerOf(context),
-            textHeightBehavior: defaults.textHeightBehavior,
-            locale: Localizations.maybeLocaleOf(context),
-          )..layout(maxWidth: constraints.maxWidth);
-          if (painter.height > height) height = painter.height;
-          painter.dispose();
-        }
-        return SizedBox(
-          height: height,
-          child: updating
-              ? Semantics(
-                  liveRegion: true,
-                  child: const Text('Updating alerts…'),
-                )
-              : Text('$total matching alerts'),
-        );
-      },
+    final theme = Theme.of(context);
+    final place = _place(alert);
+    return CompactCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Wrap(
+            spacing: AppSpacing.xs + 2,
+            runSpacing: AppSpacing.xs,
+            children: _tags(alert),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          Semantics(
+            header: true,
+            child: Text(alert.title, style: theme.textTheme.headlineSmall),
+          ),
+          if (alert.description.trim().isNotEmpty) ...[
+            const SizedBox(height: AppSpacing.xs),
+            Text(
+              alert.description,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ],
+          const SizedBox(height: AppSpacing.sm),
+          CompactIconLine(
+            icon: AppIcons.eta,
+            text: formatCivicFullMoment(alert.createdAt),
+          ),
+          if (place.isNotEmpty) ...[
+            const SizedBox(height: AppSpacing.xs + 2),
+            CompactIconLine(icon: AppIcons.location, text: place),
+          ],
+          const SizedBox(height: AppSpacing.md),
+          Material(
+            color: AppSemanticColors.of(context).iconBadgeSurface,
+            borderRadius: AppRadius.allMd,
+            clipBehavior: Clip.antiAlias,
+            child: Semantics(
+              button: true,
+              child: InkWell(
+                onTap: onOpenEvent,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(
+                    minHeight: AppDimensions.controlHeightStandard,
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.sm + AppSpacing.xs,
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(
+                          AppIcons.activityPulse,
+                          size: AppIconSize.md,
+                        ),
+                        const SizedBox(width: AppSpacing.sm),
+                        Expanded(
+                          child: Text(
+                            'View original audit event',
+                            style: theme.textTheme.labelLarge,
+                          ),
+                        ),
+                        Icon(
+                          AppIcons.chevronRight,
+                          size: AppIconSize.md,
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
 
-class _ReviewBadge extends StatelessWidget {
-  const _ReviewBadge({required this.state});
-  final String state;
-  @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-    decoration: BoxDecoration(
-      color: Theme.of(context).colorScheme.surfaceContainerLow,
-      borderRadius: BorderRadius.circular(24),
-    ),
-    child: Text(
-      _stateLabel(state),
-      style: Theme.of(context).textTheme.bodySmall,
-    ),
-  );
-}
+class _History extends StatelessWidget {
+  const _History({required this.detail});
 
-class _AlertCard extends StatelessWidget {
-  const _AlertCard({required this.children, this.onTap});
-  final List<Widget> children;
-  final VoidCallback? onTap;
+  final AdminAlertDetail detail;
+
   @override
-  Widget build(BuildContext context) => Card(
-    margin: EdgeInsets.zero,
-    elevation: 0,
-    color: Theme.of(context).colorScheme.surface,
-    clipBehavior: Clip.antiAlias,
-    shape: RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(16),
-      side: BorderSide(color: AppSemanticColors.of(context).glassBorder),
-    ),
-    child: InkWell(
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            for (var i = 0; i < children.length; i++) ...[
-              if (i > 0) const SizedBox(height: 8),
-              children[i],
-            ],
-          ],
-        ),
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final muted = theme.textTheme.bodySmall?.copyWith(
+      color: theme.colorScheme.onSurfaceVariant,
+    );
+    Widget padded(Widget child) => Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.md,
+        vertical: AppSpacing.sm + AppSpacing.xs,
       ),
-    ),
-  );
+      child: child,
+    );
+    return CompactGroup(
+      children: [
+        padded(
+          Row(
+            children: [
+              Icon(
+                AppIcons.activityLog,
+                size: AppIconSize.md,
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: Semantics(
+                  header: true,
+                  child: Text(
+                    'Recorded follow-up',
+                    style: theme.textTheme.labelLarge,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        if (detail.actions.isEmpty) padded(Text('None recorded', style: muted)),
+        for (final item in detail.actions)
+          padded(
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Text(
+                        '${_reviewed(item['state'])} · ${item['actorName']}',
+                        style: theme.textTheme.labelLarge,
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.sm),
+                    Text(
+                      formatCivicMoment(adminInstant(item['createdAt'])),
+                      style: muted,
+                    ),
+                  ],
+                ),
+                // The public ID settles which of two people with one name.
+                Text(item['actorPublicId'], style: muted),
+                const SizedBox(height: AppSpacing.xs),
+                Text(item['note'], style: theme.textTheme.bodySmall),
+              ],
+            ),
+          ),
+        if (detail.actionCount > detail.actions.length)
+          padded(
+            Text(
+              'Showing the latest ${detail.actions.length} of ${detail.actionCount}.',
+              style: muted,
+            ),
+          ),
+      ],
+    );
+  }
+
+  /// A recorded move back to Open is always a reopening.
+  static String _reviewed(String state) =>
+      state == 'OPEN' ? 'Reopened' : _stateLabel(state);
 }
 
-/// Read-only original event snapshot already returned by the scoped alert API.
-/// This does not replace the separately assigned generic Activity Detail screen.
+/// The event as the alert API returned it.
 class _OriginalAlertEvent extends StatelessWidget {
   const _OriginalAlertEvent({required this.alert});
   final AdminAlert alert;
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Original audit event')),
+    appBar: AppBar(title: const Text('Audit event')),
     body: ListView(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(AppSpacing.md),
       children: [
-        _AlertCard(
-          children: [
-            Text(alert.title, style: Theme.of(context).textTheme.headlineSmall),
-            Text(alert.description),
-            Text(formatCivicTimestamp(alert.createdAt, precise: true)),
-            Text(_geography(alert)),
-            Text('Event ID: ${alert.id}'),
-            Text('Severity: ${alert.severity}'),
-            if (alert.action != null) Text('Action: ${alert.action}'),
-            if (alert.actorName != null)
-              Text(
-                'Recorded actor: ${alert.actorName}${alert.actorPublicId == null ? '' : ' (${alert.actorPublicId})'}',
-              ),
-            if (alert.outcome != null) Text('Outcome: ${alert.outcome}'),
+        CompactFacts(
+          title: 'Record',
+          facts: [
+            CompactFact('Event ID', alert.id, copyable: true),
+            CompactFact('Action', alert.action, copyable: true),
+            CompactFact(
+              'Outcome',
+              auditOutcomes[alert.outcome] ?? alert.outcome,
+            ),
+            CompactFact('Recorded at', formatCivicFullMoment(alert.createdAt)),
+          ],
+        ),
+        const SizedBox(height: AppSpacing.md),
+        CompactFacts(
+          title: 'Actor',
+          facts: [
+            CompactFact('Name', alert.actorName),
+            CompactFact('Actor ID', alert.actorPublicId, copyable: true),
           ],
         ),
       ],

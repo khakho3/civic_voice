@@ -22,6 +22,7 @@ class WideSplitLayout extends StatelessWidget {
     this.spacing = 0,
     this.breakpoint = 880,
     this.gap = AppSpacing.xl,
+    this.even = false,
   });
 
   final List<Widget> primary;
@@ -30,6 +31,9 @@ class WideSplitLayout extends StatelessWidget {
   final double spacing;
   final double breakpoint;
   final double gap;
+
+  /// Splits 1:1 instead of 3:2, for a narrower pane beside a list.
+  final bool even;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
@@ -52,7 +56,7 @@ class WideSplitLayout extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Expanded(
-            flex: 3,
+            flex: even ? 1 : 3,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -66,7 +70,7 @@ class WideSplitLayout extends StatelessWidget {
           ),
           SizedBox(width: gap),
           Expanded(
-            flex: 2,
+            flex: even ? 1 : 2,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: secondary,

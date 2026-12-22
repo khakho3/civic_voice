@@ -107,31 +107,27 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        await tester.tap(
-          find.widgetWithText(CivicFilterChip, 'Open and acknowledged'),
-        );
+        await tester.tap(find.widgetWithText(CivicFilterChip, 'Active'));
         await tester.pump();
         expect(states, ['ACTIVE']);
         await tester.tap(find.widgetWithText(CivicFilterChip, 'Open'));
         await tester.pump();
         expect(states, ['ACTIVE', 'OPEN']);
-        expect(find.text('Updating alerts…'), findsOneWidget);
         expect(find.byType(BusyIndicator), findsNothing);
         // Same-owner matches stay mounted, without claiming a new total or empty page.
         expect(find.text('System setting changed'), findsOneWidget);
-        expect(find.text('1 matching alerts'), findsNothing);
-        expect(find.text('No alerts match these filters.'), findsNothing);
+        expect(find.text('1'), findsNothing);
+        expect(find.text('No matching alerts'), findsNothing);
         pending.completeError(StateError('offline'));
         await tester.pumpAndSettle();
-        expect(find.textContaining('could not be verified'), findsOneWidget);
-        expect(find.text('No alerts match these filters.'), findsNothing);
+        expect(find.text('Unable to load alerts'), findsOneWidget);
+        expect(find.text('No matching alerts'), findsNothing);
         pending = Completer<Map<String, dynamic>>();
-        await tester.tap(find.text('Refresh alerts'));
+        await tester.tap(find.text('Retry'));
         await tester.pump();
         expect(find.byType(BusyIndicator), findsNothing);
         expect(find.byType(GhanaLoadingIndicator), findsOneWidget);
         expect(find.text('Loading alerts'), findsOneWidget);
-        expect(find.text('Updating alerts…'), findsNothing);
         pending.complete(page());
         await tester.pumpAndSettle();
         expect(find.text('System setting changed'), findsOneWidget);

@@ -8,6 +8,11 @@ import 'package:civic_voice/features/admin/screens/admin_overview_screen.dart';
 import 'package:civic_voice/features/admin/screens/admin_alerts_screen.dart';
 import 'package:civic_voice/features/admin/services/admin_resource.dart';
 import 'package:civic_voice/features/admin/services/admin_session.dart';
+import 'package:civic_voice/features/admin/models/admin_role_management_data.dart';
+import 'package:civic_voice/models/app_role.dart';
+import 'package:civic_voice/services/app_cache_service.dart';
+import 'package:civic_voice/services/mock_auth_service.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'admin_live_overview_test.dart' show overviewFixture, alertFixture;
 
 void main() {
@@ -236,10 +241,10 @@ void main() {
       await tester.tap(find.text('Acknowledge'));
       await tester.pumpAndSettle();
       expect(calls, 0);
-      await tester.tap(find.text('Acknowledge').last);
+      await tester.tap(find.text('Acknowledge alert'));
       await tester.pumpAndSettle();
       expect(calls, 1);
-      expect(find.text('ALERT · Acknowledged'), findsOneWidget);
+      expect(find.text('Acknowledged'), findsOneWidget);
       expect(find.text('Acknowledge'), findsNothing);
       expect(
         tester.widget<TextField>(find.byType(TextField)).controller!.text,
@@ -290,11 +295,11 @@ void main() {
         'Investigated and corrected configuration.',
       );
       await tester.pump();
-      await tester.ensureVisible(find.text('Resolve alert'));
+      await tester.ensureVisible(find.text('Resolve'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Resolve'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Resolve alert'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Resolve alert').last);
       await tester.pumpAndSettle();
       expect(calls, 1);
       expect(resource.uncertain, isTrue);
@@ -304,9 +309,7 @@ void main() {
       );
       expect(
         tester
-            .widget<FilledButton>(
-              find.widgetWithText(FilledButton, 'Resolve alert'),
-            )
+            .widget<FilledButton>(find.widgetWithText(FilledButton, 'Resolve'))
             .onPressed,
         isNull,
       );
@@ -350,9 +353,9 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Reopen alert'), findsOneWidget);
+      expect(find.text('Reopen'), findsOneWidget);
       expect(find.text('Acknowledge'), findsNothing);
-      expect(find.text('Resolve alert'), findsNothing);
+      expect(find.text('Resolve'), findsNothing);
     },
   );
   testWidgets(
@@ -383,7 +386,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('System setting changed'), findsOneWidget);
       expect(find.text('Review alert'), findsNothing);
-      expect(find.text('Open and acknowledged'), findsOneWidget);
+      expect(find.text('Active'), findsOneWidget);
       expect(tester.takeException(), isNull);
       // The screen owns and disposes its page resource.
       await tester.pumpWidget(const SizedBox.shrink());
@@ -398,6 +401,15 @@ void main() {
         tester.view.devicePixelRatio = 1;
         addTearDown(tester.view.resetPhysicalSize);
         addTearDown(tester.view.resetDevicePixelRatio);
+        // An assembly Admin gets the event as the alert API returned it.
+        SharedPreferences.setMockInitialValues({});
+        await AppCacheService.instance.initialize(accountId: 'alert-review');
+        await MockAuthService().initialize();
+        await MockAuthService().selectRole(
+          AppRole.systemAdministrator,
+          adminTier: AdminTier.admin,
+        );
+        addTearDown(MockAuthService().clearUser);
         var state = 'ACKNOWLEDGED', revision = 1, writes = 0;
         final resource = AdminResource<AdminAlertDetail>(
           owner: () => 'fixture-admin',
@@ -453,20 +465,18 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        expect(find.text('Greater Accra · Ga Central'), findsOneWidget);
+        expect(
+          find.text('Greater Accra · Ga Central Municipal'),
+          findsOneWidget,
+        );
         expect(find.text('Recorded follow-up'), findsOneWidget);
-        expect(
-          find.text('Showing the latest 1 of 30 follow-up records.'),
-          findsOneWidget,
-        );
-        expect(
-          find.text('Acknowledged · Test Admin (CV-ADMIN-1)'),
-          findsOneWidget,
-        );
+        expect(find.text('Showing the latest 1 of 30.'), findsOneWidget);
+        expect(find.text('Acknowledged · Test Admin'), findsOneWidget);
+        expect(find.text('CV-ADMIN-1'), findsOneWidget);
         await tester.tap(find.text('View original audit event'));
         await tester.pumpAndSettle();
-        expect(find.text('Original audit event'), findsOneWidget);
-        expect(find.text('Action: SETTINGS_UPDATED'), findsOneWidget);
+        expect(find.text('Audit event'), findsOneWidget);
+        expect(find.text('SETTINGS_UPDATED'), findsOneWidget);
         expect(find.byType(TextField), findsNothing);
         await tester.pageBack();
         await tester.pumpAndSettle();
@@ -476,16 +486,16 @@ void main() {
           'Needs another investigation.',
         );
         await tester.pump();
-        await tester.ensureVisible(find.text('Reopen alert'));
+        await tester.ensureVisible(find.text('Reopen'));
         await tester.pumpAndSettle();
-        await tester.tap(find.text('Reopen alert'));
+        await tester.tap(find.text('Reopen'));
         await tester.pumpAndSettle();
         expect(writes, 0);
-        await tester.tap(find.text('Reopen alert').last);
+        await tester.tap(find.text('Reopen alert'));
         await tester.pumpAndSettle();
         expect(writes, 1);
-        expect(find.text('ALERT · Open'), findsOneWidget);
-        expect(find.text('Reopen alert'), findsNothing);
+        expect(find.text('Open'), findsOneWidget);
+        expect(find.text('Reopen'), findsNothing);
         expect(tester.takeException(), isNull);
       },
     );

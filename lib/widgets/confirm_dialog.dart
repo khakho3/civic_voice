@@ -29,6 +29,9 @@ import 'package:civic_voice/core/widgets/press_scale.dart';
 ///
 /// [confirmWord] is for very sensitive actions: a field asks the user to
 /// type it (any case) and the confirm button stays off until they do.
+///
+/// [changes] lists what moves ("From" and "To") and [quote] repeats the note
+/// or reason the user typed, both above [message].
 Future<bool> showConfirmDialog(
   BuildContext context, {
   required String title,
@@ -38,6 +41,8 @@ Future<bool> showConfirmDialog(
   bool destructive = false,
   IconData? icon,
   String? confirmWord,
+  Map<String, String> changes = const {},
+  String? quote,
 }) async {
   final result = await showDialog<bool>(
     context: context,
@@ -51,6 +56,8 @@ Future<bool> showConfirmDialog(
         destructive: destructive,
         icon: icon,
         confirmWord: confirmWord,
+        changes: changes,
+        quote: quote,
       ),
     ),
   );
@@ -66,6 +73,8 @@ class _ConfirmDialog extends StatefulWidget {
     required this.destructive,
     this.icon,
     this.confirmWord,
+    this.changes = const {},
+    this.quote,
   });
 
   final String title;
@@ -75,6 +84,8 @@ class _ConfirmDialog extends StatefulWidget {
   final bool destructive;
   final IconData? icon;
   final String? confirmWord;
+  final Map<String, String> changes;
+  final String? quote;
 
   @override
   State<_ConfirmDialog> createState() => _ConfirmDialogState();
@@ -113,8 +124,15 @@ class _ConfirmDialogState extends State<_ConfirmDialog> {
           ? null
           : _ConfirmIcon(icon: icon, destructive: destructive),
       title: Text(title),
+      scrollable: widget.quote != null,
       content: word == null
-          ? Text(message)
+          ? widget.quote == null && widget.changes.isEmpty
+                ? Text(message)
+                : _ConfirmDetails(
+                    changes: widget.changes,
+                    quote: widget.quote,
+                    message: message,
+                  )
           : Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -137,32 +155,36 @@ class _ConfirmDialogState extends State<_ConfirmDialog> {
       actionsOverflowAlignment: OverflowBarAlignment.end,
       actionsOverflowButtonSpacing: AppSpacing.sm,
       actions: [
-        PressScale(child: TextButton(
-          // Dark theme keeps Cancel neutral so the gold/red confirm is the
-          // single emphasized action (web confirm-dialog.css parity).
-          style: isDark
-              ? TextButton.styleFrom(
-                  foregroundColor: theme.colorScheme.onSurface,
-                )
-              : null,
-          onPressed: () => Navigator.of(context).pop(false),
-          child: Text(cancelLabel),
-        )),
-        PressScale(child: FilledButton(
-          style: destructive
-              ? FilledButton.styleFrom(
-                  backgroundColor: semantic.error,
-                  foregroundColor: semantic.onError,
-                )
-              : null,
-          onPressed: _wordMissing
-              ? null
-              : () {
-                  AppHaptics.activate();
-                  Navigator.of(context).pop(true);
-                },
-          child: Text(confirmLabel),
-        )),
+        PressScale(
+          child: TextButton(
+            // Dark theme keeps Cancel neutral so the gold/red confirm is the
+            // single emphasized action (web confirm-dialog.css parity).
+            style: isDark
+                ? TextButton.styleFrom(
+                    foregroundColor: theme.colorScheme.onSurface,
+                  )
+                : null,
+            onPressed: () => Navigator.of(context).pop(false),
+            child: Text(cancelLabel),
+          ),
+        ),
+        PressScale(
+          child: FilledButton(
+            style: destructive
+                ? FilledButton.styleFrom(
+                    backgroundColor: semantic.error,
+                    foregroundColor: semantic.onError,
+                  )
+                : null,
+            onPressed: _wordMissing
+                ? null
+                : () {
+                    AppHaptics.activate();
+                    Navigator.of(context).pop(true);
+                  },
+            child: Text(confirmLabel),
+          ),
+        ),
       ],
     );
   }
@@ -190,6 +212,76 @@ class _ConfirmIcon extends StatelessWidget {
         ),
         child: Icon(icon, size: AppIconSize.standard, color: ink),
       ),
+    );
+  }
+}
+
+class _ConfirmDetails extends StatelessWidget {
+  const _ConfirmDetails({
+    required this.changes,
+    required this.message,
+    this.quote,
+  });
+
+  final Map<String, String> changes;
+  final String? quote;
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final muted = theme.textTheme.bodyMedium?.copyWith(
+      color: theme.colorScheme.onSurfaceVariant,
+    );
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (changes.isNotEmpty) ...[
+          DecoratedBox(
+            decoration: BoxDecoration(
+              color: AppSemanticColors.of(context).iconBadgeSurface,
+              borderRadius: AppRadius.allSm,
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(AppSpacing.sm + AppSpacing.xs),
+              child: Column(
+                children: [
+                  for (final (index, change) in changes.entries.indexed)
+                    Padding(
+                      padding: EdgeInsets.only(
+                        top: index == 0 ? 0 : AppSpacing.xs,
+                      ),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          SizedBox(
+                            width: MediaQuery.textScalerOf(context).scale(48),
+                            child: Text(change.key, style: muted),
+                          ),
+                          Expanded(
+                            child: Text(
+                              change.value,
+                              style: index == changes.length - 1
+                                  ? theme.textTheme.labelLarge
+                                  : muted,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: AppSpacing.md),
+        ],
+        if (quote != null) ...[
+          Text('“$quote”', style: muted),
+          const SizedBox(height: AppSpacing.md),
+        ],
+        Text(message),
+      ],
     );
   }
 }

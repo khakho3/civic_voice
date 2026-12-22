@@ -335,7 +335,7 @@ class _AdminSystemActivityScreenState extends State<AdminSystemActivityScreen> {
         ),
       if (page != null) ...[
         _feed.failed
-            ? _Notice(
+            ? CompactNotice(
                 text: 'Could not refresh. Showing the last loaded events.',
                 action: 'Retry',
                 onAction: _feed.retry,
@@ -343,7 +343,7 @@ class _AdminSystemActivityScreenState extends State<AdminSystemActivityScreen> {
             : none,
         page.collectionEnabled
             ? none
-            : const _Notice(
+            : const CompactNotice(
                 text: 'Audit collection is off',
                 info:
                     'Existing history stays. Ordinary new events are not being recorded.',
@@ -387,27 +387,12 @@ class _AdminSystemActivityScreenState extends State<AdminSystemActivityScreen> {
               ],
             ),
           ],
-        if (_feed.moreFailed)
-          _Notice(
-            text: 'Could not load more events.',
-            action: 'Retry',
-            onAction: _feed.loadMore,
-          )
-        else if (_feed.hasMore)
-          Padding(
-            padding: const EdgeInsets.only(top: AppSpacing.md),
-            child: Center(
-              child: PressScale(
-                child: OutlinedButton(
-                  onPressed: _feed.loadingMore || _feed.loading
-                      ? null
-                      : _feed.loadMore,
-                  child: Text(
-                    _feed.loadingMore ? 'Loading…' : 'Load more events',
-                  ),
-                ),
-              ),
-            ),
+        if (_feed.moreFailed || _feed.hasMore)
+          CompactLoadMore(
+            noun: 'events',
+            loading: _feed.loadingMore || _feed.loading,
+            failed: _feed.moreFailed,
+            onLoad: _feed.loadMore,
           ),
       ],
     ];
@@ -445,7 +430,7 @@ class _HealthStrip extends StatelessWidget {
     builder: (context, _) {
       final stats = directory.health.value;
       if (stats == null && directory.healthFailure.value != null) {
-        return _Notice(
+        return CompactNotice(
           text: 'Health check failed',
           action: 'Retry',
           onAction: directory.refreshHealth,
@@ -648,34 +633,6 @@ class _Counts extends StatelessWidget {
       ],
     );
   }
-}
-
-/// One line about the page's state, with an optional explanation or action.
-class _Notice extends StatelessWidget {
-  const _Notice({required this.text, this.info, this.action, this.onAction});
-
-  final String text;
-  final String? info;
-  final String? action;
-  final Future<void> Function()? onAction;
-
-  @override
-  Widget build(BuildContext context) => Row(
-    children: [
-      Icon(
-        AppIcons.warning,
-        size: AppIconSize.sm,
-        color: AppSemanticColors.of(context).warningText,
-      ),
-      const SizedBox(width: AppSpacing.sm),
-      Flexible(child: Text(text, style: Theme.of(context).textTheme.bodySmall)),
-      if (info != null) CompactInfo(title: text, message: info!),
-      if (action != null)
-        PressScale(
-          child: TextButton(onPressed: onAction, child: Text(action!)),
-        ),
-    ],
-  );
 }
 
 /// Desktop: one table instead of day groups (Figma 8:137).

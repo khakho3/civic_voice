@@ -26,7 +26,7 @@ void main() {
     await AppCacheService.instance.initialize(accountId: 'alert-stability');
   });
   testWidgets(
-    'scrolling extends alerts, deduplicates IDs, and keeps search position',
+    'Load more extends alerts, deduplicates IDs, and keeps search position',
     (tester) async {
       final pending = Completer<Map<String, dynamic>>();
       var requests = 0;
@@ -63,7 +63,9 @@ void main() {
           )
           .last;
       await tester.drag(find.byType(ListView).last, const Offset(0, -6000));
-      await tester.pump();
+      await tester.pumpAndSettle();
+      expect(requests, 0);
+      await tester.tap(find.text('Load more alerts'));
       await tester.pump(const Duration(milliseconds: 100));
       expect(requests, 1);
       expect(find.text('Next page'), findsNothing);
@@ -112,8 +114,9 @@ void main() {
     );
     await tester.pumpAndSettle();
     await tester.drag(find.byType(ListView).last, const Offset(0, -6000));
-    await tester.pump();
     await tester.pumpAndSettle();
+    await tester.tap(find.text('Load more alerts'));
+    await tester.pump(const Duration(milliseconds: 100));
     await tester.tap(
       find.widgetWithText(CivicFilterChip, 'Open').hitTestable(),
     );
@@ -159,7 +162,7 @@ void main() {
         await tester.pump(const Duration(milliseconds: 80));
         expect(tester.getTopLeft(find.text('Verified 0')).dy, before.dy);
         expect(find.byType(BusyIndicator), findsNothing);
-        expect(find.text('20 matching alerts'), findsNothing);
+        expect(find.text('20'), findsNothing);
         expect(
           tester
               .widget<CivicFilterChip>(
@@ -172,7 +175,7 @@ void main() {
         final filters = find.byType(SingleChildScrollView).first;
         await tester.drag(filters, const Offset(-700, 0));
         await tester.pumpAndSettle();
-        await tester.tap(find.widgetWithText(CivicFilterChip, 'All alerts'));
+        await tester.tap(find.widgetWithText(CivicFilterChip, 'All'));
         await tester.pump();
         all.complete(alertsPage('Current'));
         await tester.pumpAndSettle();
@@ -230,7 +233,7 @@ void main() {
       );
       await tester.pump();
       expect(find.text('Private 0'), findsNothing);
-      expect(find.text('No alerts match these filters.'), findsNothing);
+      expect(find.text('No matching alerts'), findsNothing);
       pending.complete(alertsPage('Late', count: 1));
       await tester.pumpAndSettle();
       expect(find.text('Late 0'), findsNothing);
@@ -272,7 +275,7 @@ void main() {
       expect(scroll.position.pixels, offset);
       pending.complete({'alerts': [], 'total': 0, 'nextCursor': null});
       await tester.pumpAndSettle();
-      expect(find.text('No alerts match these filters.'), findsOneWidget);
+      expect(find.text('No matching alerts'), findsOneWidget);
       expect(scroll.position.pixels, 0);
       expect(find.byType(SearchTriggerField).hitTestable(), findsOneWidget);
       expect(tester.takeException(), isNull);
