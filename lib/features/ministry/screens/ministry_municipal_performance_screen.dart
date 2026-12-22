@@ -466,139 +466,241 @@ class _PerformanceContent extends StatelessWidget {
             .toList(),
     };
 
-    return ListView(
-      padding: EdgeInsets.fromLTRB(
-        AppSpacing.md,
-        0,
-        AppSpacing.md,
-        chromeInset.bottom + AppSpacing.xl,
+    final leadersSection = <Widget>[
+      Row(
+        children: [
+          Expanded(
+            child: Text(
+              'Regional Leaders',
+              style: textTheme.titleMedium,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+          // The old "View all" here had nowhere real to go — there's no
+          // dedicated MIN-003 detail screen, and now that the region
+          // picker/scope chips above actually narrow this exact list,
+          // there's nothing left to "view all" of that isn't already
+          // shown. A count reads the current scope instead of implying
+          // a hidden destination that doesn't exist.
+          Text('${leaders.length} shown', style: textTheme.bodySmall),
+        ],
       ),
-      children: [
-        IntrinsicHeight(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Expanded(
-                child: _StatCard(
-                  icon: AppIcons.responseTime,
-                  tint: AppColors.primary,
-                  label: 'Avg Response',
-                  value: data.stats.avgResponseLabel,
-                ),
-              ),
-              const SizedBox(width: AppSpacing.sm),
-              Expanded(
-                child: _StatCard(
-                  icon: AppIcons.resolutionGauge,
-                  tint: AppColors.statusResolved,
-                  label: 'Resolution',
-                  value: '${data.stats.resolutionPercent}%',
-                ),
-              ),
-            ],
+      const SizedBox(height: AppSpacing.sm),
+      if (leaders.isEmpty)
+        _InlineEmptyHint(onClear: onClearFilters)
+      else
+        for (final (index, leader) in leaders.indexed) ...[
+          if (index > 0) const SizedBox(height: AppSpacing.sm),
+          _RegionalLeaderRow(
+            item: leader,
+            onTap: onOpenMunicipality == null
+                ? null
+                : () => onOpenMunicipality!(leader),
           ),
-        ),
-        const SizedBox(height: AppSpacing.sm),
-        IntrinsicHeight(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Expanded(
-                child: _StatCard(
-                  icon: AppIcons.achievement,
-                  tint: AppColors.statusAssigned,
-                  label: 'SLA Met',
-                  value: '${data.stats.slaMetPercent}%',
-                ),
-              ),
-              const SizedBox(width: AppSpacing.sm),
-              Expanded(
-                child: _StatCard(
-                  icon: AppIcons.warning,
-                  tint: AppColors.warning,
-                  label: 'Backlog',
-                  value: data.stats.backlogLabel,
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: AppSpacing.lg),
-        Row(
+        ],
+    ];
+    final trendSection = <Widget>[
+      Semantics(
+        header: true,
+        child: Text('Efficiency Trend', style: textTheme.titleMedium),
+      ),
+      const SizedBox(height: AppSpacing.sm),
+      GlassCard(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Expanded(
-              child: Text(
-                'Regional Leaders',
-                style: textTheme.titleMedium,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+            IntrinsicHeight(
+              child: Row(
+                spacing: AppSpacing.sm,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (final option in EfficiencyMetric.values)
+                    Expanded(
+                      child: _MetricToggle(
+                        label: option.label,
+                        selected: option == metric,
+                        onTap: () => onMetricChanged(option),
+                      ),
+                    ),
+                ],
               ),
             ),
-            // The old "View all" here had nowhere real to go — there's no
-            // dedicated MIN-003 detail screen, and now that the region
-            // picker/scope chips above actually narrow this exact list,
-            // there's nothing left to "view all" of that isn't already
-            // shown. A count reads the current scope instead of implying
-            // a hidden destination that doesn't exist.
-            Text('${leaders.length} shown', style: textTheme.bodySmall),
+            const SizedBox(height: AppSpacing.md),
+            if (trendValues.any((value) => value > 0)) ...[
+              SimpleBarChart(values: trendValues),
+              const SizedBox(height: AppSpacing.sm),
+              Text(data.trendCaption, style: textTheme.bodySmall),
+            ] else
+              Text(
+                'No activity recorded in the last 7 days.',
+                style: textTheme.bodySmall,
+              ),
           ],
         ),
-        const SizedBox(height: AppSpacing.sm),
-        if (leaders.isEmpty)
-          _InlineEmptyHint(onClear: onClearFilters)
-        else
-          for (final (index, leader) in leaders.indexed) ...[
-            if (index > 0) const SizedBox(height: AppSpacing.sm),
-            _RegionalLeaderRow(
-              item: leader,
-              onTap: onOpenMunicipality == null
-                  ? null
-                  : () => onOpenMunicipality!(leader),
-            ),
-          ],
-        const SizedBox(height: AppSpacing.lg),
-        Semantics(
-          header: true,
-          child: Text('Efficiency Trend', style: textTheme.titleMedium),
-        ),
-        const SizedBox(height: AppSpacing.sm),
-        GlassCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
+      ),
+    ];
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final wide =
+            constraints.maxWidth - AppSpacing.md * 2 >=
+            ministryMunicipalitiesSplitWidth;
+        return ListView(
+          padding: EdgeInsets.fromLTRB(
+            AppSpacing.md,
+            0,
+            AppSpacing.md,
+            chromeInset.bottom + AppSpacing.xl,
+          ),
+          children: [
+            if (wide)
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: IntrinsicHeight(
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Expanded(
+                            child: _StatCard(
+                              icon: AppIcons.responseTime,
+                              tint: AppColors.primary,
+                              label: 'Avg Response',
+                              value: data.stats.avgResponseLabel,
+                            ),
+                          ),
+                          const SizedBox(width: AppSpacing.sm),
+                          Expanded(
+                            child: _StatCard(
+                              icon: AppIcons.resolutionGauge,
+                              tint: AppColors.statusResolved,
+                              label: 'Resolution',
+                              value: '${data.stats.resolutionPercent}%',
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.sm),
+                  Expanded(
+                    child: IntrinsicHeight(
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Expanded(
+                            child: _StatCard(
+                              icon: AppIcons.achievement,
+                              tint: AppColors.statusAssigned,
+                              label: 'SLA Met',
+                              value: '${data.stats.slaMetPercent}%',
+                            ),
+                          ),
+                          const SizedBox(width: AppSpacing.sm),
+                          Expanded(
+                            child: _StatCard(
+                              icon: AppIcons.warning,
+                              tint: AppColors.warning,
+                              label: 'Backlog',
+                              value: data.stats.backlogLabel,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              )
+            else ...[
               IntrinsicHeight(
                 child: Row(
-                  spacing: AppSpacing.sm,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    for (final option in EfficiencyMetric.values)
-                      Expanded(
-                        child: _MetricToggle(
-                          label: option.label,
-                          selected: option == metric,
-                          onTap: () => onMetricChanged(option),
-                        ),
+                    Expanded(
+                      child: _StatCard(
+                        icon: AppIcons.responseTime,
+                        tint: AppColors.primary,
+                        label: 'Avg Response',
+                        value: data.stats.avgResponseLabel,
                       ),
+                    ),
+                    const SizedBox(width: AppSpacing.sm),
+                    Expanded(
+                      child: _StatCard(
+                        icon: AppIcons.resolutionGauge,
+                        tint: AppColors.statusResolved,
+                        label: 'Resolution',
+                        value: '${data.stats.resolutionPercent}%',
+                      ),
+                    ),
                   ],
                 ),
               ),
-              const SizedBox(height: AppSpacing.md),
-              if (trendValues.any((value) => value > 0)) ...[
-                SimpleBarChart(values: trendValues),
-                const SizedBox(height: AppSpacing.sm),
-                Text(data.trendCaption, style: textTheme.bodySmall),
-              ] else
-                Text(
-                  'No activity recorded in the last 7 days.',
-                  style: textTheme.bodySmall,
+              const SizedBox(height: AppSpacing.sm),
+              IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(
+                      child: _StatCard(
+                        icon: AppIcons.achievement,
+                        tint: AppColors.statusAssigned,
+                        label: 'SLA Met',
+                        value: '${data.stats.slaMetPercent}%',
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.sm),
+                    Expanded(
+                      child: _StatCard(
+                        icon: AppIcons.warning,
+                        tint: AppColors.warning,
+                        label: 'Backlog',
+                        value: data.stats.backlogLabel,
+                      ),
+                    ),
+                  ],
                 ),
+              ),
             ],
-          ),
-        ),
-      ],
+            const SizedBox(height: AppSpacing.lg),
+            if (wide)
+              Row(
+                key: const ValueKey('ministry-municipalities-split'),
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    flex: 2,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: leadersSection,
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.lg),
+                  Expanded(
+                    flex: 3,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: trendSection,
+                    ),
+                  ),
+                ],
+              )
+            else ...[
+              ...leadersSection,
+              const SizedBox(height: AppSpacing.lg),
+              ...trendSection,
+            ],
+          ],
+        );
+      },
     );
   }
 }
+
+/// Content width at which Municipal Performance puts the four stats in one
+/// row and Regional Leaders beside the Efficiency Trend, matching web #51.
+const double ministryMunicipalitiesSplitWidth = 880;
 
 class _StatCard extends StatelessWidget {
   const _StatCard({
