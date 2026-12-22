@@ -85,6 +85,7 @@ abstract final class AppIcons {
   static const IconData warning = LucideIcons.triangleAlert;
   static const IconData error = LucideIcons.circleAlert;
   static const IconData info = LucideIcons.info;
+  static const IconData reportsPaused = LucideIcons.circlePause;
 
   // State system — §19.18.
   static const IconData empty = LucideIcons.inbox;

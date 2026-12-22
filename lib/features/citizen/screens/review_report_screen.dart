@@ -23,6 +23,8 @@ import '../widgets/civic_app_chrome.dart';
 import 'report_submitted_screen.dart';
 import 'citizen_tab_routes.dart';
 import '../services/report_submission_store.dart';
+import '../../../services/maintenance_status_service.dart';
+import '../widgets/reports_paused_notice.dart';
 
 typedef ReportSubmitter =
     Future<CivicReport> Function(
@@ -301,11 +303,27 @@ class _ReviewReportScreenState extends State<ReviewReportScreen> {
                   const SizedBox(height: AppSpacing.lg),
                   _PhotosCard(photos: widget.photos),
                   const SizedBox(height: AppSpacing.lg),
-                  _SubmitCard(
-                    onSubmit: _submit,
-                    onBack: _editPreviousStep,
-                    submitting: _isSubmitting,
-                    pending: _pending,
+                  ValueListenableBuilder<ReportIntakeStatus>(
+                    valueListenable: MaintenanceStatusService.instance.intake,
+                    builder: (context, intake, _) => Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (intake.reportsPaused) ...[
+                          ReportsPausedNotice(
+                            status: intake,
+                            onMyReports: _isSubmitting ? null : _leaveRecovery,
+                          ),
+                          const SizedBox(height: AppSpacing.lg),
+                        ],
+                        _SubmitCard(
+                          onSubmit: _submit,
+                          onBack: _editPreviousStep,
+                          submitting: _isSubmitting,
+                          pending: _pending,
+                          paused: intake.reportsPaused,
+                        ),
+                      ],
+                    ),
                   ),
                 ],
               ),
@@ -652,12 +670,17 @@ class _SubmitCard extends StatelessWidget {
     required this.onBack,
     required this.submitting,
     required this.pending,
+    this.paused = false,
   });
 
   final VoidCallback onSubmit;
   final VoidCallback onBack;
   final bool submitting;
   final bool pending;
+
+  /// New reports are paused: Submit waits until they open again. The
+  /// paused notice links to My Reports for a submission that may be saved.
+  final bool paused;
 
   @override
   Widget build(BuildContext context) {
@@ -670,7 +693,11 @@ class _SubmitCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            pending ? 'Check your submission' : 'Ready to submit',
+            pending
+                ? 'Check your submission'
+                : paused
+                ? 'Submit when reports open'
+                : 'Ready to submit',
             style: theme.textTheme.titleMedium?.copyWith(
               color: AppSemanticColors.of(context).actionText,
               fontWeight: AppFontWeight.bold,
@@ -680,12 +707,14 @@ class _SubmitCard extends StatelessWidget {
           Text(
             pending
                 ? 'This report may already be saved. Check it again using the same details and photos. You can also check My Reports.'
+                : paused
+                ? 'Your report is ready. You can send it once new reports open again.'
                 : 'Your report will be sent to the civic team for review.',
             style: theme.textTheme.bodyMedium,
           ),
           const SizedBox(height: AppSpacing.lg),
           FilledButton(
-            onPressed: submitting ? null : onSubmit,
+            onPressed: submitting || paused ? null : onSubmit,
             child: BusyLabel(
               busy: submitting,
               busyLabel: 'Submitting report',

@@ -32,6 +32,8 @@ import '../../../widgets/civic_bottom_sheet.dart';
 import '../../../widgets/busy_indicator.dart';
 import '../../../widgets/confirm_dialog.dart';
 import 'report_tracking_screen.dart';
+import '../../../services/maintenance_status_service.dart';
+import '../widgets/reports_paused_notice.dart';
 
 class CreateReportScreen extends StatefulWidget {
   const CreateReportScreen({
@@ -102,6 +104,8 @@ class _CreateReportScreenState extends State<CreateReportScreen>
       _hasRequiredFields &&
       (_selectedLocation != null || _capturedPosition != null);
   bool get _isDisabled => _state == CreateReportViewState.disabled;
+  bool get _reportsPaused =>
+      MaintenanceStatusService.instance.intake.value.reportsPaused;
 
   @override
   void initState() {
@@ -444,6 +448,9 @@ class _CreateReportScreenState extends State<CreateReportScreen>
             AppCacheService.instance.reportDraft?.photoIsFromCamera ?? const [],
       );
       await AppCacheService.instance.saveReportDraft(draft);
+      // While new reports are paused, the check still runs so a person can
+      // confirm an existing issue; only continuing to a new report waits.
+      final paused = _reportsPaused;
       List<ReportDuplicateCandidate> candidates = [];
       try {
         candidates = await (widget.duplicates ?? ReportDuplicatesService())
@@ -452,9 +459,11 @@ class _CreateReportScreenState extends State<CreateReportScreen>
         // Advisory lookup cannot block reporting or discard the saved draft.
         if (mounted && _sameSession && revision == _draftRevision) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
+            SnackBar(
               content: Text(
-                'Similar reports could not be checked. You can continue with your report.',
+                paused
+                    ? 'Similar reports could not be checked. Your draft is saved for when new reports open again.'
+                    : 'Similar reports could not be checked. You can continue with your report.',
               ),
             ),
           );
@@ -480,6 +489,7 @@ class _CreateReportScreenState extends State<CreateReportScreen>
           builder: (_) => ReportDuplicatesSheet(
             candidates: candidates,
             confirm: widget.confirmDuplicate ?? NearbyReportsService().confirm,
+            newReportsPaused: paused,
           ),
         );
         if (!mounted ||
@@ -508,6 +518,19 @@ class _CreateReportScreenState extends State<CreateReportScreen>
           );
           return;
         }
+      }
+      if (_reportsPaused) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              candidates.isEmpty
+                  ? 'No open reports match nearby. You can send yours once new reports open again.'
+                  : 'New reports are paused. Your draft is saved for when they open again.',
+            ),
+          ),
+        );
+        return;
       }
       await _openPhotos(draft);
     } finally {
@@ -743,22 +766,54 @@ class _CreateReportScreenState extends State<CreateReportScreen>
                             message: 'Check required fields and try again.',
                           ),
                         const SizedBox(height: AppSpacing.lg),
-                        CivicGlassCard(
-                          borderRadius: AppRadius.allXl,
-                          child: SizedBox(
-                            width: double.infinity,
-                            child: FilledButton.icon(
-                              onPressed:
-                                  _isDisabled || _continuing || _discarding
-                                  ? null
-                                  : _continueToPhotos,
-                              icon: const Icon(AppIcons.chevronRight),
-                              label: BusyLabel(
-                                busy: _checkingDuplicates,
-                                busyLabel: 'Checking similar reports',
-                                child: const Text('Continue to Photos'),
+                        ValueListenableBuilder<ReportIntakeStatus>(
+                          valueListenable:
+                              MaintenanceStatusService.instance.intake,
+                          builder: (context, intake, _) => Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              if (intake.reportsPaused) ...[
+                                ReportsPausedNotice(
+                                  status: intake,
+                                  onMyReports: _continuing || _discarding
+                                      ? null
+                                      : () => Navigator.of(context)
+                                            .pushAndRemoveUntil(
+                                              citizenReportsTabRoute(context),
+                                              (route) => route.isFirst,
+                                            ),
+                                ),
+                                const SizedBox(height: AppSpacing.lg),
+                              ],
+                              CivicGlassCard(
+                                borderRadius: AppRadius.allXl,
+                                child: SizedBox(
+                                  width: double.infinity,
+                                  child: FilledButton.icon(
+                                    onPressed:
+                                        _isDisabled ||
+                                            _continuing ||
+                                            _discarding
+                                        ? null
+                                        : _continueToPhotos,
+                                    icon: Icon(
+                                      intake.reportsPaused
+                                          ? AppIcons.search
+                                          : AppIcons.chevronRight,
+                                    ),
+                                    label: BusyLabel(
+                                      busy: _checkingDuplicates,
+                                      busyLabel: 'Checking similar reports',
+                                      child: Text(
+                                        intake.reportsPaused
+                                            ? 'Check for an existing report'
+                                            : 'Continue to Photos',
+                                      ),
+                                    ),
+                                  ),
+                                ),
                               ),
-                            ),
+                            ],
                           ),
                         ),
                         if (!_isDisabled && _recoveryError == null)

@@ -217,11 +217,25 @@ class _AdminSystemSettingsScreenState extends State<AdminSystemSettingsScreen> {
     if (windowChanged && _draft.maintenanceWindowError() != null) return;
     final scheduling = windowChanged && _draft.hasMaintenanceWindow;
     final cancelling = windowChanged && !_draft.hasMaintenanceWindow;
+    final pausing = _draft.reportsPaused && !_original.reportsPaused;
+    final resuming = !_draft.reportsPaused && _original.reportsPaused;
     final (title, message, confirmLabel) = turningOn
         ? (
             'Turn on maintenance mode?',
             'Everyone except Super Admins will see the maintenance page and lose access until a Super Admin turns it off.',
             'Turn on',
+          )
+        : pausing
+        ? (
+            'Pause new reports?',
+            'Nobody can send a new report until a Super Admin resumes them. People can still sign in, track reports and confirm an existing issue.',
+            'Pause reports',
+          )
+        : resuming
+        ? (
+            'Take new reports again?',
+            'Citizens can send new reports again straight away.',
+            'Resume reports',
           )
         : scheduling
         ? (
@@ -390,7 +404,9 @@ class _MaintenanceWindowRow extends StatelessWidget {
       initialDate: initial.isBefore(now) ? now : initial,
       firstDate: DateTime(now.year, now.month, now.day),
       lastDate: now.add(
-        const Duration(days: SystemSettingsData.maintenanceWindowLeadMaxDays + 7),
+        const Duration(
+          days: SystemSettingsData.maintenanceWindowLeadMaxDays + 7,
+        ),
       ),
     );
     if (date == null || !context.mounted) return null;
@@ -484,7 +500,11 @@ class _MaintenanceWindowRow extends StatelessWidget {
               }
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [start, const SizedBox(height: AppSpacing.xs), end],
+                children: [
+                  start,
+                  const SizedBox(height: AppSpacing.xs),
+                  end,
+                ],
               );
             },
           ),
@@ -519,11 +539,20 @@ class _MaintenanceMessageField extends StatefulWidget {
     required this.value,
     required this.enabled,
     required this.onChanged,
+    this.fieldKey = const ValueKey('maintenance-message-field'),
+    this.label = 'Maintenance message',
+    this.hint =
+        'Shown to everyone on the maintenance page and the advance notice',
+    this.maxLength = SystemSettingsData.maintenanceMessageMax,
   });
 
   final String value;
   final bool enabled;
   final ValueChanged<String> onChanged;
+  final Key fieldKey;
+  final String label;
+  final String hint;
+  final int maxLength;
 
   @override
   State<_MaintenanceMessageField> createState() =>
@@ -558,16 +587,15 @@ class _MaintenanceMessageFieldState extends State<_MaintenanceMessageField> {
         AppSpacing.md,
       ),
       child: TextField(
-        key: const ValueKey('maintenance-message-field'),
+        key: widget.fieldKey,
         controller: _controller,
         enabled: widget.enabled,
         minLines: 2,
         maxLines: 4,
-        maxLength: SystemSettingsData.maintenanceMessageMax,
-        decoration: const InputDecoration(
-          labelText: 'Maintenance message',
-          hintText:
-              'Shown to everyone on the maintenance page and the advance notice',
+        maxLength: widget.maxLength,
+        decoration: InputDecoration(
+          labelText: widget.label,
+          hintText: widget.hint,
         ),
         onChanged: widget.onChanged,
       ),
@@ -651,6 +679,31 @@ class _SettingsForm extends StatelessWidget {
                 'Restricts platform access during approved maintenance.',
             trailing: const Switch(value: false, onChanged: null),
           ),
+        if (draft.reportsPausedSupported) ...[
+          _SystemPreferenceRow(
+            label: 'Pause new reports',
+            description:
+                'Stops new reports for a while. Tracking and confirming an existing issue still work.',
+            trailing: Switch(
+              key: const ValueKey('reports-paused-switch'),
+              value: draft.reportsPaused,
+              onChanged: isSaving
+                  ? null
+                  : (v) => onUpdate((d) => d.copyWith(reportsPaused: v)),
+            ),
+          ),
+          if (draft.reportsPaused)
+            _MaintenanceMessageField(
+              fieldKey: const ValueKey('reports-paused-message-field'),
+              label: 'Message for citizens',
+              hint: 'Shown on the report form while new reports are paused',
+              maxLength: SystemSettingsData.reportsPausedMessageMax,
+              value: draft.reportsPausedMessage,
+              enabled: !isSaving,
+              onChanged: (v) =>
+                  onUpdate((d) => d.copyWith(reportsPausedMessage: v)),
+            ),
+        ],
       ],
     );
     final security = _SystemPreferencesSection(
