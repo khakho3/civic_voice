@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../features/admin/models/admin_role_management_data.dart';
@@ -28,6 +29,15 @@ class MockAuthService {
 
   AppRole? _currentRole;
   AdminTier? _currentAdminTier;
+
+  /// Bumped whenever the signed-in role changes, for widgets above the
+  /// navigator (the maintenance gate) that depend on who is signed in.
+  final ValueNotifier<int> changes = ValueNotifier(0);
+
+  /// A Super Admin is a System Administrator who isn't an Assembly Admin.
+  bool get isSuperAdmin =>
+      _currentRole == AppRole.systemAdministrator &&
+      _currentAdminTier != AdminTier.admin;
   Region? _currentRegion;
   Assembly? _currentAssembly;
   bool _mustChangePasswordOnFirstLogin = false;
@@ -101,6 +111,7 @@ class MockAuthService {
     _currentRegion = scoped ? region : null;
     _currentAssembly = scoped ? assembly : null;
     _mustChangePasswordOnFirstLogin = mustChangePasswordOnFirstLogin;
+    changes.value += 1;
     await prefs.setBool(_mustChangePasswordKey, mustChangePasswordOnFirstLogin);
 
     if (effectiveTier == null) {
@@ -135,6 +146,7 @@ class MockAuthService {
     _currentRegion = null;
     _currentAssembly = null;
     _mustChangePasswordOnFirstLogin = false;
+    changes.value += 1;
     await prefs.remove(_roleKey);
     await prefs.remove(_tierKey);
     await prefs.remove(_regionKey);

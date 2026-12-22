@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:http/http.dart' as http;
 import 'package:http_parser/http_parser.dart';
 import '../models/trust_standing.dart';
+import 'maintenance_status_service.dart';
 
 /// Thin wrapper around civic_voice_api (c:\Projects\mobile\servers\civic_voice_api).
 /// Auth uses server-verified password handoffs and signed session sync;
@@ -53,6 +54,17 @@ class ApiClient {
       throw const ApiException(
         statusCode: 502,
         message: 'The CivicVoice service returned an invalid response.',
+      );
+    }
+    if (response.statusCode == 503 && decoded['code'] == 'MAINTENANCE') {
+      MaintenanceStatusService.instance.reportBlocked(decoded);
+      final message = decoded['message'];
+      throw ApiException(
+        statusCode: 503,
+        code: 'MAINTENANCE',
+        message: message is String && message.trim().isNotEmpty
+            ? message.trim()
+            : 'CivicVoice is down for maintenance. Try again soon.',
       );
     }
     if (response.statusCode < 200 || response.statusCode >= 300) {
@@ -776,6 +788,14 @@ class ApiClient {
     return result['settings'] as Map<String, dynamic>;
   }
 
+  /// Public: no token, so it also works while signed out.
+  Future<Map<String, dynamic>> getStatus() async => _decode(
+    await _bounded(
+      http.get(Uri.parse('$baseUrl/api/status')),
+      timeout: const Duration(seconds: 8),
+    ),
+  );
+
   Future<Map<String, dynamic>> getSessionSettings({
     required String idToken,
   }) async {
@@ -909,10 +929,17 @@ class SyncedUser {
 }
 
 class ApiException implements Exception {
-  const ApiException({required this.statusCode, required this.message});
+  const ApiException({
+    required this.statusCode,
+    required this.message,
+    this.code,
+  });
 
   final int statusCode;
   final String message;
+
+  /// The API's machine-readable code, when it sends one (e.g. MAINTENANCE).
+  final String? code;
 
   @override
   String toString() => message;

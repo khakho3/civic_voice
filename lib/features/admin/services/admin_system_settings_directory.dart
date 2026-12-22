@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
 
 import '../../../services/api_client.dart';
+import '../../../services/maintenance_status_service.dart';
 import '../models/admin_system_settings_data.dart';
 
 /// Provenance of the System Settings snapshot currently held by this
@@ -250,8 +253,8 @@ class AdminSystemSettingsDirectory {
     }
   }
 
-  /// Saves [draft] for real — only the three server-backed fields are
-  /// actually sent (see [SystemSettingsData.fromApi]'s doc comment).
+  /// Saves [draft] for real — the three server-backed fields, plus the
+  /// maintenance fields when the API supports them.
   /// Throws [ApiException] on failure (e.g. a non-Super-Admin session);
   /// callers show that message rather than a generic one.
   Future<void> save(SystemSettingsData draft) async {
@@ -260,13 +263,24 @@ class AdminSystemSettingsDirectory {
     final token = await _tokenProvider();
     if (token == null) throw StateError('A signed-in Admin is required');
     if (operation != _latestSaveOperation) return;
+    final previous = settings.value;
     final response = await _settingsUpdater(token, {
       'sessionTimeout': draft.sessionTimeout,
       'auditLogging': draft.auditLogging,
       'allowNewAccountCreation': draft.allowNewAccountCreation,
+      if (draft.maintenanceSupported) ...{
+        'maintenanceMode': draft.maintenanceMode,
+        'maintenanceMessage': draft.maintenanceMessage.trim().isEmpty
+            ? null
+            : draft.maintenanceMessage.trim(),
+      },
     });
     final parsed = SystemSettingsData.fromApi(response);
     if (operation != _latestSaveOperation) return;
+    if (parsed.maintenanceMode != previous.maintenanceMode ||
+        parsed.maintenanceMessage != previous.maintenanceMessage) {
+      unawaited(MaintenanceStatusService.instance.refresh());
+    }
 
     settings.value = parsed;
     hasLiveSnapshot = true;
