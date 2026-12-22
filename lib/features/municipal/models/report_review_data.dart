@@ -43,6 +43,7 @@ class ReportReviewData {
     required this.longitude,
     required this.timeline,
     required this.canCurrentOfficerReview,
+    this.isClaimed = true,
     this.confidence,
     this.citizenLowTrust = false,
   });
@@ -83,6 +84,10 @@ class ReportReviewData {
   final double longitude;
   final List<ReportTimelineStep> timeline;
   final bool canCurrentOfficerReview;
+
+  /// Whether an officer has started the review. An unclaimed report is read
+  /// only until an officer presses Start review, matching Web.
+  final bool isClaimed;
   final ReportConfidence? confidence;
   final bool citizenLowTrust;
 
@@ -190,6 +195,7 @@ class ReportReviewData {
         ),
       ],
       canCurrentOfficerReview: report.canCurrentOfficerReview,
+      isClaimed: report.hasReviewer,
       confidence: report.confidence,
       citizenLowTrust: report.citizenLowTrust,
     );
