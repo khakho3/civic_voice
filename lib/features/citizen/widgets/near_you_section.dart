@@ -1,3 +1,4 @@
+import 'package:civic_voice/core/widgets/press_scale.dart';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -110,7 +111,7 @@ class NearYouSection extends StatelessWidget {
                 ),
                 const Spacer(),
                 if (shown.isNotEmpty)
-                  TextButton(onPressed: onSeeAll, child: const Text('See all')),
+                  PressScale(child: TextButton(onPressed: onSeeAll, child: const Text('See all'))),
               ],
             ),
             const SizedBox(height: AppSpacing.sm),
@@ -153,10 +154,10 @@ class NearYouSection extends StatelessWidget {
                       ),
                       if (onReport != null) ...[
                         const SizedBox(height: AppSpacing.sm),
-                        OutlinedButton(
+                        PressScale(child: OutlinedButton(
                           onPressed: onReport,
                           child: const Text('Report an issue'),
-                        ),
+                        )),
                       ],
                     ],
                   ),
@@ -351,9 +352,9 @@ class _LocationOff extends StatelessWidget {
         ),
         const SizedBox(height: AppSpacing.sm),
         if (status == NearYouStatus.failed)
-          OutlinedButton(onPressed: onFix, child: Text(action))
+          PressScale(child: OutlinedButton(onPressed: onFix, child: Text(action)))
         else
-          FilledButton(onPressed: onFix, child: Text(action)),
+          PressScale(child: FilledButton(onPressed: onFix, child: Text(action))),
       ],
     );
   }

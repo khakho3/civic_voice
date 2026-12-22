@@ -1,3 +1,4 @@
+import 'package:civic_voice/core/widgets/press_scale.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_theme.dart';
@@ -59,10 +60,10 @@ class ReportsPausedNotice extends StatelessWidget {
               const SizedBox(height: AppSpacing.sm),
               Align(
                 alignment: Alignment.centerLeft,
-                child: OutlinedButton(
+                child: PressScale(child: OutlinedButton(
                   onPressed: onMyReports,
                   child: const Text('My Reports'),
-                ),
+                )),
               ),
             ],
           ],

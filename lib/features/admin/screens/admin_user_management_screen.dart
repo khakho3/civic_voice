@@ -1,3 +1,4 @@
+import 'package:civic_voice/core/widgets/press_scale.dart';
 import 'package:flutter/material.dart';
 
 import '../../../widgets/civic_filter_chip.dart';
@@ -821,7 +822,9 @@ class _InlineEmptyHint extends StatelessWidget {
             textAlign: TextAlign.center,
           ),
           const SizedBox(height: AppSpacing.xs),
-          TextButton(onPressed: onClear, child: const Text('Clear')),
+          PressScale(
+            child: TextButton(onPressed: onClear, child: const Text('Clear')),
+          ),
         ],
       ),
     );

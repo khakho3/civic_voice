@@ -20,6 +20,7 @@ import '../services/admin_session.dart';
 import '../services/admin_system_activity_directory.dart';
 import '../services/admin_system_settings_directory.dart';
 import '../widgets/admin_scaffold.dart';
+import 'package:civic_voice/core/widgets/press_scale.dart';
 
 /// ADM-006 — System Activity.
 ///
@@ -796,7 +797,7 @@ class _LiveActivityBodyState extends State<_LiveActivityBody> {
                                         _filter(entry.key, value),
                                   ),
                                 ),
-                              TextButton(
+                              PressScale(child: TextButton(
                                 onPressed: () => _change(() {
                                   _query.clear();
                                   _inputError = null;
@@ -811,7 +812,7 @@ class _LiveActivityBodyState extends State<_LiveActivityBody> {
                                   _range = ActivityTimeRange.allTime;
                                 }),
                                 child: const Text('Reset filters'),
-                              ),
+                              )),
                             ],
                           ),
                           if (AdminSession.instance.isSuperAdmin) ...[
@@ -834,10 +835,10 @@ class _LiveActivityBodyState extends State<_LiveActivityBody> {
                                   ? 'Activity could not be verified.'
                                   : 'The latest activity could not be refreshed. Showing the last authorized snapshot.',
                             ),
-                            TextButton(
+                            PressScale(child: TextButton(
                               onPressed: _source.load,
                               child: const Text('Retry'),
-                            ),
+                            )),
                           ],
                           if (page != null) ...[
                             if (!page.collectionEnabled)
@@ -884,7 +885,7 @@ class _LiveActivityBodyState extends State<_LiveActivityBody> {
                               spacing: AppSpacing.sm,
                               crossAxisAlignment: WrapCrossAlignment.center,
                               children: [
-                                TextButton(
+                                PressScale(child: TextButton(
                                   onPressed:
                                       _source.loading || _cursors.length < 2
                                       ? null
@@ -892,9 +893,9 @@ class _LiveActivityBodyState extends State<_LiveActivityBody> {
                                           _cursors.removeLast();
                                         }, page: true),
                                   child: const Text('Previous'),
-                                ),
+                                )),
                                 Text('Page ${_cursors.length}'),
-                                TextButton(
+                                PressScale(child: TextButton(
                                   onPressed:
                                       _source.loading ||
                                           page.nextCursor == null ||
@@ -904,7 +905,7 @@ class _LiveActivityBodyState extends State<_LiveActivityBody> {
                                           _cursors.add(page.nextCursor);
                                         }, page: true),
                                   child: const Text('Next'),
-                                ),
+                                )),
                               ],
                             ),
                           ],
@@ -1409,7 +1410,7 @@ class _InlineEmptyHint extends StatelessWidget {
             textAlign: TextAlign.center,
           ),
           const SizedBox(height: AppSpacing.xs),
-          TextButton(onPressed: onClear, child: const Text('Clear')),
+          PressScale(child: TextButton(onPressed: onClear, child: const Text('Clear'))),
         ],
       ),
     );

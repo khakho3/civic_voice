@@ -1,3 +1,4 @@
+import 'package:civic_voice/core/widgets/press_scale.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -71,10 +72,10 @@ class _InfoButtonState extends State<InfoButton> {
               const SizedBox(height: AppSpacing.sm),
               _InfoBody(message: widget.message, items: widget.items),
               const SizedBox(height: AppSpacing.md),
-              TextButton(
+              PressScale(child: TextButton(
                 onPressed: () => Navigator.of(sheetContext).pop(),
                 child: const Text('Close'),
-              ),
+              )),
             ],
           ),
         ),

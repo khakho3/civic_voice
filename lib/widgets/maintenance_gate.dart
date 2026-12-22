@@ -1,3 +1,4 @@
+import 'package:civic_voice/core/widgets/press_scale.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -206,14 +207,14 @@ class _SupportContact extends StatelessWidget {
           spacing: AppSpacing.xs,
           children: [
             if (email != null)
-              TextButton(
+              PressScale(child: TextButton(
                 key: const ValueKey('maintenance-support-email'),
                 onPressed: () =>
                     _launch(context, Uri(scheme: 'mailto', path: email)),
                 child: Text(email),
-              ),
+              )),
             if (phone != null)
-              TextButton(
+              PressScale(child: TextButton(
                 key: const ValueKey('maintenance-support-phone'),
                 onPressed: () => _launch(
                   context,
@@ -223,7 +224,7 @@ class _SupportContact extends StatelessWidget {
                   ),
                 ),
                 child: Text(phone),
-              ),
+              )),
           ],
         ),
       ],
@@ -359,10 +360,10 @@ class _SuperAdminBanner extends StatelessWidget {
                     ),
                   ),
                   if (onOpenSettings != null)
-                    TextButton(
+                    PressScale(child: TextButton(
                       onPressed: onOpenSettings,
                       child: const Text('Settings'),
-                    ),
+                    )),
                 ],
               ),
             ),

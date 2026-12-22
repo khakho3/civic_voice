@@ -1,3 +1,4 @@
+import 'package:civic_voice/core/widgets/press_scale.dart';
 import 'package:civic_voice/widgets/validation_attention.dart';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -218,6 +219,7 @@ class _RegistrationScreenState extends State<RegistrationScreen>
     final muted = theme.colorScheme.onSurfaceVariant;
     await showDialog<void>(
       context: context,
+      animationStyle: AppMotion.dialogAnimation(context),
       builder: (context) => AlertDialog(
         // Opaque, not the theme's glass default: a scrolling list of points
         // is long-form content, which §19.10 keeps off glass.
@@ -250,13 +252,17 @@ class _RegistrationScreenState extends State<RegistrationScreen>
         ),
         actions: [
           if (privacyNoticeUrl.isNotEmpty)
-            TextButton(
-              onPressed: openPrivacyNotice,
-              child: const Text('Read the full Privacy Notice'),
+            PressScale(
+              child: TextButton(
+                onPressed: openPrivacyNotice,
+                child: const Text('Read the full Privacy Notice'),
+              ),
             ),
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: const Text('Close'),
+          PressScale(
+            child: TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text('Close'),
+            ),
           ),
         ],
       ),
@@ -460,23 +466,27 @@ class _RegistrationScreenState extends State<RegistrationScreen>
                             'I agree to the',
                             style: theme.textTheme.labelSmall,
                           ),
-                          TextButton(
-                            onPressed: _isDisabled ? null : _showPrivacyPolicy,
-                            // The design system's primary text button (gold
-                            // primary text from the theme), sized for the
-                            // caption line. No colour on the Text itself so the
-                            // theme's foreground applies (Franz, Dec 20).
-                            style: TextButton.styleFrom(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: AppSpacing.xs,
+                          PressScale(
+                            child: TextButton(
+                              onPressed: _isDisabled
+                                  ? null
+                                  : _showPrivacyPolicy,
+                              // The design system's primary text button (gold
+                              // primary text from the theme), sized for the
+                              // caption line. No colour on the Text itself so the
+                              // theme's foreground applies (Franz, Dec 20).
+                              style: TextButton.styleFrom(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: AppSpacing.xs,
+                                ),
+                                minimumSize: const Size(0, AppSpacing.xl),
+                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                textStyle: theme.textTheme.labelSmall?.copyWith(
+                                  fontWeight: AppFontWeight.semiBold,
+                                ),
                               ),
-                              minimumSize: const Size(0, AppSpacing.xl),
-                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                              textStyle: theme.textTheme.labelSmall?.copyWith(
-                                fontWeight: AppFontWeight.semiBold,
-                              ),
+                              child: const Text('Privacy & Data Use Policy'),
                             ),
-                            child: const Text('Privacy & Data Use Policy'),
                           ),
                         ],
                       ),
@@ -500,12 +510,16 @@ class _RegistrationScreenState extends State<RegistrationScreen>
 
             SizedBox(
               width: double.infinity,
-              child: FilledButton(
-                onPressed: _isDisabled || !_acceptedPolicy ? null : _submitForm,
-                child: BusyLabel(
-                  busy: _isLoading,
-                  busyLabel: 'Creating account',
-                  child: const Text('Create Account'),
+              child: PressScale(
+                child: FilledButton(
+                  onPressed: _isDisabled || !_acceptedPolicy
+                      ? null
+                      : _submitForm,
+                  child: BusyLabel(
+                    busy: _isLoading,
+                    busyLabel: 'Creating account',
+                    child: const Text('Create Account'),
+                  ),
                 ),
               ),
             ),
@@ -526,10 +540,12 @@ class _RegistrationScreenState extends State<RegistrationScreen>
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             Text('Already have an account?', style: theme.textTheme.bodySmall),
-            TextButton(
-              onPressed: _isDisabled ? null : widget.onLogin,
-              style: authLinkStyle(context),
-              child: const Text('Login'),
+            PressScale(
+              child: TextButton(
+                onPressed: _isDisabled ? null : widget.onLogin,
+                style: authLinkStyle(context),
+                child: const Text('Login'),
+              ),
             ),
           ],
         ),

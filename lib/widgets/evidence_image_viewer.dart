@@ -32,6 +32,14 @@ class EvidenceImageViewer extends StatefulWidget {
       PageRouteBuilder<void>(
         opaque: true,
         barrierColor: Colors.black,
+        transitionDuration: AppMotion.duration(
+          context,
+          AppMotionDuration.standard,
+        ),
+        reverseTransitionDuration: AppMotion.duration(
+          context,
+          AppMotionDuration.fast,
+        ),
         pageBuilder: (_, _, _) => EvidenceImageViewer(
           imagePath: images[index],
           imagePaths: images,

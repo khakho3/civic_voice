@@ -15,6 +15,7 @@ import '../widgets/civic_app_chrome.dart';
 import 'citizen_tab_routes.dart';
 import 'create_report_screen.dart';
 import 'report_tracking_screen.dart';
+import 'package:civic_voice/core/widgets/press_scale.dart';
 
 enum _ReportFilter {
   all('All'),
@@ -661,10 +662,10 @@ class _ReportsEmptyState extends StatelessWidget {
           const SizedBox(height: AppSpacing.lg),
           SizedBox(
             width: double.infinity,
-            child: FilledButton(
+            child: PressScale(child: FilledButton(
               onPressed: onCreateReport,
               child: const Text('Create Report'),
-            ),
+            )),
           ),
         ],
       ),

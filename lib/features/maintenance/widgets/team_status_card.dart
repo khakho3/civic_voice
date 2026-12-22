@@ -1,3 +1,4 @@
+import 'package:civic_voice/core/widgets/press_scale.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
@@ -158,20 +159,20 @@ class _MaintenanceTeamStatusCardState extends State<MaintenanceTeamStatusCard> {
           'You can pick a day it ends by itself, or keep it until you turn it back.',
         ),
         actions: [
-          TextButton(
+          PressScale(child: TextButton(
             onPressed: () => Navigator.pop(context),
             child: const Text('Cancel'),
-          ),
-          TextButton(
+          )),
+          PressScale(child: TextButton(
             onPressed: () =>
                 Navigator.pop(context, const _OffDutyChoice(pickDate: true)),
             child: const Text('Pick a return day'),
-          ),
-          FilledButton(
+          )),
+          PressScale(child: FilledButton(
             onPressed: () =>
                 Navigator.pop(context, const _OffDutyChoice(pickDate: false)),
             child: const Text('Until I turn it back'),
-          ),
+          )),
         ],
       ),
     );
@@ -242,14 +243,14 @@ class _MaintenanceTeamStatusCardState extends State<MaintenanceTeamStatusCard> {
               const SizedBox(width: AppSpacing.md),
               if (status.isLead)
                 status.offDuty
-                    ? FilledButton(
+                    ? PressScale(child: FilledButton(
                         onPressed: _busy ? null : () => _set(false, null),
                         child: const Text('Back on duty'),
-                      )
-                    : OutlinedButton(
+                      ))
+                    : PressScale(child: OutlinedButton(
                         onPressed: _busy ? null : _askOffDuty,
                         child: const Text('Set Off duty'),
-                      ),
+                      )),
             ],
           ),
           if (!status.isLead) ...[

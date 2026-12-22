@@ -1,3 +1,4 @@
+import 'package:civic_voice/core/widgets/press_scale.dart';
 import '../../../widgets/form_section_card.dart';
 import 'package:flutter/material.dart';
 
@@ -745,12 +746,14 @@ class _DetailsForm extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: AppSpacing.sm),
-                OutlinedButton(
-                  onPressed: sendingLink || saving ? null : onSendLink,
-                  child: BusyLabel(
-                    busy: sendingLink,
-                    busyLabel: 'Sending link',
-                    child: const Text('Resend link'),
+                PressScale(
+                  child: OutlinedButton(
+                    onPressed: sendingLink || saving ? null : onSendLink,
+                    child: BusyLabel(
+                      busy: sendingLink,
+                      busyLabel: 'Sending link',
+                      child: const Text('Resend link'),
+                    ),
                   ),
                 ),
               ],
@@ -774,12 +777,14 @@ class _DetailsForm extends StatelessWidget {
           if (onReload != null)
             Align(
               alignment: AlignmentDirectional.centerStart,
-              child: TextButton(
-                onPressed: reloading ? null : onReload,
-                child: BusyLabel(
-                  busy: reloading,
-                  busyLabel: 'Reloading details',
-                  child: const Text('Reload details'),
+              child: PressScale(
+                child: TextButton(
+                  onPressed: reloading ? null : onReload,
+                  child: BusyLabel(
+                    busy: reloading,
+                    busyLabel: 'Reloading details',
+                    child: const Text('Reload details'),
+                  ),
                 ),
               ),
             ),
@@ -788,26 +793,30 @@ class _DetailsForm extends StatelessWidget {
         Row(
           children: [
             Expanded(
-              child: OutlinedButton(
-                onPressed: saving ? null : onCancel,
-                child: const Text('Cancel'),
+              child: PressScale(
+                child: OutlinedButton(
+                  onPressed: saving ? null : onCancel,
+                  child: const Text('Cancel'),
+                ),
               ),
             ),
             const SizedBox(width: AppSpacing.sm),
             Expanded(
-              child: FilledButton(
-                onPressed:
-                    saving ||
-                        reloading ||
-                        onReload != null ||
-                        ownAccount ||
-                        (!canEditRole && !canEditStatus)
-                    ? null
-                    : onSave,
-                child: BusyLabel(
-                  busy: saving,
-                  busyLabel: 'Saving changes',
-                  child: const Text('Save Changes'),
+              child: PressScale(
+                child: FilledButton(
+                  onPressed:
+                      saving ||
+                          reloading ||
+                          onReload != null ||
+                          ownAccount ||
+                          (!canEditRole && !canEditStatus)
+                      ? null
+                      : onSave,
+                  child: BusyLabel(
+                    busy: saving,
+                    busyLabel: 'Saving changes',
+                    child: const Text('Save Changes'),
+                  ),
                 ),
               ),
             ),

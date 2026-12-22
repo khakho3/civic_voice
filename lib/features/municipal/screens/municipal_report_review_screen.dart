@@ -1,3 +1,4 @@
+import 'package:civic_voice/core/widgets/press_scale.dart';
 import '../../../widgets/report_location_map_screen.dart';
 import 'package:civic_voice/core/theme/app_map_style.dart';
 import '../../../core/widgets/ghana_refresh_indicator.dart';
@@ -934,15 +935,17 @@ class _StartReviewBar extends StatelessWidget {
       decoration: BoxDecoration(
         border: Border(top: BorderSide(color: semantic.glassBorder)),
       ),
-      child: FilledButton.icon(
-        onPressed: enabled && !busy ? onStart : null,
-        icon: busy
-            ? const SizedBox.square(
-                dimension: AppIconSize.sm,
-                child: CircularProgressIndicator(strokeWidth: 2),
-              )
-            : const Icon(AppIcons.success, size: AppIconSize.sm + 2),
-        label: Text(busy ? 'Starting review…' : 'Start review'),
+      child: PressScale(
+        child: FilledButton.icon(
+          onPressed: enabled && !busy ? onStart : null,
+          icon: busy
+              ? const SizedBox.square(
+                  dimension: AppIconSize.sm,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Icon(AppIcons.success, size: AppIconSize.sm + 2),
+          label: Text(busy ? 'Starting review…' : 'Start review'),
+        ),
       ),
     );
   }
@@ -986,28 +989,32 @@ class _ActionBar extends StatelessWidget {
       ),
       child: Row(
         children: [
-          OutlinedButton.icon(
-            // Opens MUN-004 Verify/Reject Report to capture the decision
-            // (and rejection reason, if any).
-            onPressed: enabled ? onReject : null,
-            // Rejecting a report is a genuine destructive action (unlike a
-            // "try again" retry), so it earns the Danger Button treatment —
-            // kept outlined rather than filled so "Verify Report" remains
-            // the single primary action per §19.12 Button Rule 1.
-            style: OutlinedButton.styleFrom(
-              foregroundColor: AppColors.error,
-              side: const BorderSide(color: AppColors.error),
+          PressScale(
+            child: OutlinedButton.icon(
+              // Opens MUN-004 Verify/Reject Report to capture the decision
+              // (and rejection reason, if any).
+              onPressed: enabled ? onReject : null,
+              // Rejecting a report is a genuine destructive action (unlike a
+              // "try again" retry), so it earns the Danger Button treatment —
+              // kept outlined rather than filled so "Verify Report" remains
+              // the single primary action per §19.12 Button Rule 1.
+              style: OutlinedButton.styleFrom(
+                foregroundColor: AppColors.error,
+                side: const BorderSide(color: AppColors.error),
+              ),
+              icon: const Icon(AppIcons.close, size: AppIconSize.sm + 2),
+              label: const Text('Reject'),
             ),
-            icon: const Icon(AppIcons.close, size: AppIconSize.sm + 2),
-            label: const Text('Reject'),
           ),
           const SizedBox(width: AppSpacing.sm),
           Expanded(
-            child: FilledButton.icon(
-              // Opens MUN-004 Verify/Reject Report to capture the decision.
-              onPressed: enabled ? onVerify : null,
-              icon: const Icon(AppIcons.success, size: AppIconSize.sm + 2),
-              label: const Text('Verify Report'),
+            child: PressScale(
+              child: FilledButton.icon(
+                // Opens MUN-004 Verify/Reject Report to capture the decision.
+                onPressed: enabled ? onVerify : null,
+                icon: const Icon(AppIcons.success, size: AppIconSize.sm + 2),
+                label: const Text('Verify Report'),
+              ),
             ),
           ),
         ],

@@ -20,6 +20,7 @@ import '../widgets/municipal_detail_header.dart';
 import '../widgets/officer_contact_row.dart';
 import '../../../widgets/app_state_message.dart';
 import '../../../widgets/status_badge.dart';
+import 'package:civic_voice/core/widgets/press_scale.dart';
 
 /// MUN-005 — Assign Maintenance Team.
 ///
@@ -799,7 +800,7 @@ class _ActionBar extends StatelessWidget {
       ),
       child: SizedBox(
         width: double.infinity,
-        child: FilledButton.icon(
+        child: PressScale(child: FilledButton.icon(
           onPressed: enabled ? onAssign : null,
           icon: const Icon(AppIcons.statusAssigned, size: AppIconSize.sm + 2),
           label: BusyLabel(
@@ -807,7 +808,7 @@ class _ActionBar extends StatelessWidget {
             busyLabel: 'Assign Team',
             child: const Text('Assign Team'),
           ),
-        ),
+        )),
       ),
     );
   }

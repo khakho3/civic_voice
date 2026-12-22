@@ -1,3 +1,4 @@
+import 'package:civic_voice/core/widgets/press_scale.dart';
 import 'package:flutter/material.dart';
 
 import '../../../widgets/busy_indicator.dart';
@@ -491,27 +492,29 @@ class _MaintenanceWindowRow extends StatelessWidget {
     final theme = Theme.of(context);
     final error = showError ? draft.maintenanceWindowError() : null;
     Widget field(String label, Key key, DateTime? value, bool isStart) {
-      return OutlinedButton.icon(
-        key: key,
-        onPressed: !enabled
-            ? null
-            : () async {
-                final picked = await _pick(context, value);
-                if (picked == null) return;
-                onUpdate(
-                  (d) => isStart
-                      ? d.copyWith(maintenanceWindowStart: picked)
-                      : d.copyWith(maintenanceWindowEnd: picked),
-                );
-              },
-        icon: const Icon(AppIcons.calendar, size: 18),
-        label: Text(
-          value == null
-              ? '$label: not set'
-              : '$label: ${formatMaintenanceTime(context, value)}',
-          overflow: TextOverflow.ellipsis,
+      return PressScale(
+        child: OutlinedButton.icon(
+          key: key,
+          onPressed: !enabled
+              ? null
+              : () async {
+                  final picked = await _pick(context, value);
+                  if (picked == null) return;
+                  onUpdate(
+                    (d) => isStart
+                        ? d.copyWith(maintenanceWindowStart: picked)
+                        : d.copyWith(maintenanceWindowEnd: picked),
+                  );
+                },
+          icon: const Icon(AppIcons.calendar, size: 18),
+          label: Text(
+            value == null
+                ? '$label: not set'
+                : '$label: ${formatMaintenanceTime(context, value)}',
+            overflow: TextOverflow.ellipsis,
+          ),
+          style: OutlinedButton.styleFrom(alignment: Alignment.centerLeft),
         ),
-        style: OutlinedButton.styleFrom(alignment: Alignment.centerLeft),
       );
     }
 
@@ -587,14 +590,16 @@ class _MaintenanceWindowRow extends StatelessWidget {
             ),
           ],
           if (draft.hasMaintenanceWindow)
-            TextButton(
-              key: const ValueKey('maintenance-window-clear'),
-              onPressed: enabled
-                  ? () => onUpdate(
-                      (d) => d.copyWith(clearMaintenanceWindow: true),
-                    )
-                  : null,
-              child: const Text('Clear window'),
+            PressScale(
+              child: TextButton(
+                key: const ValueKey('maintenance-window-clear'),
+                onPressed: enabled
+                    ? () => onUpdate(
+                        (d) => d.copyWith(clearMaintenanceWindow: true),
+                      )
+                    : null,
+                child: const Text('Clear window'),
+              ),
             ),
         ],
       ),
@@ -1328,21 +1333,25 @@ class _SettingsForm extends StatelessWidget {
               child: Row(
                 children: [
                   Expanded(
-                    child: OutlinedButton(
-                      onPressed: isSaving ? null : onReset,
-                      child: const Text('Reset Changes'),
+                    child: PressScale(
+                      child: OutlinedButton(
+                        onPressed: isSaving ? null : onReset,
+                        child: const Text('Reset Changes'),
+                      ),
                     ),
                   ),
                   const SizedBox(width: AppSpacing.sm),
                   Expanded(
-                    child: FilledButton(
-                      onPressed: isSaving || invalidWindow || invalidVersion
-                          ? null
-                          : onSave,
-                      child: BusyLabel(
-                        busy: isSaving,
-                        busyLabel: 'Saving settings',
-                        child: const Text('Save Changes'),
+                    child: PressScale(
+                      child: FilledButton(
+                        onPressed: isSaving || invalidWindow || invalidVersion
+                            ? null
+                            : onSave,
+                        child: BusyLabel(
+                          busy: isSaving,
+                          busyLabel: 'Saving settings',
+                          child: const Text('Save Changes'),
+                        ),
                       ),
                     ),
                   ),

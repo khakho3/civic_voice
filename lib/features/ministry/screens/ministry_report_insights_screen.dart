@@ -10,6 +10,7 @@ import '../../../widgets/detail_header.dart';
 import '../../../widgets/glass_card.dart';
 import '../../../models/report_status.dart';
 import '../models/ministry_report_insights_data.dart';
+import 'package:civic_voice/core/widgets/press_scale.dart';
 
 /// MIN-005 — Report Insights.
 ///
@@ -737,10 +738,10 @@ class _StrategicFocusCard extends StatelessWidget {
           const SizedBox(height: AppSpacing.md),
           SizedBox(
             width: double.infinity,
-            child: FilledButton(
+            child: PressScale(child: FilledButton(
               onPressed: null,
               child: const Text('View focus summary'),
-            ),
+            )),
           ),
         ],
       ),

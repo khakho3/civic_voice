@@ -15,6 +15,7 @@ import '../../../widgets/busy_indicator.dart';
 import '../../../widgets/status_badge.dart';
 import '../widgets/municipal_detail_header.dart';
 import '../widgets/officer_contact_row.dart';
+import 'package:civic_voice/core/widgets/press_scale.dart';
 
 /// MUN-004 — Verify / Reject Report.
 ///
@@ -917,7 +918,7 @@ class _ActionBar extends StatelessWidget {
         children: [
           SizedBox(
             width: double.infinity,
-            child: FilledButton.icon(
+            child: PressScale(child: FilledButton.icon(
               // Verify only enables once every checklist item is confirmed
               // — the checklist exists to be completed before verifying.
               onPressed: canVerify ? onVerify : null,
@@ -927,12 +928,12 @@ class _ActionBar extends StatelessWidget {
                 busyLabel: 'Verify Report',
                 child: const Text('Verify Report'),
               ),
-            ),
+            )),
           ),
           const SizedBox(height: AppSpacing.sm),
           SizedBox(
             width: double.infinity,
-            child: OutlinedButton.icon(
+            child: PressScale(child: OutlinedButton.icon(
               // Rejecting doesn't require the checklist — always available
               // while the form is enabled.
               onPressed: canReject ? onReject : null,
@@ -945,7 +946,7 @@ class _ActionBar extends StatelessWidget {
                 size: AppIconSize.sm + 2,
               ),
               label: const Text('Reject Report'),
-            ),
+            )),
           ),
         ],
       ),

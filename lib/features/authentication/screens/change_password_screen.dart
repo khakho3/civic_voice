@@ -1,3 +1,4 @@
+import 'package:civic_voice/core/widgets/press_scale.dart';
 import 'package:civic_voice/widgets/validation_attention.dart';
 import 'package:flutter/material.dart';
 
@@ -182,9 +183,11 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen>
             const SizedBox(height: AppSpacing.md),
             SizedBox(
               width: double.infinity,
-              child: FilledButton(
-                onPressed: _sending ? null : _sendCode,
-                child: Text(_sending ? 'Sending...' : 'Send Code'),
+              child: PressScale(
+                child: FilledButton(
+                  onPressed: _sending ? null : _sendCode,
+                  child: Text(_sending ? 'Sending...' : 'Send Code'),
+                ),
               ),
             ),
           ],

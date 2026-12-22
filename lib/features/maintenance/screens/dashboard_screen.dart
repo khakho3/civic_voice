@@ -1,3 +1,4 @@
+import 'package:civic_voice/core/widgets/press_scale.dart';
 import 'package:flutter/material.dart';
 import '../widgets/team_status_card.dart';
 import 'package:civic_voice/core/theme/app_theme.dart';
@@ -227,9 +228,11 @@ class _DashboardContent extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(width: AppSpacing.sm),
-                      TextButton(
-                        onPressed: onViewAllTasks,
-                        child: const Text('View All'),
+                      PressScale(
+                        child: TextButton(
+                          onPressed: onViewAllTasks,
+                          child: const Text('View All'),
+                        ),
                       ),
                     ],
                   ),

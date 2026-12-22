@@ -1,3 +1,4 @@
+import 'package:civic_voice/core/widgets/press_scale.dart';
 import 'package:flutter/material.dart';
 import 'package:permission_handler/permission_handler.dart';
 
@@ -172,18 +173,22 @@ class _NotificationListViewState extends State<NotificationListView>
                   ),
                 ),
                 if (widget.onClearAll != null)
-                  TextButton(
-                    onPressed: _confirmClearAll,
-                    child: const Text('Clear all'),
+                  PressScale(
+                    child: TextButton(
+                      onPressed: _confirmClearAll,
+                      child: const Text('Clear all'),
+                    ),
                   ),
               ],
             )
           else if (widget.onClearAll != null && notifications.isNotEmpty)
             Align(
               alignment: Alignment.centerRight,
-              child: TextButton(
-                onPressed: _confirmClearAll,
-                child: const Text('Clear all'),
+              child: PressScale(
+                child: TextButton(
+                  onPressed: _confirmClearAll,
+                  child: const Text('Clear all'),
+                ),
               ),
             ),
           if ((widget.unreadFilter && all.isNotEmpty) ||

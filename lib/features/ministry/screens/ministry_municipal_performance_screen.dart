@@ -11,6 +11,7 @@ import '../../../widgets/simple_bar_chart.dart';
 import '../models/municipal_performance_data.dart';
 import '../widgets/ministry_scaffold.dart';
 import '../widgets/region_picker_chip.dart';
+import 'package:civic_voice/core/widgets/press_scale.dart';
 
 /// MIN-003 — Municipal Performance Screen.
 ///
@@ -889,7 +890,7 @@ class _InlineEmptyHint extends StatelessWidget {
             textAlign: TextAlign.center,
           ),
           const SizedBox(height: AppSpacing.xs),
-          TextButton(onPressed: onClear, child: const Text('Clear')),
+          PressScale(child: TextButton(onPressed: onClear, child: const Text('Clear'))),
         ],
       ),
     );

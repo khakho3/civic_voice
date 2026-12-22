@@ -8,6 +8,7 @@ import '../widgets/location_picker_chrome.dart';
 import '../controllers/location_picker_controller.dart';
 import '../models/location.dart';
 import '../services/location_service.dart';
+import 'package:civic_voice/core/widgets/press_scale.dart';
 
 class LocationPickerScreen extends StatefulWidget {
   const LocationPickerScreen({super.key, this.initialLocation});
@@ -286,11 +287,11 @@ class _SelectedLocationCard extends StatelessWidget {
           const SizedBox(height: AppSpacing.sm),
           SizedBox(
             width: double.infinity,
-            child: FilledButton.icon(
+            child: PressScale(child: FilledButton.icon(
               onPressed: picker.canConfirm ? onConfirm : null,
               icon: const Icon(AppIcons.chevronRight),
               label: const Text('Confirm Location'),
-            ),
+            )),
           ),
         ],
       ),
@@ -467,7 +468,7 @@ class _StatusBanner extends StatelessWidget {
           const SizedBox(width: AppSpacing.sm),
           Expanded(child: Text(message)),
           if (actionLabel != null)
-            TextButton(onPressed: onAction, child: Text(actionLabel!)),
+            PressScale(child: TextButton(onPressed: onAction, child: Text(actionLabel!))),
         ],
       ),
     );

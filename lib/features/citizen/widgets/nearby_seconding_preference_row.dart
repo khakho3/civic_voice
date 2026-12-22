@@ -4,6 +4,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../services/app_cache_service.dart';
 import '../../../widgets/glass_dialog_backdrop.dart';
 import '../../../widgets/profile_preference_row.dart';
+import 'package:civic_voice/core/widgets/press_scale.dart';
 
 /// Citizen-only Nearby Reports preference (P03): leading location icon,
 /// switch, and an information dialog. It only controls whether the
@@ -29,6 +30,7 @@ class _NearbySecondingPreferenceRowState
   Future<void> _showHelp() async {
     await showDialog<void>(
       context: context,
+      animationStyle: AppMotion.dialogAnimation(context),
       builder: (context) => GlassDialogBackdrop(
         child: AlertDialog(
           title: const Text('Nearby Reports'),
@@ -37,10 +39,10 @@ class _NearbySecondingPreferenceRowState
             'Checking for an existing report when you file one always happens, and uses the pin you place for the issue, not your location.',
           ),
           actions: [
-            TextButton(
+            PressScale(child: TextButton(
               onPressed: () => Navigator.of(context).pop(),
               child: const Text('Close'),
-            ),
+            )),
           ],
         ),
       ),

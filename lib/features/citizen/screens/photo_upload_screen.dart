@@ -1,3 +1,4 @@
+import 'package:civic_voice/core/widgets/press_scale.dart';
 import '../../../widgets/evidence_image_viewer.dart';
 import 'dart:io';
 
@@ -534,18 +535,22 @@ class _UploadActions extends StatelessWidget {
     return Row(
       children: [
         Expanded(
-          child: OutlinedButton.icon(
-            onPressed: blocked ? null : onGallery,
-            icon: const Icon(AppIcons.upload),
-            label: Text(maxReached ? 'Max reached' : 'Gallery'),
+          child: PressScale(
+            child: OutlinedButton.icon(
+              onPressed: blocked ? null : onGallery,
+              icon: const Icon(AppIcons.upload),
+              label: Text(maxReached ? 'Max reached' : 'Gallery'),
+            ),
           ),
         ),
         const SizedBox(width: AppSpacing.md),
         Expanded(
-          child: FilledButton.icon(
-            onPressed: blocked ? null : onCamera,
-            icon: const Icon(AppIcons.camera),
-            label: Text(maxReached ? 'Max reached' : 'Take Photo'),
+          child: PressScale(
+            child: FilledButton.icon(
+              onPressed: blocked ? null : onCamera,
+              icon: const Icon(AppIcons.camera),
+              label: Text(maxReached ? 'Max reached' : 'Take Photo'),
+            ),
           ),
         ),
       ],
@@ -782,10 +787,12 @@ class _PhotoActionsCard extends StatelessWidget {
         children: [
           SizedBox(
             width: double.infinity,
-            child: FilledButton.icon(
-              onPressed: enabled ? onContinue : null,
-              icon: const Icon(AppIcons.chevronRight),
-              label: const Text('Continue'),
+            child: PressScale(
+              child: FilledButton.icon(
+                onPressed: enabled ? onContinue : null,
+                icon: const Icon(AppIcons.chevronRight),
+                label: const Text('Continue'),
+              ),
             ),
           ),
           const SizedBox(height: AppSpacing.sm),
@@ -852,10 +859,12 @@ class _InlineState extends StatelessWidget {
                   const SizedBox(height: AppSpacing.sm),
                   Align(
                     alignment: Alignment.centerLeft,
-                    child: TextButton.icon(
-                      onPressed: onAction,
-                      icon: const Icon(AppIcons.permissionDenied),
-                      label: Text(actionLabel!),
+                    child: PressScale(
+                      child: TextButton.icon(
+                        onPressed: onAction,
+                        icon: const Icon(AppIcons.permissionDenied),
+                        label: Text(actionLabel!),
+                      ),
                     ),
                   ),
                 ],

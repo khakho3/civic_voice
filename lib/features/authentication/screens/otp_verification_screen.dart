@@ -1,3 +1,4 @@
+import 'package:civic_voice/core/widgets/press_scale.dart';
 import '../../../services/auth_failure_message.dart';
 import '../../../widgets/validation_attention.dart';
 import 'dart:async';
@@ -285,26 +286,30 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen>
             const SizedBox(height: AppSpacing.md),
           SizedBox(
             width: double.infinity,
-            child: FilledButton(
-              onPressed: _canVerify ? _verify : null,
-              child: BusyLabel(
-                busy: _verifying,
-                busyLabel: 'Verifying code',
-                child: const Text('Verify Code'),
+            child: PressScale(
+              child: FilledButton(
+                onPressed: _canVerify ? _verify : null,
+                child: BusyLabel(
+                  busy: _verifying,
+                  busyLabel: 'Verifying code',
+                  child: const Text('Verify Code'),
+                ),
               ),
             ),
           ),
           const SizedBox(height: AppSpacing.sm),
           Center(
-            child: TextButton(
-              onPressed: _canResend ? _resend : null,
-              style: authLinkStyle(context),
-              child: Text(
-                _resending
-                    ? 'Resending...'
-                    : _canResend
-                    ? 'Resend Code'
-                    : 'Resend code in ${_formatDuration(_resendCooldown)}',
+            child: PressScale(
+              child: TextButton(
+                onPressed: _canResend ? _resend : null,
+                style: authLinkStyle(context),
+                child: Text(
+                  _resending
+                      ? 'Resending...'
+                      : _canResend
+                      ? 'Resend Code'
+                      : 'Resend code in ${_formatDuration(_resendCooldown)}',
+                ),
               ),
             ),
           ),

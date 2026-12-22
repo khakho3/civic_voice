@@ -1,3 +1,4 @@
+import 'package:civic_voice/core/widgets/press_scale.dart';
 import 'package:flutter/material.dart';
 
 import '../../../widgets/civic_bottom_sheet.dart';
@@ -458,7 +459,12 @@ class _ActiveReportsBody extends StatelessWidget {
                       style: textTheme.bodySmall,
                     ),
                   ),
-                  TextButton(onPressed: onSortTap, child: const Text('Sort')),
+                  PressScale(
+                    child: TextButton(
+                      onPressed: onSortTap,
+                      child: const Text('Sort'),
+                    ),
+                  ),
                 ],
               ),
               if (reports.isEmpty)
@@ -607,12 +613,14 @@ class _ActiveDetail extends StatelessWidget {
         const SizedBox(height: AppSpacing.md),
         Align(
           alignment: Alignment.centerRight,
-          child: FilledButton(
-            onPressed: onOpen,
-            child: Text(
-              report.status == ReportStatus.pendingApproval
-                  ? 'Review completion'
-                  : 'Open progress',
+          child: PressScale(
+            child: FilledButton(
+              onPressed: onOpen,
+              child: Text(
+                report.status == ReportStatus.pendingApproval
+                    ? 'Review completion'
+                    : 'Open progress',
+              ),
             ),
           ),
         ),
@@ -724,11 +732,13 @@ class _ActiveReportCard extends StatelessWidget {
                 ),
               ),
               Flexible(
-                child: TextButton.icon(
-                  onPressed: onTap,
-                  label: const Text('View Details'),
-                  icon: const Icon(AppIcons.chevronRight),
-                  iconAlignment: IconAlignment.end,
+                child: PressScale(
+                  child: TextButton.icon(
+                    onPressed: onTap,
+                    label: const Text('View Details'),
+                    icon: const Icon(AppIcons.chevronRight),
+                    iconAlignment: IconAlignment.end,
+                  ),
                 ),
               ),
             ],

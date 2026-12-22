@@ -1,3 +1,4 @@
+import 'package:civic_voice/core/widgets/press_scale.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 
@@ -346,9 +347,11 @@ class _GuestAccountCallout extends StatelessWidget {
             const SizedBox(height: AppSpacing.md),
             // Main action last: Create Account sits at the bottom.
             if (onLogIn != null) ...[
-              TextButton(
-                onPressed: onLogIn,
-                child: const Text('I already have an account'),
+              PressScale(
+                child: TextButton(
+                  onPressed: onLogIn,
+                  child: const Text('I already have an account'),
+                ),
               ),
               Text(
                 "Reports from this guest session stay with it and don't "
@@ -360,9 +363,11 @@ class _GuestAccountCallout extends StatelessWidget {
               ),
               const SizedBox(height: AppSpacing.sm),
             ],
-            FilledButton(
-              onPressed: onRegister,
-              child: const Text('Create Account'),
+            PressScale(
+              child: FilledButton(
+                onPressed: onRegister,
+                child: const Text('Create Account'),
+              ),
             ),
           ],
         ),

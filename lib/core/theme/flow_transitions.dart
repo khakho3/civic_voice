@@ -79,6 +79,10 @@ class FlowPageTransitionsBuilder extends PageTransitionsBuilder {
     Animation<double> secondaryAnimation,
     Widget child,
   ) {
+    // From #51: no slide or scale on any flow under reduced motion.
+    if (AppMotion.reduceMotion(context)) {
+      return FadeTransition(opacity: animation, child: child);
+    }
     switch (FlowTransitions.of(route.settings.name)) {
       case FlowTransition.step:
         return _StepTransition(
@@ -108,7 +112,9 @@ class FlowPageTransitionsBuilder extends PageTransitionsBuilder {
           child: child,
         );
       case FlowTransition.drillIn:
-        final builder = Theme.of(context).platform == TargetPlatform.iOS
+        final platform = Theme.of(context).platform;
+        final builder =
+            platform == TargetPlatform.iOS || platform == TargetPlatform.macOS
             ? _cupertino
             : _fadeForwards;
         return builder.buildTransitions(

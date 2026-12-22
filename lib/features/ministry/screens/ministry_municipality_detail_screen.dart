@@ -5,6 +5,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../widgets/detail_header.dart';
 import '../../../widgets/glass_card.dart';
 import '../models/municipal_performance_data.dart';
+import 'package:civic_voice/core/widgets/press_scale.dart';
 
 /// Drill-down opened from a Municipal Performance "Regional Leaders" row or
 /// a Dashboard "Municipality Performance" row — the actual next step a
@@ -327,19 +328,19 @@ class _OfficerContactCard extends StatelessWidget {
           Row(
             children: [
               Expanded(
-                child: OutlinedButton.icon(
+                child: PressScale(child: OutlinedButton.icon(
                   onPressed: onMessage,
                   icon: const Icon(AppIcons.sms, size: AppIconSize.sm),
                   label: const Text('Message'),
-                ),
+                )),
               ),
               const SizedBox(width: AppSpacing.sm),
               Expanded(
-                child: FilledButton.icon(
+                child: PressScale(child: FilledButton.icon(
                   onPressed: onCall,
                   icon: const Icon(AppIcons.phone, size: AppIconSize.sm),
                   label: const Text('Call'),
-                ),
+                )),
               ),
             ],
           ),

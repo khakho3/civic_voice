@@ -1,3 +1,4 @@
+import 'package:civic_voice/core/widgets/press_scale.dart';
 import '../../../widgets/report_location_map_screen.dart';
 import 'package:civic_voice/core/theme/app_map_style.dart';
 import 'package:flutter/material.dart';
@@ -157,41 +158,47 @@ class _ReportDuplicatesSheetState extends State<ReportDuplicatesSheet> {
                                   color: muted,
                                 ),
                               ),
-                            TextButton(
-                              style: _dense,
-                              onPressed: _busy
-                                  ? null
-                                  : () => setState(
-                                      () => _map = _map == item.report.id
-                                          ? null
-                                          : item.report.id,
-                                    ),
-                              child: Text(
-                                _map == item.report.id
-                                    ? 'Hide map'
-                                    : 'View on map',
-                              ),
-                            ),
-                            if (item.ownedByMe)
-                              OutlinedButton(
+                            PressScale(
+                              child: TextButton(
                                 style: _dense,
                                 onPressed: _busy
                                     ? null
-                                    : () => Navigator.of(context).pop(
-                                        DuplicateDecision(
-                                          DuplicateChoice.ownReport,
-                                          item,
-                                        ),
+                                    : () => setState(
+                                        () => _map = _map == item.report.id
+                                            ? null
+                                            : item.report.id,
                                       ),
-                                child: const Text('View my report'),
+                                child: Text(
+                                  _map == item.report.id
+                                      ? 'Hide map'
+                                      : 'View on map',
+                                ),
+                              ),
+                            ),
+                            if (item.ownedByMe)
+                              PressScale(
+                                child: OutlinedButton(
+                                  style: _dense,
+                                  onPressed: _busy
+                                      ? null
+                                      : () => Navigator.of(context).pop(
+                                          DuplicateDecision(
+                                            DuplicateChoice.ownReport,
+                                            item,
+                                          ),
+                                        ),
+                                  child: const Text('View my report'),
+                                ),
                               )
                             else if (item.canSecond)
-                              FilledButton(
-                                style: _dense,
-                                onPressed: _busy || _uncertain
-                                    ? null
-                                    : () => _second(item),
-                                child: const Text('Same issue'),
+                              PressScale(
+                                child: FilledButton(
+                                  style: _dense,
+                                  onPressed: _busy || _uncertain
+                                      ? null
+                                      : () => _second(item),
+                                  child: const Text('Same issue'),
+                                ),
                               ),
                           ],
                         ),
@@ -257,20 +264,24 @@ class _ReportDuplicatesSheetState extends State<ReportDuplicatesSheet> {
                 ),
               ),
             const SizedBox(height: AppSpacing.xs),
-            TextButton(
-              onPressed: _busy ? null : () => Navigator.of(context).pop(),
-              child: const Text('Back to my draft'),
+            PressScale(
+              child: TextButton(
+                onPressed: _busy ? null : () => Navigator.of(context).pop(),
+                child: const Text('Back to my draft'),
+              ),
             ),
-            OutlinedButton(
-              onPressed: _busy || widget.newReportsPaused
-                  ? null
-                  : () => Navigator.of(
-                      context,
-                    ).pop(const DuplicateDecision(DuplicateChoice.different)),
-              child: BusyLabel(
-                busy: _busy,
-                busyLabel: 'Checking confirmation',
-                child: const Text('Mine is a different issue'),
+            PressScale(
+              child: OutlinedButton(
+                onPressed: _busy || widget.newReportsPaused
+                    ? null
+                    : () => Navigator.of(
+                        context,
+                      ).pop(const DuplicateDecision(DuplicateChoice.different)),
+                child: BusyLabel(
+                  busy: _busy,
+                  busyLabel: 'Checking confirmation',
+                  child: const Text('Mine is a different issue'),
+                ),
               ),
             ),
           ],
