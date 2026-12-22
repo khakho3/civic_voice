@@ -37,7 +37,9 @@ abstract final class AppRadius {
 abstract final class AppComponentRadius {
   const AppComponentRadius._();
 
-  static const BorderRadius button = AppRadius.allSm; // 12px
+  // Buttons are fully rounded pills (Franz, Dec 21): a shape no card or input
+  // has, so the action reads as tappable at a glance.
+  static const BorderRadius button = BorderRadius.all(Radius.circular(999));
   static const BorderRadius inputField = AppRadius.allSm; // 12px
   static const BorderRadius card = AppRadius.allMd; // 16px
   static const BorderRadius dialog = AppRadius.allLg; // 20px

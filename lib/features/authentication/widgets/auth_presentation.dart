@@ -862,7 +862,7 @@ class AuthBackButton extends StatelessWidget {
       style: IconButton.styleFrom(
         foregroundColor: theme.colorScheme.onSurface,
         shape: const RoundedRectangleBorder(
-          borderRadius: AppComponentRadius.button,
+          borderRadius: AppRadius.allSm,
         ),
       ),
       icon: const Icon(AppIcons.back, size: AppIconSize.standard),
@@ -872,7 +872,7 @@ class AuthBackButton extends StatelessWidget {
     // backing, in the same rounded-square shape, so it stays visible.
     if (!hero) return button;
     return ClipRRect(
-      borderRadius: AppComponentRadius.button,
+      borderRadius: AppRadius.allSm,
       child: BackdropFilter(
         filter: ImageFilter.blur(
           sigmaX: AppGlassBlur.large,
@@ -881,7 +881,7 @@ class AuthBackButton extends StatelessWidget {
         child: DecoratedBox(
           decoration: BoxDecoration(
             color: semantic.glassCardSurface,
-            borderRadius: AppComponentRadius.button,
+            borderRadius: AppRadius.allSm,
             border: Border.all(
               color: semantic.glassBorder,
               width: AppDimensions.borderWidthThin,
