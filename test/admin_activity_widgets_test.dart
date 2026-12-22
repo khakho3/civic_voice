@@ -806,4 +806,31 @@ void main() {
       });
     }
   }
+
+  for (final (width, sameRow) in [(390.0, false), (1200.0, true)]) {
+    testWidgets('detail fields use columns only when wide ($width)', (
+      tester,
+    ) async {
+      tester.view.physicalSize = Size(width, 1600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final repo = AdminActivityRepository(
+        owner: () => 'admin',
+        credential: () async => 'fixture',
+        read: (_, _) async => {'activity': auditFixture()},
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: AdminActivityDetailScreen(id: 'event-one', repository: repo),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final first = tester.getTopLeft(find.text('Event ID'));
+      final second = tester.getTopLeft(find.text('Action'));
+      expect(first.dy == second.dy, sameRow);
+      expect(tester.takeException(), isNull);
+    });
+  }
 }

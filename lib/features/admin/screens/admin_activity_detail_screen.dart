@@ -271,28 +271,44 @@ class _Fields extends StatelessWidget {
     padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
     child: FormSectionCard(
       title: title,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          for (final field in fields.entries)
-            Padding(
-              padding: const EdgeInsets.only(top: AppSpacing.sm),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    field.key,
-                    style: Theme.of(context).textTheme.labelMedium,
+      // Fields flow into columns once the card is wide enough (two on
+      // tablets, up to four on desktop), matching web; phones keep one.
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          const gap = AppSpacing.xl;
+          final columns = ((constraints.maxWidth + gap) / (192 + gap))
+              .floor()
+              .clamp(1, 4);
+          final width = columns == 1
+              ? constraints.maxWidth
+              : (constraints.maxWidth - gap * (columns - 1)) / columns;
+          return Wrap(
+            spacing: gap,
+            children: [
+              for (final field in fields.entries)
+                SizedBox(
+                  width: width,
+                  child: Padding(
+                    padding: const EdgeInsets.only(top: AppSpacing.sm),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          field.key,
+                          style: Theme.of(context).textTheme.labelMedium,
+                        ),
+                        Text(
+                          (field.value?.trim().isNotEmpty ?? false)
+                              ? _wrap(field.value!)
+                              : 'Not recorded',
+                        ),
+                      ],
+                    ),
                   ),
-                  Text(
-                    (field.value?.trim().isNotEmpty ?? false)
-                        ? _wrap(field.value!)
-                        : 'Not recorded',
-                  ),
-                ],
-              ),
-            ),
-        ],
+                ),
+            ],
+          );
+        },
       ),
     ),
   );
