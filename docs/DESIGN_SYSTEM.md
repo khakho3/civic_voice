@@ -433,6 +433,8 @@ Lists of records (activity, alerts, routing) use `lib/widgets/compact_records.da
 
 - `CompactGroup` with `CompactRecordRow`: one record is one row with a one-line title, one line of meta and short tags. The recorded sentence stays on the detail page. A missing value is left out.
 - `CompactFacts`: label left, value right, on detail pages. IDs are never shortened, so they can be copied. A card with nothing to show keeps its heading with "None recorded".
+- `RoleSidebar`, `WideTopBar` and `WideContent`: the wide shell every role shares. Icon rail from 768px, 240px sidebar from 1024px, content at most 1200px and lined up with the top bar's title. Counts use `LiveCount` and `CountBadge`.
+- `CreateReportFrame`: the page around each of the four Create Report steps, with one main button at the bottom on phones and Back and Continue under the form on wide screens.
 - `FilterCountButton`, `AppliedFilterChip`, `UnderlineTabs` and `ToolbarMenu`: a filter sheet on phones, a toolbar on wide screens, and removable chips for what is applied.
 - `ListDetailLayout` (`lib/widgets/list_detail_layout.dart`): from 960px of content the list sits beside the picked record and the first record opens by itself. Unsaved notes and choices are kept per record.
 - `CompactAlertCard`: a failed or conflicting save replaces the editor with what happened and one way forward. Only a real 409 says someone else changed the record.
