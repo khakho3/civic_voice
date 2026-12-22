@@ -1,3 +1,4 @@
+import '../../../widgets/recent_activity_card.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -527,46 +528,13 @@ class _LoadedContent extends StatelessWidget {
       ],
     );
     final activity = GlassCard(
-      onTap: onNavigateToActivity,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  'Activity Monitoring',
-                  style: textTheme.titleMedium,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-              Icon(
-                AppIcons.activityLog,
-                size: AppIconSize.md,
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-              ),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.md),
-          if (!data.activityAvailable)
-            Text(
-              'Audit records are unavailable until an authorized live '
-              'snapshot is supplied.',
-              style: textTheme.bodySmall,
-            )
-          else if (data.activity.isEmpty)
-            Text(
-              'No authorized activity is available for this scope.',
-              style: textTheme.bodySmall,
-            )
-          else
-            for (var i = 0; i < data.activity.length; i++) ...[
-              _ActivityRow(index: i + 1, item: data.activity[i]),
-              if (i != data.activity.length - 1)
-                const SizedBox(height: AppSpacing.md),
-            ],
-        ],
+      child: RecentActivityCard(
+        events: data.activity,
+        note: data.activityAvailable
+            ? null
+            : 'Audit records are unavailable until an authorized live '
+                  'snapshot is supplied.',
+        onSeeAll: onNavigateToActivity,
       ),
     );
 
@@ -742,54 +710,6 @@ class _ManagementRow extends StatelessWidget {
           ],
         ),
       ),
-    );
-  }
-}
-
-class _ActivityRow extends StatelessWidget {
-  const _ActivityRow({required this.index, required this.item});
-
-  final int index;
-  final AdminActivityItem item;
-
-  @override
-  Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-    final colorScheme = Theme.of(context).colorScheme;
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Container(
-          width: 24,
-          height: 24,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: colorScheme.surfaceContainer,
-            shape: BoxShape.circle,
-          ),
-          child: Text('$index', style: textTheme.labelSmall),
-        ),
-        const SizedBox(width: AppSpacing.sm),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                item.title,
-                style: textTheme.bodyMedium,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-              Text(
-                item.caption,
-                style: textTheme.bodySmall,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ],
-          ),
-        ),
-      ],
     );
   }
 }

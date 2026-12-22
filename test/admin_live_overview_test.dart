@@ -28,6 +28,14 @@ Map<String, dynamic> alertFixture({String state = 'OPEN', int revision = 0}) =>
         'updatedAt': revision == 0 ? null : '2026-10-23T12:00:00Z',
       },
     };
+Map<String, dynamic> _event(String id, String severity) => {
+  'id': id,
+  'title': 'Account access updated',
+  'severity': severity,
+  'createdAt': '2026-10-23T10:00:00Z',
+  'actorName': 'Ama Mensah',
+  'actorRole': 'MUNICIPAL',
+};
 void main() {
   test('overview uses server totals beyond bounded directory/feed sizes', () {
     final value = AdminOverview.parse(overviewFixture());
@@ -48,6 +56,10 @@ void main() {
     (r) => r['recentActivity'] = [
       {'title': 'invented'},
     ],
+    (r) => r['recentActivity'] = [
+      for (var i = 0; i < 6; i++) _event('e$i', 'INFO'),
+    ],
+    (r) => r['activityAllowed'] = 'no',
   ]) {
     test('malformed overview is unavailable ${mutate.hashCode}', () {
       final raw = overviewFixture();
@@ -55,6 +67,21 @@ void main() {
       expect(() => AdminOverview.parse(raw), throwsFormatException);
     });
   }
+  test('overview takes up to five recent events and the activity flag', () {
+    final raw = overviewFixture()
+      ..['recentActivity'] = [
+        for (var i = 0; i < 5; i++) _event('e$i', i == 0 ? 'CRITICAL' : 'INFO'),
+      ];
+    final value = AdminOverview.parse(raw);
+    expect(value.recent, hasLength(5));
+    expect(value.recent.first.actorName, 'Ama Mensah');
+    expect(value.recent.first.actorRole, 'MUNICIPAL');
+    expect(value.activityAllowed, isTrue);
+    final off = AdminOverview.parse(
+      overviewFixture()..['activityAllowed'] = false,
+    );
+    expect(off.activityAllowed, isFalse);
+  });
   test(
     'routine INFO event cannot become an alert; review version is checked',
     () {
