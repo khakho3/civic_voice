@@ -825,6 +825,8 @@ class _WorkStagePicker extends StatelessWidget {
       key: const ValueKey('maintenance-work-stage'),
       initialValue: value,
       isExpanded: true,
+      dropdownColor: AppMenuTheme.fill(Theme.of(context).brightness),
+      borderRadius: AppComponentRadius.inputField,
       decoration: const InputDecoration(
         labelText: 'How far along is the work?',
       ),

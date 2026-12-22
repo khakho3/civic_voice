@@ -84,6 +84,38 @@ void main() {
     },
   );
 
+  testWidgets('a half fold eases to its end instead of jumping', (
+    tester,
+  ) async {
+    final scroll = ScrollController();
+    addTearDown(scroll.dispose);
+    await tester.pumpWidget(host(scroll));
+    final header = find.byKey(const ValueKey('collapsible_header'));
+    final full = tester.getSize(header).height;
+    final gesture = await tester.startGesture(
+      tester.getCenter(find.byKey(const ValueKey('records-list'))),
+    );
+    await gesture.moveBy(const Offset(0, -20));
+    await gesture.moveBy(const Offset(0, -20));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    await gesture.up();
+    final heights = [tester.getSize(header).height];
+    for (var i = 0; i < 60; i++) {
+      await tester.pump(const Duration(milliseconds: 8));
+      heights.add(tester.getSize(header).height);
+    }
+    final steps = [
+      for (var i = 1; i < heights.length; i++)
+        (heights[i] - heights[i - 1]).abs(),
+    ].where((step) => step > 0).toList();
+    final fastest = steps.reduce((a, b) => a > b ? a : b);
+    expect(heights.first, lessThan(full));
+    // Starts slowly, peaks in the middle: never at full speed from rest.
+    expect(steps.first, lessThan(fastest / 2));
+    expect(tester.takeException(), isNull);
+  });
+
   for (final reduced in [false, true]) {
     testWidgets('collapse preserves fling momentum reduced=$reduced', (
       tester,

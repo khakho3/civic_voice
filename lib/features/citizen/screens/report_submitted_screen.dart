@@ -143,6 +143,9 @@ class _ReportSubmittedScreenState extends State<ReportSubmittedScreen> {
                         ? () {
                             Navigator.of(context).pushReplacement(
                               MaterialPageRoute<void>(
+                                settings: const RouteSettings(
+                                  name: ReportTrackingScreen.routeName,
+                                ),
                                 builder: (_) => ReportTrackingScreen(
                                   reportId: widget.reportId!,
                                 ),

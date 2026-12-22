@@ -107,6 +107,72 @@ void main() {
     expect(find.byIcon(AppIcons.moon), findsNothing);
   });
 
+  for (final (width, scale, dark) in const [
+    (412.0, 1.0, false),
+    (412.0, 1.0, true),
+    (1100.0, 1.0, false),
+    (360.0, 2.0, true),
+  ]) {
+    testWidgets('the menu lines up with the chevron and stands out '
+        '(${width.toInt()} wide, ${scale}x text, ${dark ? 'dark' : 'light'})', (
+      tester,
+    ) async {
+      tester.view.physicalSize = Size(width, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      ThemeController.mode.value = ThemeMode.light;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: dark ? AppTheme.dark : AppTheme.light,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(
+              context,
+            ).copyWith(textScaler: TextScaler.linear(scale)),
+            child: child!,
+          ),
+          home: const Scaffold(
+            body: Padding(
+              padding: EdgeInsets.all(16),
+              child: ThemePreferenceRow(),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Theme'));
+      await tester.pumpAndSettle();
+
+      final chevron = tester.getRect(find.byIcon(AppIcons.chevronDown));
+      final item = tester.getRect(find.byType(MenuItemButton).first);
+      expect(item.right, closeTo(chevron.right, 1));
+      expect(item.width, greaterThanOrEqualTo(218));
+      expect(item.left, greaterThanOrEqualTo(16));
+      expect(item.top, greaterThan(chevron.bottom));
+
+      final panel = tester.widget<Material>(
+        find
+            .ancestor(
+              of: find.byType(MenuItemButton).first,
+              matching: find.byWidgetPredicate(
+                (w) => w is Material && w.elevation > 0,
+              ),
+            )
+            .first,
+      );
+      expect(panel.color, dark ? const Color(0xFF262626) : Colors.white);
+      expect(
+        (panel.shape! as RoundedRectangleBorder).side.color,
+        dark ? const Color(0xFF404040) : const Color(0xFFD4D4D4),
+      );
+      expect(
+        find.descendant(
+          of: find.widgetWithText(MenuItemButton, 'Light'),
+          matching: find.byIcon(AppIcons.success),
+        ),
+        findsOneWidget,
+      );
+    });
+  }
+
   group('every Profile uses the chosen-theme icon', () {
     final profiles = <String, Widget Function()>{
       'Citizen': () => const CitizenProfileScreen(),

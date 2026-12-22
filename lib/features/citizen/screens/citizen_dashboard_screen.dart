@@ -1264,6 +1264,7 @@ class _RecentReportsSection extends StatelessWidget {
             onTap: () {
               Navigator.of(context).push(
                 MaterialPageRoute<void>(
+                  settings: const RouteSettings(name: ReportTrackingScreen.routeName),
                   builder: (_) => ReportTrackingScreen(reportId: report.id),
                 ),
               );

@@ -298,17 +298,31 @@ class _DropdownMenuContent<T> extends StatelessWidget {
         alignment: Alignment.centerLeft,
         height: width == null ? AppDimensions.controlHeightStandard : null,
         padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
-        color: selected ? AppColors.primary.withValues(alpha: 0.08) : null,
-        child: Text(
-          item.label,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: textTheme.bodyLarge?.copyWith(
-            color: selected
-                ? AppSemanticColors.of(context).actionText
-                : colorScheme.onSurface,
-            fontWeight: selected ? AppFontWeight.semiBold : null,
-          ),
+        color: selected ? AppMenuTheme.selectedFill : null,
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                item.label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: textTheme.bodyLarge?.copyWith(
+                  color: selected
+                      ? AppSemanticColors.of(context).actionText
+                      : colorScheme.onSurface,
+                  fontWeight: selected ? AppFontWeight.semiBold : null,
+                ),
+              ),
+            ),
+            if (selected) ...[
+              const SizedBox(width: AppSpacing.sm),
+              Icon(
+                AppIcons.success,
+                size: AppIconSize.sm,
+                color: AppSemanticColors.of(context).actionText,
+              ),
+            ],
+          ],
         ),
       ),
     );
@@ -401,9 +415,9 @@ class _DropdownMenuContent<T> extends StatelessWidget {
       ],
     );
 
+    // The panel around this draws the fill, border and shadow (AppMenuTheme).
     return Material(
-      color: colorScheme.surface,
-      elevation: AppElevation.level2,
+      type: MaterialType.transparency,
       borderRadius: AppComponentRadius.inputField,
       clipBehavior: Clip.antiAlias,
       child: width != null ? SizedBox(width: width, child: content) : content,

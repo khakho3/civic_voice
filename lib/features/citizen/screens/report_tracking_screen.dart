@@ -45,11 +45,9 @@ class ReportTrackingScreen extends StatelessWidget {
     );
   }
 
+  /// Opens Create on top of this screen, so its Back returns here.
   void _openCreateReport(BuildContext context) {
-    Navigator.of(context).pushAndRemoveUntil(
-      citizenCreateReportTabRoute(context),
-      (route) => route.isFirst,
-    );
+    Navigator.of(context).push(citizenCreateReportTabRoute(context));
   }
 
   void _openAlerts(BuildContext context) {
@@ -527,36 +525,44 @@ class _SubmittedReportActionsState extends State<_SubmittedReportActions> {
             runSpacing: AppSpacing.sm,
             children: _editing
                 ? [
-                    PressScale(child: FilledButton(
-                      onPressed: _busy || !_dirty ? null : _save,
-                      child: Text(_busy ? 'Saving…' : 'Save changes'),
-                    )),
-                    PressScale(child: TextButton(
-                      onPressed: _busy
-                          ? null
-                          : () => setState(() {
-                              _editing = false;
-                              _error = null;
-                            }),
-                      child: const Text('Cancel'),
-                    )),
+                    PressScale(
+                      child: FilledButton(
+                        onPressed: _busy || !_dirty ? null : _save,
+                        child: Text(_busy ? 'Saving…' : 'Save changes'),
+                      ),
+                    ),
+                    PressScale(
+                      child: TextButton(
+                        onPressed: _busy
+                            ? null
+                            : () => setState(() {
+                                _editing = false;
+                                _error = null;
+                              }),
+                        child: const Text('Cancel'),
+                      ),
+                    ),
                   ]
                 : [
-                    PressScale(child: OutlinedButton.icon(
-                      onPressed: _busy
-                          ? null
-                          : () => setState(() => _editing = true),
-                      icon: const Icon(Icons.edit_outlined),
-                      label: const Text('Edit report'),
-                    )),
-                    PressScale(child: TextButton.icon(
-                      onPressed: _busy ? null : _delete,
-                      style: TextButton.styleFrom(
-                        foregroundColor: theme.colorScheme.error,
+                    PressScale(
+                      child: OutlinedButton.icon(
+                        onPressed: _busy
+                            ? null
+                            : () => setState(() => _editing = true),
+                        icon: const Icon(Icons.edit_outlined),
+                        label: const Text('Edit report'),
                       ),
-                      icon: const Icon(Icons.delete_outline_rounded),
-                      label: const Text('Delete report'),
-                    )),
+                    ),
+                    PressScale(
+                      child: TextButton.icon(
+                        onPressed: _busy ? null : _delete,
+                        style: TextButton.styleFrom(
+                          foregroundColor: theme.colorScheme.error,
+                        ),
+                        icon: const Icon(Icons.delete_outline_rounded),
+                        label: const Text('Delete report'),
+                      ),
+                    ),
                   ],
           ),
         ],
@@ -1205,10 +1211,12 @@ class _MissingReportState extends StatelessWidget {
               const SizedBox(height: AppSpacing.lg),
               SizedBox(
                 width: double.infinity,
-                child: PressScale(child: FilledButton(
-                  onPressed: onReports,
-                  child: const Text('Back to Reports'),
-                )),
+                child: PressScale(
+                  child: FilledButton(
+                    onPressed: onReports,
+                    child: const Text('Back to Reports'),
+                  ),
+                ),
               ),
             ],
           ),
