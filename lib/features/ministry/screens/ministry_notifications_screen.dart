@@ -37,8 +37,8 @@ class _MinistryNotificationsScreenState
     super.initState();
     if (Firebase.apps.isEmpty) {
       NotificationDirectory.instance.markAllRead(
-      NotificationDirectory.instance.forMinistry().map((n) => n.id),
-    );
+        NotificationDirectory.instance.forMinistry().map((n) => n.id),
+      );
     }
   }
 
@@ -58,7 +58,15 @@ class _MinistryNotificationsScreenState
                 final notifications = NotificationDirectory.instance
                     .forMinistry();
                 if (Firebase.apps.isNotEmpty) {
-                  return NotificationInboxPanel(role: AppRole.ministrySupervisor, padding: EdgeInsets.fromLTRB(AppSpacing.md, DetailHeader.topInset(context) + AppSpacing.md, AppSpacing.md, AppSpacing.xl));
+                  return NotificationInboxPanel(
+                    role: AppRole.ministrySupervisor,
+                    padding: EdgeInsets.fromLTRB(
+                      AppSpacing.md,
+                      DetailHeader.topInset(context) + AppSpacing.md,
+                      AppSpacing.md,
+                      AppSpacing.xl,
+                    ),
+                  );
                 }
                 return NotificationListView(
                   notifications: notifications,

@@ -137,9 +137,12 @@ void main() {
           final alertValue = tester.widget<Text>(
             find.descendant(of: stats, matching: find.text('7')),
           );
+          // Plain number like every other stat cell and like web (Dec 22).
           expect(
-            alertValue.style!.color,
-            dark ? AppColors.warningTextDark : AppColors.warningTextLight,
+            alertValue.style?.color,
+            isNot(
+              dark ? AppColors.warningTextDark : AppColors.warningTextLight,
+            ),
           );
           expect(
             find.byKey(const ValueKey('admin-overview-management')),
@@ -487,4 +490,52 @@ void main() {
       },
     );
   }
+
+  testWidgets('scheduled job warning has an Open Alerts button, like web', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(412, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final resource = AdminResource<AdminOverview>(
+      fetch: (_) async => {
+        ...overviewFixture(),
+        'scheduledJobWarnings': [
+          {
+            'job': 'account-deletions',
+            'message': 'Account deletions has not run yet.',
+          },
+        ],
+      },
+      parse: AdminOverview.parse,
+      owner: () => 'fixture-admin',
+      credential: () async => 'fixture',
+    );
+    addTearDown(resource.dispose);
+    var alerts = 0;
+    void nothing() {}
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        home: AdminOverviewScreen(
+          directory: resource,
+          superAdmin: true,
+          onUsers: nothing,
+          onTeams: nothing,
+          onActivity: nothing,
+          onAlerts: () => alerts++,
+          onRoles: nothing,
+          onSettings: nothing,
+          onProfile: nothing,
+          onNotifications: nothing,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Account deletions has not run yet.'), findsOneWidget);
+    await tester.tap(
+      find.byKey(const ValueKey('admin-overview-job-warnings-open')),
+    );
+    expect(alerts, 1);
+  });
 }

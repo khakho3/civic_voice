@@ -486,7 +486,7 @@ class _QuickInsightsGrid extends StatelessWidget {
     Widget tile(ReportStatus status) => _QuickInsightCard(
       dotColor: status.color,
       label: status.label,
-      sublabel: '${insights.percent(status)}% of national reports',
+      sublabel: insights.shareLabel(status),
     );
     return GlassCard(
       child: LayoutBuilder(

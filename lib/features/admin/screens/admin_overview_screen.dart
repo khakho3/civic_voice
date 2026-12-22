@@ -303,7 +303,10 @@ class _AdminOverviewScreenState extends State<AdminOverviewScreen>
                     : SliverList.list(
                         children: [
                           if (superAdmin && data.jobWarnings.isNotEmpty) ...[
-                            _JobWarnings(messages: data.jobWarnings),
+                            _JobWarnings(
+                              messages: data.jobWarnings,
+                              onOpenAlerts: widget.onAlerts,
+                            ),
                             const SizedBox(height: AppSpacing.lg),
                           ],
                           _DashboardCard(
@@ -369,7 +372,6 @@ class _AdminOverviewScreenState extends State<AdminOverviewScreen>
                                             accent: (c) => AppSemanticColors.of(
                                               c,
                                             ).statusUnderReview,
-                                            warning: true,
                                             detail:
                                                 'Includes acknowledged · excludes resolved',
                                           ),
@@ -485,14 +487,12 @@ class _Metric extends StatelessWidget {
     required this.detail,
     required this.icon,
     required this.accent,
-    this.warning = false,
   });
   final String label, detail;
   final int value;
   final VoidCallback onTap;
   final IconData icon;
   final Color Function(BuildContext) accent;
-  final bool warning;
   @override
   Widget build(BuildContext context) => StatCell(
     value: '$value',
@@ -501,7 +501,6 @@ class _Metric extends StatelessWidget {
     icon: icon,
     accent: accent(context),
     onTap: onTap,
-    valueColor: warning ? AppSemanticColors.of(context).warningText : null,
   );
 }
 
@@ -527,9 +526,12 @@ class _DashboardCard extends StatelessWidget {
 
 /// Scheduled jobs (account deletions first) that have gone quiet or failed.
 class _JobWarnings extends StatelessWidget {
-  const _JobWarnings({required this.messages});
+  const _JobWarnings({required this.messages, required this.onOpenAlerts});
 
   final List<String> messages;
+
+  /// Same as web: straight to Alerts from the warning.
+  final VoidCallback onOpenAlerts;
 
   @override
   Widget build(BuildContext context) {
@@ -573,6 +575,16 @@ class _JobWarnings extends StatelessWidget {
                         ),
                       ),
                     ),
+                  const SizedBox(height: AppSpacing.xs),
+                  TextButton(
+                    key: const ValueKey('admin-overview-job-warnings-open'),
+                    onPressed: onOpenAlerts,
+                    style: TextButton.styleFrom(
+                      padding: EdgeInsets.zero,
+                      foregroundColor: semantic.actionText,
+                    ),
+                    child: const Text('Open Alerts'),
+                  ),
                 ],
               ),
             ),

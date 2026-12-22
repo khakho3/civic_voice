@@ -66,7 +66,8 @@ class MinistryDashboardStats {
 
   int count(ReportStatus status) => statusCounts[status] ?? 0;
 
-  int get totalReports => statusCounts.values.fold(0, (sum, value) => sum + value);
+  int get totalReports =>
+      statusCounts.values.fold(0, (sum, value) => sum + value);
 
   int get openWork =>
       count(ReportStatus.submitted) +
@@ -103,4 +104,20 @@ class QuickInsights {
     if (total == 0) return 0;
     return ((count(status) / total) * 100).round();
   }
+
+  /// "3 reports · 18.8%": the count and its share of all national reports,
+  /// to one decimal, the same wording as web's Quick Insights.
+  String shareLabel(ReportStatus status) {
+    final n = count(status);
+    final total = statusCounts.values.fold(0, (sum, value) => sum + value);
+    final share = total == 0 ? 0.0 : n / total * 100;
+    var pct = share.toStringAsFixed(1);
+    if (pct.endsWith('.0')) pct = pct.substring(0, pct.length - 2);
+    return '${_grouped(n)} ${n == 1 ? 'report' : 'reports'} · $pct%';
+  }
+
+  static String _grouped(int value) => value.toString().replaceAllMapped(
+    RegExp(r'\B(?=(\d{3})+(?!\d))'),
+    (_) => ',',
+  );
 }
