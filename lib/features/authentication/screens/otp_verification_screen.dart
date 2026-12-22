@@ -11,6 +11,7 @@ import 'package:civic_voice/core/theme/app_theme.dart';
 import 'package:civic_voice/features/authentication/widgets/auth_presentation.dart';
 import 'package:civic_voice/features/authentication/services/sms_code_listener.dart';
 import 'package:civic_voice/widgets/busy_indicator.dart';
+import '../../../services/screen_privacy_service.dart';
 
 enum OtpPurpose { registration, forgotPassword, changePassword }
 
@@ -52,7 +53,8 @@ class OtpVerificationScreen extends StatefulWidget {
   State<OtpVerificationScreen> createState() => _OtpVerificationScreenState();
 }
 
-class _OtpVerificationScreenState extends State<OtpVerificationScreen> {
+class _OtpVerificationScreenState extends State<OtpVerificationScreen>
+    with SecureScreenMixin {
   final _codeController = TextEditingController();
   Timer? _timer;
   late DateTime? _expiresAt = widget.expiresAt;

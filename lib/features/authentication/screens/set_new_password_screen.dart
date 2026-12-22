@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:civic_voice/core/theme/app_theme.dart';
 import 'package:civic_voice/features/authentication/widgets/auth_presentation.dart';
 import 'package:civic_voice/features/authentication/widgets/set_new_password_form.dart';
+import '../../../services/screen_privacy_service.dart';
 
 enum SetNewPasswordPurpose { forgotPassword, changePassword, firstLogin }
 
@@ -21,36 +22,38 @@ class SetNewPasswordScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return AuthScreenLayout(
-      groupHeadingWithForm: true,
-      onBack: purpose == SetNewPasswordPurpose.firstLogin ? null : onBack,
-      title: _title,
-      supportingText: _supportingText,
-      form: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (purpose == SetNewPasswordPurpose.firstLogin) ...[
-            AuthStatusAlert(
-              title: 'Temporary Password Used',
-              message:
-                  'You must set a new password before continuing to your dashboard.',
-              icon: AppIcons.warning,
-              statusColor:
-                  theme.extension<AppSemanticColors>()?.warning ??
-                  AppColors.warning,
-            ),
-            const SizedBox(height: AppSpacing.md),
+    return SecureScreen(
+      child: AuthScreenLayout(
+        groupHeadingWithForm: true,
+        onBack: purpose == SetNewPasswordPurpose.firstLogin ? null : onBack,
+        title: _title,
+        supportingText: _supportingText,
+        form: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (purpose == SetNewPasswordPurpose.firstLogin) ...[
+              AuthStatusAlert(
+                title: 'Temporary Password Used',
+                message:
+                    'You must set a new password before continuing to your dashboard.',
+                icon: AppIcons.warning,
+                statusColor:
+                    theme.extension<AppSemanticColors>()?.warning ??
+                    AppColors.warning,
+              ),
+              const SizedBox(height: AppSpacing.md),
+            ],
+            SetNewPasswordForm(submitLabel: _buttonLabel, onSaved: onSaved),
           ],
-          SetNewPasswordForm(submitLabel: _buttonLabel, onSaved: onSaved),
-        ],
-      ),
-      footer: Text(
-        purpose == SetNewPasswordPurpose.firstLogin
-            ? 'This step cannot be skipped.'
-            : 'Use at least 8 characters.',
-        textAlign: TextAlign.center,
-        style: theme.textTheme.bodySmall?.copyWith(
-          color: theme.colorScheme.onSurfaceVariant,
+        ),
+        footer: Text(
+          purpose == SetNewPasswordPurpose.firstLogin
+              ? 'This step cannot be skipped.'
+              : 'Use at least 8 characters.',
+          textAlign: TextAlign.center,
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
         ),
       ),
     );

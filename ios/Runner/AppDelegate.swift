@@ -72,7 +72,7 @@ import UIKit
           self?.appLockEnabled = value
           if !value { self?.hidePrivacyCover() }
           result(nil)
-        case "setLocked":
+        case "setSecure":
           // Screenshots can't be blocked on iOS; nothing to do.
           result(nil)
         default:

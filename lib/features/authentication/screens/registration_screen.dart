@@ -5,6 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:civic_voice/core/theme/app_theme.dart';
 import 'package:civic_voice/features/authentication/widgets/auth_presentation.dart';
 import 'package:civic_voice/widgets/busy_indicator.dart';
+import '../../../services/screen_privacy_service.dart';
 
 /// The full Privacy Notice on the public site, outside the web app (Franz,
 /// Dec 21). Override with --dart-define=PRIVACY_NOTICE_URL=... if it moves.
@@ -81,7 +82,8 @@ class RegistrationScreen extends StatefulWidget {
   State<RegistrationScreen> createState() => _RegistrationScreenState();
 }
 
-class _RegistrationScreenState extends State<RegistrationScreen> {
+class _RegistrationScreenState extends State<RegistrationScreen>
+    with SecureScreenMixin {
   final _formKey = GlobalKey<FormState>();
   final _statusPanelKey = GlobalKey();
 
