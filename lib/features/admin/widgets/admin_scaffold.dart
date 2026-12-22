@@ -1,5 +1,6 @@
 import '../../../services/notification_inbox_directory.dart';
 import '../../../widgets/unread_dot_badge.dart';
+import '../../../widgets/nav_selected_pill.dart';
 import 'package:flutter/material.dart';
 import '../../../widgets/account_menu_button.dart';
 import 'package:firebase_core/firebase_core.dart';
@@ -710,9 +711,8 @@ class _BottomNav extends StatelessWidget {
   }
 }
 
-/// Active state is a plain color/weight change — no filled pill background
-/// — matching Citizen's own bottom nav (`CivicBottomNav`'s `_BottomNavItem`),
-/// the approved target style for every module's nav.
+/// Active state is a color/weight change plus the shared [NavSelectedPill]
+/// fade, matching Citizen's `CivicBottomNav` and the web nav bars (web #20).
 class _NavItem extends StatelessWidget {
   const _NavItem({required this.tab, required this.isSelected, this.onTap});
 
@@ -728,28 +728,31 @@ class _NavItem extends StatelessWidget {
         ? AppSemanticColors.of(context).actionText
         : (isDark ? AppColorsDark.secondaryText : AppColorsLight.secondaryText);
 
-    return InkWell(
-      borderRadius: AppRadius.allLg,
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(tab.icon, size: AppIconSize.md, color: foreground),
-            const SizedBox(height: AppSpacing.xs),
-            Text(
-              tab.label,
-              style: textTheme.labelMedium?.copyWith(
-                color: foreground,
-                fontWeight: isSelected
-                    ? AppFontWeight.semiBold
-                    : AppFontWeight.medium,
+    return NavSelectedPill(
+      selected: isSelected,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(999),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(tab.icon, size: AppIconSize.md, color: foreground),
+              const SizedBox(height: AppSpacing.xs),
+              Text(
+                tab.label,
+                style: textTheme.labelMedium?.copyWith(
+                  color: foreground,
+                  fontWeight: isSelected
+                      ? AppFontWeight.semiBold
+                      : AppFontWeight.medium,
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
               ),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

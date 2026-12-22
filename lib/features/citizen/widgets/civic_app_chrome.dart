@@ -4,6 +4,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../services/app_haptics.dart';
 import '../../../services/notification_directory.dart';
 import '../../../widgets/glass_bar.dart';
+import '../../../widgets/nav_selected_pill.dart';
 import '../../../widgets/unread_dot_badge.dart';
 import '../services/report_crud_service.dart';
 
@@ -310,44 +311,47 @@ class _BottomNavItem extends StatelessWidget {
 
     return Tooltip(
       message: label,
-      child: InkWell(
-        borderRadius: AppRadius.allLg,
-        onTap: () {
-          AppHaptics.activate();
-          onTap();
-        },
-        // Tab labels stop growing at 1.3x text: past that, icon and label
-        // no longer fit the fixed-height bar (at 1.5x the label overflowed).
-        // The tooltip still gives the full label at any size.
-        child: SizedBox(
-          height: compact ? 52 : 56,
-          child: MediaQuery.withClampedTextScaling(
-            maxScaleFactor: 1.3,
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                UnreadDotBadge(
-                  show: showDot,
-                  child: Icon(
-                    icon,
-                    color: color,
-                    size: compact ? AppIconSize.md : AppIconSize.standard,
+      child: NavSelectedPill(
+        selected: selected,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(999),
+          onTap: () {
+            AppHaptics.activate();
+            onTap();
+          },
+          // Tab labels stop growing at 1.3x text: past that, icon and label
+          // no longer fit the fixed-height bar (at 1.5x the label overflowed).
+          // The tooltip still gives the full label at any size.
+          child: SizedBox(
+            height: compact ? 52 : 56,
+            child: MediaQuery.withClampedTextScaling(
+              maxScaleFactor: 1.3,
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  UnreadDotBadge(
+                    show: showDot,
+                    child: Icon(
+                      icon,
+                      color: color,
+                      size: compact ? AppIconSize.md : AppIconSize.standard,
+                    ),
                   ),
-                ),
-                SizedBox(height: compact ? 2 : AppSpacing.xs),
-                Text(
-                  label,
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: color,
-                    fontSize: compact ? 10 : null,
-                    fontWeight: selected
-                        ? AppFontWeight.semiBold
-                        : AppFontWeight.medium,
+                  SizedBox(height: compact ? 2 : AppSpacing.xs),
+                  Text(
+                    label,
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: color,
+                      fontSize: compact ? 10 : null,
+                      fontWeight: selected
+                          ? AppFontWeight.semiBold
+                          : AppFontWeight.medium,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
