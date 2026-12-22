@@ -3,6 +3,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import '../../../models/report_status.dart';
 import '../../../services/api_client.dart';
 import '../models/report_draft.dart';
+import 'duplicate_check_memory.dart';
 import '../widgets/nearby_seconding_card.dart';
 
 class ReportDuplicateCandidate {
@@ -11,7 +12,8 @@ class ReportDuplicateCandidate {
       status = ReportStatus.fromApi(raw['status'] as String?),
       ownedByMe = raw['ownedByMe'] == true,
       secondedByMe = raw['secondedByMe'] == true,
-      canSecond = raw['canSecond'] == true {
+      canSecond = raw['canSecond'] == true,
+      resolvedAt = _resolvedAt(raw) {
     final lat = report.latitude, lng = report.longitude;
     if (report.id.trim().isEmpty ||
         report.reference.trim().isEmpty ||
@@ -26,8 +28,9 @@ class ReportDuplicateCandidate {
         raw['distanceMeters'] is! num ||
         !report.distanceMeters.isFinite ||
         report.distanceMeters < 0 ||
-        report.distanceMeters > 100 ||
-        status.isClosed ||
+        report.distanceMeters > maxDuplicateMeters ||
+        status == ReportStatus.rejected ||
+        (status == ReportStatus.resolved && canSecond) ||
         [
           'ownedByMe',
           'secondedByMe',
@@ -44,6 +47,20 @@ class ReportDuplicateCandidate {
   final NearbySecondingReport report;
   final ReportStatus status;
   final bool ownedByMe, secondedByMe, canSecond;
+
+  /// Set when the match was fixed recently (API #20 matches reports
+  /// resolved in the last 30 days, shown as "Fixed on ...").
+  final DateTime? resolvedAt;
+
+  /// The API matches within 50 to 150 m by kind of issue, plus up to 50 m
+  /// for an uncertain pin (API #20).
+  static const maxDuplicateMeters = 200;
+
+  static DateTime? _resolvedAt(Map<String, dynamic> raw) {
+    if (raw['status'] != 'RESOLVED') return null;
+    final value = raw['resolvedAt'];
+    return value is String ? DateTime.tryParse(value)?.toLocal() : null;
+  }
 }
 
 /// Advisory discovery uses the issue pin. Presence is checked separately by
@@ -105,6 +122,9 @@ class ReportDuplicatesService {
         candidates.length) {
       throw const FormatException('Similar reports could not be verified.');
     }
+    rememberShown(owner!, draft, [
+      for (final item in candidates) item.report.id,
+    ]);
     return candidates;
   }
 }

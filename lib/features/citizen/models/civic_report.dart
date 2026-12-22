@@ -30,6 +30,8 @@ class CivicReport {
     this.completionSubmittedAt,
     this.approvedAt,
     this.sendBackReason,
+    this.duplicateOfId,
+    this.combinedInto,
   });
 
   final String id;
@@ -63,6 +65,20 @@ class CivicReport {
   final DateTime? completionSubmittedAt;
   final DateTime? approvedAt;
   final String? sendBackReason;
+
+  /// Set when an officer combined this report into the original it repeats
+  /// (API #20). It is closed as a duplicate but never shown as rejected.
+  final String? duplicateOfId;
+
+  /// The original this reporter now follows, when the API sent it (report
+  /// detail only). Carries nothing about who filed it.
+  final CombinedOriginal? combinedInto;
+
+  bool get isCombined => duplicateOfId != null || combinedInto != null;
+
+  /// "Combined" for a report closed as a duplicate, never "Rejected".
+  String get statusLabel =>
+      isCombined && status == ReportStatus.rejected ? 'Combined' : status.label;
 
   final String timeLabel;
   final ReportStatus status;
@@ -114,6 +130,8 @@ class CivicReport {
       approvedAt: DateTime.tryParse(map['approvedAt'] as String? ?? ''),
       sendBackReason: map['sendBackReason'] as String?,
       hasMunicipalCoverage: map['hasMunicipalCoverage'] as bool?,
+      duplicateOfId: map['duplicateOfId'] as String?,
+      combinedInto: CombinedOriginal.fromApi(map['combinedInto']),
     );
   }
 
@@ -144,6 +162,8 @@ class CivicReport {
       'approvedAt': approvedAt?.toIso8601String(),
       'sendBackReason': sendBackReason,
       'hasMunicipalCoverage': hasMunicipalCoverage,
+      'duplicateOfId': duplicateOfId,
+      'combinedInto': combinedInto?.toMap(),
     };
   }
 
@@ -194,8 +214,61 @@ class CivicReport {
       approvedAt: approvedAt,
       sendBackReason: sendBackReason,
       hasMunicipalCoverage: hasMunicipalCoverage ?? this.hasMunicipalCoverage,
+      duplicateOfId: duplicateOfId,
+      combinedInto: combinedInto,
     );
   }
+}
+
+/// The report a combined report now follows: reference, status and progress.
+class CombinedOriginal {
+  const CombinedOriginal({
+    required this.id,
+    required this.referenceNumber,
+    required this.status,
+    this.progressPercent,
+  });
+
+  final String id;
+  final String referenceNumber;
+  final ReportStatus status;
+  final int? progressPercent;
+
+  static CombinedOriginal? fromApi(Object? raw) {
+    if (raw is! Map) return null;
+    final id = raw['id'],
+        reference = raw['publicReference'] ?? raw['referenceNumber'];
+    final status = raw['status'];
+    if (id is! String ||
+        id.isEmpty ||
+        reference is! String ||
+        reference.isEmpty ||
+        status is! String) {
+      return null;
+    }
+    final progress = raw['progressPercent'];
+    final ReportStatus parsed;
+    try {
+      parsed = ReportStatus.fromApi(status);
+    } on FormatException {
+      return null;
+    }
+    return CombinedOriginal(
+      id: id,
+      referenceNumber: reference,
+      status: parsed,
+      progressPercent: progress is int && progress >= 0 && progress <= 100
+          ? progress
+          : null,
+    );
+  }
+
+  Map<String, Object?> toMap() => {
+    'id': id,
+    'publicReference': referenceNumber,
+    'status': status.apiValue,
+    'progressPercent': progressPercent,
+  };
 }
 
 Region? _regionFromName(String? name) {
