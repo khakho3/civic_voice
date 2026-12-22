@@ -11,6 +11,8 @@ import '../../../utils/civic_date.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../widgets/evidence_image_viewer.dart';
 import '../../../widgets/pending_coverage_notice.dart';
+import '../../../widgets/confirm_dialog.dart';
+import '../../../services/api_client.dart';
 import '../widgets/civic_glass_card.dart';
 import '../models/civic_report.dart';
 import '../services/report_crud_service.dart';
@@ -95,6 +97,7 @@ class ReportTrackingScreen extends StatelessWidget {
 
                 return ReportTrackingDetails(
                   report: report,
+                  onDeleted: () => _openReports(context),
                   padding: EdgeInsets.fromLTRB(
                     horizontalPadding,
                     chromeInset.top + AppSpacing.xl,
@@ -147,9 +150,14 @@ class ReportTrackingDetails extends StatelessWidget {
     super.key,
     required this.report,
     this.padding = EdgeInsets.zero,
+    this.onDeleted,
   });
 
   final CivicReport report;
+
+  /// Called after the citizen deletes the report. Beside a list the list
+  /// itself drops the report, so nothing more is needed there.
+  final VoidCallback? onDeleted;
   final EdgeInsets padding;
 
   @override
@@ -181,6 +189,15 @@ class ReportTrackingDetails extends StatelessWidget {
           report.sendBackReason?.trim().isNotEmpty == true) ...[
         const SizedBox(height: AppSpacing.md),
         _SentBackNotice(reason: report.sendBackReason!.trim()),
+      ],
+      if (report.status == ReportStatus.submitted &&
+          report.combinedInto == null) ...[
+        const SizedBox(height: AppSpacing.md),
+        _SubmittedReportActions(
+          key: ValueKey('${report.id}:${report.title}:${report.description}'),
+          report: report,
+          onDeleted: onDeleted ?? () {},
+        ),
       ],
       const SizedBox(height: AppSpacing.md),
       _TrackingProgress(report: report),
@@ -347,6 +364,192 @@ class _CurrentStatusCard extends StatelessWidget {
                 AppColors.primary,
               ),
             ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Lets the citizen change or remove a report while nobody has started
+/// reviewing it. The server owns the rule and answers 409 once review starts.
+class _SubmittedReportActions extends StatefulWidget {
+  const _SubmittedReportActions({
+    super.key,
+    required this.report,
+    required this.onDeleted,
+  });
+
+  final CivicReport report;
+  final VoidCallback onDeleted;
+
+  @override
+  State<_SubmittedReportActions> createState() =>
+      _SubmittedReportActionsState();
+}
+
+class _SubmittedReportActionsState extends State<_SubmittedReportActions> {
+  static const _lockedMessage =
+      'An officer has started reviewing this report, so it can no longer be changed.';
+
+  late final TextEditingController _title = TextEditingController(
+    text: widget.report.title,
+  );
+  late final TextEditingController _description = TextEditingController(
+    text: widget.report.description,
+  );
+  bool _editing = false;
+  bool _busy = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _title.dispose();
+    _description.dispose();
+    super.dispose();
+  }
+
+  String _messageFor(Object error) {
+    if (error is ApiException && error.statusCode == 409) return _lockedMessage;
+    return 'That did not go through. Check your connection and try again.';
+  }
+
+  Future<void> _save() async {
+    final title = _title.text.trim();
+    final description = _description.text.trim();
+    if (title.length < 3 || title.length > 120) {
+      setState(() => _error = 'Use a title of 3 to 120 characters.');
+      return;
+    }
+    if (description.length > 2000) {
+      setState(() => _error = 'Keep the description under 2000 characters.');
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await ReportCrudService.instance.updateReport(
+        widget.report.id,
+        widget.report.copyWith(title: title, description: description),
+      );
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _editing = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _error = _messageFor(error);
+      });
+    }
+  }
+
+  Future<void> _delete() async {
+    final confirmed = await showConfirmDialog(
+      context,
+      title: 'Delete this report?',
+      message: "It will be removed with its photos and can't be restored.",
+      confirmLabel: 'Delete report',
+      destructive: true,
+      icon: Icons.delete_outline_rounded,
+    );
+    if (!confirmed || !mounted) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await ReportCrudService.instance.deleteReport(widget.report.id);
+      if (!mounted) return;
+      widget.onDeleted();
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _error = _messageFor(error);
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return CivicGlassCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Change this report', style: theme.textTheme.titleMedium),
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            'You can edit or delete it until an officer starts reviewing it.',
+            style: theme.textTheme.bodyMedium,
+          ),
+          const SizedBox(height: AppSpacing.md),
+          if (_editing) ...[
+            TextField(
+              key: const ValueKey('citizen-edit-title'),
+              controller: _title,
+              maxLength: 120,
+              decoration: const InputDecoration(labelText: 'Title'),
+            ),
+            TextField(
+              key: const ValueKey('citizen-edit-description'),
+              controller: _description,
+              maxLength: 2000,
+              minLines: 3,
+              maxLines: 6,
+              decoration: const InputDecoration(labelText: 'Description'),
+            ),
+          ],
+          if (_error != null) ...[
+            Text(
+              _error!,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: theme.colorScheme.error,
+              ),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+          ],
+          Wrap(
+            spacing: AppSpacing.sm,
+            runSpacing: AppSpacing.sm,
+            children: _editing
+                ? [
+                    FilledButton(
+                      onPressed: _busy ? null : _save,
+                      child: Text(_busy ? 'Saving…' : 'Save changes'),
+                    ),
+                    TextButton(
+                      onPressed: _busy
+                          ? null
+                          : () => setState(() {
+                              _editing = false;
+                              _error = null;
+                            }),
+                      child: const Text('Cancel'),
+                    ),
+                  ]
+                : [
+                    OutlinedButton.icon(
+                      onPressed: _busy
+                          ? null
+                          : () => setState(() => _editing = true),
+                      icon: const Icon(Icons.edit_outlined),
+                      label: const Text('Edit report'),
+                    ),
+                    TextButton.icon(
+                      onPressed: _busy ? null : _delete,
+                      style: TextButton.styleFrom(
+                        foregroundColor: theme.colorScheme.error,
+                      ),
+                      icon: const Icon(Icons.delete_outline_rounded),
+                      label: const Text('Delete report'),
+                    ),
+                  ],
           ),
         ],
       ),
