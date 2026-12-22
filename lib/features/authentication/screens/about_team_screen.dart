@@ -104,12 +104,23 @@ class AboutTeamScreen extends StatelessWidget {
                     bottomInset + AppSpacing.xl,
                   ),
                   children: [
-                    Text(
-                      'CivicVoice was designed and built by Computer '
-                      'Engineering students at Ghana Communication Technology '
-                      'University (GCTU), as part of our Mobile Computing and '
-                      'Mobile App Development coursework.',
-                      style: textTheme.bodyLarge,
+                    // On a card under a label, like About's "What it is".
+                    ProfileSection(
+                      title: 'Who built it',
+                      children: [
+                        Padding(
+                          key: const ValueKey('about-team-intro'),
+                          padding: const EdgeInsets.all(AppSpacing.md),
+                          child: Text(
+                            'CivicVoice was designed and built by Computer '
+                            'Engineering students at Ghana Communication '
+                            'Technology University (GCTU), as part of our '
+                            'Mobile Computing and Mobile App Development '
+                            'coursework.',
+                            style: textTheme.bodyMedium,
+                          ),
+                        ),
+                      ],
                     ),
                     const SizedBox(height: AppSpacing.lg),
                     ProfileSection(title: 'The team', children: rows(team)),
