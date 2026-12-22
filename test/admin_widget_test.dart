@@ -2311,7 +2311,13 @@ void main() {
 
       expect(find.text('YA'), findsOneWidget);
       expect(find.text('Yaw Asare'), findsWidgets);
-    expect(find.ancestor(of: find.text('Yaw Asare').first, matching: find.byType(Card)), findsOneWidget);
+      expect(
+        find.ancestor(
+          of: find.text('Yaw Asare').first,
+          matching: find.byType(Card),
+        ),
+        findsOneWidget,
+      );
       expect(find.text('+233 27 777 8888'), findsWidgets);
       expect(find.text('Maintenance Team'), findsWidgets);
       expect(find.text('Active'), findsOneWidget);
@@ -5682,6 +5688,37 @@ void main() {
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
       expect(find.text('Open notifications'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'wide Admin dashboard puts four stats in a row and activity beside management',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(1440, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: AdminDashboardScreen(
+            data: adminDashboardFixture(),
+            healthStats: mockSystemHealthStats(),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+      expect(
+        find.byKey(const ValueKey('admin-dashboard-wide')),
+        findsOneWidget,
+      );
+      final users = tester.getTopLeft(find.text('Total Users'));
+      final alerts = tester.getTopLeft(find.text('Alert events'));
+      expect(alerts.dy, closeTo(users.dy, 1));
+      final management = tester.getTopLeft(find.text('Management'));
+      final activity = tester.getTopLeft(find.text('Activity Monitoring'));
+      expect(activity.dx, greaterThan(management.dx));
     },
   );
 }
