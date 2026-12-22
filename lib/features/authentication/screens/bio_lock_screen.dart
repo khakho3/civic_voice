@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../../../services/app_cache_service.dart';
 import '../../../services/biometric_auth_service.dart';
+import '../../../services/screen_privacy_service.dart';
 import '../../../services/session_scope.dart';
 import '../widgets/auth_presentation.dart';
 
@@ -40,7 +43,14 @@ class _BioLockScreenState extends State<BioLockScreen> {
   void initState() {
     super.initState();
     _scope = SessionScope.capture();
+    unawaited(ScreenPrivacyService.instance.setLocked(true));
     _checkAvailability();
+  }
+
+  @override
+  void dispose() {
+    unawaited(ScreenPrivacyService.instance.setLocked(false));
+    super.dispose();
   }
 
   Future<void> _checkAvailability() async {

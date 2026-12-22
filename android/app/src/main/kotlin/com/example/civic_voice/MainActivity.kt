@@ -5,11 +5,61 @@ import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.plugin.common.MethodChannel
 import android.content.pm.PackageManager
 import android.os.Build
+import android.view.WindowManager
 import java.security.MessageDigest
 
 class MainActivity : FlutterFragmentActivity() {
+    // Screen privacy (Dec 22): block screenshots only while the lock
+    // screen shows; with App Lock on, keep the Recents preview blank.
+    private var appLockEnabled = false
+    private var locked = false
+
+    private fun applySecureFlag() {
+        if (locked) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        } else {
+            window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        }
+    }
+
+    override fun onPause() {
+        // Android 13+ blanks Recents via setRecentsScreenshotEnabled; older
+        // versions need FLAG_SECURE set as the app leaves the screen.
+        if (appLockEnabled && Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        }
+        super.onPause()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        applySecureFlag()
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            "civic_voice/screen_privacy",
+        ).setMethodCallHandler { call, result ->
+            val value = call.arguments as? Boolean
+            when {
+                value == null -> result.error("BAD_ARGUMENT", "Expected a boolean", null)
+                call.method == "setAppLockEnabled" -> {
+                    appLockEnabled = value
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        setRecentsScreenshotEnabled(!value)
+                    }
+                    result.success(null)
+                }
+                call.method == "setLocked" -> {
+                    locked = value
+                    applySecureFlag()
+                    result.success(null)
+                }
+                else -> result.notImplemented()
+            }
+        }
         MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
             "civic_voice/config",
