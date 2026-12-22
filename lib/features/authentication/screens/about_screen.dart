@@ -111,8 +111,9 @@ class _AboutScreenState extends State<AboutScreen> {
                         label: 'CivicVoice logo',
                         child: Image.asset(
                           AppAssets.logoApp,
-                          width: 80,
-                          height: 80,
+                          // 64px, same as web's About logo.
+                          width: AppSpacing.xxxxl,
+                          height: AppSpacing.xxxxl,
                           fit: BoxFit.contain,
                           excludeFromSemantics: true,
                         ),
@@ -124,7 +125,8 @@ class _AboutScreenState extends State<AboutScreen> {
                       child: Text(
                         'CivicVoice',
                         textAlign: TextAlign.center,
-                        style: textTheme.headlineSmall?.copyWith(
+                        // 24px semibold, same as web's About heading.
+                        style: textTheme.headlineMedium?.copyWith(
                           fontWeight: AppFontWeight.semiBold,
                         ),
                       ),

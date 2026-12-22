@@ -425,32 +425,7 @@ class _GroupedAuthLayout extends StatelessWidget {
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Semantics(
-                            label: 'CivicVoice',
-                            image: true,
-                            excludeSemantics: true,
-                            child: FittedBox(
-                              fit: BoxFit.scaleDown,
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Image.asset(
-                                    AppAssets.logoApp,
-                                    width: 40,
-                                    height: 40,
-                                  ),
-                                  const SizedBox(width: AppSpacing.sm),
-                                  Text(
-                                    'CivicVoice',
-                                    style: theme.textTheme.headlineSmall
-                                        ?.copyWith(
-                                          fontWeight: AppFontWeight.bold,
-                                        ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
+                          const AuthBrandMark(),
                           const SizedBox(height: AppSpacing.lg),
                           useRecoveryGlass
                               ? RecoveryAuthFormSurface(child: task)
@@ -685,6 +660,42 @@ class _AmbientOrb extends StatelessWidget {
   );
 }
 
+/// CivicVoice logo (40px, AppSpacing.xxl) beside the name: the brand row
+/// above every sign-in screen, the same size and layout as web's AuthBrand.
+class AuthBrandMark extends StatelessWidget {
+  const AuthBrandMark({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Semantics(
+      label: 'CivicVoice',
+      image: true,
+      excludeSemantics: true,
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Image.asset(
+              AppAssets.logoApp,
+              width: AppSpacing.xxl,
+              height: AppSpacing.xxl,
+            ),
+            const SizedBox(width: AppSpacing.sm),
+            Text(
+              'CivicVoice',
+              style: theme.textTheme.headlineSmall?.copyWith(
+                fontWeight: AppFontWeight.bold,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 /// Compact CivicVoice identity used before each authentication headline.
 class AuthBrandHeader extends StatelessWidget {
   const AuthBrandHeader({
@@ -706,23 +717,9 @@ class AuthBrandHeader extends StatelessWidget {
     return Column(
       children: [
         if (showLogo) ...[
-          Semantics(
-            image: true,
-            label: 'CivicVoice logo',
-            // AppAssets.logoApp, not iconFlat — iconFlat is the launcher
-            // icon's flat, opaque source (solid background baked in, meant
-            // for that one use), which looked like a boxed-in white square
-            // sitting inside this header. logoApp is the transparent mark
-            // every module's own header already uses, so this now matches
-            // that same clean, unboxed treatment instead of a one-off style.
-            child: Image.asset(
-              AppAssets.logoApp,
-              width: 76,
-              height: 76,
-              fit: BoxFit.contain,
-              excludeFromSemantics: true,
-            ),
-          ),
+          // Same logo + name row as web's AuthBrand (40px mark), so the
+          // sign-in screens read the same on both clients.
+          const AuthBrandMark(),
           const SizedBox(height: AppSpacing.md),
         ],
         Text(
@@ -861,9 +858,7 @@ class AuthBackButton extends StatelessWidget {
       constraints: BoxConstraints.tight(AppDimensions.touchTarget),
       style: IconButton.styleFrom(
         foregroundColor: theme.colorScheme.onSurface,
-        shape: const RoundedRectangleBorder(
-          borderRadius: AppRadius.allSm,
-        ),
+        shape: const RoundedRectangleBorder(borderRadius: AppRadius.allSm),
       ),
       icon: const Icon(AppIcons.back, size: AppIconSize.standard),
     );
