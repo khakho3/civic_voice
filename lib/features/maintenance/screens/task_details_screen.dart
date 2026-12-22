@@ -1,4 +1,5 @@
 import 'package:civic_voice/core/theme/app_map_style.dart';
+import 'package:civic_voice/features/maintenance/widgets/team_status_card.dart';
 import 'package:civic_voice/widgets/journey_history.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -234,12 +235,14 @@ class _TaskDetailsContent extends StatelessWidget {
             ],
             const SizedBox(height: AppSpacing.lg),
             if (canUpdate)
-              SizedBox(
-                width: double.infinity,
-                child: FilledButton.icon(
-                  onPressed: onUpdateProgress,
-                  icon: const Icon(AppIcons.edit),
-                  label: const Text('Update Progress'),
+              CrewUpdateGate(
+                child: SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.icon(
+                    onPressed: onUpdateProgress,
+                    icon: const Icon(AppIcons.edit),
+                    label: const Text('Update Progress'),
+                  ),
                 ),
               )
             else

@@ -680,6 +680,34 @@ class ApiClient {
     return result['team'] as Map<String, dynamic>;
   }
 
+  /// The crew's own team with members (API #17).
+  Future<Map<String, dynamic>> getCrewTeam({required String idToken}) async {
+    final result = await _get('/api/maintenance/team', idToken: idToken);
+    return result['team'] as Map<String, dynamic>;
+  }
+
+  /// Team lead only: let a member update the team's reports, or stop.
+  Future<Map<String, dynamic>> setMemberCanUpdate({
+    required String memberPublicId,
+    required bool canUpdate,
+    required String idToken,
+  }) async {
+    final response = await _bounded(
+      http.put(
+        Uri.parse(
+          '$baseUrl/api/maintenance/team/members/${Uri.encodeComponent(memberPublicId)}',
+        ),
+        headers: {
+          ..._versionHeader,
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer $idToken',
+        },
+        body: jsonEncode({'canUpdate': canUpdate}),
+      ),
+    );
+    return _decode(response)['member'] as Map<String, dynamic>;
+  }
+
   /// Team lead only: set Off duty (optionally until [until]) or back on.
   Future<Map<String, dynamic>> setTeamOffDuty({
     required bool offDuty,
