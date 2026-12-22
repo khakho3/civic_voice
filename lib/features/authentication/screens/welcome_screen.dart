@@ -1,3 +1,5 @@
+import 'dart:ui' as ui;
+
 import '../widgets/auth_presentation.dart';
 import 'package:flutter/material.dart';
 
@@ -120,109 +122,127 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
     return Scaffold(
       body: AuthBackdrop(
         onboarding: true,
-        child: Center(
-          child: ConstrainedBox(
-            constraints: BoxConstraints(maxWidth: maxContentWidth),
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final artworkHeight = (constraints.maxHeight * 0.6)
-                    .clamp(0.0, constraints.maxWidth * 1.25)
-                    .toDouble();
-                return AnimatedBuilder(
-                  animation: _pageController,
-                  builder: (context, _) {
-                    final page = _pagePosition;
-                    return Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        Positioned(
-                          top: 0,
-                          left: 0,
-                          right: 0,
-                          height: artworkHeight,
-                          child: _OnboardingArtwork(
-                            key: const ValueKey('onboarding-artwork'),
-                            slides: _slides,
-                            page: page,
-                            reduceMotion: reduceMotion,
-                          ),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            // Wide screens (tablet landscape) put the picture beside the
+            // words instead of above them, so the square art isn't cut into
+            // a thin strip.
+            final sideBySide =
+                constraints.maxWidth >= 700 &&
+                constraints.maxWidth > constraints.maxHeight * 1.1;
+            return AnimatedBuilder(
+              animation: _pageController,
+              builder: (context, _) {
+                final page = _pagePosition;
+                final artwork = IgnorePointer(
+                  child: _OnboardingArtwork(
+                    key: const ValueKey('onboarding-artwork'),
+                    slides: _slides,
+                    page: page,
+                    reduceMotion: reduceMotion,
+                    fadeAxis: sideBySide ? Axis.horizontal : Axis.vertical,
+                  ),
+                );
+                final bottom = ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: maxContentWidth),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      IgnorePointer(
+                        child: ExcludeSemantics(
+                          child: _OnboardingWords(slides: _slides, page: page),
                         ),
-                        // Gestures and screen-reader pages. Each page is
-                        // transparent; the picture and words are drawn
-                        // from the page position.
-                        NotificationListener<ScrollEndNotification>(
-                          onNotification: (_) {
-                            final settled = _pageController.page?.round();
-                            if (settled != null) _targetPage = settled;
-                            return false;
-                          },
-                          child: PageView.builder(
-                            controller: _pageController,
-                            itemCount: _slides.length,
-                            onPageChanged: (index) {
-                              setState(() => _currentPage = index);
-                              if (index == _slides.length - 1) {
-                                widget.onOnboardingCompleted?.call();
-                              }
-                            },
-                            itemBuilder: (context, index) => Semantics(
-                              container: true,
-                              label:
-                                  '${_slides[index].semanticsLabel}. '
-                                  '${_slides[index].headline} '
-                                  '${_slides[index].description}',
-                              child: const SizedBox.expand(),
-                            ),
-                          ),
+                      ),
+                      const SizedBox(height: AppSpacing.lg),
+                      _OnboardingActions(
+                        page: page,
+                        currentPage: _currentPage,
+                        onNext: () => _goToPage(_targetPage + 1),
+                        onGetStarted: widget.onGetStarted,
+                        onContinueAsGuest: widget.onContinueAsGuest,
+                        onLogin: widget.onLogin,
+                        signupsPaused: widget.signupsPaused,
+                      ),
+                    ],
+                  ),
+                );
+                return Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    // Gestures and screen-reader pages, under everything.
+                    // Each page is transparent; the picture and words are
+                    // drawn from the page position, and taps on them fall
+                    // through to here so swiping works anywhere.
+                    NotificationListener<ScrollEndNotification>(
+                      onNotification: (_) {
+                        final settled = _pageController.page?.round();
+                        if (settled != null) _targetPage = settled;
+                        return false;
+                      },
+                      child: PageView.builder(
+                        controller: _pageController,
+                        itemCount: _slides.length,
+                        onPageChanged: (index) {
+                          setState(() => _currentPage = index);
+                          if (index == _slides.length - 1) {
+                            widget.onOnboardingCompleted?.call();
+                          }
+                        },
+                        itemBuilder: (context, index) => Semantics(
+                          container: true,
+                          label:
+                              '${_slides[index].semanticsLabel}. '
+                              '${_slides[index].headline} '
+                              '${_slides[index].description}',
+                          child: const SizedBox.expand(),
                         ),
-                        Positioned(
-                          left: 0,
-                          right: 0,
-                          bottom: 0,
-                          child: SafeArea(
-                            top: false,
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                IgnorePointer(
-                                  child: ExcludeSemantics(
-                                    child: _OnboardingWords(
-                                      slides: _slides,
-                                      page: page,
-                                    ),
+                      ),
+                    ),
+                    if (sideBySide)
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Expanded(child: artwork),
+                          Expanded(
+                            child: SafeArea(
+                              left: false,
+                              child: Center(
+                                child: Padding(
+                                  padding: const EdgeInsets.only(
+                                    bottom: AppSpacing.lg,
                                   ),
+                                  child: bottom,
                                 ),
-                                const SizedBox(height: AppSpacing.lg),
-                                _OnboardingActions(
-                                  page: page,
-                                  currentPage: _currentPage,
-                                  onNext: () => _goToPage(_targetPage + 1),
-                                  onGetStarted: widget.onGetStarted,
-                                  onContinueAsGuest: widget.onContinueAsGuest,
-                                  onLogin: widget.onLogin,
-                                  signupsPaused: widget.signupsPaused,
-                                ),
-                              ],
+                              ),
                             ),
                           ),
+                        ],
+                      )
+                    else
+                      // The picture takes whatever height the words and
+                      // buttons leave, so they never overlap on short phones.
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Expanded(child: artwork),
+                          SafeArea(top: false, child: Center(child: bottom)),
+                        ],
+                      ),
+                    Positioned(
+                      top: 0,
+                      right: 0,
+                      child: SafeArea(
+                        child: _OnboardingSkip(
+                          isVisible: _currentPage < _slides.length - 1,
+                          onPressed: () => _goToPage(_slides.length - 1),
                         ),
-                        Positioned(
-                          top: 0,
-                          right: 0,
-                          child: SafeArea(
-                            child: _OnboardingSkip(
-                              isVisible: _currentPage < _slides.length - 1,
-                              onPressed: () => _goToPage(_slides.length - 1),
-                            ),
-                          ),
-                        ),
-                      ],
-                    );
-                  },
+                      ),
+                    ),
+                  ],
                 );
               },
-            ),
-          ),
+            );
+          },
         ),
       ),
     );
@@ -246,11 +266,15 @@ class _OnboardingArtwork extends StatelessWidget {
     required this.slides,
     required this.page,
     required this.reduceMotion,
+    this.fadeAxis = Axis.vertical,
   });
 
   final List<_OnboardingContent> slides;
   final double page;
   final bool reduceMotion;
+
+  /// Vertical: fades into the words below. Horizontal: into the words beside.
+  final Axis fadeAxis;
 
   @override
   Widget build(BuildContext context) {
@@ -264,7 +288,9 @@ class _OnboardingArtwork extends StatelessWidget {
         child: Image.asset(
           slides[index].asset,
           fit: BoxFit.cover,
-          alignment: Alignment.topCenter,
+          alignment: fadeAxis == Axis.vertical
+              ? Alignment.topCenter
+              : Alignment.center,
           excludeFromSemantics: true,
           gaplessPlayback: true,
         ),
@@ -273,11 +299,17 @@ class _OnboardingArtwork extends StatelessWidget {
     return ExcludeSemantics(
       child: ShaderMask(
         blendMode: BlendMode.dstIn,
-        shaderCallback: (rect) => const LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [Colors.white, Colors.white, Colors.transparent],
-          stops: [0, 0.62, 1],
+        shaderCallback: (rect) => LinearGradient(
+          begin: fadeAxis == Axis.vertical
+              ? Alignment.topCenter
+              : Alignment.centerLeft,
+          end: fadeAxis == Axis.vertical
+              ? Alignment.bottomCenter
+              : Alignment.centerRight,
+          colors: const [Colors.white, Colors.white, Colors.transparent],
+          stops: fadeAxis == Axis.vertical
+              ? const [0, 0.72, 1]
+              : const [0, 0.7, 1],
         ).createShader(rect),
         child: ClipRect(
           child: Stack(
@@ -424,12 +456,32 @@ class _OnboardingSkip extends StatelessWidget {
               ignoring: !isVisible,
               child: ExcludeSemantics(
                 excluding: !isVisible,
-                child: TextButton(
-                  onPressed: onPressed,
-                  style: TextButton.styleFrom(
-                    foregroundColor: colorScheme.onSurfaceVariant,
+                // A frosted pill, so Skip reads on any part of the picture.
+                child: ClipPath(
+                  clipper: const ShapeBorderClipper(shape: StadiumBorder()),
+                  child: BackdropFilter(
+                    filter: ui.ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+                    child: TextButton(
+                      onPressed: onPressed,
+                      style: TextButton.styleFrom(
+                        foregroundColor: colorScheme.onSurface,
+                        backgroundColor: colorScheme.surface.withValues(
+                          alpha: 0.72,
+                        ),
+                        shape: StadiumBorder(
+                          side: BorderSide(
+                            color: colorScheme.outlineVariant.withValues(
+                              alpha: 0.6,
+                            ),
+                          ),
+                        ),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppSpacing.md,
+                        ),
+                      ),
+                      child: const Text('Skip'),
+                    ),
                   ),
-                  child: const Text('Skip'),
                 ),
               ),
             ),
