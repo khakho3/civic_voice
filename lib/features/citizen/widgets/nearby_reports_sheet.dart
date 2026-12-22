@@ -16,9 +16,14 @@ class NearbyReportsSheet extends StatefulWidget {
     super.key,
     required this.load,
     required this.confirm,
+    this.initialReportId,
   });
   final Future<List<NearbySecondingReport>> Function() load;
   final Future<void> Function(NearbySecondingReport) confirm;
+
+  /// Opens straight on this report when the list still has it (a row tapped
+  /// in Home's Near you).
+  final String? initialReportId;
   @override
   State<NearbyReportsSheet> createState() => _NearbyReportsSheetState();
 }
@@ -46,9 +51,15 @@ class _NearbyReportsSheetState extends State<NearbyReportsSheet> {
     try {
       final reports = await widget.load();
       if (mounted) {
+        final wanted = widget.initialReportId;
         setState(() {
           _reports = reports;
           _uncertain = false;
+          if (wanted != null && _reports != null) {
+            for (final report in reports) {
+              if (report.id == wanted) _selected = report;
+            }
+          }
         });
       }
     } catch (error) {

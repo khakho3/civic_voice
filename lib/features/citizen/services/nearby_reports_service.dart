@@ -72,7 +72,13 @@ class NearbyReportsService {
     }
   }
 
-  Future<List<NearbySecondingReport>> discover() async {
+  Future<List<NearbySecondingReport>> discover() async =>
+      (await discoverAround()).reports;
+
+  /// Same as [discover], plus the fix the search used, so Home can draw the
+  /// reports around the citizen without asking for a second location.
+  Future<({Position origin, List<NearbySecondingReport> reports})>
+  discoverAround() async {
     final account = _account();
     _checkAccount(account);
     final position = await currentPosition();
@@ -92,7 +98,7 @@ class NearbyReportsService {
     if (reports.map((report) => report.id).toSet().length != reports.length) {
       throw const FormatException('Nearby report list could not be verified.');
     }
-    return reports;
+    return (origin: position, reports: reports);
   }
 
   Future<void> confirm(NearbySecondingReport report) async {

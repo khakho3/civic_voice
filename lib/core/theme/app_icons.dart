@@ -134,6 +134,9 @@ abstract final class AppIcons {
   static const IconData criticalAlert = LucideIcons.octagonAlert;
   static const IconData navigate = LucideIcons.navigation;
   static const IconData pinned = LucideIcons.mapPinned;
+
+  /// Location is off or blocked (Near you on Citizen Home).
+  static const IconData locationOff = LucideIcons.mapPinOff;
   static const IconData rating = LucideIcons.star;
   static const IconData eta = LucideIcons.clock;
   static const IconData more = LucideIcons.ellipsisVertical;
