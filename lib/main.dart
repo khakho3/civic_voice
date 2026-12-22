@@ -26,6 +26,7 @@ import 'package:flutter/services.dart';
 import 'package:permission_handler/permission_handler.dart';
 
 import 'core/navigation/tab_route.dart';
+import 'core/theme/app_scroll_behavior.dart';
 import 'core/theme/app_theme.dart';
 import 'core/theme/theme_controller.dart';
 import 'features/admin/models/admin_user_management_data.dart';
@@ -987,6 +988,7 @@ class _CivicVoiceAppState extends State<CivicVoiceApp>
           return MaterialApp(
             title: 'CivicVoice',
             debugShowCheckedModeBanner: false,
+            scrollBehavior: const AppScrollBehavior(),
             theme: AppTheme.light,
             darkTheme: AppTheme.dark,
             themeMode: themeMode,
@@ -1035,6 +1037,7 @@ class _CivicVoiceAppState extends State<CivicVoiceApp>
             navigatorObservers: [_pushRoutes, _draftRoutes],
             title: 'CivicVoice',
             debugShowCheckedModeBanner: false,
+            scrollBehavior: const AppScrollBehavior(),
             theme: AppTheme.light,
             darkTheme: AppTheme.dark,
             themeMode: themeMode,
