@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../utils/civic_date.dart';
+import '../../../utils/report_deadline.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../../../services/api_client.dart';
@@ -87,6 +88,7 @@ class MaintenanceTask {
     this.completedAtLabel,
     this.completedWeekday,
     this.assignedAt,
+    this.deadline,
     this.startedAt,
     this.completionSubmittedAt,
     this.approvedAt,
@@ -151,6 +153,9 @@ class MaintenanceTask {
   /// dashboard derives the current week's counts from [approvedAt].
   final int? completedWeekday;
   final DateTime? assignedAt;
+
+  /// Null when the API doesn't send deadlines yet.
+  final ReportDeadline? deadline;
   final DateTime? startedAt;
   final DateTime? completionSubmittedAt;
   final DateTime? approvedAt;
@@ -217,6 +222,7 @@ class MaintenanceTask {
       completedAtLabel: completedAtLabel ?? this.completedAtLabel,
       completedWeekday: completedWeekday ?? this.completedWeekday,
       assignedAt: assignedAt,
+      deadline: deadline,
       startedAt: startedAt,
       completionSubmittedAt:
           completionSubmittedAt ?? this.completionSubmittedAt,
@@ -298,6 +304,7 @@ class MaintenanceTask {
           ? null
           : formatCivicTimestamp(updatedAt),
       assignedAt: DateTime.tryParse(json['assignedAt'] as String? ?? ''),
+      deadline: ReportDeadline.fromApi(json),
       startedAt: DateTime.tryParse(json['startedAt'] as String? ?? ''),
       completionSubmittedAt: DateTime.tryParse(
         json['completionSubmittedAt'] as String? ?? '',

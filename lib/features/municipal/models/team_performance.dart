@@ -1,7 +1,8 @@
 import '../../../models/report_status.dart';
 import 'incoming_report.dart';
 
-/// Assigned work still open after this many days counts as overdue.
+/// Used only while the API sends no deadlines: assigned work still open after
+/// this many days counts as overdue, the API's own rule for a job without one.
 const int teamOverdueAfterDays = 7;
 
 /// One maintenance team on Municipal home's Team performance card. Worked
@@ -27,7 +28,8 @@ class TeamPerformanceRow {
   final double? avgDays;
   final int open;
 
-  /// Assigned or In Progress, assigned more than [teamOverdueAfterDays] ago.
+  /// Assigned or In Progress, and overdue by the API's rule: past the
+  /// deadline, or 7 days after assignment when there is none.
   final int overdue;
 
   /// Reports whose completion was returned for rework at least once.
@@ -62,10 +64,11 @@ List<TeamPerformanceRow> teamPerformanceFor(
     } else if (report.status == ReportStatus.assigned ||
         report.status == ReportStatus.inProgress) {
       team.open++;
-      if (assigned != null &&
-          at.difference(assigned) > Duration(days: overdueAfterDays)) {
-        team.overdue++;
-      }
+      final overdue =
+          report.deadline?.overdue ??
+          (assigned != null &&
+              at.difference(assigned) > Duration(days: overdueAfterDays));
+      if (overdue) team.overdue++;
     }
     if (report.sendBackCount > 0) team.sentBack++;
   }

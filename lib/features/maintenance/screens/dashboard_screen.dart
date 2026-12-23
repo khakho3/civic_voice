@@ -5,6 +5,7 @@ import 'package:civic_voice/core/theme/app_theme.dart';
 
 import '../../../core/widgets/ghana_refresh_indicator.dart';
 import '../../../utils/time_greeting.dart';
+import '../../../widgets/deadline_tag.dart';
 import '../../../widgets/chart_card.dart';
 import '../../../widgets/glass_card.dart';
 import '../../../widgets/simple_bar_chart.dart';
@@ -426,6 +427,8 @@ class _TaskListTile extends StatelessWidget {
                   color: colorScheme.onSurfaceVariant,
                 ),
               ),
+              if (task.deadline?.label() != null)
+                DeadlineTag(deadline: task.deadline),
             ],
           ),
         ),

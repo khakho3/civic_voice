@@ -1,6 +1,7 @@
 import 'package:civic_voice/core/widgets/press_scale.dart';
 import 'package:flutter/material.dart';
 
+import '../../../widgets/deadline_tag.dart';
 import '../../../widgets/civic_bottom_sheet.dart';
 import '../../../widgets/search_filter_list.dart';
 import '../../../widgets/focused_search.dart';
@@ -605,6 +606,14 @@ class _ActiveDetail extends StatelessWidget {
                 'Assigned team',
                 report.teamName ?? 'Unassigned',
               ),
+              if (report.deadline?.label() != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: AppSpacing.sm),
+                  child: DeadlineTag(
+                    deadline: report.deadline,
+                    style: textTheme.bodyMedium,
+                  ),
+                ),
               fact(AppIcons.location, 'Location', report.locationLabel),
               fact(AppIcons.report, 'Category', report.category.label),
             ],
@@ -724,6 +733,8 @@ class _ActiveReportCard extends StatelessWidget {
                       report.teamName ?? 'Unassigned',
                       style: textTheme.titleSmall,
                     ),
+                    if (report.deadline?.label() != null)
+                      DeadlineTag(deadline: report.deadline),
                     Text(
                       'Updated ${report.updatedLabel ?? '—'}',
                       style: textTheme.bodySmall,

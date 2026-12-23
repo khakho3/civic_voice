@@ -958,7 +958,7 @@ class ApiClient {
   Future<Map<String, dynamic>> updateReport(
     String id, {
     required String idToken,
-    required Map<String, String> fields,
+    required Map<String, String?> fields,
     List<String> resolutionPhotoPaths = const [],
   }) async {
     // The API rate-limits multipart requests (12 per user per 10 minutes,
@@ -977,7 +977,10 @@ class ApiClient {
       'PATCH',
       '/api/reports/$id',
       idToken: idToken,
-      fields: fields,
+      // A form part can't carry null; only JSON decisions clear a value.
+      fields: {
+        for (final MapEntry(:key, :value) in fields.entries) key: ?value,
+      },
       files: {'resolutionPhotos': resolutionPhotoPaths},
     );
     return result['report'] as Map<String, dynamic>;
