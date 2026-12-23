@@ -1,3 +1,4 @@
+import 'admin_alert_deletion.dart';
 import 'admin_system_activity_data.dart';
 
 bool adminId(Object? value) =>
@@ -194,10 +195,18 @@ class AdminAlertPage {
 }
 
 class AdminAlertDetail {
-  const AdminAlertDetail(this.alert, this.actions, this.actionCount);
+  const AdminAlertDetail(
+    this.alert,
+    this.actions,
+    this.actionCount, {
+    this.deletion,
+  });
   final AdminAlert alert;
   final List<Map<String, dynamic>> actions;
   final int actionCount;
+
+  /// Only on the alert for a failed account deletion.
+  final AdminAlertDeletion? deletion;
   factory AdminAlertDetail.parse(Map<String, dynamic> raw) {
     final alert = AdminAlert.parse(raw['alert']);
     if (raw['actions'] is! List ||
@@ -226,6 +235,7 @@ class AdminAlertDetail {
       alert,
       List.unmodifiable(actions),
       raw['actionCount'],
+      deletion: AdminAlertDeletion.parse(raw['deletion']),
     );
   }
 }
