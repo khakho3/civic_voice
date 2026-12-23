@@ -164,6 +164,14 @@ MinistryAnalyticsData ministryAnalytics(
       ? _leaders(ranked, (entry) => entry.value)
       : const <MapEntry<String, int>>[];
 
+  final resolved = [
+    for (final report in selected)
+      if (report.status == ReportStatus.resolved) report,
+  ];
+  final waiting = selected
+      .where((report) => report.status == ReportStatus.pendingApproval)
+      .length;
+
   return MinistryAnalyticsData(
     totalReports: total,
     days: [
@@ -179,12 +187,13 @@ MinistryAnalyticsData ministryAnalytics(
         ? reportsOverTime(all, asOf, (weeks / 4).ceil(), daysEach: 28)
         : reportsOverTime(all, asOf, weeks),
     trendTitle: long ? 'Reports every 4 weeks' : 'Reports per week',
-    trendNote:
-        '${reportCount(total)}${switch (change) {
-          null => '',
-          0 => ', same as the ${period.days} days before',
-          final change => ', ${change > 0 ? 'up' : 'down'} ${change.abs()}% on the ${period.days} days before',
-        }}',
+    trendNote: switch (change) {
+      null => null,
+      0 => 'Same as the ${period.days} days before',
+      final change =>
+        '${change > 0 ? 'Up' : 'Down'} ${change.abs()}% on the '
+            '${period.days} days before',
+    },
     categories: [
       for (final entry in ranked)
         (label: entry.key, percent: _percent(entry.value, total)),
@@ -195,7 +204,109 @@ MinistryAnalyticsData ministryAnalytics(
               '${top.length > 1 ? 'lead with' : 'leads with'} '
               '${_percent(top.first.value, total)}%'
               '${top.length > 1 ? ' each' : ''}',
+    resolutionPercent: _percent(resolved.length, total),
+    categoryRates:
+        [
+          for (final entry in ranked)
+            (
+              label: entry.key,
+              percent: _percent(
+                resolved
+                    .where((report) => report.category.label == entry.key)
+                    .length,
+                entry.value,
+              ),
+            ),
+        ]..sort((a, b) {
+          final byRate = b.percent.compareTo(a.percent);
+          return byRate != 0 ? byRate : a.label.compareTo(b.label);
+        }),
+    statuses: [
+      for (final status in ReportStatus.values)
+        (
+          status: status,
+          count: selected.where((report) => report.status == status).length,
+        ),
+    ],
+    insight:
+        '${groupedNumber(resolved.length)} of ${reportCount(total)} '
+        '${total == 1 ? 'is' : 'are'} resolved.'
+        '${waiting == 0 ? '' : ' ${reportCount(waiting)} '
+                  '${waiting == 1 ? 'is' : 'are'} awaiting confirmation.'}',
   );
+}
+
+/// The headline figures over the assemblies, and what happened on each of the
+/// last 7 days.
+MunicipalPerformanceData municipalPerformance(
+  List<IncomingReportItem> reports,
+  DateTime asOf,
+) {
+  const length = 7;
+  final start = _startOfDay(asOf).subtract(const Duration(days: length - 1));
+  List<int> perDay(Iterable<DateTime> times) {
+    final counts = List.filled(length, 0);
+    for (final time in times) {
+      if (!time.isBefore(start) && !time.isAfter(asOf)) {
+        counts[time.difference(start).inDays]++;
+      }
+    }
+    return counts;
+  }
+
+  return MunicipalPerformanceData(
+    firstReviewHours: firstReviewHours(reports),
+    resolutionPercent: reports.isEmpty
+        ? null
+        : _percent(
+            reports
+                .where((report) => report.status == ReportStatus.resolved)
+                .length,
+            reports.length,
+          ),
+    quickRate: quickRate(reports, asOf),
+    open: openReports(reports),
+    days: [
+      for (var day = 0; day < length; day++)
+        _dayMonth(start.add(Duration(days: day))),
+    ],
+    firstReviews: perDay([
+      for (final report in reports)
+        if ((report.createdAt, report.reviewedAt) case (
+          final sent?,
+          final reviewed?,
+        ) when !reviewed.isBefore(sent))
+          reviewed,
+    ]),
+    confirmedFixes: perDay([
+      for (final report in reports)
+        if (report.status == ReportStatus.resolved)
+          if ((report.createdAt, report.approvedAt) case (
+            final sent?,
+            final approved?,
+          ) when !approved.isBefore(sent))
+            approved,
+    ]),
+  );
+}
+
+/// The average wait for a first review. Null when none has both times.
+double? firstReviewHours(Iterable<IncomingReportItem> reports) {
+  final waits = [
+    for (final report in reports)
+      if ((report.createdAt, report.reviewedAt) case (
+        final sent?,
+        final reviewed?,
+      ) when !reviewed.isBefore(sent))
+        reviewed.difference(sent).inMinutes / 60,
+  ];
+  return waits.isEmpty ? null : waits.reduce((a, b) => a + b) / waits.length;
+}
+
+/// 16.5 as "16.5h", 16 as "16h".
+String hoursLabel(double hours) {
+  final text = hours.toStringAsFixed(1);
+  return '${text.endsWith('.0') ? text.substring(0, text.length - 2) : text}h';
 }
 
 /// Of an assembly's resolved reports, how many were approved within 48 hours
@@ -230,14 +341,6 @@ AssemblyArea assemblyArea({
   final resolved = reports
       .where((report) => report.status == ReportStatus.resolved)
       .length;
-  final waits = [
-    for (final report in reports)
-      if ((report.createdAt, report.reviewedAt) case (
-        final sent?,
-        final reviewed?,
-      ) when !reviewed.isBefore(sent))
-        reviewed.difference(sent).inMinutes / 60,
-  ];
   final month = _startOfDay(asOf).subtract(const Duration(days: 29));
   return AssemblyArea(
     name: name,
@@ -250,9 +353,7 @@ AssemblyArea assemblyArea({
       reports,
       asOf,
     ).where((time) => !time.isBefore(month)).length,
-    firstReviewHours: waits.isEmpty
-        ? null
-        : waits.reduce((a, b) => a + b) / waits.length,
+    firstReviewHours: firstReviewHours(reports),
     trend: reportsOverTime(reports, asOf, 12),
     officers: officers,
   );
@@ -283,7 +384,6 @@ class AssemblyRanking {
 
   List<int> get _rates => [for (final area in areas) ?area.quickRate];
   int? get best => _rates.firstOrNull;
-  int? get lowest => _rates.lastOrNull;
 
   String? get note {
     final leading = [

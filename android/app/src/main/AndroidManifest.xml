@@ -4,7 +4,12 @@
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.CAMERA" />
-    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <!-- Android 10 to 12: the place saved in a gallery photo. Newer versions
+         ask inside the photo picker instead, see MainActivity. The picker
+         needs no photo permission, so READ_MEDIA_IMAGES is not requested. -->
+    <uses-permission
+        android:name="android.permission.ACCESS_MEDIA_LOCATION"
+        android:maxSdkVersion="32" />
     <uses-permission
         android:name="android.permission.READ_EXTERNAL_STORAGE"
         android:maxSdkVersion="32" />

@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 
 import '../core/constants/app_assets.dart';
 import '../core/theme/app_spacing.dart';
@@ -13,15 +16,38 @@ import '../core/theme/app_spacing.dart';
 /// fades in (about 180 ms), so the two never overlap. About 0.6 s in all,
 /// under Android's one-second guidance. With reduce motion on, it's a short
 /// fade only.
+///
+/// It has to be seen on a slow start too, so it waits for [firstFrame] (the
+/// app being on the screen, not just built), and a slow frame while the first
+/// screen loads moves it on by [maxStep] at most instead of skipping it.
 class LaunchReveal extends StatefulWidget {
-  const LaunchReveal({super.key, required this.enabled, required this.child});
+  const LaunchReveal({
+    super.key,
+    required this.enabled,
+    this.firstFrame,
+    required this.child,
+  });
 
   /// Only on a real cold start. Tests and deep links open without it.
   final bool enabled;
+
+  /// Completes when the app's first frame is on the screen. Null starts the
+  /// animation straight after the first build.
+  final Future<void>? firstFrame;
   final Widget child;
 
   static const duration = Duration(milliseconds: 600);
   static const reducedDuration = Duration(milliseconds: 180);
+
+  /// The still mark after the first frame, while Android takes its own
+  /// splash away.
+  static const hold = Duration(milliseconds: 100);
+
+  /// The most one frame can move the animation on.
+  static const maxStep = Duration(milliseconds: 34);
+
+  /// It never keeps the app covered for longer than this, whatever happens.
+  static const limit = Duration(seconds: 2);
 
   /// Same as flutter_native_splash's colours in pubspec.yaml.
   static const lightBackground = Color(0xFFFAFAFA);
@@ -36,10 +62,12 @@ class LaunchReveal extends StatefulWidget {
 
 class _LaunchRevealState extends State<LaunchReveal>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _controller = AnimationController(
-    vsync: this,
-    duration: LaunchReveal.duration,
-  );
+  /// From 0 (the still mark) to 1 (the app).
+  final _progress = ValueNotifier<double>(0);
+  late final Ticker _ticker = createTicker(_tick);
+  Duration _lastTick = Duration.zero;
+  Duration _played = Duration.zero;
+  Timer? _limitTimer;
   late bool _done = !widget.enabled;
   bool _reduced = false;
 
@@ -53,23 +81,50 @@ class _LaunchRevealState extends State<LaunchReveal>
   void initState() {
     super.initState();
     if (_done) return;
-    _controller.addStatusListener((status) {
-      if (status == AnimationStatus.completed && mounted) {
-        setState(() => _done = true);
+    _limitTimer = Timer(LaunchReveal.limit, _finish);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final firstFrame = widget.firstFrame;
+      if (firstFrame == null) {
+        _start();
+      } else {
+        unawaited(firstFrame.then((_) => _start()));
       }
     });
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      _controller.duration = _reduced
-          ? LaunchReveal.reducedDuration
-          : LaunchReveal.duration;
-      _controller.forward();
-    });
+  }
+
+  void _start() {
+    if (!mounted || _done) return;
+    unawaited(_ticker.start());
+  }
+
+  void _tick(Duration elapsed) {
+    final step = elapsed - _lastTick;
+    _lastTick = elapsed;
+    _played += step > LaunchReveal.maxStep ? LaunchReveal.maxStep : step;
+    final hold = widget.firstFrame == null ? Duration.zero : LaunchReveal.hold;
+    final length = _reduced
+        ? LaunchReveal.reducedDuration
+        : LaunchReveal.duration;
+    final t = (_played - hold).inMicroseconds / length.inMicroseconds;
+    if (t >= 1) {
+      _finish();
+    } else {
+      _progress.value = t < 0 ? 0 : t;
+    }
+  }
+
+  void _finish() {
+    if (!mounted || _done) return;
+    _limitTimer?.cancel();
+    _ticker.stop();
+    setState(() => _done = true);
   }
 
   @override
   void dispose() {
-    _controller.dispose();
+    _limitTimer?.cancel();
+    _ticker.dispose();
+    _progress.dispose();
     super.dispose();
   }
 
@@ -87,9 +142,9 @@ class _LaunchRevealState extends State<LaunchReveal>
         IgnorePointer(
           child: AnimatedBuilder(
             key: const ValueKey('launch-reveal'),
-            animation: _controller,
+            animation: _progress,
             builder: (context, _) {
-              final t = _controller.value;
+              final t = _progress.value;
               double scale;
               double markOpacity;
               double backgroundOpacity;

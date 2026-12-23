@@ -1,3 +1,5 @@
+import '../../../models/report_status.dart';
+
 /// How far back Analytics looks. A null [days] is everything.
 enum AnalyticsPeriod {
   month('30 days', 30),
@@ -39,6 +41,10 @@ class MinistryAnalyticsData {
     required this.trendNote,
     required this.categories,
     required this.categoryNote,
+    required this.resolutionPercent,
+    required this.categoryRates,
+    required this.statuses,
+    required this.insight,
   });
 
   final int totalReports;
@@ -51,9 +57,19 @@ class MinistryAnalyticsData {
   final String? dayNote;
   final ReportTrend trend;
   final String trendTitle;
-  final String trendNote;
+  final String? trendNote;
 
   /// Each category's share of the reports, largest first.
   final List<({String label, int percent})> categories;
   final String? categoryNote;
+  final int resolutionPercent;
+
+  /// How much of each category is resolved, highest first.
+  final List<({String label, int percent})> categoryRates;
+
+  /// Every stage in order, also the ones with no reports.
+  final List<({ReportStatus status, int count})> statuses;
+
+  /// One line that leads to Report Insights.
+  final String insight;
 }

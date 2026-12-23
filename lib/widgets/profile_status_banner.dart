@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../core/theme/app_theme.dart';
+import 'motion_feedback.dart';
 
 enum ProfileBannerTone { success, warning, error }
 
@@ -62,7 +63,10 @@ class ProfileStatusBanner extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(icon, size: AppIconSize.standard, color: ink),
+            if (tone == ProfileBannerTone.success)
+              const SuccessCheck()
+            else
+              Icon(icon, size: AppIconSize.standard, color: ink),
             const SizedBox(width: AppSpacing.sm),
             Expanded(
               child: Column(

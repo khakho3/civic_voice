@@ -1,10 +1,15 @@
 package com.example.civic_voice
 
 import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.embedding.android.FlutterFragment
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.plugin.common.MethodChannel
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.Bundle
+import android.os.ext.SdkExtensions
+import android.provider.MediaStore
 import android.view.WindowManager
 import java.security.MessageDigest
 
@@ -14,6 +19,22 @@ class MainActivity : FlutterFragmentActivity() {
     // with App Lock on, keep the Recents preview blank.
     private var appLockEnabled = false
     private var secure = false
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        // Android 12+ plays its own exit animation (about 350 ms) over the
+        // app, which hides the opening animation in launch_reveal.dart. Take
+        // the system splash away at once: the app starts on the same mark.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            splashScreen.setOnExitAnimationListener { splash ->
+                splash.remove()
+                // remove() resets the status bar style Flutter has set.
+                supportFragmentManager.fragments
+                    .filterIsInstance<FlutterFragment>()
+                    .forEach { it.updateSystemUiOverlays() }
+            }
+        }
+    }
 
     private fun applySecureFlag() {
         if (secure) {
@@ -35,6 +56,20 @@ class MainActivity : FlutterFragmentActivity() {
     override fun onResume() {
         super.onResume()
         applySecureFlag()
+    }
+
+    // Android's photo picker blanks the place saved in a photo unless the app
+    // asks for it, and image_picker has no option for that. The picker shows
+    // the choice to the person; if they say no, the photo still arrives.
+    @Suppress("DEPRECATION")
+    override fun startActivityForResult(intent: Intent, requestCode: Int, options: Bundle?) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            SdkExtensions.getExtensionVersion(Build.VERSION_CODES.TIRAMISU) >= 23 &&
+            intent.action == MediaStore.ACTION_PICK_IMAGES
+        ) {
+            intent.putExtra(EXTRA_REQUEST_LOCATION_METADATA_ACCESS, true)
+        }
+        super.startActivityForResult(intent, requestCode, options)
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -66,6 +101,8 @@ class MainActivity : FlutterFragmentActivity() {
             "civic_voice/config",
         ).setMethodCallHandler { call, result ->
             when (call.method) {
+                "opensPhotoPicker" ->
+                    result.success(Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
                 "googleMapsApiKey" -> result.success(BuildConfig.GOOGLE_MAPS_API_KEY)
                 "googleMapsRequestConfig" -> {
                     try {
@@ -92,5 +129,12 @@ class MainActivity : FlutterFragmentActivity() {
                 else -> result.notImplemented()
             }
         }
+    }
+
+    private companion object {
+        // MediaStore.EXTRA_REQUEST_LOCATION_METADATA_ACCESS, which only the
+        // Android 17 (37.1) SDK names.
+        const val EXTRA_REQUEST_LOCATION_METADATA_ACCESS =
+            "android.provider.extra.REQUEST_LOCATION_METADATA_ACCESS"
     }
 }

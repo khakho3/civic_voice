@@ -283,7 +283,7 @@ class _Header extends StatelessWidget {
                     MunicipalReportDirectory.instance.reports,
                     NotificationDirectory.instance.readIds,
                   ]),
-                  builder: (context, _) => UnreadDotBadge(
+                  builder: (context, _) => UnreadDotBadge.button(
                     show: NotificationDirectory.instance.hasUnread(
                       NotificationDirectory.instance.forMunicipal(),
                     ),

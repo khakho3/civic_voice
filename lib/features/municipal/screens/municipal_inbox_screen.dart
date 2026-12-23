@@ -291,8 +291,8 @@ class _MunicipalInboxScreenState extends State<MunicipalInboxScreen> {
   }
 }
 
-/// What the officer needs before opening the review (Figma 58:820). Reject and
-/// Verify stay on the review, because the four checks come first.
+/// What the officer needs before opening the review (Figma 58:820). Reject is
+/// on the checklist, because the four checks come first.
 class _InboxDetail extends StatelessWidget {
   const _InboxDetail({
     required this.report,

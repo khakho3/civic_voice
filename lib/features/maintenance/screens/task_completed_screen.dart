@@ -68,7 +68,7 @@ class TaskCompletedScreen extends StatelessWidget {
     }
     final failed = task.status == MaintenanceTaskStatus.failed;
     return ReportDone(
-      icon: failed ? AppIcons.close : AppIcons.sent,
+      icon: failed ? AppIcons.close : null,
       failed: failed,
       title: title,
       message: message,

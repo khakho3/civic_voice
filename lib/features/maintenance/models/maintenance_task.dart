@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../models/report_status.dart';
 import '../../../utils/civic_date.dart';
 import '../../../utils/report_deadline.dart';
 
@@ -33,6 +34,15 @@ enum MaintenanceTaskStatus {
 
   final String label;
   final Color color;
+
+  /// The same stage as every other role sees it.
+  ReportStatus get reportStatus => switch (this) {
+    assigned => ReportStatus.assigned,
+    inProgress => ReportStatus.inProgress,
+    pendingApproval => ReportStatus.pendingApproval,
+    completed => ReportStatus.resolved,
+    failed => ReportStatus.rejected,
+  };
 
   /// Text color for [color] rendered on its own low-alpha tint (badges) —
   /// mirrors [ReportStatus.badgeTextColor] exactly for the three states
