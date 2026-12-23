@@ -364,6 +364,8 @@ class ReportCrudService implements ReportsRepository {
       approvedAt: DateTime.tryParse(json['approvedAt'] as String? ?? ''),
       sendBackReason: json['sendBackReason'] as String?,
       sendBackCount: (json['sendBackCount'] as num?)?.toInt() ?? 0,
+      lastCompletionPhotoCount: (json['lastCompletionPhotoCount'] as num?)
+          ?.toInt(),
       progressPercent: (json['progressPercent'] as num?)?.toInt(),
       resolutionNotes: json['resolutionNotes'] as String?,
       resolutionPhotoUrls:

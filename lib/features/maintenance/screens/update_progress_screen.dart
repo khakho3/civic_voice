@@ -20,11 +20,12 @@ import '../widgets/returned_work_notice.dart';
 import '../models/maintenance_task.dart';
 import '../services/maintenance_task_directory.dart';
 import '../../../widgets/app_message.dart';
+import '../../../utils/report_steps.dart';
 
 /// MNT-004 — Update Task Progress.
 ///
 /// Marking a task Completed here *is* the completion submission — the
-/// required 3 evidence photos + work notes captured on this screen, via a
+/// required 3 to 5 evidence photos + work notes captured on this screen, via a
 /// real `image_picker` camera call, are what gets saved. There is no
 /// separate "Upload Evidence" step after this one anymore: that screen
 /// asked for photos a second time with Camera/Gallery buttons that only
@@ -84,7 +85,6 @@ class _UpdateProgressScreenState extends State<UpdateProgressScreen> {
       MaintenanceTaskDirectory.instance.taskById(widget.task.id) ?? widget.task;
 
   static const int _minNotesLength = 10;
-  static const int _requiredEvidencePhotos = 3;
 
   @override
   void dispose() {
@@ -97,7 +97,7 @@ class _UpdateProgressScreenState extends State<UpdateProgressScreen> {
     if (_submitting ||
         _pickingPhoto ||
         !_task.needsEvidence ||
-        _evidencePhotos.length >= _requiredEvidencePhotos) {
+        _evidencePhotos.length >= kMaxCompletionPhotos) {
       return;
     }
     final source = await showCivicBottomSheet<ImageSource>(
@@ -238,9 +238,9 @@ class _UpdateProgressScreenState extends State<UpdateProgressScreen> {
     }
 
     if (_selectedStatus == MaintenanceTaskStatus.completed &&
-        _evidencePhotos.length < _requiredEvidencePhotos) {
-      final message =
-          'Attach $_requiredEvidencePhotos photos to submit this for approval.';
+        _evidencePhotos.length < kMinCompletionPhotos) {
+      const message =
+          'Attach at least $kMinCompletionPhotos photos to submit this for approval.';
       setState(() {
         _validationError = null;
         _evidenceError = message;
@@ -447,7 +447,6 @@ class _UpdateProgressScreenState extends State<UpdateProgressScreen> {
                           });
                         },
                   evidencePhotos: _evidencePhotos,
-                  requiredEvidencePhotos: _requiredEvidencePhotos,
                   evidenceError: _evidenceError,
                   onAttachEvidence: readOnly || _submitting
                       ? null
@@ -495,7 +494,6 @@ class _UpdateProgressForm extends StatelessWidget {
     required this.minNotesLength,
     required this.validationError,
     required this.evidencePhotos,
-    required this.requiredEvidencePhotos,
     required this.evidenceError,
     required this.saved,
     required this.submitting,
@@ -522,7 +520,6 @@ class _UpdateProgressForm extends StatelessWidget {
   final int minNotesLength;
   final String? validationError;
   final List<XFile> evidencePhotos;
-  final int requiredEvidencePhotos;
   final String? evidenceError;
   final bool saved;
   final bool submitting;
@@ -540,6 +537,11 @@ class _UpdateProgressForm extends StatelessWidget {
     final semantic = Theme.of(context).extension<AppSemanticColors>()!;
     final bottomInset = MediaQuery.paddingOf(context).bottom;
     final evidencePhotoCount = evidencePhotos.length;
+    // The needed slots, then one more at a time up to the maximum.
+    final evidenceSlots = (evidencePhotoCount + 1).clamp(
+      kMinCompletionPhotos,
+      kMaxCompletionPhotos,
+    );
 
     final header = <Widget>[
       if (task.fieldIssueNotes != null) ...[
@@ -655,9 +657,24 @@ class _UpdateProgressForm extends StatelessWidget {
         const SizedBox(height: AppSpacing.xs),
         ...[
           Text(
-            '$evidencePhotoCount of $requiredEvidencePhotos photos attached',
+            'Add ${photoRange(kMinCompletionPhotos, kMaxCompletionPhotos)} '
+            'clear photos of the finished work.',
             style: textTheme.bodySmall?.copyWith(
               color: colorScheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          Semantics(
+            liveRegion: true,
+            child: Text(
+              photoCountNote(
+                evidencePhotoCount,
+                kMinCompletionPhotos,
+                kMaxCompletionPhotos,
+              ),
+              style: textTheme.bodySmall?.copyWith(
+                color: colorScheme.onSurfaceVariant,
+              ),
             ),
           ),
           const SizedBox(height: AppSpacing.sm),
@@ -665,7 +682,7 @@ class _UpdateProgressForm extends StatelessWidget {
             spacing: AppSpacing.sm,
             runSpacing: AppSpacing.sm,
             children: [
-              for (var index = 0; index < requiredEvidencePhotos; index++)
+              for (var index = 0; index < evidenceSlots; index++)
                 _EvidencePhotoSlot(
                   key: index == evidencePhotoCount ? evidenceAttention : null,
                   index: index,
@@ -675,7 +692,7 @@ class _UpdateProgressForm extends StatelessWidget {
                   disabled:
                       disabled ||
                       index > evidencePhotoCount ||
-                      evidencePhotoCount >= requiredEvidencePhotos,
+                      evidencePhotoCount >= kMaxCompletionPhotos,
                   onRemove:
                       !disabled && !submitting && index < evidencePhotos.length
                       ? () => onRemoveEvidence(index)

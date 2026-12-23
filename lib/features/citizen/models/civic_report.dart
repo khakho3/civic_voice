@@ -32,6 +32,7 @@ class CivicReport {
     this.approvedAt,
     this.sendBackReason,
     this.sendBackCount = 0,
+    this.lastCompletionPhotoCount,
     this.progressPercent,
     this.resolutionNotes,
     this.resolutionPhotoUrls = const <String>[],
@@ -73,6 +74,10 @@ class CivicReport {
   final DateTime? approvedAt;
   final String? sendBackReason;
   final int sendBackCount;
+
+  /// How many of the last [resolutionPhotoUrls] came with the newest
+  /// completion. Null for one sent before the API recorded it.
+  final int? lastCompletionPhotoCount;
 
   /// How much of the work the team has recorded, 0 to 100.
   final int? progressPercent;
@@ -147,6 +152,8 @@ class CivicReport {
       approvedAt: DateTime.tryParse(map['approvedAt'] as String? ?? ''),
       sendBackReason: map['sendBackReason'] as String?,
       sendBackCount: (map['sendBackCount'] as num?)?.toInt() ?? 0,
+      lastCompletionPhotoCount: (map['lastCompletionPhotoCount'] as num?)
+          ?.toInt(),
       progressPercent: (map['progressPercent'] as num?)?.toInt(),
       resolutionNotes: map['resolutionNotes'] as String?,
       resolutionPhotoUrls:
@@ -187,6 +194,7 @@ class CivicReport {
       'approvedAt': approvedAt?.toIso8601String(),
       'sendBackReason': sendBackReason,
       'sendBackCount': sendBackCount,
+      'lastCompletionPhotoCount': lastCompletionPhotoCount,
       'progressPercent': progressPercent,
       'resolutionNotes': resolutionNotes,
       'resolutionPhotoUrls': resolutionPhotoUrls,
@@ -245,6 +253,7 @@ class CivicReport {
       approvedAt: approvedAt,
       sendBackReason: sendBackReason,
       sendBackCount: sendBackCount,
+      lastCompletionPhotoCount: lastCompletionPhotoCount,
       progressPercent: progressPercent,
       resolutionNotes: resolutionNotes,
       resolutionPhotoUrls: resolutionPhotoUrls,

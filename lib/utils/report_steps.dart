@@ -87,17 +87,35 @@ String civicMomentWord(DateTime at, {DateTime? now}) {
       : text;
 }
 
-/// The server adds every completion's photos to one list, three per
-/// submission. After a send-back only the newest ones show the work being
-/// checked now.
+/// Photos of finished work: a fixed rule, not a Super Admin setting. The API
+/// checks it too.
+const int kMinCompletionPhotos = 3;
+const int kMaxCompletionPhotos = 5;
+
+/// "2 to 5", or just "2" when both are the same.
+String photoRange(int min, int max) => min == max ? '$max' : '$min to $max';
+
+/// "2 of 5 added. 1 more needed."
+String photoCountNote(int count, int min, int max) {
+  final added = '$count of $max added.';
+  if (count < min) return '$added ${min - count} more needed.';
+  if (count > max) return '$added Remove ${count - max} to continue.';
+  return added;
+}
+
+/// The server adds every completion's photos to one list. After a send-back
+/// only the newest ones show the work being checked now. [lastCount] is how
+/// many came with it; completions sent before the API recorded that always
+/// had three.
 ({List<String> current, List<String> earlier}) splitCompletionPhotos(
   List<String> photos,
-  int sendBackCount,
-) {
-  const perSubmission = 3;
-  if (sendBackCount <= 0 || photos.length <= perSubmission) {
+  int sendBackCount, [
+  int? lastCount,
+]) {
+  final newest = lastCount != null && lastCount > 0 ? lastCount : 3;
+  if (sendBackCount <= 0 || photos.length <= newest) {
     return (current: photos, earlier: const []);
   }
-  final split = photos.length - perSubmission;
+  final split = photos.length - newest;
   return (current: photos.sublist(split), earlier: photos.sublist(0, split));
 }

@@ -102,6 +102,7 @@ class IncomingReportItem {
     this.approvedAt,
     this.sendBackReason,
     this.sendBackCount = 0,
+    this.lastCompletionPhotoCount,
     this.rejectionCategory,
     this.verificationRevision = 0,
     this.verificationChecklist,
@@ -164,6 +165,10 @@ class IncomingReportItem {
 
   /// How many times a completion was returned to the team for rework.
   final int sendBackCount;
+
+  /// How many of the last [resolutionPhotoUrls] came with the newest
+  /// completion. Null for one sent before the API recorded it.
+  final int? lastCompletionPhotoCount;
   final String? rejectionCategory;
 
   /// Server-saved verification checklist (`PUT /api/reports/:id/verification`).
@@ -258,6 +263,8 @@ class IncomingReportItem {
       sendBackCount: json['sendBackCount'] is int
           ? (json['sendBackCount'] as int).clamp(0, 1 << 20)
           : 0,
+      lastCompletionPhotoCount: (json['lastCompletionPhotoCount'] as num?)
+          ?.toInt(),
       rejectionCategory: json['rejectionCategory'] as String?,
       maintenanceFailureNotes: json['maintenanceFailureNotes'] as String?,
       maintenanceFailedAt: DateTime.tryParse(
@@ -362,6 +369,7 @@ class IncomingReportItem {
           ? null
           : sendBackReason ?? this.sendBackReason,
       sendBackCount: sendBackReason != null ? sendBackCount + 1 : sendBackCount,
+      lastCompletionPhotoCount: lastCompletionPhotoCount,
       rejectionCategory: rejectionCategory,
       maintenanceFailureNotes: maintenanceFailureNotes,
       maintenanceFailedAt: maintenanceFailedAt,
@@ -443,6 +451,7 @@ class IncomingReportItem {
       rejectionCategory: from?.rejectionCategory,
       sendBackReason: from?.sendBackReason,
       sendBackCount: from?.sendBackCount ?? 0,
+      lastCompletionPhotoCount: from?.lastCompletionPhotoCount,
       resolutionNotes: from?.resolutionNotes,
       resolutionPhotoUrls: from?.resolutionPhotoUrls ?? const [],
       photoUrl: from?.photoUrl,
