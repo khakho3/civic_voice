@@ -237,11 +237,6 @@ class _DashboardContent extends StatelessWidget {
                       ),
                     ],
                   ),
-                  if (unassigned)
-                    Text(
-                      'Assigned work will appear after you join a team.',
-                      style: textTheme.bodyMedium,
-                    ),
                   ...data.scheduledTasks.map(
                     (task) => Padding(
                       padding: const EdgeInsets.only(bottom: AppSpacing.sm),
@@ -277,50 +272,52 @@ class _DashboardContent extends StatelessWidget {
                       ),
                     ],
                   ),
-                  Text(
-                    'Today\'s maintenance pulse is ready.',
-                    style: textTheme.bodyMedium?.copyWith(
-                      color: colorScheme.onSurfaceVariant,
+                  if (!unassigned)
+                    Text(
+                      'Today\'s maintenance pulse is ready.',
+                      style: textTheme.bodyMedium?.copyWith(
+                        color: colorScheme.onSurfaceVariant,
+                      ),
                     ),
-                  ),
                   const SizedBox(height: AppSpacing.xl),
-                  if (unassigned) ...[
-                    MaintenanceAssignmentNotice(onRetry: onRetry),
-                    const SizedBox(height: AppSpacing.md),
-                  ],
-                  GridView(
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: wide ? 4 : 2,
-                      crossAxisSpacing: AppSpacing.sm,
-                      mainAxisSpacing: AppSpacing.sm,
-                      mainAxisExtent:
-                          132 *
-                          (MediaQuery.textScalerOf(
-                                    context,
-                                  ).scale(AppFontSize.bodySmall) /
-                                  AppFontSize.bodySmall)
-                              .clamp(1.0, double.infinity),
-                    ),
-                    children: statCards,
-                  ),
-                  const SizedBox(height: AppSpacing.xl),
-                  const MaintenanceTeamStatusCard(),
-                  if (wide)
-                    Row(
-                      key: const ValueKey('maintenance-home-split'),
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(flex: 2, child: scheduled),
-                        const SizedBox(width: AppSpacing.lg),
-                        Expanded(child: chart),
-                      ],
-                    )
+                  // No team means no work yet, so no rows of zeros either.
+                  if (unassigned)
+                    MaintenanceAssignmentNotice(onRetry: onRetry)
                   else ...[
-                    chart,
+                    GridView(
+                      shrinkWrap: true,
+                      physics: const NeverScrollableScrollPhysics(),
+                      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: wide ? 4 : 2,
+                        crossAxisSpacing: AppSpacing.sm,
+                        mainAxisSpacing: AppSpacing.sm,
+                        mainAxisExtent:
+                            132 *
+                            (MediaQuery.textScalerOf(
+                                      context,
+                                    ).scale(AppFontSize.bodySmall) /
+                                    AppFontSize.bodySmall)
+                                .clamp(1.0, double.infinity),
+                      ),
+                      children: statCards,
+                    ),
                     const SizedBox(height: AppSpacing.xl),
-                    scheduled,
+                    const MaintenanceTeamStatusCard(),
+                    if (wide)
+                      Row(
+                        key: const ValueKey('maintenance-home-split'),
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(flex: 2, child: scheduled),
+                          const SizedBox(width: AppSpacing.lg),
+                          Expanded(child: chart),
+                        ],
+                      )
+                    else ...[
+                      chart,
+                      const SizedBox(height: AppSpacing.xl),
+                      scheduled,
+                    ],
                   ],
                 ],
               );
