@@ -1,349 +1,275 @@
-import 'package:civic_voice/core/theme/app_map_style.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 
+import '../../../core/theme/app_map_style.dart';
 import '../../../core/theme/app_theme.dart';
-import '../widgets/civic_glass_card.dart';
-import '../widgets/location_picker_chrome.dart';
+import '../../../core/widgets/press_scale.dart';
+import '../../../widgets/role_sidebar.dart';
 import '../controllers/location_picker_controller.dart';
 import '../models/location.dart';
+import '../models/report_draft.dart';
 import '../services/location_service.dart';
-import 'package:civic_voice/core/widgets/press_scale.dart';
+import '../widgets/create_report_frame.dart';
+import '../widgets/location_picker_chrome.dart';
 
+/// Create Report step 2 (Figma 52:228): the pin stays in the middle and the
+/// map moves under it. Continue takes the pin.
 class LocationPickerScreen extends StatefulWidget {
-  const LocationPickerScreen({super.key, this.initialLocation});
+  const LocationPickerScreen({
+    super.key,
+    required this.picker,
+    required this.onContinue,
+    required this.onBack,
+  });
 
-  final Location? initialLocation;
+  /// Kept by the page, so going back and forth keeps the pin.
+  final LocationPickerController picker;
+  final ValueChanged<Location> onContinue;
+  final VoidCallback onBack;
 
   @override
   State<LocationPickerScreen> createState() => _LocationPickerScreenState();
 }
 
-class _LocationPickerScreenState extends State<LocationPickerScreen> {
-  late final LocationPickerController _controller;
-  late final TextEditingController _searchController;
+class _LocationPickerScreenState extends State<LocationPickerScreen>
+    with WidgetsBindingObserver {
+  final _search = TextEditingController();
+  LocationPickerController get _picker => widget.picker;
 
   @override
   void initState() {
     super.initState();
-    _controller = LocationPickerController(
-      initialLocation: widget.initialLocation,
-    )..addListener(_onControllerChanged);
-    _searchController = TextEditingController();
-    WidgetsBinding.instance.addPostFrameCallback(
-      (_) => _controller.initialize(),
-    );
+    WidgetsBinding.instance.addObserver(this);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _picker.initializing) _picker.initialize();
+    });
   }
 
   @override
   void dispose() {
-    _controller.removeListener(_onControllerChanged);
-    _controller.dispose();
-    _searchController.dispose();
+    WidgetsBinding.instance.removeObserver(this);
+    _search.dispose();
     super.dispose();
   }
 
-  void _onControllerChanged() {
-    if (mounted) setState(() {});
+  /// Back from the phone's settings: try the position again.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed &&
+        !_picker.initializing &&
+        !_picker.resolvingAddress &&
+        _picker.selectedLocation == null) {
+      _picker.useCurrentLocation();
+    }
   }
 
-  Future<void> _confirmLocation() async {
-    final location = await _controller.confirmSelection();
-    if (!mounted || location == null) return;
-    Navigator.of(context).pop(location);
+  Future<void> _continue() async {
+    final location = await _picker.confirmSelection();
+    if (mounted && location != null) widget.onContinue(location);
   }
 
   @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+  Widget build(BuildContext context) =>
+      ListenableBuilder(listenable: _picker, builder: (context, _) => _step());
 
-    return Scaffold(
-      body: Stack(
-        children: [
-          Listener(
-            onPointerMove: (_) {
-              FocusScope.of(context).unfocus();
-              _controller.beginMapGesture();
-            },
-            child: GoogleMap(
-              style: AppMapStyle.of(context),
-              initialCameraPosition: _controller.initialCameraPosition,
-              onMapCreated: _controller.attachMap,
-              onCameraMove: _controller.onCameraMove,
-              onCameraMoveStarted: _controller.onCameraMoveStarted,
-              onCameraIdle: _controller.onCameraIdle,
-              myLocationEnabled: true,
-              myLocationButtonEnabled: false,
-              zoomControlsEnabled: false,
-              compassEnabled: false,
-              mapToolbarEnabled: false,
-              buildingsEnabled: true,
-              trafficEnabled: false,
-            ),
+  Widget _step() {
+    final theme = Theme.of(context);
+    final wide = RoleSidebar.showsFor(context);
+    final screen = MediaQuery.sizeOf(context).height;
+    final busy = _picker.resolvingAddress || _picker.initializing;
+    final status = busy ? null : _picker.statusMessage;
+    final searchWarning = _picker.mapConfigurationWarning;
+    return CreateReportFrame(
+      step: ReportDraftStep.place,
+      heading: 'Where is it?',
+      line: 'Move the map or use your location.',
+      onBack: widget.onBack,
+      actionLabel: 'Continue',
+      onAction: _picker.canConfirm ? _continue : null,
+      children: [
+        LocationPickerSearchField(
+          controller: _search,
+          onChanged: _picker.search,
+          searching: _picker.searching,
+        ),
+        if (_picker.suggestions.isNotEmpty) _suggestions(theme),
+        // Above the map, so the way out is never under the button.
+        for (final message in [?status, ?searchWarning]) ...[
+          const SizedBox(height: AppSpacing.sm),
+          CreateReportNotice(
+            icon: AppIcons.warning,
+            message: message,
+            actionLabel: message == status
+                ? switch (_picker.accessStatus) {
+                    LocationAccessStatus.gpsDisabled => 'Turn on',
+                    LocationAccessStatus.permissionDenied => 'Allow',
+                    LocationAccessStatus.permissionDeniedForever => 'Settings',
+                    _ => null,
+                  }
+                : null,
+            onAction: _picker.openSettingsForCurrentState,
           ),
-          const _CenterPin(),
-          Positioned(
-            left: AppSpacing.md,
-            right: AppSpacing.md,
-            top: 0,
-            child: SafeArea(
-              bottom: false,
-              child: _SearchPanel(
-                controller: _searchController,
-                picker: _controller,
-              ),
-            ),
-          ),
-          Positioned(
-            right: AppSpacing.md,
-            bottom: 320,
-            child: _CurrentLocationButton(
-              onPressed: _controller.useCurrentLocation,
-            ),
-          ),
-          Positioned(
-            left: AppSpacing.md,
-            right: AppSpacing.md,
-            bottom: 0,
-            child: SafeArea(
-              top: false,
-              child: _SelectedLocationCard(
-                picker: _controller,
-                onConfirm: _confirmLocation,
-              ),
-            ),
-          ),
-          Positioned(
-            left: AppSpacing.sm,
-            top: MediaQuery.paddingOf(context).top + AppSpacing.sm,
-            child: _RoundIconButton(
-              icon: AppIcons.back,
-              tooltip: 'Back',
-              onPressed: () => Navigator.of(context).maybePop(),
-            ),
-          ),
-          if (_controller.statusMessage != null &&
-              !_controller.resolvingAddress &&
-              !_controller.initializing)
-            Positioned(
-              left: AppSpacing.md,
-              right: AppSpacing.md,
-              top: MediaQuery.paddingOf(context).top + 88,
-              child: _StatusBanner(
-                message: _controller.statusMessage!,
-                actionLabel: _actionLabelFor(_controller.accessStatus),
-                onAction: _controller.openSettingsForCurrentState,
-              ),
-            ),
-          if (_controller.mapConfigurationWarning != null)
-            Positioned(
-              left: AppSpacing.md,
-              right: AppSpacing.md,
-              bottom: 246,
-              child: _MapConfigBanner(
-                message: _controller.mapConfigurationWarning!,
-              ),
-            ),
         ],
-      ),
-      backgroundColor: theme.colorScheme.surface,
-    );
-  }
-
-  String? _actionLabelFor(LocationAccessStatus status) {
-    return switch (status) {
-      LocationAccessStatus.gpsDisabled => 'Turn On',
-      LocationAccessStatus.permissionDenied => 'Allow',
-      LocationAccessStatus.permissionDeniedForever => 'Settings',
-      _ => null,
-    };
-  }
-}
-
-class _SearchPanel extends StatelessWidget {
-  const _SearchPanel({required this.controller, required this.picker});
-
-  final TextEditingController controller;
-  final LocationPickerController picker;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-
-    return Padding(
-      padding: const EdgeInsets.only(left: 52),
-      child: Material(
-        color: theme.colorScheme.surface.withValues(alpha: 0.96),
-        elevation: AppElevation.level3,
-        shadowColor: theme.colorScheme.shadow.withValues(alpha: 0.16),
-        borderRadius: AppRadius.allXl,
-        clipBehavior: Clip.antiAlias,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            LocationPickerSearchField(
-              controller: controller,
-              onChanged: picker.search,
-              searching: picker.searching,
-            ),
-            if (picker.resolvingAddress || picker.initializing)
-              LocationPickerBusyStatus(
-                message: picker.statusMessage ?? 'Loading, please wait...',
-              ),
-            if (picker.suggestions.isNotEmpty)
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxHeight: 260),
-                child: ListView.separated(
-                  padding: EdgeInsets.zero,
-                  shrinkWrap: true,
-                  itemCount: picker.suggestions.length,
-                  separatorBuilder: (_, _) => Divider(
-                    height: 1,
-                    color: theme.colorScheme.outlineVariant,
-                  ),
-                  itemBuilder: (context, index) {
-                    final suggestion = picker.suggestions[index];
-                    return ListTile(
-                      leading: const Icon(AppIcons.location),
-                      title: Text(
-                        suggestion.mainText ?? suggestion.description,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      subtitle: suggestion.secondaryText == null
-                          ? null
-                          : Text(
-                              suggestion.secondaryText!,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                      onTap: () {
-                        controller.text = suggestion.description;
-                        FocusScope.of(context).unfocus();
-                        picker.selectSuggestion(suggestion);
-                      },
-                    );
+        const SizedBox(height: AppSpacing.sm),
+        Container(
+          height: (screen * (wide ? 0.4 : 0.38)).clamp(200.0, 420.0),
+          clipBehavior: Clip.antiAlias,
+          decoration: BoxDecoration(
+            color: theme.colorScheme.surfaceContainerLow,
+            borderRadius: AppRadius.allMd,
+          ),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              Listener(
+                onPointerMove: (_) {
+                  FocusScope.of(context).unfocus();
+                  _picker.beginMapGesture();
+                },
+                child: GoogleMap(
+                  style: AppMapStyle.of(context),
+                  initialCameraPosition: _picker.initialCameraPosition,
+                  onMapCreated: _picker.attachMap,
+                  onCameraMove: _picker.onCameraMove,
+                  onCameraMoveStarted: _picker.onCameraMoveStarted,
+                  onCameraIdle: _picker.onCameraIdle,
+                  // The page scrolls, so the map must win its own drags.
+                  gestureRecognizers: {
+                    Factory<OneSequenceGestureRecognizer>(
+                      EagerGestureRecognizer.new,
+                    ),
                   },
+                  myLocationEnabled: true,
+                  myLocationButtonEnabled: false,
+                  zoomControlsEnabled: false,
+                  compassEnabled: false,
+                  mapToolbarEnabled: false,
+                  buildingsEnabled: true,
+                  trafficEnabled: false,
                 ),
               ),
-          ],
+              const _CenterPin(),
+            ],
+          ),
         ),
-      ),
+        const SizedBox(height: AppSpacing.md),
+        _SelectedPlace(picker: _picker, busy: busy),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: PressScale(
+            child: TextButton.icon(
+              style: TextButton.styleFrom(
+                padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+              ),
+              onPressed: busy ? null : _picker.useCurrentLocation,
+              icon: const Icon(AppIcons.map, size: AppIconSize.md),
+              label: const Text('Use my location'),
+            ),
+          ),
+        ),
+      ],
     );
   }
+
+  Widget _suggestions(ThemeData theme) => Card(
+    margin: const EdgeInsets.only(top: AppSpacing.xs),
+    clipBehavior: Clip.antiAlias,
+    child: Column(
+      children: [
+        for (final suggestion in _picker.suggestions)
+          ListTile(
+            leading: const Icon(AppIcons.location),
+            title: Text(
+              suggestion.mainText ?? suggestion.description,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+            subtitle: suggestion.secondaryText == null
+                ? null
+                : Text(
+                    suggestion.secondaryText!,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+            onTap: () {
+              _search.text = suggestion.description;
+              FocusScope.of(context).unfocus();
+              _picker.selectSuggestion(suggestion);
+            },
+          ),
+      ],
+    ),
+  );
 }
 
-class _SelectedLocationCard extends StatelessWidget {
-  const _SelectedLocationCard({required this.picker, required this.onConfirm});
+class _SelectedPlace extends StatelessWidget {
+  const _SelectedPlace({required this.picker, required this.busy});
 
   final LocationPickerController picker;
-  final VoidCallback onConfirm;
+  final bool busy;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final location = picker.selectedLocation;
-
-    return CivicGlassCard(
-      borderRadius: AppRadius.allXl,
-      padding: const EdgeInsets.all(AppSpacing.md),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text('Selected Address', style: theme.textTheme.labelLarge),
-          const SizedBox(height: 4),
-          Text(
-            location?.formattedAddress ?? 'Move the map to select a location',
-            style: theme.textTheme.titleMedium,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
+    final accuracy = picker.accuracyMeters;
+    final area = [
+      location?.locality ?? '',
+      location?.administrativeArea ?? '',
+    ].firstWhere((name) => name.trim().isNotEmpty, orElse: () => '');
+    final detail = [
+      if (area.isNotEmpty) area,
+      if (accuracy != null) 'within ${accuracy.ceil()} m',
+    ].join(' · ');
+    return Container(
+      constraints: const BoxConstraints(minHeight: 64),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.md,
+        vertical: AppSpacing.sm + AppSpacing.xs,
+      ),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surface,
+        borderRadius: AppRadius.allMd,
+      ),
+      child: busy
+          ? Align(
+              alignment: Alignment.centerLeft,
+              child: LocationPickerBusyStatus(
+                message: picker.statusMessage ?? 'Finding address...',
+              ),
+            )
+          : Row(
               children: [
-                _InfoChip(
-                  icon: AppIcons.pinned,
-                  label: _fallback(location?.landmark, 'Landmark pending'),
+                Icon(
+                  AppIcons.location,
+                  size: AppIconSize.md,
+                  color: theme.colorScheme.onSurfaceVariant,
                 ),
-                const SizedBox(width: AppSpacing.sm),
-                _InfoChip(
-                  icon: AppIcons.navigate,
-                  label: _fallback(location?.locality, 'Town/City pending'),
-                ),
-                const SizedBox(width: AppSpacing.sm),
-                _InfoChip(
-                  icon: AppIcons.location,
-                  label: _fallback(
-                    location?.administrativeArea,
-                    'Region pending',
+                const SizedBox(width: AppSpacing.md),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        location?.formattedAddress ?? 'No place picked yet',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.titleSmall,
+                      ),
+                      if (location != null && detail.isNotEmpty)
+                        Text(
+                          detail,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                    ],
                   ),
                 ),
               ],
             ),
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          SizedBox(
-            width: double.infinity,
-            child: PressScale(child: FilledButton.icon(
-              onPressed: picker.canConfirm ? onConfirm : null,
-              icon: const Icon(AppIcons.chevronRight),
-              label: const Text('Confirm Location'),
-            )),
-          ),
-        ],
-      ),
-    );
-  }
-
-  String _fallback(String? value, String fallback) {
-    final clean = value?.trim();
-    return clean == null || clean.isEmpty ? fallback : clean;
-  }
-}
-
-class _InfoChip extends StatelessWidget {
-  const _InfoChip({required this.icon, required this.label});
-
-  final IconData icon;
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-
-    return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.sm,
-        vertical: AppSpacing.xs,
-      ),
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surfaceContainerLow,
-        borderRadius: AppRadius.allLg,
-        border: Border.all(color: theme.colorScheme.outlineVariant),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(
-            icon,
-            size: AppIconSize.sm,
-            color: AppSemanticColors.of(context).actionText,
-          ),
-          const SizedBox(width: AppSpacing.xs),
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 210),
-            child: Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.labelSmall,
-            ),
-          ),
-        ],
-      ),
     );
   }
 }
@@ -352,148 +278,17 @@ class _CenterPin extends StatelessWidget {
   const _CenterPin();
 
   @override
-  Widget build(BuildContext context) {
-    return IgnorePointer(
-      child: Center(
-        child: Transform.translate(
-          offset: const Offset(0, -24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Material(
-                color: AppSemanticColors.of(context).actionFill,
-                elevation: AppElevation.level3,
-                shadowColor: AppColors.primary.withValues(alpha: 0.32),
-                shape: const CircleBorder(),
-                child: SizedBox.square(
-                  dimension: 52,
-                  child: Icon(
-                    AppIcons.pinned,
-                    color: AppSemanticColors.of(context).onAction,
-                    size: AppIconSize.lg,
-                  ),
-                ),
-              ),
-              Container(
-                width: 4,
-                height: 28,
-                decoration: BoxDecoration(
-                  color: AppSemanticColors.of(context).actionFill,
-                  borderRadius: AppRadius.allXs,
-                ),
-              ),
-            ],
-          ),
+  Widget build(BuildContext context) => IgnorePointer(
+    child: Center(
+      // The pin's tip marks the spot, not its middle.
+      child: FractionalTranslation(
+        translation: const Offset(0, -0.5),
+        child: Icon(
+          AppIcons.location,
+          size: AppIconSize.xl,
+          color: AppSemanticColors.of(context).actionText,
         ),
       ),
-    );
-  }
-}
-
-class _CurrentLocationButton extends StatelessWidget {
-  const _CurrentLocationButton({required this.onPressed});
-
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    return _RoundIconButton(
-      icon: AppIcons.myLocation,
-      tooltip: 'Use Current Location',
-      onPressed: onPressed,
-      emphasize: true,
-    );
-  }
-}
-
-class _RoundIconButton extends StatelessWidget {
-  const _RoundIconButton({
-    required this.icon,
-    required this.tooltip,
-    required this.onPressed,
-    this.emphasize = false,
-  });
-
-  final IconData icon;
-  final String tooltip;
-  final VoidCallback onPressed;
-  final bool emphasize;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final semantic = AppSemanticColors.of(context);
-
-    return Tooltip(
-      message: tooltip,
-      child: Material(
-        color: emphasize
-            ? semantic.actionFill
-            : theme.colorScheme.surface.withValues(alpha: 0.96),
-        elevation: AppElevation.level3,
-        shadowColor: theme.colorScheme.shadow.withValues(alpha: 0.16),
-        shape: CircleBorder(
-          side: emphasize
-              ? BorderSide(color: semantic.onAction, width: 2)
-              : BorderSide.none,
-        ),
-        child: IconButton(
-          onPressed: onPressed,
-          color: emphasize ? semantic.onAction : null,
-          icon: Icon(icon),
-        ),
-      ),
-    );
-  }
-}
-
-class _StatusBanner extends StatelessWidget {
-  const _StatusBanner({
-    required this.message,
-    required this.actionLabel,
-    required this.onAction,
-  });
-
-  final String message;
-  final String? actionLabel;
-  final VoidCallback onAction;
-
-  @override
-  Widget build(BuildContext context) {
-    return CivicGlassCard(
-      backgroundColor: AppColors.warning.withValues(alpha: 0.14),
-      child: Row(
-        children: [
-          const Icon(AppIcons.warning, color: AppColors.warning),
-          const SizedBox(width: AppSpacing.sm),
-          Expanded(child: Text(message)),
-          if (actionLabel != null)
-            PressScale(child: TextButton(onPressed: onAction, child: Text(actionLabel!))),
-        ],
-      ),
-    );
-  }
-}
-
-class _MapConfigBanner extends StatelessWidget {
-  const _MapConfigBanner({required this.message});
-
-  final String message;
-
-  @override
-  Widget build(BuildContext context) {
-    return CivicGlassCard(
-      backgroundColor: AppColors.error.withValues(alpha: 0.12),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Icon(AppIcons.error, color: AppColors.error),
-          const SizedBox(width: AppSpacing.sm),
-          Expanded(
-            child: Text(message, style: Theme.of(context).textTheme.bodySmall),
-          ),
-        ],
-      ),
-    );
-  }
+    ),
+  );
 }

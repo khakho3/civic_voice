@@ -5,6 +5,7 @@ import 'package:civic_voice/features/admin/models/admin_system_activity_data.dar
 import 'package:civic_voice/features/admin/models/admin_user_management_data.dart';
 import 'package:civic_voice/features/admin/screens/admin_maintenance_teams_screen.dart';
 import 'package:civic_voice/features/admin/screens/admin_system_activity_screen.dart';
+import 'package:civic_voice/features/admin/services/admin_activity_repository.dart';
 import 'package:civic_voice/features/admin/screens/admin_user_management_screen.dart';
 import 'package:civic_voice/features/admin/services/admin_maintenance_team_directory.dart';
 import 'package:civic_voice/features/admin/services/admin_system_activity_directory.dart';
@@ -19,7 +20,6 @@ import 'package:civic_voice/features/ministry/models/ministry_reports_data.dart'
 import 'package:civic_voice/features/ministry/screens/ministry_reports_screen.dart';
 import 'package:civic_voice/features/municipal/models/incoming_report.dart';
 import 'package:civic_voice/features/municipal/screens/municipal_active_reports_screen.dart';
-import 'package:civic_voice/features/municipal/screens/municipal_assign_team_screen.dart';
 import 'package:civic_voice/features/municipal/screens/municipal_inbox_screen.dart';
 import 'package:civic_voice/features/municipal/screens/municipal_resolved_reports_screen.dart';
 import 'package:civic_voice/features/municipal/services/municipal_report_directory.dart';
@@ -34,6 +34,7 @@ import 'package:civic_voice/features/citizen/screens/report_tracking_screen.dart
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'admin_activity_contract_test.dart' show auditFixture, auditPageFixture;
 
 void main() {
   setUp(() async {
@@ -179,21 +180,24 @@ void main() {
     'Municipal inbox': () => const MunicipalInboxScreen(),
     'Municipal active': () => const MunicipalActiveReportsScreen(),
     'Municipal closed': () => const MunicipalResolvedReportsScreen(),
-    'Municipal assign team': () => const MunicipalAssignTeamScreen(),
     'Admin users': () => const AdminUserManagementScreen(),
     'Admin teams': () => const AdminMaintenanceTeamsScreen(),
-    'Admin activity': () => const AdminSystemActivityScreen(),
+    'Admin activity': () => AdminSystemActivityScreen(
+      repository: AdminActivityRepository(
+        owner: () => 'admin',
+        credential: () async => 'fixture',
+        list: (_, _) async => {
+          ...auditPageFixture(),
+          'activity': [for (var i = 0; i < 30; i++) auditFixture(id: 'e$i')],
+        },
+      ),
+    ),
     'Ministry reports': () => MinistryReportsScreen(
       data: MinistryReportsData(
-        stats: const MinistryReportsStats(
-          aggregatedReports: 30,
-          underReview: 30,
-          resolved: 0,
-        ),
         reports: [
           for (var i = 0; i < 30; i++)
-            const ReportSummaryItem(
-              title: 'Record',
+            ReportSummaryItem(
+              title: 'Record $i',
               municipality: 'Test municipality',
               region: Region.ashanti,
               category: 'Sanitation',
@@ -221,7 +225,9 @@ void main() {
             ),
           );
           await tester.pumpAndSettle();
-          if (entry.key != 'Admin teams') {
+          // Wide Admin activity uses underline tabs instead of chips.
+          if (entry.key != 'Admin teams' &&
+              !(entry.key == 'Admin activity' && width > 1000)) {
             expect(find.byType(CivicFilterChip), findsWidgets);
           }
           expect(find.byType(SearchTriggerField), findsOneWidget);
@@ -250,7 +256,9 @@ void main() {
               .last;
           final list = find.byWidget(vertical.widget);
           final gesture = await tester.startGesture(tester.getCenter(list));
-          for (var frame = 0; frame < 16; frame++) {
+          // Far enough to fold the tallest header (My Reports, with its
+          // totals and wrapped chips) and still scroll the list.
+          for (var frame = 0; frame < 24; frame++) {
             await gesture.moveBy(const Offset(0, -24));
             await tester.pump(const Duration(milliseconds: 16));
           }
@@ -296,4 +304,5 @@ bool _isSplitPane(Key? key) =>
     (key.value.startsWith('municipal-inbox-pane-') ||
         key.value.startsWith('municipal-active-pane-') ||
         key.value.startsWith('maintenance-tasks-pane-') ||
-        key.value == 'ministry-reports-pane-scroll');
+        key.value.startsWith('municipal-closed-pane-') ||
+        key.value.startsWith('ministry-report-pane-'));

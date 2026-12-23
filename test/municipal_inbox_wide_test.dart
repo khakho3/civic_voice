@@ -41,7 +41,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(ValueKey('municipal-inbox-pane-$second')), findsOne);
     expect(opened, isEmpty);
-    await tester.tap(find.widgetWithText(FilledButton, 'Review report'));
+    await tester.tap(find.widgetWithText(FilledButton, 'Review in full'));
     expect(opened.single.referenceId, second);
     expect(tester.takeException(), isNull);
   });

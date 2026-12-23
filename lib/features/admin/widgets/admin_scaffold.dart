@@ -1,5 +1,7 @@
 import '../../../services/notification_inbox_directory.dart';
+import '../../../widgets/count_badge.dart';
 import '../../../widgets/unread_dot_badge.dart';
+import '../../../widgets/wide_top_bar.dart';
 import '../../../widgets/nav_selected_pill.dart';
 import '../../../widgets/role_sidebar.dart';
 import 'package:flutter/material.dart';
@@ -10,6 +12,7 @@ import '../../../services/app_haptics.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../../../widgets/glass_bar.dart';
+import '../services/admin_overview_directory.dart';
 import '../services/admin_session.dart';
 import '../services/admin_resource.dart' show verifiedSuperAdmin;
 
@@ -28,7 +31,7 @@ import '../services/admin_resource.dart' show verifiedSuperAdmin;
 /// (not tabs), same as before.
 enum AdminTab {
   dashboard(label: 'Home', icon: AppIcons.home, headerTitle: 'CivicVoice'),
-  users(label: 'Users', icon: AppIcons.team, headerTitle: 'User Management'),
+  users(label: 'Users', icon: AppIcons.team, headerTitle: 'Users'),
   activity(
     label: 'Activity',
     icon: AppIcons.activityPulse,
@@ -62,7 +65,13 @@ enum AdminTab {
 
 /// Drawer-only destinations. [AdminDrawerDestination.maintenanceTeams]
 /// deliberately covers the list, form, and detail route family.
-enum AdminDrawerDestination { roleManagement, maintenanceTeams, adminProfile }
+enum AdminDrawerDestination {
+  alerts,
+  reportRouting,
+  roleManagement,
+  maintenanceTeams,
+  adminProfile,
+}
 
 /// Shared shell (header + drawer + bottom navigation) for System
 /// Administrator screens — the same "Header ↓ Primary Content ↓
@@ -109,6 +118,8 @@ class AdminScaffold extends StatelessWidget {
     this.onOpenProfile,
     this.onBack,
     this.headerTitle,
+    this.headerParent,
+    this.headerAction,
     this.hideBottomNav = false,
     this.activeDrawerDestination,
   });
@@ -169,6 +180,53 @@ class AdminScaffold extends StatelessWidget {
   /// Management", in the header. Null for every screen that's a tab's own
   /// root, which is every screen so far except User Details.
   final String? headerTitle;
+
+  /// The page this one belongs to, shown small above the title beside the
+  /// sidebar. Left null, a detail page names its tab.
+  final String? headerParent;
+
+  /// A detail page's own menu. It takes the bell's place on phones; beside
+  /// the sidebar the page shows it next to the record's name.
+  final Widget? headerAction;
+
+  static final _unread = LiveCount(
+    NotificationInboxDirectory.instance,
+    () => NotificationInboxDirectory.instance.unreadCount,
+  );
+
+  static final _openAlertCount = LiveCount(
+    AdminOverviewDirectory.instance,
+    () => AdminOverviewDirectory.instance.data?.openAlerts ?? 0,
+  );
+
+  /// The bar beside the sidebar. The sidebar already leads back from the
+  /// drawer's own pages, so only a page under one of them shows Back.
+  Widget _wideHeader(BuildContext context) {
+    final tab = selectedTab;
+    final underTab =
+        activeDrawerDestination == null &&
+        headerTitle != null &&
+        headerTitle != tab?.headerTitle;
+    final navigator = Navigator.of(context);
+    final back = activeDrawerDestination == AdminDrawerDestination.adminProfile
+        ? null
+        : onBack ??
+              (underTab && navigator.canPop() ? navigator.maybePop : null);
+    return WideTopBar(
+      title:
+          headerTitle ??
+          (tab == AdminTab.dashboard ? tab!.label : tab?.headerTitle ?? ''),
+      parent: back == null ? null : headerParent ?? tab?.headerTitle,
+      onBack: back,
+      unread: _unread,
+      onNotifications: onNotificationsTap,
+      account: AccountName(
+        AdminSession.instance.accountName,
+        () => AdminSession.instance.accountName.value,
+      ),
+      onProfile: onOpenProfile,
+    );
+  }
 
   /// The top/bottom inset every [body] must reserve in its own scrollable
   /// content so nothing sits permanently hidden behind the glass header/nav
@@ -261,16 +319,21 @@ class AdminScaffold extends StatelessWidget {
         behavior: HitTestBehavior.translucent,
         child: RoleShellLayout(
           body: body,
-          header: _Header(
-            tab: selectedTab,
-            onNotificationsTap: onNotificationsTap,
-            onOpenProfile: onOpenProfile,
-            onBack: back,
-            showMenu: !drawerPage,
-            titleOverride: headerTitle,
-            showAccountMenu:
-                activeDrawerDestination != AdminDrawerDestination.adminProfile,
-          ),
+          header: RoleSidebar.showsFor(context)
+              ? _wideHeader(context)
+              : _Header(
+                  tab: selectedTab,
+                  onNotificationsTap: onNotificationsTap,
+                  onOpenProfile: onOpenProfile,
+                  onBack: back,
+                  // A page under a tab goes back instead, as on web.
+                  showMenu: !drawerPage && back == null,
+                  action: headerAction,
+                  titleOverride: headerTitle,
+                  showAccountMenu:
+                      activeDrawerDestination !=
+                      AdminDrawerDestination.adminProfile,
+                ),
           bottomNav: !keyboardVisible && !hideBottomNav && !drawerPage
               ? _BottomNav(selected: selectedTab, onSelected: onTabSelected)
               : null,
@@ -309,55 +372,164 @@ class AdminScaffold extends StatelessWidget {
       IconData icon,
       String label,
       String group,
-      VoidCallback onTap, {
-      AdminDrawerDestination? destination,
+      VoidCallback? onTap, {
+      required AdminDrawerDestination destination,
+      LiveCount? count,
     }) => RoleSidebarItem(
       icon: icon,
       label: label,
       group: group,
-      selected: destination != null && destination == activeDrawerDestination,
-      onTap: () {
-        AppHaptics.activate();
-        onTap();
-      },
+      selected: destination == activeDrawerDestination,
+      count: count,
+      onTap: onTap == null
+          ? null
+          : () {
+              AppHaptics.activate();
+              onTap();
+            },
     );
     return [
       tab(AdminTab.dashboard, 'Overview'),
       tab(AdminTab.activity, 'Overview'),
-      if (isSuperAdmin && openAlerts != null)
-        drawer(AppIcons.warning, 'Alerts', 'Overview', openAlerts),
+      if (openAlerts != null)
+        drawer(
+          AppIcons.warning,
+          'Alerts',
+          'Overview',
+          openAlerts,
+          destination: AdminDrawerDestination.alerts,
+          count: _openAlertCount,
+        ),
       if (isSuperAdmin && openRouting != null)
-        drawer(AppIcons.location, 'Report Routing', 'Overview', openRouting),
+        drawer(
+          AppIcons.location,
+          'Report Routing',
+          'Overview',
+          openRouting,
+          destination: AdminDrawerDestination.reportRouting,
+        ),
       tab(AdminTab.users, 'People'),
-      if (isSuperAdmin && onOpenRoleManagement != null)
+      if (isSuperAdmin)
         drawer(
           AppIcons.roleManagement,
           'Role Management',
           'People',
-          onOpenRoleManagement!,
+          onOpenRoleManagement,
           destination: AdminDrawerDestination.roleManagement,
         ),
       if (!isSuperAdmin)
         tab(AdminTab.maintenance, 'People', label: 'Maintenance Teams')
-      else if (AdminSession.instance.canManageTeams &&
-          onOpenMaintenanceTeams != null)
+      else if (AdminSession.instance.canManageTeams)
         drawer(
           AppIcons.maintenanceTeam,
           'Maintenance Teams',
           'People',
-          onOpenMaintenanceTeams!,
+          onOpenMaintenanceTeams,
           destination: AdminDrawerDestination.maintenanceTeams,
         ),
       if (isSuperAdmin) tab(AdminTab.settings, 'Account'),
-      if (isSuperAdmin && onOpenProfile != null)
+      if (isSuperAdmin)
         drawer(
-          AppIcons.profile,
+          AppIcons.systemAdministrator,
           'Admin Profile',
           'Account',
-          onOpenProfile!,
+          onOpenProfile,
           destination: AdminDrawerDestination.adminProfile,
         ),
     ];
+  }
+}
+
+/// An Admin page outside the bottom-bar tabs that keeps its own app bar on
+/// phones: Alerts, Report Routing and their detail pages. Beside the sidebar
+/// it sits in the same shell as the rest of Admin.
+class AdminPage extends StatefulWidget {
+  const AdminPage({
+    super.key,
+    required this.appBar,
+    required this.title,
+    required this.body,
+    this.tab,
+    this.destination,
+    this.parent,
+    this.onBack,
+  });
+
+  /// Phones only.
+  final PreferredSizeWidget appBar;
+
+  /// Wide screens only.
+  final String title;
+  final String? parent;
+  final VoidCallback? onBack;
+  final AdminTab? tab;
+  final AdminDrawerDestination? destination;
+  final Widget body;
+
+  @override
+  State<AdminPage> createState() => _AdminPageState();
+}
+
+class _AdminPageState extends State<AdminPage> {
+  /// Keeps what was typed when the window crosses the phone width.
+  final _bodyKey = GlobalKey();
+
+  @override
+  void initState() {
+    super.initState();
+    final overview = AdminOverviewDirectory.instance;
+    if (Firebase.apps.isNotEmpty &&
+        overview.data == null &&
+        !overview.loading) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => overview.load());
+    }
+  }
+
+  void _open(String route) {
+    final navigator = Navigator.of(context);
+    if (ModalRoute.of(context)?.settings.name == route) return;
+    navigator.pushReplacementNamed(route);
+  }
+
+  void _push(String route) {
+    if (ModalRoute.of(context)?.settings.name == route) return;
+    Navigator.of(context).pushNamed(route);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final body = KeyedSubtree(key: _bodyKey, child: widget.body);
+    if (!RoleSidebar.showsFor(context)) {
+      return Scaffold(appBar: widget.appBar, body: body);
+    }
+    return AdminScaffold(
+      selectedTab: widget.tab,
+      activeDrawerDestination: widget.destination,
+      headerTitle: widget.title,
+      headerParent: widget.parent,
+      onBack: widget.onBack,
+      hideBottomNav: true,
+      onNotificationsTap: () => _push('/admin/notifications'),
+      onTabSelected: (tab) => _open(switch (tab) {
+        AdminTab.dashboard => '/admin/dashboard',
+        AdminTab.users => '/admin/user-management',
+        AdminTab.activity => '/admin/system-activity',
+        AdminTab.maintenance => '/admin/maintenance-teams',
+        AdminTab.settings => '/admin/system-settings',
+      }),
+      onOpenAlerts: () => _push('/admin/alerts'),
+      onOpenRouting: () => _push('/admin/report-routing'),
+      onOpenRoleManagement: () => _push('/admin/role-management'),
+      onOpenMaintenanceTeams: () => _push('/admin/maintenance-teams'),
+      onOpenProfile: () => _push('/admin/profile'),
+      body: Padding(
+        padding: EdgeInsets.only(
+          top: MediaQuery.paddingOf(context).top + AppDimensions.headerHeight,
+          bottom: MediaQuery.viewInsetsOf(context).bottom,
+        ),
+        child: body,
+      ),
+    );
   }
 }
 
@@ -370,9 +542,11 @@ class _Header extends StatelessWidget {
     this.titleOverride,
     required this.showAccountMenu,
     this.showMenu = true,
+    this.action,
   });
 
   final bool showMenu;
+  final Widget? action;
   final AdminTab? tab;
   final VoidCallback? onNotificationsTap;
   final VoidCallback? onOpenProfile;
@@ -433,21 +607,26 @@ class _Header extends StatelessWidget {
                                 overflow: TextOverflow.ellipsis,
                               ),
                       ),
-                      AnimatedBuilder(
-                        animation: NotificationInboxDirectory.instance,
-                        builder: (context, child) => UnreadDotBadge(
-                          show:
-                              NotificationInboxDirectory.instance.unreadCount >
-                              0,
-                          child: child!,
+                      if (action != null)
+                        action!
+                      else
+                        AnimatedBuilder(
+                          animation: NotificationInboxDirectory.instance,
+                          builder: (context, child) => UnreadDotBadge.button(
+                            show:
+                                NotificationInboxDirectory
+                                    .instance
+                                    .unreadCount >
+                                0,
+                            child: child!,
+                          ),
+                          child: _IconButton(
+                            icon: AppIcons.notifications,
+                            onPressed: onNotificationsTap,
+                            semanticLabel: 'Notifications',
+                            semantic: semantic,
+                          ),
                         ),
-                        child: _IconButton(
-                          icon: AppIcons.notifications,
-                          onPressed: onNotificationsTap,
-                          semanticLabel: 'Notifications',
-                          semantic: semantic,
-                        ),
-                      ),
                     ],
                   )
                 : Row(
@@ -488,7 +667,9 @@ class _Header extends StatelessWidget {
                                 overflow: TextOverflow.ellipsis,
                               ),
                       ),
-                      if (showAccountMenu && onBack == null)
+                      if (action != null)
+                        action!
+                      else if (showAccountMenu && onBack == null)
                         _ProfileButton(onTap: onOpenProfile),
                     ],
                   ),

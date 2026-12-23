@@ -1,6 +1,7 @@
 import 'package:civic_voice/core/widgets/press_scale.dart';
 import 'services/startup_connection.dart';
 import 'services/maintenance_status_service.dart';
+import 'widgets/role_sidebar.dart';
 import 'widgets/launch_reveal.dart';
 import 'widgets/startup_unreachable_view.dart';
 import 'widgets/offline_session_banner.dart';
@@ -65,14 +66,10 @@ import 'features/citizen/screens/citizen_dashboard_screen.dart';
 import 'features/citizen/screens/citizen_profile_screen.dart';
 import 'features/citizen/screens/citizen_reports_screen.dart';
 import 'features/citizen/screens/create_report_screen.dart';
-import 'features/citizen/screens/location_picker_screen.dart';
-import 'features/citizen/screens/photo_upload_screen.dart';
 import 'features/citizen/screens/report_submitted_screen.dart';
 import 'features/citizen/screens/report_tracking_screen.dart';
-import 'features/citizen/screens/review_report_screen.dart';
 import 'features/citizen/services/profile_crud_service.dart';
 import 'features/citizen/services/notification_permission_service.dart';
-import 'features/ministry/models/municipal_performance_data.dart';
 import 'features/ministry/screens/ministry_analytics_screen.dart';
 import 'features/ministry/screens/ministry_dashboard_screen.dart';
 import 'features/ministry/screens/ministry_municipal_performance_screen.dart';
@@ -83,6 +80,8 @@ import 'features/ministry/screens/ministry_report_insights_screen.dart';
 import 'features/ministry/screens/ministry_reports_screen.dart';
 import 'features/ministry/services/ministry_data_directory.dart';
 import 'features/ministry/services/ministry_session.dart';
+import 'features/ministry/widgets/ministry_scaffold.dart';
+import 'features/ministry/widgets/ministry_tab_page.dart';
 import 'features/maintenance/screens/assigned_tasks_screen.dart'
     as maintenance_tasks;
 import 'features/maintenance/screens/dashboard_screen.dart'
@@ -222,12 +221,11 @@ class _CitizenDraftRouteObserver extends NavigatorObserver {
         MockAuthService().getCurrentRole() != AppRole.citizen) {
       return;
     }
-    final step = switch (name) {
-      AppRoutes.citizenCreateReport => ReportDraftStep.details,
-      AppRoutes.citizenPhotoUpload => ReportDraftStep.photos,
-      AppRoutes.citizenReviewReport => ReportDraftStep.review,
-      _ => null,
-    };
+    // Create Report is one page and saves its own step.
+    if (name == AppRoutes.citizenCreateReport) return;
+    final step = name == AppRoutes.citizenReviewReport
+        ? ReportDraftStep.review
+        : null;
     // The initial dashboard is built before the saved step is opened. Later
     // navigation to the dashboard or another screen ends the active flow.
     if (step == null && previousTopRoute == null) return;
@@ -571,6 +569,7 @@ void _primeRoleIdentity(AppRole role, SyncedUser syncedUser) {
   } else if (role == AppRole.systemAdministrator) {
     AdminUserDirectory.instance.currentApiUserId = syncedUser.id;
     final adminSession = AdminSession.instance;
+    adminSession.accountName.value = syncedUser.fullName;
     if (syncedUser.adminTier == 'admin') {
       adminSession.setDashboardIdentity(
         fullName: syncedUser.fullName,
@@ -622,8 +621,6 @@ abstract final class AppRoutes {
   static const citizenProfile = '/citizen/profile';
   static const citizenReports = '/citizen/reports';
   static const citizenCreateReport = '/citizen/create-report';
-  static const citizenLocationPicker = '/citizen/location-picker';
-  static const citizenPhotoUpload = '/citizen/photo-upload';
   static const citizenReportSubmitted = '/citizen/report-submitted';
   static const citizenReportTracking = '/citizen/report-tracking';
   static const citizenReviewReport = '/citizen/review-report';
@@ -1174,10 +1171,6 @@ class _CivicVoiceAppState extends State<CivicVoiceApp>
               ),
               AppRoutes.citizenReports: (_) => const CitizenReportsScreen(),
               AppRoutes.citizenCreateReport: (_) => const CreateReportScreen(),
-              AppRoutes.citizenLocationPicker: (_) =>
-                  const LocationPickerScreen(),
-              AppRoutes.citizenPhotoUpload: (_) => const PhotoUploadScreen(),
-              AppRoutes.citizenReviewReport: (_) => const ReviewReportScreen(),
               AppRoutes.citizenReportSubmitted: (_) =>
                   const ReportSubmittedScreen(),
               AppRoutes.citizenReportTracking: (context) =>
@@ -1226,9 +1219,7 @@ class _CivicVoiceAppState extends State<CivicVoiceApp>
               AppRoutes.ministryMunicipalityDetail: (context) =>
                   _ministryMunicipalityDetail(
                     context,
-                    _regionalLeaderFromSettings(
-                      ModalRoute.of(context)?.settings,
-                    ),
+                    ModalRoute.of(context)?.settings,
                   ),
               AppRoutes.ministryProfile: _ministryProfile,
               AppRoutes.ministryNotifications: _ministryNotifications,
@@ -1344,10 +1335,8 @@ class _CivicVoiceAppState extends State<CivicVoiceApp>
               if (uri?.path == AppRoutes.ministryMunicipalityDetail) {
                 return MaterialPageRoute<void>(
                   settings: settings,
-                  builder: (context) => _ministryMunicipalityDetail(
-                    context,
-                    _regionalLeaderFromSettings(settings),
-                  ),
+                  builder: (context) =>
+                      _ministryMunicipalityDetail(context, settings),
                 );
               }
               if (uri?.path == AppRoutes.citizenReportTracking) {
@@ -1480,6 +1469,25 @@ void _popOrReplaceWith(BuildContext context, String routeName) {
     return;
   }
   _replaceWith(context, routeName);
+}
+
+/// Leaves a finished flow for the list it began from, without stacking a
+/// second copy of that list on top.
+void _backTo(BuildContext context, String routeName) {
+  final navigator = Navigator.of(context);
+  var found = false;
+  navigator.popUntil((route) {
+    found = route.settings.name == routeName;
+    return found || route.isFirst;
+  });
+  if (found) return;
+  navigator.pushReplacement(
+    tabRoute(
+      navigator.context,
+      _tabRouteBuilders[routeName]!,
+      routeName: routeName,
+    ),
+  );
 }
 
 String? _routeForRole(AppRole? role) {
@@ -2340,29 +2348,14 @@ AdminUserItem? _adminUserFromSettings(RouteSettings? settings) {
 
 void _pushMinistryMunicipalityDetail(
   BuildContext context,
-  RegionalLeaderItem municipality,
-) {
-  final route = Uri(
+  Region region,
+  String name,
+) => Navigator.of(context).pushNamed(
+  Uri(
     path: AppRoutes.ministryMunicipalityDetail,
-    queryParameters: {'name': municipality.name},
-  ).toString();
-  Navigator.of(context).pushNamed(route, arguments: municipality);
-}
-
-RegionalLeaderItem? _regionalLeaderFromSettings(RouteSettings? settings) {
-  final argument = settings?.arguments;
-  if (argument is RegionalLeaderItem) return argument;
-
-  final leaders = MinistryDataDirectory.instance.performance.regionalLeaders;
-  final uri = Uri.tryParse(settings?.name ?? '');
-  final name = uri?.queryParameters['name'];
-  if (name != null) {
-    for (final leader in leaders) {
-      if (leader.name == name) return leader;
-    }
-  }
-  return leaders.isEmpty ? null : leaders.first;
-}
+    queryParameters: {'region': region.name, 'name': name},
+  ).toString(),
+);
 
 void _pushAdminMaintenanceTeamDetails(
   BuildContext context,
@@ -2547,9 +2540,8 @@ Widget _adminUserDetails(
     // A deep link to one user on a wide screen opens the Users split with
     // that user already in the pane; phones keep the full-page details.
     final details = user;
-    return LayoutBuilder(
-      builder: (context, constraints) =>
-          constraints.maxWidth >= adminUsersSplitWidth
+    return Builder(
+      builder: (context) => RoleSidebar.pageWidth(context) >= adminUsersSplitWidth
           ? _adminUserManagement(context, initialSelectedUser: details)
           : _adminUserDetailsScreen(context, details),
     );
@@ -2575,6 +2567,7 @@ Widget _adminUserDetailsScreen(
         _replaceWith(context, AppRoutes.adminDashboard),
     onNavigateToUsers:
         onClose ?? () => _replaceWith(context, AppRoutes.adminUserManagement),
+    onBack: () => _popOrReplaceWith(context, AppRoutes.adminUserManagement),
     onNavigateToRoles: () =>
         Navigator.of(context).pushNamed(AppRoutes.adminRoleManagement),
     onNavigateToSettings: () =>
@@ -2589,7 +2582,10 @@ Widget _adminUserDetailsScreen(
   );
 }
 
-Widget _adminMaintenanceTeams(BuildContext context) {
+Widget _adminMaintenanceTeams(
+  BuildContext context, {
+  MaintenanceTeam? initialSelectedTeam,
+}) {
   return AdminMaintenanceTeamsScreen(
     initialState: AdminSession.instance.canManageTeams
         ? AdminMaintenanceTeamsViewState.loaded
@@ -2609,6 +2605,9 @@ Widget _adminMaintenanceTeams(BuildContext context) {
     onCreateTeam: () => _pushAdminMaintenanceTeamForm(context),
     onOpenTeamDetails: (team) =>
         _pushAdminMaintenanceTeamDetails(context, team),
+    initialSelectedTeam: initialSelectedTeam,
+    detailsPaneBuilder: (team) =>
+        _adminMaintenanceTeamDetailsScreen(context, team, embedded: true),
     onNotificationsTap: () => _openAdminNotifications(context),
   );
 }
@@ -2644,8 +2643,22 @@ Widget _adminMaintenanceTeamDetails(
       returnRoute: AppRoutes.adminMaintenanceTeams,
     );
   }
+  // A link to one team on a wide screen opens the list with it beside.
+  return Builder(
+    builder: (context) => RoleSidebar.pageWidth(context) >= adminTeamsSplitWidth
+        ? _adminMaintenanceTeams(context, initialSelectedTeam: team)
+        : _adminMaintenanceTeamDetailsScreen(context, team),
+  );
+}
+
+Widget _adminMaintenanceTeamDetailsScreen(
+  BuildContext context,
+  MaintenanceTeam team, {
+  bool embedded = false,
+}) {
   return AdminMaintenanceTeamDetailsScreen(
     team: team,
+    embedded: embedded,
     onNavigateToDashboard: () =>
         _replaceWith(context, AppRoutes.adminDashboard),
     onNavigateToUsers: () =>
@@ -2668,13 +2681,9 @@ Widget _adminMaintenanceTeamDetails(
 
 Widget _adminRoleManagement(BuildContext context) {
   return AdminRoleManagementScreen(
-    // An assembly Admin has no tiers to review — Role Management is a
-    // Super Admin-only screen. The drawer already hides its entry point
-    // for them; this is the fallback if the route is still reached
-    // directly (e.g. a stale deep link).
-    initialState: AdminSession.instance.isSuperAdmin
-        ? AdminRoleManagementViewState.loaded
-        : AdminRoleManagementViewState.unauthorized,
+    // Super Admin only. The drawer hides the entry for an assembly Admin; this
+    // covers a stale link.
+    allowed: AdminSession.instance.isSuperAdmin,
     onNavigateToDashboard: () =>
         _replaceWith(context, AppRoutes.adminDashboard),
     onNavigateToUsers: () =>
@@ -2692,46 +2701,22 @@ Widget _adminRoleManagement(BuildContext context) {
 }
 
 Widget _adminSystemActivity(BuildContext context) {
-  return AnimatedBuilder(
-    animation: Listenable.merge([
-      AdminSystemActivityDirectory.instance.items,
-      AdminSystemActivityDirectory.instance.health,
-      AdminSystemActivityDirectory.instance.loading,
-      AdminSystemActivityDirectory.instance.error,
-    ]),
-    builder: (context, _) {
-      final directory = AdminSystemActivityDirectory.instance;
-      return AdminSystemActivityScreen(
-        repository: AdminActivityRepository(),
-        initialState: directory.hasLiveSnapshot
-            ? directory.items.value.isEmpty
-                  ? AdminSystemActivityViewState.empty
-                  : AdminSystemActivityViewState.loaded
-            : directory.error.value != null
-            ? AdminSystemActivityViewState.error
-            : AdminSystemActivityViewState.loading,
-        items: directory.items.value,
-        healthStats: directory.health.value,
-        onRefresh: AdminSystemActivityDirectory.instance.refresh,
-        // Both tiers reach a real loaded feed — an assembly Admin's own is
-        // scoped down to their jurisdiction and drops the health stats, both
-        // handled inside the screen itself via AdminSession. See
-        // AdminSystemActivityScreen's own doc comment.
-        onNavigateToDashboard: () =>
-            _replaceWith(context, AppRoutes.adminDashboard),
-        onNavigateToUsers: () =>
-            _replaceWith(context, AppRoutes.adminUserManagement),
-        onNavigateToRoles: () =>
-            Navigator.of(context).pushNamed(AppRoutes.adminRoleManagement),
-        onNavigateToSettings: () =>
-            _replaceWith(context, AppRoutes.adminSystemSettings),
-        onNavigateToMaintenanceTeams: () =>
-            Navigator.of(context).pushNamed(AppRoutes.adminMaintenanceTeams),
-        onOpenProfile: () =>
-            Navigator.of(context).pushNamed(AppRoutes.adminProfile),
-        onNotificationsTap: () => _openAdminNotifications(context),
-      );
-    },
+  // Both tiers get a real feed. The server scopes an assembly Admin to their
+  // own jurisdiction, and only Super Admin sees the health strip.
+  return AdminSystemActivityScreen(
+    onNavigateToDashboard: () =>
+        _replaceWith(context, AppRoutes.adminDashboard),
+    onNavigateToUsers: () =>
+        _replaceWith(context, AppRoutes.adminUserManagement),
+    onNavigateToRoles: () =>
+        Navigator.of(context).pushNamed(AppRoutes.adminRoleManagement),
+    onNavigateToSettings: () =>
+        _replaceWith(context, AppRoutes.adminSystemSettings),
+    onNavigateToMaintenanceTeams: () =>
+        Navigator.of(context).pushNamed(AppRoutes.adminMaintenanceTeams),
+    onOpenProfile: () =>
+        Navigator.of(context).pushNamed(AppRoutes.adminProfile),
+    onNotificationsTap: () => _openAdminNotifications(context),
   );
 }
 
@@ -2875,13 +2860,25 @@ Widget _ministryDashboard(BuildContext context) {
         onNotificationsTap: () =>
             Navigator.of(context).pushNamed(AppRoutes.ministryNotifications),
         onOpenMunicipality: (municipality) =>
-            _pushMinistryMunicipalityDetail(context, municipality),
+            _pushMinistryMunicipalityDetail(
+              context,
+              municipality.region,
+              municipality.name,
+            ),
       ),
     ),
   );
 }
 
-Widget _ministryAnalytics(BuildContext context) {
+/// Rebuilds with the national records, whatever part of them changed.
+Widget _withMinistryRecords(
+  Widget Function(
+    MinistryDataDirectory directory,
+    MinistryPageState state,
+    Future<void> Function()? refresh,
+  )
+  builder,
+) {
   final directory = MinistryDataDirectory.instance;
   return AnimatedBuilder(
     animation: Listenable.merge([
@@ -2889,87 +2886,87 @@ Widget _ministryAnalytics(BuildContext context) {
       directory.state,
       directory.revision,
     ]),
-    builder: (context, _) => MinistryAnalyticsScreen(
-      initialState: switch (directory.state.value) {
-        MinistryDataDirectoryState.loading =>
-          MinistryAnalyticsViewState.loading,
+    builder: (context, _) => builder(
+      directory,
+      switch (directory.state.value) {
+        MinistryDataDirectoryState.loading => MinistryPageState.loading,
         MinistryDataDirectoryState.loaded when directory.hasLiveSnapshot =>
-          MinistryAnalyticsViewState.loaded,
-        _ => MinistryAnalyticsViewState.error,
+          MinistryPageState.loaded,
+        _ => MinistryPageState.error,
       },
-      data: directory.hasLiveSnapshot ? directory.analytics : null,
-      dataForRange: directory.hasLiveSnapshot ? directory.analyticsFor : null,
-      onRefresh:
-          Firebase.apps.isEmpty || FirebaseAuth.instance.currentUser == null
+      Firebase.apps.isEmpty || FirebaseAuth.instance.currentUser == null
           ? null
           : directory.refresh,
-      onNavigateToDashboard: () =>
-          _replaceWith(context, AppRoutes.ministryDashboard),
-      onNavigateToMunicipalities: () =>
-          _replaceWith(context, AppRoutes.ministryMunicipalPerformance),
-      onNavigateToReports: () =>
-          _replaceWith(context, AppRoutes.ministryReports),
-      onProfileTap: () =>
-          Navigator.of(context).pushNamed(AppRoutes.ministryProfile),
-      onNotificationsTap: () =>
-          Navigator.of(context).pushNamed(AppRoutes.ministryNotifications),
-      onViewReportInsights: () =>
-          Navigator.of(context).pushNamed(AppRoutes.ministryReportInsights),
     ),
   );
 }
 
-Widget _ministryMunicipalPerformance(BuildContext context) {
-  final directory = MinistryDataDirectory.instance;
-  return AnimatedBuilder(
-    animation: Listenable.merge([
-      MunicipalReportDirectory.instance.reports,
-      directory.state,
-      directory.revision,
-    ]),
-    builder: (context, _) => MinistryMunicipalPerformanceScreen(
-      initialState: switch (directory.state.value) {
-        MinistryDataDirectoryState.loading =>
-          MinistryMunicipalPerformanceViewState.loading,
-        MinistryDataDirectoryState.loaded when directory.hasLiveSnapshot =>
-          MinistryMunicipalPerformanceViewState.loaded,
-        _ => MinistryMunicipalPerformanceViewState.error,
-      },
-      data: directory.hasLiveSnapshot ? directory.performance : null,
-      onRefresh:
-          Firebase.apps.isEmpty || FirebaseAuth.instance.currentUser == null
-          ? null
-          : directory.refresh,
-      onNavigateToDashboard: () =>
-          _replaceWith(context, AppRoutes.ministryDashboard),
-      onNavigateToAnalytics: () =>
-          _replaceWith(context, AppRoutes.ministryAnalytics),
-      onNavigateToReports: () =>
-          _replaceWith(context, AppRoutes.ministryReports),
-      onProfileTap: () =>
-          Navigator.of(context).pushNamed(AppRoutes.ministryProfile),
-      onNotificationsTap: () =>
-          Navigator.of(context).pushNamed(AppRoutes.ministryNotifications),
-      onOpenMunicipality: (municipality) =>
-          _pushMinistryMunicipalityDetail(context, municipality),
-    ),
-  );
-}
+void _openMinistryTab(BuildContext context, MinistryTab tab) => _replaceWith(
+  context,
+  switch (tab) {
+    MinistryTab.dashboard => AppRoutes.ministryDashboard,
+    MinistryTab.analytics => AppRoutes.ministryAnalytics,
+    MinistryTab.municipalities => AppRoutes.ministryMunicipalPerformance,
+    MinistryTab.reports => AppRoutes.ministryReports,
+  },
+);
+
+Widget _ministryAnalytics(BuildContext context) => _withMinistryRecords(
+  (directory, state, refresh) => MinistryAnalyticsScreen(
+    onOpenInsights: () =>
+        Navigator.of(context).pushNamed(AppRoutes.ministryReportInsights),
+    state: state,
+    reports: directory.hasLiveSnapshot ? directory.reports : const [],
+    onRefresh: refresh,
+    onTabSelected: (tab) => _openMinistryTab(context, tab),
+    onProfileTap: () =>
+        Navigator.of(context).pushNamed(AppRoutes.ministryProfile),
+    onNotificationsTap: () =>
+        Navigator.of(context).pushNamed(AppRoutes.ministryNotifications),
+  ),
+);
+
+Widget _ministryMunicipalPerformance(BuildContext context) =>
+    _withMinistryRecords(
+      (directory, state, refresh) => MinistryMunicipalPerformanceScreen(
+        state: state,
+        reports: directory.hasLiveSnapshot ? directory.reports : const [],
+        areas: directory.hasLiveSnapshot ? directory.assemblies() : const [],
+        onRefresh: refresh,
+        onTabSelected: (tab) => _openMinistryTab(context, tab),
+        onProfileTap: () =>
+            Navigator.of(context).pushNamed(AppRoutes.ministryProfile),
+        onNotificationsTap: () =>
+            Navigator.of(context).pushNamed(AppRoutes.ministryNotifications),
+        onOpenAssembly: (area) =>
+            _pushMinistryMunicipalityDetail(context, area.region, area.name),
+      ),
+    );
 
 Widget _ministryMunicipalityDetail(
   BuildContext context,
-  RegionalLeaderItem? municipality,
+  RouteSettings? settings,
 ) {
-  if (municipality == null) {
-    return _missingRouteRecord(
-      context,
-      title: 'Municipality not found',
-      returnRoute: AppRoutes.ministryMunicipalPerformance,
-    );
-  }
-  return MinistryMunicipalityDetailScreen(
-    municipality: municipality,
-    onBack: () => Navigator.of(context).maybePop(),
+  final query = Uri.tryParse(settings?.name ?? '')?.queryParameters ?? const {};
+  return _withMinistryRecords(
+    (directory, state, refresh) => MinistryMunicipalityDetailScreen(
+      state: state,
+      area: directory.hasLiveSnapshot
+          ? directory
+                .assemblies()
+                .where(
+                  (area) =>
+                      area.name == query['name'] &&
+                      area.region.name == query['region'],
+                )
+                .firstOrNull
+          : null,
+      onBack: () =>
+          _popOrReplaceWith(context, AppRoutes.ministryMunicipalPerformance),
+      onRetry: refresh == null ? null : () => refresh().ignore(),
+      onSeeAll: () =>
+          _replaceWith(context, AppRoutes.ministryMunicipalPerformance),
+    ),
   );
 }
 
@@ -3107,6 +3104,31 @@ void _pushMunicipalReportReview(
     _reportRoute(AppRoutes.municipalReportReview, report.referenceId),
     arguments: report,
   );
+}
+
+/// Back to the report a step belongs to, as it stands now.
+void _backToMunicipalReport(BuildContext context, IncomingReportItem report) {
+  final navigator = Navigator.of(context);
+  final current =
+      MunicipalReportDirectory.instance.byReferenceId(report.referenceId) ??
+      report;
+  navigator.popUntil(
+    (route) =>
+        route.isFirst ||
+        ![
+          AppRoutes.municipalReportReview,
+          AppRoutes.municipalVerification,
+          AppRoutes.municipalAssignTeam,
+        ].contains(Uri.tryParse(route.settings.name ?? '')?.path),
+  );
+  if (current.status.isClosed) {
+    _pushMunicipalResolutionDetails(
+      navigator.context,
+      ResolvedReportItem.fromReport(current),
+    );
+  } else {
+    _pushMunicipalReportReview(navigator.context, current);
+  }
 }
 
 void _pushMunicipalVerification(
@@ -3284,8 +3306,7 @@ Widget _municipalReportReview(
     referenceId: report.referenceId,
     status: report.status,
     onBack: () => _popOrReplaceWith(context, AppRoutes.municipalInbox),
-    onNavigateToDashboard: () =>
-        _replaceWith(context, AppRoutes.municipalDashboard),
+    onBackToInbox: () => _backTo(context, AppRoutes.municipalInbox),
     onOpenVerification: () => _pushMunicipalVerification(context, report),
   );
 }
@@ -3305,9 +3326,7 @@ Widget _municipalVerification(
     referenceId: report.referenceId,
     status: report.status,
     onBack: () => _popOrReplaceWith(context, AppRoutes.municipalReportReview),
-    onNavigateToDashboard: () =>
-        _replaceWith(context, AppRoutes.municipalDashboard),
-    onBackToInbox: () => _replaceWith(context, AppRoutes.municipalInbox),
+    onBackToInbox: () => _backTo(context, AppRoutes.municipalInbox),
     onAssignTeam: () => Navigator.of(context).pushNamed(
       _reportRoute(AppRoutes.municipalAssignTeam, report.referenceId),
       arguments: report,
@@ -3330,8 +3349,8 @@ Widget _municipalAssignTeam(BuildContext context, IncomingReportItem? report) {
         ? MunicipalAssignTeamViewState.empty
         : MunicipalAssignTeamViewState.loaded,
     onBack: () => _popOrReplaceWith(context, AppRoutes.municipalVerification),
-    onNavigateToDashboard: () =>
-        _replaceWith(context, AppRoutes.municipalDashboard),
+    onBackToInbox: () => _backTo(context, AppRoutes.municipalInbox),
+    onBackToReport: () => _backToMunicipalReport(context, report),
   );
 }
 
@@ -3350,6 +3369,13 @@ Widget _municipalReportProgress(
     referenceId: report.referenceId,
     status: report.status,
     onBack: () => _popOrReplaceWith(context, AppRoutes.municipalActiveReports),
+    onOpenClosed: () => _pushMunicipalResolutionDetails(
+      context,
+      ResolvedReportItem.fromReport(
+        MunicipalReportDirectory.instance.byReferenceId(report.referenceId) ??
+            report,
+      ),
+    ),
   );
 }
 
@@ -3365,7 +3391,6 @@ Widget _municipalResolutionDetails(
     );
   }
   return MunicipalResolutionDetailsScreen(
-    referenceId: report.referenceId,
     data: report,
     onBack: () =>
         _popOrReplaceWith(context, AppRoutes.municipalResolvedReports),
@@ -3453,6 +3478,7 @@ Widget _maintenanceAssignedTasks(BuildContext context) {
     onNotificationsTap: () =>
         Navigator.of(context).pushNamed(AppRoutes.maintenanceNotifications),
     onOpenTaskDetails: (taskId) => _pushMaintenanceTaskDetails(context, taskId),
+    onUpdateTask: (taskId) => _pushMaintenanceUpdateProgress(context, taskId),
   );
 }
 
@@ -3492,7 +3518,8 @@ Widget _maintenanceTaskCompleted(BuildContext context, String? taskId) {
         _popOrReplaceWith(context, AppRoutes.maintenanceAssignedTasks),
     builder: (context, task) => maintenance_completed.TaskCompletedScreen(
       task: task,
-      onNavigateToDashboard: () {
+      onBackToTasks: () => _backTo(context, AppRoutes.maintenanceAssignedTasks),
+      onViewTask: () {
         var foundDetails = false;
         Navigator.of(context).popUntil((route) {
           foundDetails =

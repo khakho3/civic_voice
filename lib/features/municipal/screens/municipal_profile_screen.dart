@@ -140,7 +140,9 @@ class _MunicipalProfileScreenState extends State<MunicipalProfileScreen> {
                     padding: EdgeInsets.only(
                       top: MunicipalDetailHeader.topInset(context),
                     ),
-                    child: const GhanaLoadingIndicator(label: 'Loading profile…'),
+                    child: const GhanaLoadingIndicator(
+                      label: 'Loading profile…',
+                    ),
                   )
                 : _ProfileView(
                     profile: _profile,

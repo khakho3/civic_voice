@@ -68,7 +68,7 @@ class CitizenAlertsScreen extends StatelessWidget {
         nav: nav,
         child: Stack(
           children: [
-            const Positioned.fill(child: _CitizenAlertsBody()),
+            const CivicPageBody(child: _CitizenAlertsBody()),
             Align(
               alignment: Alignment.topCenter,
               // No onBack — this is a bottom-nav destination (index 3), not a

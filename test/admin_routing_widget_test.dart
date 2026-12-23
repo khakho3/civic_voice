@@ -5,8 +5,10 @@ import 'package:civic_voice/core/widgets/ghana_refresh_indicator.dart';
 import 'package:civic_voice/features/admin/screens/admin_report_routing_screen.dart';
 import 'package:civic_voice/features/admin/services/admin_routing_repository.dart';
 import 'package:civic_voice/models/region.dart';
+import 'package:civic_voice/services/api_client.dart';
 import 'package:civic_voice/services/app_cache_service.dart';
 import 'package:civic_voice/widgets/app_dropdown_field.dart';
+import 'package:civic_voice/widgets/compact_records.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -218,7 +220,12 @@ void main() {
         await tester.pump(const Duration(milliseconds: 400));
         expect(calls, 2);
         expect(find.text('Loading report routing'), findsNothing);
-        expect(tester.getSize(find.byType(GhanaLoadingIndicator)).height, 0);
+        expect(
+          tester
+              .getSize(find.byType(GhanaLoadingIndicator, skipOffstage: false))
+              .height,
+          0,
+        );
         expect(
           find.byWidgetPredicate(
             (w) => w.runtimeType.toString() == '_GhanaLinearProgress',
@@ -238,10 +245,7 @@ void main() {
           'nextCursor': null,
         });
         await tester.pumpAndSettle();
-        expect(
-          find.text('No reports are waiting for locality resolution.'),
-          findsOneWidget,
-        );
+        expect(find.text('All reports have a locality'), findsOneWidget);
         expect(tester.takeException(), isNull);
       },
     );
@@ -268,7 +272,7 @@ void main() {
             ),
           );
           await tester.pumpAndSettle();
-          expect(find.text('No saved issue pin.'), findsOneWidget);
+          expect(find.text('View pin on map'), findsNothing);
           expect(
             tester
                 .widget<AppDropdownField<Region>>(
@@ -339,12 +343,18 @@ void main() {
       await tester.tap(find.text('Confirm routing area'));
       await tester.pumpAndSettle();
       expect(writes, 0);
+      expect(find.text('Greater Accra · no assembly'), findsWidgets);
+      expect(find.text('Greater Accra · Ga Central Municipal'), findsOneWidget);
+      expect(
+        find.text('“Checked the recorded pin and issue address.”'),
+        findsOneWidget,
+      );
       await tester.tap(find.text('Cancel'));
       await tester.pumpAndSettle();
       expect(writes, 0);
       await tester.tap(find.text('Confirm routing area'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Save routing'));
+      await tester.tap(find.text('Confirm routing'));
       await tester.pumpAndSettle();
       expect(writes, 1);
       expect(find.text('Routing area saved'), findsOneWidget);
@@ -366,7 +376,7 @@ void main() {
       read: (_, _) async => {'report': uiReport()},
       write: (_, _, _) async {
         writes++;
-        throw StateError('conflict');
+        throw const ApiException(message: 'Stale', statusCode: 409);
       },
     );
     await tester.pumpWidget(
@@ -382,20 +392,18 @@ void main() {
     await chooseAssembly(tester);
     await tester.tap(find.text('Confirm routing area'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Save routing'));
+    await tester.tap(find.text('Confirm routing'));
     await tester.pumpAndSettle();
     expect(writes, 1);
+    expect(find.text('Someone else updated this report'), findsOneWidget);
+    expect(find.byType(TextField), findsNothing);
+    await tester.ensureVisible(find.text('Reload report'));
+    await tester.tap(find.text('Reload report'));
+    await tester.pumpAndSettle();
     expect(
       tester.widget<TextField>(find.byType(TextField)).controller!.text,
       'Checked the recorded pin and issue address.',
     );
-    expect(
-      tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
-      isNull,
-    );
-    await tester.ensureVisible(find.text('Reload report'));
-    await tester.tap(find.text('Reload report'));
-    await tester.pumpAndSettle();
     expect(
       tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
       isNotNull,
@@ -430,7 +438,7 @@ void main() {
       await tester.tap(find.text('Confirm routing area'));
       await tester.pumpAndSettle();
       owner = 'super-B';
-      await tester.tap(find.text('Save routing'));
+      await tester.tap(find.text('Confirm routing'));
       await tester.pumpAndSettle();
       expect(writes, 0);
       expect(find.text('Broken road'), findsNothing);
@@ -516,7 +524,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Next page'));
+      await tester.tap(find.text('Load more reports'));
       await tester.pumpAndSettle();
       expect(calls.last, 'list::next-page');
       await tester.tap(find.text('Broken road'));
@@ -525,4 +533,103 @@ void main() {
       expect(find.text('Confirm the issue locality'), findsOneWidget);
     },
   );
+
+  testWidgets('wide queue opens the first report and keeps typed choices', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1200, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    Map<String, dynamic> report(String id, {bool resolved = false}) => {
+      ...uiReport(resolved: resolved),
+      'id': id,
+      'publicReference': 'CV-$id',
+      'title': 'Report $id',
+    };
+    var saved = false;
+    final reads = <String>[];
+    final repo = AdminRoutingRepository(
+      owner: () => 'super-A',
+      credential: () async => 'fixture',
+      list: (_, _, _) async => {
+        'reports': [if (!saved) report('one'), report('two')],
+        'total': saved ? 1 : 2,
+        'nextCursor': null,
+      },
+      read: (_, id) async {
+        reads.add(id);
+        return {'report': report(id, resolved: saved && id == 'one')};
+      },
+      write: (_, id, _) async {
+        saved = true;
+        return {...routingAck(), 'report': report(id, resolved: true)};
+      },
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        home: AdminReportRoutingScreen(repository: repo),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(reads, ['one']);
+    expect(
+      tester
+          .widget<CompactRecordRow>(find.byKey(const ValueKey('routing-one')))
+          .selected,
+      isTrue,
+    );
+    await chooseAssembly(tester);
+    await tester.tap(find.text('Report two'));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<TextField>(find.byType(TextField)).controller!.text,
+      isEmpty,
+    );
+    await tester.tap(find.text('Report one'));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<AppDropdownField<String>>(
+            find.byType(AppDropdownField<String>),
+          )
+          .value,
+      'Ga Central',
+    );
+    await tester.tap(find.text('Confirm routing area'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Confirm routing'));
+    await tester.pumpAndSettle();
+    // The saved report leaves the queue but its confirmation stays in view.
+    expect(find.text('Routing area saved'), findsOneWidget);
+    expect(find.text('Report one'), findsOneWidget);
+    expect(find.text('1 unresolved'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('an unconfirmed save is not called a conflict', (tester) async {
+    final repo = AdminRoutingRepository(
+      owner: () => 'super-A',
+      credential: () async => 'fixture',
+      read: (_, _) async => {'report': uiReport()},
+      write: (_, _, _) async => throw StateError('offline'),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        home: AdminReportRoutingDetailScreen(
+          id: 'report-one',
+          repository: repo,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await chooseAssembly(tester);
+    await tester.tap(find.text('Confirm routing area'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Confirm routing'));
+    await tester.pumpAndSettle();
+    expect(find.text('The change could not be confirmed'), findsOneWidget);
+    expect(find.text('Someone else updated this report'), findsNothing);
+  });
 }

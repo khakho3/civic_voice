@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import '../../../widgets/account_menu_button.dart';
 import '../../../widgets/nav_selected_pill.dart';
+import '../../../widgets/count_badge.dart';
+import '../../../widgets/wide_top_bar.dart';
 import '../../../widgets/role_sidebar.dart';
 
 import '../../../services/app_haptics.dart';
@@ -11,6 +13,7 @@ import '../../../widgets/glass_bar.dart';
 import '../../../widgets/unread_dot_badge.dart';
 import '../../admin/services/admin_maintenance_team_directory.dart';
 import '../services/maintenance_task_directory.dart';
+import '../services/maintenance_session.dart';
 
 /// Primary bottom-navigation destinations for the Maintenance Team module —
 /// Dashboard (MNT-001), Assigned Tasks (MNT-002), Profile (MNT-007). Task
@@ -22,7 +25,7 @@ import '../services/maintenance_task_directory.dart';
 /// this scaffold intentionally does not carry forward.
 enum MaintenanceTab {
   dashboard(label: 'Home', icon: AppIcons.home, headerTitle: 'CivicVoice'),
-  tasks(label: 'Tasks', icon: AppIcons.task, headerTitle: 'Assigned Tasks'),
+  tasks(label: 'Tasks', icon: AppIcons.task, headerTitle: 'My Tasks'),
   team(label: 'Team', icon: AppIcons.team, headerTitle: 'Team'),
   // Matches the concise title used by the other module profile screens.
   profile(label: 'Profile', icon: AppIcons.profile, headerTitle: 'Profile');
@@ -103,10 +106,23 @@ class MaintenanceScaffold extends StatelessWidget {
         behavior: HitTestBehavior.translucent,
         child: RoleShellLayout(
           body: body,
-          header: _Header(
-            tab: selectedTab,
-            onNotificationsTap: onNotificationsTap,
-          ),
+          header: RoleSidebar.showsFor(context)
+              ? WideTopBar(
+                  title: selectedTab == MaintenanceTab.dashboard
+                      ? selectedTab.label
+                      : selectedTab.headerTitle,
+                  unread: _unread,
+                  onNotifications: onNotificationsTap,
+                  account: AccountName(
+                    MaintenanceSession.instance.profile,
+                    () => MaintenanceSession.instance.profile.value.fullName,
+                  ),
+                  showProfile: false,
+                )
+              : _Header(
+                  tab: selectedTab,
+                  onNotificationsTap: onNotificationsTap,
+                ),
           bottomNav: !keyboardVisible && !hideBottomNav
               ? _BottomNav(selected: selectedTab, onSelected: onTabSelected)
               : null,
@@ -122,7 +138,7 @@ class MaintenanceScaffold extends StatelessWidget {
                         AppHaptics.activate();
                         onTabSelected!(tab);
                       },
-                decorateIcon: tab == MaintenanceTab.tasks ? _navDot : null,
+                count: tab == MaintenanceTab.tasks ? _unread : null,
               ),
           ],
         ),
@@ -130,17 +146,14 @@ class MaintenanceScaffold extends StatelessWidget {
     );
   }
 
-  static Widget _navDot(Widget icon) => AnimatedBuilder(
-    animation: Listenable.merge([
+  static final _unread = LiveCount(
+    Listenable.merge([
       MaintenanceTaskDirectory.instance.tasks,
       MaintenanceTeamDirectory.instance.teams,
       NotificationDirectory.instance.readIds,
     ]),
-    builder: (context, _) => UnreadDotBadge(
-      show: NotificationDirectory.instance.hasUnread(
-        NotificationDirectory.instance.forMaintenance(),
-      ),
-      child: icon,
+    () => NotificationDirectory.instance.unreadCount(
+      NotificationDirectory.instance.forMaintenance(),
     ),
   );
 }
@@ -198,7 +211,7 @@ class _Header extends StatelessWidget {
                     MaintenanceTeamDirectory.instance.teams,
                     NotificationDirectory.instance.readIds,
                   ]),
-                  builder: (context, _) => UnreadDotBadge(
+                  builder: (context, _) => UnreadDotBadge.button(
                     show: NotificationDirectory.instance.hasUnread(
                       NotificationDirectory.instance.forMaintenance(),
                     ),

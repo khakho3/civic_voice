@@ -73,17 +73,15 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(
-        find.textContaining('Your own account is read-only here'),
+        find.text('This is your account. Change your details in Profile.'),
         findsOneWidget,
       );
       expect(
         find.byWidgetPredicate((w) => w is AppDropdownField),
         findsNothing,
       );
-      final save = find.widgetWithText(FilledButton, 'Save Changes');
-      await tester.scrollUntilVisible(save, 300);
-      expect(tester.widget<FilledButton>(save).onPressed, isNull);
-      expect(find.text('Save access changes?'), findsNothing);
+      expect(find.text('Save changes'), findsNothing);
+      expect(find.byTooltip('Actions for ${own.name}'), findsNothing);
       expect(tester.takeException(), isNull);
     });
   }

@@ -46,13 +46,9 @@ void main() {
       expect(find.byType(ReviewReportScreen), findsOneWidget);
       expect(find.byType(TextField), findsNothing);
       expect(find.text('Frozen report title'), findsOneWidget);
-      await tester.scrollUntilVisible(
-        find.text('Check submission again'),
-        240,
-        scrollable: find.byType(Scrollable).first,
-      );
-      expect(find.text('Back to Photos'), findsNothing);
-      expect(find.text('Submit Report'), findsNothing);
+      expect(find.text('Check submission again'), findsOneWidget);
+      expect(find.text('Edit'), findsNothing);
+      expect(find.text('Send report'), findsNothing);
       expect(
         tester
             .widget<PopScope>(
@@ -88,17 +84,7 @@ void main() {
           ),
         ),
       );
-      await tester.scrollUntilVisible(
-        find.text('Submit Report'),
-        240,
-        scrollable: find.byType(Scrollable).first,
-      );
-      await Scrollable.ensureVisible(
-        tester.element(find.text('Submit Report')),
-        alignment: 0.5,
-      );
-      await tester.pump();
-      await tester.tap(find.text('Submit Report'));
+      await tester.tap(find.text('Send report'));
       await tester.pump();
       await AppCacheService.instance.activateAccount('alice');
       const newDraft = ReportDraft(

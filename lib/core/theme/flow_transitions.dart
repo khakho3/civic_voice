@@ -25,8 +25,6 @@ abstract final class FlowTransitions {
 
   static const Set<String> stepRoutes = {
     '/citizen/create-report',
-    '/citizen/location-picker',
-    '/citizen/photo-upload',
     '/citizen/review-report',
     '/registration',
     '/forgot-password',

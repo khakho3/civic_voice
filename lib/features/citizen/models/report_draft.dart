@@ -1,6 +1,8 @@
 import '../../../models/region.dart';
 
-enum ReportDraftStep { details, photos, review }
+/// The four Create Report steps, in order. The names are saved with the draft,
+/// so a restarted app opens the same step.
+enum ReportDraftStep { photos, place, details, review }
 
 class ReportDraft {
   const ReportDraft({
@@ -16,7 +18,16 @@ class ReportDraft {
     this.photoPaths = const <String>[],
     this.photoIsFromCamera = const <bool>[],
     this.submissionKey,
+    this.categoryChosen = false,
   });
+
+  static const empty = ReportDraft(
+    title: '',
+    description: '',
+    category: '',
+    location: '',
+    community: '',
+  );
 
   final String title;
   final String description;
@@ -31,7 +42,17 @@ class ReportDraft {
   final List<bool> photoIsFromCamera;
   final String? submissionKey;
 
+  /// True once the person picked [category] themselves. Until then it follows
+  /// their words.
+  final bool categoryChosen;
+
   int get photoCount => photoPaths.length;
+
+  bool get isEmpty =>
+      photoPaths.isEmpty &&
+      title.trim().isEmpty &&
+      description.trim().isEmpty &&
+      latitude == null;
 
   ReportDraft copyWith({
     String? title,
@@ -46,6 +67,7 @@ class ReportDraft {
     List<String>? photoPaths,
     List<bool>? photoIsFromCamera,
     String? submissionKey,
+    bool? categoryChosen,
   }) {
     return ReportDraft(
       title: title ?? this.title,
@@ -60,6 +82,7 @@ class ReportDraft {
       photoPaths: photoPaths ?? this.photoPaths,
       photoIsFromCamera: photoIsFromCamera ?? this.photoIsFromCamera,
       submissionKey: submissionKey ?? this.submissionKey,
+      categoryChosen: categoryChosen ?? this.categoryChosen,
     );
   }
 
@@ -87,6 +110,7 @@ class ReportDraft {
             ),
       assembly: map['assembly'] as String?,
       submissionKey: map['submissionKey'] as String?,
+      categoryChosen: map['categoryChosen'] == true,
       photoPaths: photoPaths,
       photoIsFromCamera: [
         for (var index = 0; index < photoPaths.length; index++)
@@ -112,6 +136,7 @@ class ReportDraft {
       'photoIsFromCamera': photoIsFromCamera,
       'photoCount': photoCount,
       'submissionKey': submissionKey,
+      'categoryChosen': categoryChosen,
     };
   }
 }

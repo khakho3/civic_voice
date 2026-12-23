@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:civic_voice/core/theme/app_theme.dart';
 import 'package:civic_voice/features/ministry/screens/ministry_analytics_screen.dart';
+import 'package:civic_voice/features/ministry/widgets/ministry_tab_page.dart';
+import 'package:civic_voice/widgets/report_rows.dart';
 import 'ministry_review_fixtures.dart';
 
 void main() {
@@ -37,7 +39,7 @@ void main() {
         MaterialApp(
           theme: AppTheme.light,
           home: MinistryAnalyticsScreen(
-            initialState: MinistryAnalyticsViewState.error,
+            state: MinistryPageState.error,
             onRefresh: () async => throw StateError('Fixture offline'),
           ),
         ),
@@ -45,38 +47,39 @@ void main() {
       await tester.tap(find.text('Try again'));
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
-      expect(find.text('Unable to Load Analytics'), findsOneWidget);
+      expect(find.text("Couldn't load analytics"), findsOneWidget);
     },
   );
   testWidgets('Analytics accepts authoritative recovery on the same route', (
     tester,
   ) async {
-    Future<void> show(MinistryAnalyticsViewState state) => tester.pumpWidget(
+    Future<void> show(MinistryPageState state) => tester.pumpWidget(
       MaterialApp(
         theme: AppTheme.light,
         home: MinistryAnalyticsScreen(
-          initialState: state,
-          data: reviewDirectory().analytics,
+          state: state,
+          reports: reviewDirectory().reports,
+          asOf: reviewNow,
         ),
       ),
     );
-    await show(MinistryAnalyticsViewState.error);
+    await show(MinistryPageState.error);
     await tester.pumpAndSettle();
-    expect(find.text('Unable to Load Analytics'), findsOneWidget);
-    await show(MinistryAnalyticsViewState.loaded);
+    expect(find.text("Couldn't load analytics"), findsOneWidget);
+    await show(MinistryPageState.loaded);
     await tester.pumpAndSettle();
-    expect(find.text('Unable to Load Analytics'), findsNothing);
-    expect(find.text('7'), findsOneWidget);
+    expect(find.text("Couldn't load analytics"), findsNothing);
+    expect(find.text('Reports by day'), findsOneWidget);
   });
 
   testWidgets(
     'Analytics keeps filters through failed retry until parent recovery',
     (tester) async {
-      var state = MinistryAnalyticsViewState.loaded;
+      var state = MinistryPageState.loaded;
       var failRefresh = true;
       final recovered = Completer<void>();
       late StateSetter updateParent;
-      final data = reviewDirectory().analytics;
+      final reports = reviewDirectory().reports;
 
       await tester.pumpWidget(
         StatefulBuilder(
@@ -85,12 +88,13 @@ void main() {
             return MaterialApp(
               theme: AppTheme.light,
               home: MinistryAnalyticsScreen(
-                initialState: state,
-                data: data,
+                state: state,
+                reports: reports,
+                asOf: DateTime.utc(2027, 10),
                 onRefresh: () async {
                   if (failRefresh) throw StateError('Fixture unavailable');
                   await recovered.future;
-                  updateParent(() => state = MinistryAnalyticsViewState.loaded);
+                  updateParent(() => state = MinistryPageState.loaded);
                 },
               ),
             );
@@ -98,26 +102,26 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Status'));
+      await tester.tap(find.text('All time'));
       await tester.pumpAndSettle();
-      updateParent(() => state = MinistryAnalyticsViewState.error);
+      updateParent(() => state = MinistryPageState.error);
       await tester.pumpAndSettle();
-      expect(find.text('Unable to Load Analytics'), findsOneWidget);
+      expect(find.text("Couldn't load analytics"), findsOneWidget);
 
       await tester.tap(find.text('Try again'));
       await tester.pumpAndSettle();
-      expect(find.text('Unable to Load Analytics'), findsOneWidget);
+      expect(find.text("Couldn't load analytics"), findsOneWidget);
       failRefresh = false;
       await tester.tap(find.text('Try again'));
       await tester.pump();
 
-      expect(find.text('Unable to Load Analytics'), findsOneWidget);
+      expect(find.text("Couldn't load analytics"), findsOneWidget);
       recovered.complete();
       await tester.pumpAndSettle();
 
-      expect(find.text('Unable to Load Analytics'), findsNothing);
+      expect(find.text("Couldn't load analytics"), findsNothing);
       expect(
-        find.text('Status Distribution', skipOffstage: false),
+        find.text('Reports every 4 weeks', skipOffstage: false),
         findsOneWidget,
       );
       expect(tester.takeException(), isNull);
@@ -153,7 +157,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Review'));
+      await tester.tap(find.text('Resolved 1'));
       await tester.pumpAndSettle();
       updateParent(() => state = MinistryReportsViewState.error);
       await tester.pumpAndSettle();
@@ -171,7 +175,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Unable to Load Reports'), findsNothing);
-      expect(find.text('1 shown'), findsOneWidget);
+      expect(find.byType(ReportRow), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );

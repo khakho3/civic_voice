@@ -424,7 +424,7 @@ class _MetricsPanel extends StatelessWidget {
                 .clamp(1.0, double.infinity);
         final availableWidth = constraints.maxWidth / textScale;
         final columns = switch (availableWidth) {
-          >= 720 => 4,
+          >= 640 => 4,
           >= 272 => 2,
           _ => 1,
         };
@@ -496,7 +496,12 @@ class _RecentReportsSection extends StatelessWidget {
               child: Text('Recent Reports', style: textTheme.titleMedium),
             ),
             const SizedBox(width: AppSpacing.xs),
-            PressScale(child: TextButton(onPressed: onViewAll, child: const Text('View all'))),
+            PressScale(
+              child: TextButton(
+                onPressed: onViewAll,
+                child: const Text('View all'),
+              ),
+            ),
           ],
         ),
         const SizedBox(height: AppSpacing.sm),

@@ -57,6 +57,9 @@ IncomingReportItem _report(String id, String title, ReportStatus status) =>
       teamName: status == ReportStatus.submitted ? null : 'Fixture repair crew',
       progressPercent: status == ReportStatus.resolved ? 100 : 40,
       createdAt: DateTime.utc(2026, 1, 1),
+      verifiedAt: status == ReportStatus.submitted
+          ? null
+          : DateTime.utc(2026, 1, 2),
       updatedAt: DateTime.utc(2026, 1, 3),
       resolutionNotes: 'Fixture repair inspected and accepted.',
     );
@@ -71,6 +74,11 @@ void main() {
     'LAYOUT-INBOX',
     'Fixture incoming street damage',
     ReportStatus.submitted,
+  );
+  final checked = _report(
+    'LAYOUT-CHECKED',
+    'Fixture verified street damage',
+    ReportStatus.underReview,
   );
   final active = _report(
     'LAYOUT-ACTIVE',
@@ -121,7 +129,7 @@ void main() {
     maintenance.loading.value = false;
     maintenance.error.value = null;
     maintenance.hasLiveSnapshot = true;
-    municipal.reports.value = [incoming, active, resolved];
+    municipal.reports.value = [incoming, checked, active, resolved];
     municipal.loading.value = false;
     municipal.error.value = null;
     // Select the directory-backed list instead of ResolvedReportItem.mock().
@@ -148,13 +156,12 @@ void main() {
     'municipal review': () =>
         const MunicipalReportReviewScreen(referenceId: 'LAYOUT-INBOX'),
     'municipal verification': () =>
-        const MunicipalVerificationScreen(referenceId: 'LAYOUT-INBOX'),
+        const MunicipalVerificationScreen(referenceId: 'LAYOUT-CHECKED'),
     'municipal assignment': () =>
-        const MunicipalAssignTeamScreen(referenceId: 'LAYOUT-INBOX'),
+        const MunicipalAssignTeamScreen(referenceId: 'LAYOUT-CHECKED'),
     'municipal active': () => const MunicipalActiveReportsScreen(),
     'municipal resolved': () => const MunicipalResolvedReportsScreen(),
     'municipal resolution': () => MunicipalResolutionDetailsScreen(
-      referenceId: resolved.referenceId,
       data: ResolvedReportItem.fromReport(resolved),
     ),
   };
@@ -165,8 +172,8 @@ void main() {
     'municipal dashboard': [incoming.title, 'Fixture repair crew'],
     'municipal inbox': [incoming.title],
     'municipal review': [incoming.title, 'Fixture Citizen'],
-    'municipal verification': [incoming.title, 'Issue confirmed'],
-    'municipal assignment': [incoming.title, 'Fixture repair crew'],
+    'municipal verification': [checked.title, 'Issue confirmed'],
+    'municipal assignment': [checked.title, 'Fixture repair crew'],
     'municipal active': [active.title],
     'municipal resolved': [resolved.title],
     'municipal resolution': [

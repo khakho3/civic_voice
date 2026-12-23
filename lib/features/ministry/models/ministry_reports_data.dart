@@ -1,16 +1,14 @@
+import '../../../utils/civic_date.dart';
 import '../../../models/region.dart';
 import '../../../models/report_status.dart';
 
 export '../../../models/report_status.dart';
 
-/// Status filter chips for Ministry's report overview.
-///
-/// The chips intentionally group the read-only report list more coarsely than
-/// the canonical lifecycle. All seven statuses remain visible under [all].
+/// Status chips on the Ministry's report list. Open is every report still
+/// being worked on.
 enum ReportStatusFilter {
   all('All'),
-  submitted('Submitted'),
-  review('Review'),
+  open('Open'),
   resolved('Resolved');
 
   const ReportStatusFilter(this.label);
@@ -18,14 +16,13 @@ enum ReportStatusFilter {
   final String label;
 
   bool matches(ReportStatus status) => switch (this) {
-    ReportStatusFilter.all => true,
-    ReportStatusFilter.submitted => status == ReportStatus.submitted,
-    ReportStatusFilter.review => status == ReportStatus.underReview,
-    ReportStatusFilter.resolved => status == ReportStatus.resolved,
+    all => true,
+    open => status != ReportStatus.resolved && status != ReportStatus.rejected,
+    resolved => status == ReportStatus.resolved,
   };
 }
 
-/// One static, read-only report row in the Ministry overview.
+/// One read-only report in the Ministry overview.
 class ReportSummaryItem {
   const ReportSummaryItem({
     required this.title,
@@ -35,6 +32,9 @@ class ReportSummaryItem {
     required this.status,
     required this.dateLabel,
     this.apiId,
+    this.referenceId,
+    this.createdAt,
+    this.description,
   });
 
   /// The report's server id, when it came from the API (for its history).
@@ -46,27 +46,23 @@ class ReportSummaryItem {
   final String category;
   final ReportStatus status;
   final String dateLabel;
+  final String? referenceId;
+  final DateTime? createdAt;
+  final String? description;
+
+  String get key => apiId ?? referenceId ?? title;
+
+  /// The day it was reported.
+  String get day => createdAt == null ? dateLabel : formatCivicDay(createdAt!);
 
   bool matchesSearch(String query) {
     if (query.isEmpty) return true;
-    final normalized = query.toLowerCase();
-    return title.toLowerCase().contains(normalized) ||
+    final normalized = query.trim().toLowerCase();
+    return (referenceId ?? '').toLowerCase().contains(normalized) ||
+        title.toLowerCase().contains(normalized) ||
         municipality.toLowerCase().contains(normalized) ||
         category.toLowerCase().contains(normalized);
   }
-}
-
-/// National report totals, calculated before any screen-local filtering.
-class MinistryReportsStats {
-  const MinistryReportsStats({
-    required this.aggregatedReports,
-    required this.underReview,
-    required this.resolved,
-  });
-
-  final int aggregatedReports;
-  final int underReview;
-  final int resolved;
 }
 
 /// Data backing MIN-004 Reports Overview.
@@ -74,8 +70,7 @@ class MinistryReportsStats {
 /// Production callers must provide this from a genuine report source. Test
 /// fixtures are supplied by tests rather than embedded in the module.
 class MinistryReportsData {
-  const MinistryReportsData({required this.stats, required this.reports});
+  const MinistryReportsData({required this.reports});
 
-  final MinistryReportsStats stats;
   final List<ReportSummaryItem> reports;
 }

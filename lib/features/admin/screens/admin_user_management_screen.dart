@@ -1,4 +1,3 @@
-import 'package:civic_voice/core/widgets/press_scale.dart';
 import 'package:flutter/material.dart';
 
 import '../../../widgets/civic_filter_chip.dart';
@@ -8,57 +7,22 @@ import '../../../widgets/focused_search.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/ghana_refresh_indicator.dart';
 import '../../../widgets/app_state_message.dart';
-import '../../../widgets/confirm_dialog.dart';
-import '../../../widgets/glass_card.dart';
+import '../../../widgets/compact_records.dart';
 import '../../../widgets/glass_fab.dart';
-import '../../../widgets/kebab_menu_button.dart';
+import '../../../widgets/list_detail_layout.dart';
+import '../../../widgets/record_page.dart';
 import '../models/admin_user_management_data.dart';
 import '../services/admin_session.dart';
 import '../services/admin_user_directory.dart';
 import '../widgets/admin_scaffold.dart';
-import '../widgets/admin_card_grid.dart';
-import '../../../widgets/app_message.dart';
+import 'admin_user_details_screen.dart';
 
-/// ADM-002 — User Management.
+/// ADM-002 Users (Figma 67:171): one compact row per account. Wide screens
+/// keep the open account beside the list, phones open it as a page.
 ///
-/// Approved states (Figma "02/User management" export): Default, Loading,
-/// Empty ("No Users"), No Results, Offline, Error ("Unable to Load Users"),
-/// Unauthorized — the same seven-state shape as every Ministry Supervisor
-/// filter+list screen, including the search+chip chrome staying visible and
-/// interactive across Default/Empty/No Results and disabled (not removed)
-/// for Offline/Error/Unauthorized. Loaded content is wrapped in
-/// [SearchFilterList] so the chrome doesn't permanently eat vertical
-/// space above the list.
-///
-/// Two export quirks, resolved by content rather than folder/file name:
-/// - The frame filed under `loading/light-1.png` is actually the Empty
-///   state's light variant (the real loading skeleton is `light.png`),
-///   filling what would otherwise be a missing light reference for Empty.
-/// - "no reults"/"unauthoized" are typo'd dark-only folders paired with
-///   correctly-spelled light-only folders — the same kind of split-across-
-///   two-folders slip already seen throughout the Ministry module.
-///
-/// Every state's header shows "CivicAdmin" instead of "User Management" —
-/// a copy/paste-from-Dashboard artifact (Dashboard's own confirmed brand
-/// text is "CivicVoice", not "CivicAdmin", so this isn't even internally
-/// consistent with itself). [AdminScaffold]'s existing rule already handles
-/// this correctly: only [AdminTab.dashboard] shows the brand mark, every
-/// other tab shows its own title in the header instead — which is also why
-/// the body here doesn't repeat "User Management" as its own headline the
-/// way MIN-001-style brand-mark headers need one: with the header already
-/// carrying the real title, a second copy in the body would just be
-/// redundant, the same conclusion already reached for every other non-
-/// Dashboard screen in the Ministry module.
-///
-/// The approved frame's four users carry made-up roles ("Moderator",
-/// "Support", "Auditor") that don't correspond to anything in CivicVoice's
-/// actual five-role system — [AppRole] already exists as the single source
-/// of truth for role iconography everywhere else in the app, so the mock
-/// data and the "Admins"/"Staff" filter chips are built against that
-/// instead. Citizens don't get accounts *provisioned* by an admin (they
-/// self-register), but they're still moderatable — flagged or deactivated
-/// for abuse, say — so a citizen appears in the mock list too, just outside
-/// both the "Admins" and "Staff" chip buckets.
+/// Citizens register themselves, but an admin can still switch one off, so
+/// they show under All. Changing or deleting an account happens on the account
+/// itself, never from the list.
 enum AdminUserManagementViewState {
   loading,
   unavailable,
@@ -128,21 +92,57 @@ class AdminUserManagementScreen extends StatefulWidget {
 }
 
 /// Width at which the user list and one user's details sit side by side.
-const double adminUsersSplitWidth = 880;
+const double adminUsersSplitWidth = ListDetailLayout.breakpoint;
 
 class _AdminUserManagementScreenState extends State<AdminUserManagementScreen> {
   late AdminUserManagementViewState _state = widget.initialState;
   late AdminUserItem? _selected = widget.initialSelectedUser;
   bool _split = false;
 
+  /// What the open account has not saved yet.
+  AccountEditState _editing = AccountEditState.none;
+
   /// On the wide split, picking a user fills the pane instead of pushing
   /// the details route; phones keep the full-page details.
-  ValueChanged<AdminUserItem>? get _openDetails {
-    if (_split && widget.detailsPaneBuilder != null) {
-      return (user) => setState(() => _selected = user);
+  ValueChanged<AdminUserItem>? get _openDetails =>
+      _split ? _select : widget.onOpenUserDetails;
+
+  Future<void> _select(AdminUserItem user) async {
+    if (user.apiRecordId == _shown?.apiRecordId ||
+        _editing == AccountEditState.saving) {
+      return;
     }
-    return widget.onOpenUserDetails;
+    if (_editing == AccountEditState.unsaved) {
+      final discard = await confirmDiscardAccess(context, _shown!.name);
+      if (!discard || !mounted) return;
+    }
+    setState(() {
+      _selected = user;
+      _editing = AccountEditState.none;
+    });
   }
+
+  /// The account beside the list: the one picked, else the first row. Matched
+  /// on the record, because a new role gives the account a new User ID.
+  AdminUserItem? _shown;
+
+  AdminUserItem? _pick(List<AdminUserItem> users) {
+    final id = _selected?.apiRecordId;
+    for (final user in users) {
+      if (user.apiRecordId == id) return user;
+    }
+    return _found(users).firstOrNull;
+  }
+
+  List<AdminUserItem> _matching(List<AdminUserItem> users) => [
+    for (final user in users)
+      if (user.matchesSearch(_query)) user,
+  ];
+
+  List<AdminUserItem> _found(List<AdminUserItem> users) => [
+    for (final user in _matching(users))
+      if (_filter.matches(user)) user,
+  ];
 
   final TextEditingController _searchController = TextEditingController();
   AdminUserFilter _filter = AdminUserFilter.all;
@@ -213,106 +213,15 @@ class _AdminUserManagementScreenState extends State<AdminUserManagementScreen> {
     });
   }
 
-  Future<void> _toggleActive(AdminUserItem user) async {
-    if (!AdminSession.instance.canDeactivateUsers ||
-        AdminUserDirectory.instance.isOwnAccount(user)) {
-      return;
-    }
-    final deactivating = user.status != AdminUserStatus.inactive;
-    if (deactivating) {
-      final confirmed = await showConfirmDialog(
-        context,
-        title: 'Deactivate account?',
-        message:
-            '${user.name} will immediately lose access to CivicVoice '
-            'until reactivated.',
-        confirmLabel: 'Deactivate',
-        destructive: true,
-      );
-      if (!confirmed || !mounted) return;
-    }
-    try {
-      await AdminUserDirectory.instance.toggleActiveOnServer(user);
-    } catch (_) {
-      if (!mounted) return;
-      showAppMessage(
-        context,
-        'Could not update this account.',
-        tone: AppMessageTone.error,
-      );
-      return;
-    }
-    if (!mounted) return;
-    showAppMessage(
-      context,
-      deactivating
-          ? '${user.name} was deactivated.'
-          : '${user.name} was reactivated.',
-      tone: AppMessageTone.success,
-    );
-  }
-
-  Future<void> _deleteUser(AdminUserItem user) async {
-    if (!AdminSession.instance.isSuperAdmin ||
-        AdminUserDirectory.instance.isOwnAccount(user)) {
-      return;
-    }
-    final confirmed = await showConfirmDialog(
-      context,
-      title: 'Delete this account permanently?',
-      message:
-          '${user.name} will be removed from Firebase and CivicVoice. '
-          'Their phone number can register again. Any reports owned by '
-          'this account will also be permanently deleted.',
-      confirmLabel: 'Delete Account',
-      destructive: true,
-      confirmWord: 'DELETE',
-    );
-    if (!confirmed || !mounted) return;
-    try {
-      await AdminUserDirectory.instance.deleteOnServer(user);
-    } catch (_) {
-      if (!mounted) return;
-      showAppMessage(
-        context,
-        'Could not delete this account.',
-        tone: AppMessageTone.error,
-      );
-      return;
-    }
-    if (!mounted) return;
-    showAppMessage(
-      context,
-      '${user.name}\'s account was deleted.',
-      tone: AppMessageTone.success,
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     return ValueListenableBuilder<AdminUserDirectoryState>(
       valueListenable: AdminUserDirectory.instance.state,
       builder: (context, directoryState, _) {
         final viewState = _directoryViewState(directoryState);
-        // Empty/No Results keep the chrome fixed (not collapsible) rather than
-        // wrapping it in CollapsibleListHeader like Loaded does: their content
-        // is a short, centered state card with nothing to scroll, so there's no
-        // scroll gesture to drive a collapse in the first place. Offline/Error/
-        // Unauthorized go a step further and disable the chrome entirely.
         final chromeEnabled =
             viewState == AdminUserManagementViewState.empty ||
             viewState == AdminUserManagementViewState.noResults;
-
-        // The approved Default frame's own subtitle ("Manage citizen access and
-        // administrative permissions.") is wrong on its own terms: citizens
-        // self-register and aren't managed here at all — every user this
-        // screen actually lists (Admin/Moderator/Support/Auditor) is
-        // admin-provisioned platform staff, the same population Dashboard's own
-        // "User Management" row already describes accurately. Reused that
-        // copy here instead, and dropped the frame's separate short-vs-long
-        // subtitle split along with it — one accurate line beats two, one of
-        // which was wrong.
-        const subtitle = 'Manage administrator and staff accounts.';
 
         return AdminScaffold(
           selectedTab: AdminTab.users,
@@ -333,56 +242,73 @@ class _AdminUserManagementScreenState extends State<AdminUserManagementScreen> {
               _split =
                   widget.detailsPaneBuilder != null &&
                   constraints.maxWidth >= adminUsersSplitWidth;
-              final listArea = Stack(
-                children: [
-                  Positioned.fill(
-                    child: _wrapWithRefresh(
+              return ValueListenableBuilder<List<AdminUserItem>>(
+                valueListenable: AdminUserDirectory.instance.users,
+                builder: (context, all, _) {
+                  final users = AdminSession.instance.visibleUsers(all);
+                  final shown = _split ? _pick(users) : null;
+                  _shown = shown;
+                  final list = _wrapWithRefresh(
+                    context,
+                    _buildBody(
                       context,
-                      _buildBody(
-                        context,
-                        viewState,
-                        chromeEnabled,
-                        subtitle,
-                        showStale:
-                            directoryState == AdminUserDirectoryState.failed &&
-                            AdminUserDirectory.instance.hasLiveSnapshot,
-                      ),
+                      viewState,
+                      chromeEnabled,
+                      users,
+                      showStale:
+                          directoryState == AdminUserDirectoryState.failed &&
+                          AdminUserDirectory.instance.hasLiveSnapshot,
                     ),
-                  ),
-                  if (widget.onCreateUser != null)
-                    Positioned(
-                      right: AppSpacing.md,
-                      bottom:
-                          AdminScaffold.contentPadding(context).bottom +
-                          AppSpacing.md,
-                      child: GlassFab(
-                        tooltip: 'Add user',
-                        onPressed: widget.onCreateUser,
-                        icon: AppIcons.add,
-                      ),
-                    ),
-                ],
-              );
-              if (!_split) return listArea;
-              final selected = _selected;
-              return Row(
-                key: const ValueKey('admin-users-split'),
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Expanded(flex: 2, child: listArea),
-                  Expanded(
-                    flex: 3,
-                    child: selected == null
-                        ? const _PickUserPlaceholder()
-                        : KeyedSubtree(
-                            key: ValueKey('admin-user-pane-${selected.userId}'),
-                            child: widget.detailsPaneBuilder!(
-                              selected,
-                              () => setState(() => _selected = null),
+                  );
+                  if (_split &&
+                      viewState == AdminUserManagementViewState.loaded) {
+                    return ListDetailLayout(
+                      key: const ValueKey('admin-users-split'),
+                      topInset: AdminScaffold.contentPadding(context).top,
+                      list: list,
+                      detail: shown == null
+                          ? const SizedBox.shrink()
+                          : NotificationListener<AccountEditNotification>(
+                              onNotification: (notification) {
+                                _editing = notification.state;
+                                // An account being changed stays open while
+                                // the list is searched.
+                                _selected ??= shown;
+                                return true;
+                              },
+                              child: KeyedSubtree(
+                                key: ValueKey(
+                                  'admin-user-pane-${shown.apiRecordId}',
+                                ),
+                                child: widget.detailsPaneBuilder!(
+                                  shown,
+                                  () => setState(() {
+                                    _selected = null;
+                                    _editing = AccountEditState.none;
+                                  }),
+                                ),
+                              ),
                             ),
+                    );
+                  }
+                  return Stack(
+                    children: [
+                      Positioned.fill(child: list),
+                      if (widget.onCreateUser != null)
+                        Positioned(
+                          right: AppSpacing.md,
+                          bottom:
+                              AdminScaffold.contentPadding(context).bottom +
+                              AppSpacing.md,
+                          child: GlassFab(
+                            tooltip: 'Add user',
+                            onPressed: widget.onCreateUser,
+                            icon: AppIcons.add,
                           ),
-                  ),
-                ],
+                        ),
+                    ],
+                  );
+                },
               );
             },
           ),
@@ -407,7 +333,7 @@ class _AdminUserManagementScreenState extends State<AdminUserManagementScreen> {
     BuildContext context,
     AdminUserManagementViewState viewState,
     bool chromeEnabled,
-    String subtitle, {
+    List<AdminUserItem> users, {
     required bool showStale,
   }) {
     return switch (viewState) {
@@ -419,20 +345,19 @@ class _AdminUserManagementScreenState extends State<AdminUserManagementScreen> {
         child: SearchFilterList.builder(
           headerBuilder: (compact) => _FilterChrome(
             compact: compact,
-            subtitle: subtitle,
             controller: _searchController,
             filter: _filter,
+            counts: _matching(users),
             enabled: true,
+            onCreateUser: _split ? widget.onCreateUser : null,
             onQueryChanged: (q) => setState(() => _query = q),
             onFilterSelected: (f) => setState(() => _filter = f),
             results: (term) => [
-              for (final item in AdminSession.instance.visibleUsers(
-                AdminUserDirectory.instance.users.value,
-              ))
+              for (final item in users)
                 if (_filter.matches(item) && item.matchesSearch(term))
                   FocusedSearchResult(
                     title: item.name,
-                    subtitle: item.userId,
+                    subtitle: '${item.phone} · ${item.role.label}',
                     onSelected: _openDetails == null
                         ? null
                         : () => _openDetails!(item),
@@ -440,6 +365,7 @@ class _AdminUserManagementScreenState extends State<AdminUserManagementScreen> {
             ],
           ),
           child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               if (showStale)
                 const Padding(
@@ -449,27 +375,17 @@ class _AdminUserManagementScreenState extends State<AdminUserManagementScreen> {
                     AppSpacing.md,
                     AppSpacing.sm,
                   ),
-                  child: Text(
-                    'Showing previously confirmed user data. Refresh failed.',
+                  child: CompactNotice(
+                    text: 'Could not refresh. This list may be out of date.',
                   ),
                 ),
               Expanded(
-                child: ValueListenableBuilder<List<AdminUserItem>>(
-                  valueListenable: AdminUserDirectory.instance.users,
-                  builder: (context, users, _) {
-                    return _UserList(
-                      users: AdminSession.instance.visibleUsers(users),
-                      query: _query,
-                      filter: _filter,
-                      onClearFilters: _clearFilters,
-                      onToggleActive: _toggleActive,
-                      onDelete: _deleteUser,
-                      canDeactivate: AdminSession.instance.canDeactivateUsers,
-                      canDelete: AdminSession.instance.isSuperAdmin,
-                      onOpenUserDetails: _openDetails,
-                      selectedUserId: _split ? _selected?.userId : null,
-                    );
-                  },
+                child: _UserList(
+                  users: _found(users),
+                  scopeIsEmpty: users.isEmpty,
+                  onClearFilters: _clearFilters,
+                  onOpenUserDetails: _openDetails,
+                  selected: _shown?.apiRecordId,
                 ),
               ),
             ],
@@ -480,7 +396,6 @@ class _AdminUserManagementScreenState extends State<AdminUserManagementScreen> {
         children: [
           SizedBox(height: AdminScaffold.contentPadding(context).top),
           _FilterChrome(
-            subtitle: subtitle,
             controller: _searchController,
             filter: _filter,
             enabled: chromeEnabled,
@@ -500,12 +415,10 @@ class _AdminUserManagementScreenState extends State<AdminUserManagementScreen> {
                 child: AppStateMessage(
                   icon: AppIcons.team,
                   badgeColor: AppColors.primary,
-                  title: 'No Users',
+                  title: 'No users',
                   message: showStale
-                      ? 'The last confirmed user list was empty. The latest '
-                            'refresh failed.'
-                      : 'Platform users will appear here once accounts '
-                            'are available.',
+                      ? 'Could not refresh. This list may be out of date.'
+                      : 'Accounts show here once they are created.',
                   primaryActionLabel: AdminUserDirectory.instance.canRefresh
                       ? 'Refresh'
                       : null,
@@ -530,9 +443,8 @@ class _AdminUserManagementScreenState extends State<AdminUserManagementScreen> {
                 child: AppStateMessage(
                   icon: AppIcons.noFilterMatch,
                   badgeColor: AppColors.primary,
-                  title: 'No Results',
-                  message: 'No users match the current search or filters.',
-                  primaryActionLabel: 'Clear Filters',
+                  title: 'No matching users',
+                  primaryActionLabel: 'Clear filters',
                   onPrimaryAction: _clearFilters,
                 ),
               ),
@@ -542,8 +454,8 @@ class _AdminUserManagementScreenState extends State<AdminUserManagementScreen> {
                   icon: AppIcons.offline,
                   badgeColor: AppColors.error,
                   title: 'You\'re offline',
-                  message: 'Check your connection and retry loading users.',
-                  primaryActionLabel: 'Retry connection',
+                  message: 'Check your connection and try again.',
+                  primaryActionLabel: 'Retry',
                   onPrimaryAction: _retry,
                   primaryActionColor: AppColors.error,
                 ),
@@ -553,10 +465,8 @@ class _AdminUserManagementScreenState extends State<AdminUserManagementScreen> {
                 child: AppStateMessage(
                   icon: AppIcons.warning,
                   badgeColor: AppColors.error,
-                  title: 'Unable to Load Users',
-                  message:
-                      'The user management service could not return '
-                      'account data right now.',
+                  title: 'Unable to load users',
+                  message: 'Check your connection and try again.',
                   primaryActionLabel: 'Retry',
                   onPrimaryAction: _retry,
                   primaryActionColor: AppColors.error,
@@ -567,10 +477,9 @@ class _AdminUserManagementScreenState extends State<AdminUserManagementScreen> {
                 child: const AppStateMessage(
                   icon: AppIcons.permissionDenied,
                   badgeColor: AppColors.error,
-                  title: 'Unauthorized Access',
+                  title: 'Administrator access required',
                   message:
-                      'Administrative privileges are required to manage '
-                      'users.',
+                      'Your account needs administrator access to manage users.',
                 ),
               ),
             },
@@ -581,25 +490,25 @@ class _AdminUserManagementScreenState extends State<AdminUserManagementScreen> {
   }
 }
 
-// ---------------------------------------------------------------------------
-// Filter chrome — title/subtitle + search field + status chips
-// ---------------------------------------------------------------------------
-
 class _FilterChrome extends StatelessWidget {
   const _FilterChrome({
-    required this.subtitle,
     required this.controller,
     required this.filter,
     required this.enabled,
+    this.counts,
+    this.onCreateUser,
     this.compact = false,
     this.results = emptySearchResults,
     this.onQueryChanged,
     this.onFilterSelected,
   });
 
-  final String subtitle;
   final TextEditingController controller;
   final AdminUserFilter filter;
+
+  /// Accounts matching the search, counted per filter.
+  final List<AdminUserItem>? counts;
+  final VoidCallback? onCreateUser;
   final bool enabled;
   final ValueChanged<String>? onQueryChanged;
   final ValueChanged<AdminUserFilter>? onFilterSelected;
@@ -609,7 +518,7 @@ class _FilterChrome extends StatelessWidget {
   @override
   Widget build(BuildContext context) => SearchFilterHeader(
     screenKey: 'admin-users',
-    hintText: 'Search users',
+    hintText: 'Search name, phone or email',
     query: controller.text,
     enabled: enabled,
     compact: compact,
@@ -618,142 +527,95 @@ class _FilterChrome extends StatelessWidget {
       controller.text = value;
       onQueryChanged?.call(value);
     },
-    intro: Text(subtitle, style: Theme.of(context).textTheme.bodyMedium),
-    filters: SizedBox(
-      height: 48,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        itemCount: AdminUserFilter.values.length,
-        separatorBuilder: (_, _) => const SizedBox(width: AppSpacing.xs),
-        itemBuilder: (context, index) {
-          final option = AdminUserFilter.values[index];
-          return CivicFilterChip(
-            label: option.label,
-            selected: option == filter,
-            onTap: enabled ? () => onFilterSelected?.call(option) : null,
-          );
-        },
+    trailing: onCreateUser == null
+        ? null
+        : ListAddButton(tooltip: 'Add user', onPressed: onCreateUser),
+    filters: SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        children: [
+          for (final option in AdminUserFilter.values)
+            Padding(
+              padding: const EdgeInsets.only(right: AppSpacing.sm),
+              child: CivicFilterChip(
+                label: option.label,
+                showCheckmark: false,
+                selected: option == filter,
+                trailing: counts == null
+                    ? null
+                    : Text('${counts!.where(option.matches).length}'),
+                onTap: enabled ? () => onFilterSelected?.call(option) : null,
+              ),
+            ),
+        ],
       ),
     ),
   );
 }
 
-// ---------------------------------------------------------------------------
-// User list
-// ---------------------------------------------------------------------------
-
 class _UserList extends StatelessWidget {
   const _UserList({
     required this.users,
-    required this.query,
-    required this.filter,
+    required this.scopeIsEmpty,
     required this.onClearFilters,
-    required this.onToggleActive,
-    required this.onDelete,
-    required this.canDeactivate,
-    required this.canDelete,
     this.onOpenUserDetails,
-    this.selectedUserId,
+    this.selected,
   });
 
   final List<AdminUserItem> users;
 
-  /// The user open in the wide split's pane, highlighted in the list.
-  final String? selectedUserId;
-  final String query;
-  final AdminUserFilter filter;
+  /// No account at all, as opposed to none matching the search.
+  final bool scopeIsEmpty;
+
+  /// The record open beside the list.
+  final String? selected;
   final VoidCallback onClearFilters;
-  final ValueChanged<AdminUserItem> onToggleActive;
-  final ValueChanged<AdminUserItem> onDelete;
-  final bool canDeactivate;
-  final bool canDelete;
   final ValueChanged<AdminUserItem>? onOpenUserDetails;
 
   @override
-  Widget build(BuildContext context) {
-    // The full scaffold contentPadding, not just the raw safe-area inset —
-    // this list sits behind the floating bottom nav (AdminScaffold stacks
-    // it on top via Align, not a Column sibling that would push content
-    // out of the way), so the bottom padding has to reserve the nav bar's
-    // own height too or the last card ends up tucked behind it.
-    final bottomInset = AdminScaffold.contentPadding(context).bottom;
-    final filtered = users
-        .where((u) => filter.matches(u) && u.matchesSearch(query))
-        .toList();
-    // Distinguish "nothing here at all" (an assembly Admin whose assembly
-    // has no accounts provisioned yet) from "your search/filter excluded
-    // everyone" — the generic filter-mismatch copy reads as broken when
-    // the real reason is there was never anything to filter.
-    final scopeIsEmpty = users.isEmpty;
-
-    return ListView(
-      // Stays draggable even when a short/filtered list fits the viewport
-      // — otherwise pull-to-refresh silently wouldn't trigger.
-      physics: const AlwaysScrollableScrollPhysics(),
-      padding: EdgeInsets.fromLTRB(
-        AppSpacing.md,
-        0,
-        AppSpacing.md,
-        bottomInset + AppSpacing.xl,
-      ),
-      children: [
-        if (scopeIsEmpty)
-          const _NoAccountsInScopeHint()
-        else if (filtered.isEmpty)
-          _InlineEmptyHint(onClear: onClearFilters)
-        else
-          AdminCardGrid(
-            children: [
-              for (final user in filtered)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-                  child: _UserCard(
-                    user: user,
-                    selected: user.userId == selectedUserId,
-                    onToggleActive: () => onToggleActive(user),
-                    onDelete: () => onDelete(user),
-                    canDeactivate:
-                        canDeactivate &&
-                        !AdminUserDirectory.instance.isOwnAccount(user),
-                    canDelete:
-                        canDelete &&
-                        user.apiRecordId !=
-                            AdminUserDirectory.instance.currentApiUserId,
-                    onOpenDetails: onOpenUserDetails == null
-                        ? null
-                        : () => onOpenUserDetails!(user),
-                  ),
-                ),
-            ],
-          ),
-      ],
-    );
-  }
-}
-
-/// Fills the wide split's details pane until a user is picked.
-class _PickUserPlaceholder extends StatelessWidget {
-  const _PickUserPlaceholder();
-
-  @override
-  Widget build(BuildContext context) {
-    final inset = AdminScaffold.contentPadding(context);
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
-        AppSpacing.md,
-        inset.top,
-        AppSpacing.md,
-        inset.bottom + AppSpacing.md,
-      ),
-      child: const AppStateMessage(
-        icon: AppIcons.team,
-        badgeColor: AppColors.primary,
-        title: 'Pick a user',
-        message: 'Their account details and access open here.',
-        bordered: true,
-      ),
-    );
-  }
+  Widget build(BuildContext context) => ListView(
+    // Stays draggable when a short list fits, so pull-to-refresh works.
+    physics: const AlwaysScrollableScrollPhysics(),
+    padding: EdgeInsets.fromLTRB(
+      AppSpacing.md,
+      AppSpacing.sm,
+      AppSpacing.md,
+      // Clears the floating "+" on phones.
+      AdminScaffold.contentPadding(context).bottom +
+          (selected == null
+              ? AppSpacing.xl + AppDimensions.controlHeightStandard
+              : AppSpacing.xl),
+    ),
+    children: [
+      if (scopeIsEmpty)
+        const _NoAccountsInScopeHint()
+      else if (users.isEmpty)
+        AppStateMessage(
+          icon: AppIcons.noFilterMatch,
+          title: 'No matching users',
+          primaryActionLabel: 'Clear filters',
+          onPrimaryAction: onClearFilters,
+        )
+      else
+        CompactGroup(
+          children: [
+            for (final user in users)
+              CompactRecordRow(
+                key: ValueKey('user-${user.apiRecordId}'),
+                eyebrow: user.role.label,
+                time: user.status.label,
+                title: user.name,
+                meta: user.assembly?.shortName ?? user.phone,
+                tags: [if (user.region != null) CompactTag(user.region!.label)],
+                selected: user.apiRecordId == selected,
+                onTap: onOpenUserDetails == null
+                    ? null
+                    : () => onOpenUserDetails!(user),
+              ),
+          ],
+        ),
+    ],
+  );
 }
 
 /// Shown instead of [_InlineEmptyHint] when the session's own visible
@@ -797,199 +659,6 @@ class _NoAccountsInScopeHint extends StatelessWidget {
             textAlign: TextAlign.center,
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _InlineEmptyHint extends StatelessWidget {
-  const _InlineEmptyHint({required this.onClear});
-
-  final VoidCallback onClear;
-
-  @override
-  Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-    final colorScheme = Theme.of(context).colorScheme;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: AppSpacing.lg),
-      child: Column(
-        children: [
-          Icon(
-            AppIcons.noFilterMatch,
-            size: AppIconSize.lg,
-            color: colorScheme.onSurfaceVariant,
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          Text(
-            'No users match your search or filter.',
-            style: textTheme.bodyMedium,
-            textAlign: TextAlign.center,
-          ),
-          const SizedBox(height: AppSpacing.xs),
-          PressScale(
-            child: TextButton(onPressed: onClear, child: const Text('Clear')),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _UserCard extends StatelessWidget {
-  const _UserCard({
-    required this.user,
-    required this.onToggleActive,
-    required this.onDelete,
-    required this.canDeactivate,
-    required this.canDelete,
-    this.onOpenDetails,
-    this.selected = false,
-  });
-
-  final AdminUserItem user;
-  final bool selected;
-  final VoidCallback onToggleActive;
-  final VoidCallback onDelete;
-
-  /// Whether the current session can deactivate/reactivate accounts at all
-  /// — an assembly Admin can't ([AdminSession.canDeactivateUsers]), so the
-  /// kebab menu is omitted entirely rather than shown with nothing to
-  /// select, matching "every widget should serve a purpose."
-  final bool canDeactivate;
-  final bool canDelete;
-  final VoidCallback? onOpenDetails;
-
-  @override
-  Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-    final colorScheme = Theme.of(context).colorScheme;
-    final deactivated = user.status == AdminUserStatus.inactive;
-
-    return GlassCard(
-      // The whole card opens User Details — replaces the approved frame's
-      // separate "Administrative actions" footer row (divider and all),
-      // which didn't actually say anything a plain chevron doesn't already
-      // say, and just added a second, redundant "tap for more" affordance
-      // alongside the kebab menu's own. One tap target for details, one for
-      // the quick inline action — not two competing for the same job.
-      onTap: onOpenDetails,
-      border: selected
-          ? Border.all(color: AppColors.primary, width: 1.5)
-          : null,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              CircleAvatar(
-                radius: AppIconSize.lg / 2,
-                backgroundColor: AppColors.primary.withValues(alpha: 0.12),
-                child: Text(
-                  user.initials,
-                  style: textTheme.titleSmall?.copyWith(
-                    color: AppSemanticColors.of(context).actionText,
-                  ),
-                ),
-              ),
-              const SizedBox(width: AppSpacing.md),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      user.name,
-                      style: textTheme.titleSmall,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    Text(
-                      user.phone,
-                      style: textTheme.bodySmall,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ],
-                ),
-              ),
-              if (canDeactivate || canDelete)
-                KebabMenuButton<void>(
-                  iconColor: colorScheme.onSurfaceVariant,
-                  itemBuilder: (context) => [
-                    PopupMenuItem(
-                      onTap: onToggleActive,
-                      child: Text(
-                        deactivated
-                            ? 'Reactivate account'
-                            : 'Deactivate account',
-                      ),
-                    ),
-                    if (canDelete)
-                      PopupMenuItem(
-                        onTap: onDelete,
-                        child: const Text('Delete account permanently'),
-                      ),
-                  ],
-                ),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          Row(
-            children: [
-              // Role is a stable identity attribute, not a status — shown
-              // as plain icon+text rather than a second colored pill, so
-              // the one pill that's left (Account Status) actually reads
-              // as "this can change" instead of getting lost among
-              // several same-looking badges.
-              Icon(
-                user.role.icon,
-                size: AppIconSize.sm,
-                color: colorScheme.onSurfaceVariant,
-              ),
-              const SizedBox(width: AppSpacing.xs),
-              Expanded(
-                child: Text(
-                  user.role.label,
-                  style: textTheme.bodySmall?.copyWith(
-                    color: colorScheme.onSurfaceVariant,
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-              const SizedBox(width: AppSpacing.xs),
-              _Pill(label: user.status.label, color: user.status.color),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _Pill extends StatelessWidget {
-  const _Pill({required this.label, required this.color});
-
-  final String label;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.sm,
-        vertical: 2,
-      ),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
-        borderRadius: AppRadius.allXl,
-      ),
-      child: Text(
-        label,
-        style: Theme.of(context).textTheme.labelSmall?.copyWith(color: color),
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
       ),
     );
   }

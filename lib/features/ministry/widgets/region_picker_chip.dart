@@ -6,7 +6,7 @@ import '../../../models/region.dart';
 import '../../../widgets/civic_bottom_sheet.dart';
 
 /// An explicit region-picker choice. A `null` [region] means the user chose
-/// "All Regions"; a `null` result from [pickRegion] means the sheet was
+/// "All regions"; a `null` result from [pickRegion] means the sheet was
 /// dismissed without changing the current selection.
 class RegionPickerSelection {
   const RegionPickerSelection(this.region);
@@ -14,7 +14,12 @@ class RegionPickerSelection {
   final Region? region;
 }
 
-/// Opens the "All Regions" + all 16 regions picker sheet — shared by
+/// The regions with something to show, by name, and the one picked now.
+List<Region> regionsIn(Iterable<Region?> found, {Region? current}) =>
+    {...found.nonNulls, ?current}.toList()
+      ..sort((a, b) => a.label.compareTo(b.label));
+
+/// Opens the "All regions" + all 16 regions picker sheet — shared by
 /// Municipal Performance and Reports Overview rather than each screen
 /// duplicating the same `showModalBottomSheet` call.
 ///
@@ -26,6 +31,7 @@ class RegionPickerSelection {
 Future<RegionPickerSelection?> pickRegion(
   BuildContext context, {
   required Region? current,
+  Iterable<Region> regions = Region.values,
 }) {
   return showCivicBottomSheet<RegionPickerSelection>(
     context: context,
@@ -39,7 +45,7 @@ Future<RegionPickerSelection?> pickRegion(
           shrinkWrap: true,
           children: [
             ListTile(
-              title: const Text('All Regions'),
+              title: const Text('All regions'),
               trailing: current == null
                   ? Icon(
                       AppIcons.success,
@@ -49,7 +55,7 @@ Future<RegionPickerSelection?> pickRegion(
               onTap: () =>
                   Navigator.of(context).pop(const RegionPickerSelection(null)),
             ),
-            for (final region in Region.values)
+            for (final region in regions)
               ListTile(
                 title: Text(region.label),
                 trailing: region == current
@@ -86,7 +92,7 @@ class RegionPickerChip extends StatelessWidget {
 
   final String label;
 
-  /// True once a specific region (not "All Regions") is selected — tints
+  /// True once a specific region (not "All regions") is selected — tints
   /// the chip the same way an actively-selected scope/status chip would.
   final bool active;
   final VoidCallback? onTap;

@@ -25,7 +25,11 @@ class KebabMenuButton<T> extends StatelessWidget {
     this.tooltip,
     this.onSelected,
     this.enabled = true,
+    this.trigger,
   });
+
+  /// Replaces the icon, e.g. with the account avatar on wide screens.
+  final Widget? trigger;
 
   final PopupMenuItemBuilder<T> itemBuilder;
   final IconData? icon;
@@ -40,9 +44,13 @@ class KebabMenuButton<T> extends StatelessWidget {
       enabled: enabled,
       position: PopupMenuPosition.under,
       tooltip: tooltip,
-      icon: Icon(icon ?? AppIcons.more, size: AppIconSize.md, color: iconColor),
+      borderRadius: trigger == null ? null : BorderRadius.circular(999),
+      icon: trigger != null
+          ? null
+          : Icon(icon ?? AppIcons.more, size: AppIconSize.md, color: iconColor),
       itemBuilder: itemBuilder,
       onSelected: onSelected,
+      child: trigger,
     );
   }
 }

@@ -36,7 +36,7 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('Sent back to the team'), findsOneWidget);
-      expect(find.text('Reason: The cover is still loose.'), findsOneWidget);
+      expect(find.text('The cover is still loose.'), findsOneWidget);
     },
   );
 

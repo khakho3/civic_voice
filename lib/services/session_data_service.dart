@@ -62,9 +62,7 @@ abstract final class SessionDataService {
   static Future<void> loadIndependently(
     List<Future<void> Function()> loads,
   ) async {
-    await Future.wait([
-      for (final load in loads) _settle(load),
-    ]);
+    await Future.wait([for (final load in loads) _settle(load)]);
   }
 
   static Future<void> _settle(Future<void> Function() load) async {
@@ -92,6 +90,7 @@ abstract final class SessionDataService {
 
     AdminOverviewDirectory.instance.clearSession();
     AdminSession.instance.clearDashboardIdentity();
+    AdminSession.instance.accountName.value = '';
     AdminUserDirectory.instance.invalidateAndClear();
     AdminSystemActivityDirectory.instance.invalidateAndClear();
     AdminSystemSettingsDirectory.instance.invalidateAndClear();

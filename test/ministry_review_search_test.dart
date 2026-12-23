@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:civic_voice/core/theme/app_theme.dart';
 import 'package:civic_voice/features/ministry/screens/ministry_reports_screen.dart';
+import 'package:civic_voice/widgets/report_rows.dart';
 import 'ministry_review_fixtures.dart';
 
 void main() {
@@ -34,7 +35,7 @@ void main() {
               ),
             );
             await tester.pumpAndSettle();
-            await tester.tap(find.text('Search aggregated reports'));
+            await tester.tap(find.text('Search all reports'));
             await tester.pumpAndSettle();
             tester.view.viewInsets = const FakeViewPadding(bottom: 300);
             await tester.enterText(find.byType(TextField), 'submitted');
@@ -47,24 +48,21 @@ void main() {
             await tester.testTextInput.receiveAction(TextInputAction.search);
             tester.view.resetViewInsets();
             await tester.pumpAndSettle();
-            expect(find.text('1 shown'), findsOneWidget);
+            expect(find.byType(ReportRow), findsOneWidget);
             expect(
-              find.text('7'),
+              find.text('All 7'),
               findsOneWidget,
-              reason: 'Search must not change national totals',
+              reason: 'Search must not change the counts',
             );
             await tester.tap(find.text('submitted').first);
             await tester.pumpAndSettle();
             await tester.enterText(find.byType(TextField), 'no-fixture-match');
             await tester.testTextInput.receiveAction(TextInputAction.search);
             await tester.pumpAndSettle();
-            expect(
-              find.text('No reports match your search or filter.'),
-              findsOneWidget,
-            );
-            await tester.ensureVisible(find.text('Clear'));
+            expect(find.text('No matching reports'), findsOneWidget);
+            await tester.ensureVisible(find.text('Clear filters'));
             await tester.pumpAndSettle();
-            await tester.tap(find.text('Clear'));
+            await tester.tap(find.text('Clear filters'));
             await tester.pumpAndSettle();
             final vertical = find
                 .byWidgetPredicate(
@@ -76,12 +74,8 @@ void main() {
             final position = tester.state<ScrollableState>(vertical).position;
             position.jumpTo(position.minScrollExtent);
             await tester.pumpAndSettle();
-            await tester.scrollUntilVisible(
-              find.text('7 shown'),
-              150,
-              scrollable: vertical,
-            );
-            expect(find.text('7 shown'), findsOneWidget);
+            expect(find.byType(ReportRow), findsAtLeast(2));
+            expect(find.text('No matching reports'), findsNothing);
             expect(tester.takeException(), isNull);
           },
         );

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import '../../../widgets/account_menu_button.dart';
 import '../../../widgets/nav_selected_pill.dart';
+import '../../../widgets/count_badge.dart';
+import '../../../widgets/wide_top_bar.dart';
 import '../../../widgets/role_sidebar.dart';
 
 import '../../../services/app_haptics.dart';
@@ -10,6 +12,7 @@ import '../../../services/notification_directory.dart';
 import '../../../widgets/glass_bar.dart';
 import '../../../widgets/unread_dot_badge.dart';
 import '../../municipal/services/municipal_report_directory.dart';
+import '../services/ministry_session.dart';
 
 /// Primary bottom-navigation destinations for the Ministry Supervisor
 /// module. The approved Figma export's nav bar showed "Dashboard / Analytics
@@ -32,17 +35,17 @@ enum MinistryTab {
   analytics(
     label: 'Analytics',
     icon: AppIcons.analytics,
-    headerTitle: 'Analytics Dashboard',
+    headerTitle: 'Analytics',
   ),
   municipalities(
     label: 'Municipalities',
     icon: AppIcons.municipality,
-    headerTitle: 'Municipal Performance',
+    headerTitle: 'Municipalities',
   ),
   reports(
     label: 'Reports',
     icon: AppIcons.report,
-    headerTitle: 'Reports Overview',
+    headerTitle: 'Reports',
   );
 
   const MinistryTab({
@@ -127,6 +130,16 @@ class MinistryScaffold extends StatelessWidget {
     );
   }
 
+  static final _unread = LiveCount(
+    Listenable.merge([
+      MunicipalReportDirectory.instance.reports,
+      NotificationDirectory.instance.readIds,
+    ]),
+    () => NotificationDirectory.instance.unreadCount(
+      NotificationDirectory.instance.forMinistry(),
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
     // Hide the bottom nav while the keyboard is up — matches Municipal
@@ -147,12 +160,25 @@ class MinistryScaffold extends StatelessWidget {
         behavior: HitTestBehavior.translucent,
         child: RoleShellLayout(
           body: body,
-          header: _Header(
-            tab: selectedTab,
-            subtitle: headerSubtitle,
-            onNotificationsTap: onNotificationsTap,
-            onProfileTap: onProfileTap,
-          ),
+          header: RoleSidebar.showsFor(context)
+              ? WideTopBar(
+                  title: selectedTab == MinistryTab.dashboard
+                      ? selectedTab.label
+                      : selectedTab.headerTitle,
+                  unread: _unread,
+                  onNotifications: onNotificationsTap,
+                  account: AccountName(
+                    MinistrySession.instance.profile,
+                    () => MinistrySession.instance.profile.value.name,
+                  ),
+                  onProfile: onProfileTap,
+                )
+              : _Header(
+                  tab: selectedTab,
+                  subtitle: headerSubtitle,
+                  onNotificationsTap: onNotificationsTap,
+                  onProfileTap: onProfileTap,
+                ),
           bottomNav: !keyboardVisible
               ? _BottomNav(selected: selectedTab, onSelected: onTabSelected)
               : null,
@@ -256,7 +282,7 @@ class _Header extends StatelessWidget {
                     MunicipalReportDirectory.instance.reports,
                     NotificationDirectory.instance.readIds,
                   ]),
-                  builder: (context, _) => UnreadDotBadge(
+                  builder: (context, _) => UnreadDotBadge.button(
                     show: NotificationDirectory.instance.hasUnread(
                       NotificationDirectory.instance.forMinistry(),
                     ),
@@ -402,6 +428,8 @@ class _NavItem extends StatelessWidget {
               tab.label,
               style: textTheme.labelMedium?.copyWith(
                 color: foreground,
+                // "Municipalities" has to fit a quarter of a phone.
+                letterSpacing: 0,
                 fontWeight: isSelected
                     ? AppFontWeight.semiBold
                     : AppFontWeight.medium,

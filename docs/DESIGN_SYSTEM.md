@@ -427,6 +427,26 @@ Status legend: **Themed** = a Material widget already picks this up automaticall
 
 ---
 
+### Compact records
+
+Lists of records (activity, alerts, routing) use `lib/widgets/compact_records.dart`, the same structure as the web:
+
+- `CompactGroup` with `CompactRecordRow`: one record is one row with a one-line title, one line of meta and short tags. The recorded sentence stays on the detail page. A missing value is left out.
+- `CompactFacts`: label left, value right, on detail pages. IDs are never shortened, so they can be copied. A card with nothing to show keeps its heading with "None recorded".
+- `RoleSidebar`, `WideTopBar` and `WideContent`: the wide shell every role shares. Icon rail from 768px, 240px sidebar from 1024px, content at most 1200px and lined up with the top bar's title. Counts use `LiveCount` and `CountBadge`.
+- `CreateReportFrame`: the page around each of the four Create Report steps, with one main button at the bottom on phones and Back and Continue under the form on wide screens.
+- `FilterCountButton`, `AppliedFilterChip`, `UnderlineTabs` and `ToolbarMenu`: a filter sheet on phones, a toolbar on wide screens, and removable chips for what is applied.
+- `RecordPage` and `RecordCard` (`lib/widgets/record_page.dart`): one account or team, tags first, then facts and titled cards. `ListAddButton` adds to a list: floating on phones, beside the search on wide screens.
+- `ReportBrowser` and `ReportRowData` (`lib/widgets/report_rows.dart`): every report list. One short row with a photo or its stage's icon, place, time and status. Only My Reports adds the progress bar and the reference.
+- `ReportDetail` pieces (`lib/widgets/report_detail.dart`): `PaneCard`, `ReportPlaceCard`, `ReportJourney` and the bottom actions, shared by every role's report page.
+- `ReportJourney`: all six stages, each with its own status icon in its status color, never a tick for every stage. The current stage is larger with a ring. Crew updates are small dots under In Progress, the newest three, then "N earlier in Full history".
+- An officer gets one button at a time on the report page: "Start review", then "Continue verification". Rejecting is only on the checklist page.
+- `LineChart` and `MinistryTabPage`: trends and the wide Ministry pages.
+- `ListDetailLayout` (`lib/widgets/list_detail_layout.dart`): from 960px of content the list sits beside the picked record and the first record opens by itself. Unsaved notes and choices are kept per record.
+- `CompactAlertCard`: a failed or conflicting save replaces the editor with what happened and one way forward. Only a real 409 says someone else changed the record.
+- `showConfirmDialog(changes:, quote:)`: a From and To box and the typed reason, above what the action does.
+- `CompactInfo`: longer explanations sit under the info icon beside the heading. Errors, warnings and what an action does stay visible.
+
 ## Naming Conventions
 
 | Category | Convention | Example |

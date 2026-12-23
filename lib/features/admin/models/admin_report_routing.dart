@@ -47,6 +47,7 @@ class RoutingReport {
   String get title => raw['title'];
   String get status => raw['status'];
   String get updatedAt => raw['updatedAt'];
+  DateTime get createdAt => DateTime.parse(raw['createdAt']);
   String? get region => raw['region'];
   String? get assembly => raw['assembly'];
   String? get description => raw['description'];
@@ -57,11 +58,6 @@ class RoutingReport {
   List<String> get photos => (raw['photoUrls'] as List).cast<String>();
   bool get unresolved => raw['unresolved'];
   bool get canRoute => raw['canRoute'];
-  String get regionLabel =>
-      routingRegion(region)?.label ??
-      (region?.isNotEmpty == true ? region! : 'Unresolved');
-  String get assemblyLabel =>
-      assembly?.isNotEmpty == true ? assembly! : 'Unresolved';
 
   factory RoutingReport.parse(Object? value) {
     if (value is! Map<String, dynamic> ||

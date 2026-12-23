@@ -1,5 +1,4 @@
 import 'package:civic_voice/features/municipal/models/incoming_report.dart';
-import 'package:civic_voice/features/municipal/models/report_progress_data.dart';
 import 'package:civic_voice/features/municipal/models/resolved_report.dart';
 import 'package:civic_voice/core/theme/app_theme.dart';
 import 'package:civic_voice/core/theme/app_map_style.dart';
@@ -32,10 +31,9 @@ void main() {
       'latitude': 5.65,
       'longitude': -0.27,
     });
-    final active = ReportProgressData.fromReport(report);
     final closed = ResolvedReportItem.fromReport(report);
-    expect(active.latitude, 5.65);
-    expect(active.longitude, -0.27);
+    expect(report.latitude, 5.65);
+    expect(report.longitude, -0.27);
     expect(closed.latitude, 5.65);
     expect(closed.longitude, -0.27);
     final missing = IncomingReportItem.fromApi({
@@ -43,7 +41,7 @@ void main() {
       'status': 'RESOLVED',
     });
     expect(ResolvedReportItem.fromReport(missing).latitude, isNull);
-    expect(ReportProgressData.fromReport(missing).longitude, isNull);
+    expect(missing.longitude, isNull);
   });
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
@@ -108,14 +106,18 @@ void main() {
             ),
           );
           await tester.pumpAndSettle();
-          final selected = find.byKey(
-            ValueKey(review ? 'review-draft-photo-1' : 'photo-two.jpg-gallery'),
-          );
+          final selected = review
+              ? find.text('3 photos')
+              : find.byKey(const ValueKey('photo-two.jpg-gallery'));
           await tester.ensureVisible(selected);
           await tester.tap(selected);
           await tester.pumpAndSettle();
           expect(find.byType(EvidenceImageViewer), findsOneWidget);
-          expect(find.text('2 / 3'), findsOneWidget);
+          expect(find.text(review ? '1 / 3' : '2 / 3'), findsOneWidget);
+          if (review) {
+            await tester.drag(find.byType(PageView), const Offset(-500, 0));
+            await tester.pumpAndSettle();
+          }
           await tester.drag(find.byType(PageView), const Offset(-500, 0));
           await tester.pumpAndSettle();
           expect(find.text('3 / 3'), findsOneWidget);

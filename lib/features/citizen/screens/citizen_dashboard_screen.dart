@@ -469,7 +469,7 @@ class _CitizenDashboardScreenState extends State<CitizenDashboardScreen>
         nav: nav,
         child: Stack(
           children: [
-            Positioned.fill(
+            CivicPageBody(
               child: GhanaRefreshIndicator(
                 onRefresh: () async {
                   await Future.wait<void>([

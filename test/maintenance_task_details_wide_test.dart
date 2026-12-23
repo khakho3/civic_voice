@@ -25,29 +25,20 @@ void main() {
     await tester.pump();
   }
 
-  testWidgets('wide details put the evidence beside location and timeline', (
+  testWidgets('wide details put the photos beside location and progress', (
     tester,
   ) async {
     await pumpAt(tester, 1440);
-    expect(
-      find.byKey(const ValueKey('maintenance-task-details-split')),
-      findsOne,
-    );
-    final description = tester.getTopLeft(find.text('Problem Description'));
-    final location = tester.getTopLeft(find.text('Problem Location'));
-    expect(location.dx, greaterThan(description.dx + 400));
-    expect((location.dy - description.dy).abs(), lessThan(40));
+    final location = tester.getTopLeft(find.text('Location'));
+    final photos = tester.getTopLeft(find.text('Photos'));
+    expect(photos.dx, greaterThan(location.dx + 400));
     expect(tester.takeException(), isNull);
   });
 
   testWidgets('phone details keep one column', (tester) async {
     await pumpAt(tester, 428);
-    expect(
-      find.byKey(const ValueKey('maintenance-task-details-split')),
-      findsNothing,
-    );
-    final description = tester.getTopLeft(find.text('Problem Description'));
-    final location = tester.getTopLeft(find.text('Problem Location'));
-    expect(location.dy, greaterThan(description.dy));
+    final location = tester.getTopLeft(find.text('Location'));
+    final photos = tester.getTopLeft(find.text('Photos'));
+    expect(photos.dy, greaterThan(location.dy));
   });
 }

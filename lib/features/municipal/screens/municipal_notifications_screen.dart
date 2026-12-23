@@ -35,8 +35,8 @@ class _MunicipalNotificationsScreenState
     super.initState();
     if (Firebase.apps.isEmpty) {
       NotificationDirectory.instance.markAllRead(
-      NotificationDirectory.instance.forMunicipal().map((n) => n.id),
-    );
+        NotificationDirectory.instance.forMunicipal().map((n) => n.id),
+      );
     }
   }
 
@@ -56,7 +56,15 @@ class _MunicipalNotificationsScreenState
                 final notifications = NotificationDirectory.instance
                     .forMunicipal();
                 if (Firebase.apps.isNotEmpty) {
-                  return NotificationInboxPanel(role: AppRole.municipalOfficer, padding: EdgeInsets.fromLTRB(AppSpacing.md, DetailHeader.topInset(context) + AppSpacing.md, AppSpacing.md, AppSpacing.xl));
+                  return NotificationInboxPanel(
+                    role: AppRole.municipalOfficer,
+                    padding: EdgeInsets.fromLTRB(
+                      AppSpacing.md,
+                      DetailHeader.topInset(context) + AppSpacing.md,
+                      AppSpacing.md,
+                      AppSpacing.xl,
+                    ),
+                  );
                 }
                 return NotificationListView(
                   notifications: notifications,

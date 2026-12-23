@@ -31,13 +31,17 @@ class LocationPickerController extends ChangeNotifier {
   List<PlaceSuggestion> suggestions = const [];
   bool initializing = true, resolvingAddress = false, searching = false;
   String? statusMessage;
+
+  /// How exact the phone's own position was. Null once the pin comes from the
+  /// map or a search.
+  double? accuracyMeters;
   LocationAccessStatus accessStatus = LocationAccessStatus.unavailable;
 
   LatLng get cameraTarget => _cameraTarget;
   bool get placesConfigured => _placesService.isConfigured;
   String? get mapConfigurationWarning => initializing || placesConfigured
       ? null
-      : 'Place search is not configured. Confirm the issue pin if map tiles are available.';
+      : 'Place search is not available. Move the map to the issue instead.';
   CameraPosition get initialCameraPosition =>
       CameraPosition(target: _cameraTarget, zoom: 16);
   bool _owns(int serial) => !_disposed && serial == _operation;
@@ -84,6 +88,7 @@ class LocationPickerController extends ChangeNotifier {
     initializing = false;
     resolvingAddress = true;
     selectedLocation = null;
+    accuracyMeters = null;
     ++_searchSerial;
     _searchDebounce?.cancel();
     searching = false;
@@ -124,6 +129,7 @@ class LocationPickerController extends ChangeNotifier {
     _manualMove = false;
     _detailsPending = false;
     selectedLocation = null;
+    accuracyMeters = null;
     resolvingAddress = true;
     statusMessage = 'Detecting your current location...';
     _notify();
@@ -159,6 +165,7 @@ class LocationPickerController extends ChangeNotifier {
     }
     final target = LatLng(position.latitude, position.longitude);
     _cameraTarget = target;
+    accuracyMeters = position.accuracy;
     // Address resolution starts without waiting for a map animation callback.
     if (animate) unawaited(_animateTo(target));
     await _resolveTarget(target, serial);
@@ -225,6 +232,7 @@ class LocationPickerController extends ChangeNotifier {
     searching = false;
     suggestions = const [];
     selectedLocation = null;
+    accuracyMeters = null;
     _manualMove = false;
     initializing = false;
     resolvingAddress = true;
@@ -325,7 +333,7 @@ class LocationPickerController extends ChangeNotifier {
         country: '',
       );
       statusMessage =
-          'Address unavailable. You can still confirm the selected issue pin.';
+          'The address could not be found. You can still use this pin.';
     } finally {
       if (_owns(serial)) {
         resolvingAddress = false;

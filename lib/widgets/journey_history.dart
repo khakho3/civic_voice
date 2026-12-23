@@ -97,6 +97,9 @@ class JourneyStep {
   bool get isStage =>
       kind != 'STAGE' && kind != 'WORK_NOTE' && kind != 'FIELD_ISSUE';
 
+  /// What happened while the work was on, shown under In Progress.
+  bool get isWorkUpdate => !isStage || kind == 'SENT_BACK';
+
   /// Index of the latest stage change, the report's current stage, which is
   /// drawn larger. -1 when there is none.
   static int currentStageIndex(List<JourneyStep> steps) {
@@ -132,6 +135,13 @@ class JourneyStep {
     _ => scheme.onSurfaceVariant,
   };
 
+  /// Something went wrong here, so its dot is amber.
+  bool get needsAttention =>
+      kind == 'FIELD_ISSUE' || kind == 'SENT_BACK' || kind == 'REJECTED';
+
+  Color dotColor(AppSemanticColors c, ColorScheme scheme) =>
+      needsAttention ? c.warning : scheme.onSurfaceVariant;
+
   String? get by => switch (actorRole) {
     'CITIZEN' => 'Reporter',
     'MUNICIPAL' => 'Municipal officer',
@@ -153,10 +163,72 @@ Future<List<JourneyStep>> _loadFromApi(String reportId) async {
   return JourneyStep.listFrom(report['history']);
 }
 
+/// Loads one report's history for [builder]. Until it is here, or when it
+/// can't be read, the list is empty.
+class ReportHistory extends StatefulWidget {
+  const ReportHistory({
+    super.key,
+    required this.reportId,
+    required this.builder,
+    this.loader,
+    this.reloadKey,
+  });
+
+  /// Null has no history to load.
+  final String? reportId;
+  final Widget Function(List<JourneyStep> steps) builder;
+  final JourneyHistoryLoader? loader;
+
+  /// Change it (for example the report's updatedAt) to load again.
+  final Object? reloadKey;
+
+  @override
+  State<ReportHistory> createState() => _ReportHistoryState();
+}
+
+class _ReportHistoryState extends State<ReportHistory> {
+  List<JourneyStep> _steps = const [];
+  int _request = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void didUpdateWidget(ReportHistory old) {
+    super.didUpdateWidget(old);
+    if (old.reportId != widget.reportId) _steps = const [];
+    if (old.reportId != widget.reportId || old.reloadKey != widget.reloadKey) {
+      _load();
+    }
+  }
+
+  Future<void> _load() async {
+    final request = ++_request;
+    final id = widget.reportId;
+    if (id == null) return;
+    final loader =
+        widget.loader ?? ReportHistoryCard.debugLoader ?? _loadFromApi;
+    List<JourneyStep> steps;
+    try {
+      steps = await loader(id);
+    } catch (_) {
+      steps = const [];
+    }
+    if (!mounted || request != _request) return;
+    setState(() => _steps = steps);
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.builder(_steps);
+}
+
 /// The full, ordered history of one report, shared by every view that shows
 /// it. Closed it shows the latest step; tapped it opens to every step,
 /// oldest first. Shows nothing until a non-empty history has loaded.
-class ReportHistoryCard extends StatefulWidget {
+class ReportHistoryCard extends StatelessWidget {
   const ReportHistoryCard({
     super.key,
     required this.reportId,
@@ -174,44 +246,30 @@ class ReportHistoryCard extends StatefulWidget {
   static JourneyHistoryLoader? debugLoader;
 
   @override
-  State<ReportHistoryCard> createState() => _ReportHistoryCardState();
+  Widget build(BuildContext context) => ReportHistory(
+    reportId: reportId,
+    loader: loader,
+    reloadKey: reloadKey,
+    builder: (steps) => JourneyHistoryCard(steps: steps),
+  );
 }
 
-class _ReportHistoryCardState extends State<ReportHistoryCard> {
-  List<JourneyStep> _steps = const [];
+/// [JourneyHistoryView] that opens and closes by itself.
+class JourneyHistoryCard extends StatefulWidget {
+  const JourneyHistoryCard({super.key, required this.steps});
+
+  final List<JourneyStep> steps;
+
+  @override
+  State<JourneyHistoryCard> createState() => _JourneyHistoryCardState();
+}
+
+class _JourneyHistoryCardState extends State<JourneyHistoryCard> {
   bool _open = false;
-  int _request = 0;
-
-  @override
-  void initState() {
-    super.initState();
-    _load();
-  }
-
-  @override
-  void didUpdateWidget(ReportHistoryCard old) {
-    super.didUpdateWidget(old);
-    if (old.reportId != widget.reportId || old.reloadKey != widget.reloadKey)
-      _load();
-  }
-
-  Future<void> _load() async {
-    final request = ++_request;
-    final loader =
-        widget.loader ?? ReportHistoryCard.debugLoader ?? _loadFromApi;
-    List<JourneyStep> steps;
-    try {
-      steps = await loader(widget.reportId);
-    } catch (_) {
-      steps = const [];
-    }
-    if (!mounted || request != _request) return;
-    setState(() => _steps = steps);
-  }
 
   @override
   Widget build(BuildContext context) => JourneyHistoryView(
-    steps: _steps,
+    steps: widget.steps,
     open: _open,
     onToggle: () => setState(() => _open = !_open),
   );
@@ -241,7 +299,8 @@ class JourneyHistoryView extends StatelessWidget {
     final count = steps.length == 1 ? '1 step' : '${steps.length} steps';
     return Container(
       key: const ValueKey('report-history-card'),
-      margin: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+      // Space above only while there is a card to show.
+      margin: const EdgeInsets.only(top: AppSpacing.md),
       decoration: BoxDecoration(
         color: colors.surface,
         borderRadius: AppComponentRadius.card,
@@ -276,7 +335,7 @@ class JourneyHistoryView extends StatelessWidget {
                           ),
                           const SizedBox(height: AppSpacing.xs / 2),
                           Text(
-                            '${latest.title} · ${formatCivicTimestamp(latest.at)} · $count',
+                            '${latest.title} · ${formatCivicMoment(latest.at)} · $count',
                             style: theme.textTheme.bodySmall?.copyWith(
                               color: colors.onSurfaceVariant,
                             ),
@@ -335,6 +394,124 @@ class JourneyHistoryView extends StatelessWidget {
 const double _markerWidth = AppSpacing.xxl;
 const double _iconSize = AppSpacing.xl;
 
+/// One line of a report's journey: a stage with its icon, or an update inside
+/// a stage with a small dot. Full history and the Progress card both draw it.
+class JourneyRow extends StatelessWidget {
+  /// The [current] stage is drawn larger, with a ring.
+  const JourneyRow.stage({
+    super.key,
+    required IconData this.icon,
+    required this.ink,
+    required this.current,
+    required this.last,
+    required this.child,
+    this.markerKey,
+  });
+
+  const JourneyRow.update({
+    super.key,
+    required this.ink,
+    required this.last,
+    required this.child,
+  }) : icon = null,
+       current = false,
+       markerKey = null;
+
+  /// Text beside the line, with nothing on it.
+  const JourneyRow.plain({super.key, required this.last, required this.child})
+    : icon = null,
+      ink = null,
+      current = false,
+      markerKey = null;
+
+  final IconData? icon;
+  final Color? ink;
+  final bool current;
+  final bool last;
+  final Key? markerKey;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final semantic = AppSemanticColors.of(context);
+    final ink = this.ink;
+    final size = current ? _markerWidth : _iconSize;
+    final marker = ink == null
+        ? null
+        : icon != null
+        ? Container(
+            key: markerKey,
+            width: size,
+            height: size,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: Color.alphaBlend(
+                ink.withValues(alpha: 0.14),
+                colors.surface,
+              ),
+              boxShadow: current
+                  ? [
+                      BoxShadow(
+                        color: ink.withValues(alpha: 0.22),
+                        spreadRadius: AppSpacing.xs * 0.66,
+                      ),
+                    ]
+                  : null,
+            ),
+            child: Icon(
+              icon,
+              size: current ? AppIconSize.md : AppIconSize.sm,
+              color: ink,
+            ),
+          )
+        : Padding(
+            padding: const EdgeInsets.only(top: AppSpacing.xs + 3),
+            child: Container(
+              key: const ValueKey('journey-sub-dot'),
+              width: AppSpacing.sm,
+              height: AppSpacing.sm,
+              decoration: BoxDecoration(shape: BoxShape.circle, color: ink),
+            ),
+          );
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SizedBox(
+            width: _markerWidth,
+            child: Column(
+              children: [
+                if (marker != null)
+                  SizedBox(
+                    height: icon == null ? AppSpacing.md : size,
+                    child: marker,
+                  ),
+                if (!last)
+                  Expanded(
+                    child: Container(width: 2, color: semantic.glassBorder),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(width: AppSpacing.sm),
+          Expanded(
+            child: Padding(
+              padding: EdgeInsets.only(
+                // The first line of text sits level with the icon.
+                top: icon == null ? 0 : (size - AppSpacing.lg) / 2,
+                bottom: AppSpacing.md,
+              ),
+              child: child,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _StepRow extends StatelessWidget {
   const _StepRow({
     required this.step,
@@ -352,112 +529,52 @@ class _StepRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final semantic = theme.extension<AppSemanticColors>()!;
-    final meta = [formatCivicTimestamp(step.at), ?step.by].join(' · ');
-    final Widget marker;
-    final double markerHeight;
-    if (step.isStage) {
-      final ink = step.ink(semantic, colors);
-      final size = current ? _markerWidth : _iconSize;
-      markerHeight = size;
-      marker = Container(
-        key: ValueKey(
-          current ? 'journey-current-stage' : 'journey-stage-${step.kind}',
-        ),
-        width: size,
-        height: size,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: Color.alphaBlend(ink.withValues(alpha: 0.14), colors.surface),
-          boxShadow: current
-              ? [
-                  BoxShadow(
-                    color: ink.withValues(alpha: 0.22),
-                    spreadRadius: AppSpacing.xs * 0.66,
-                  ),
-                ]
-              : null,
-        ),
-        child: Icon(
-          step.icon,
-          size: current ? AppIconSize.md : AppIconSize.sm,
-          color: ink,
-        ),
-      );
-    } else {
-      markerHeight = AppSpacing.md;
-      marker = Padding(
-        padding: const EdgeInsets.only(top: AppSpacing.xs + 3),
-        child: Container(
-          key: const ValueKey('journey-sub-dot'),
-          width: AppSpacing.sm,
-          height: AppSpacing.sm,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: step.kind == 'FIELD_ISSUE'
-                ? semantic.warning
-                : colors.onSurfaceVariant,
+    final semantic = AppSemanticColors.of(context);
+    final meta = [formatCivicMoment(step.at), ?step.by].join(' · ');
+    final text = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          step.title,
+          style: theme.textTheme.bodyMedium?.copyWith(
+            fontWeight: current ? AppFontWeight.semiBold : AppFontWeight.medium,
           ),
         ),
-      );
-    }
-    return IntrinsicHeight(
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          SizedBox(
-            width: _markerWidth,
-            child: Column(
-              children: [
-                SizedBox(height: markerHeight, child: marker),
-                if (!last)
-                  Expanded(
-                    child: Container(width: 2, color: semantic.glassBorder),
-                  ),
-              ],
-            ),
+        Text(
+          meta,
+          style: theme.textTheme.labelSmall?.copyWith(
+            color: colors.onSurfaceVariant,
           ),
-          const SizedBox(width: AppSpacing.sm),
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.only(bottom: AppSpacing.md),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if (step.isStage)
-                    SizedBox(height: (markerHeight - AppSpacing.lg) / 2),
-                  Text(
-                    step.title,
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      fontWeight: current
-                          ? AppFontWeight.semiBold
-                          : AppFontWeight.medium,
-                    ),
-                  ),
-                  Text(
-                    meta,
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      color: colors.onSurfaceVariant,
-                    ),
-                  ),
-                  if (step.note != null) ...[
-                    const SizedBox(height: AppSpacing.xs),
-                    Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.all(AppSpacing.sm),
-                      decoration: BoxDecoration(
-                        color: colors.surfaceContainer,
-                        borderRadius: AppComponentRadius.inputField,
-                      ),
-                      child: Text(step.note!, style: theme.textTheme.bodySmall),
-                    ),
-                  ],
-                ],
-              ),
+        ),
+        if (step.note != null) ...[
+          const SizedBox(height: AppSpacing.xs),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(AppSpacing.sm),
+            decoration: BoxDecoration(
+              color: colors.surfaceContainer,
+              borderRadius: AppComponentRadius.inputField,
             ),
+            child: Text(step.note!, style: theme.textTheme.bodySmall),
           ),
         ],
-      ),
+      ],
     );
+    return step.isStage
+        ? JourneyRow.stage(
+            markerKey: ValueKey(
+              current ? 'journey-current-stage' : 'journey-stage-${step.kind}',
+            ),
+            icon: step.icon,
+            ink: step.ink(semantic, colors),
+            current: current,
+            last: last,
+            child: text,
+          )
+        : JourneyRow.update(
+            ink: step.dotColor(semantic, colors),
+            last: last,
+            child: text,
+          );
   }
 }

@@ -5,7 +5,7 @@ import 'package:civic_voice/features/admin/models/admin_system_settings_data.dar
 import 'package:civic_voice/features/admin/services/admin_system_settings_directory.dart';
 import 'package:civic_voice/features/citizen/models/report_draft.dart';
 import 'package:civic_voice/features/citizen/screens/create_report_screen.dart';
-import 'package:civic_voice/features/citizen/screens/photo_upload_screen.dart';
+import 'package:civic_voice/features/citizen/screens/review_report_screen.dart';
 import 'package:civic_voice/features/citizen/services/report_duplicates_service.dart';
 import 'package:civic_voice/features/citizen/widgets/report_duplicates_sheet.dart';
 import 'package:civic_voice/features/citizen/widgets/reports_paused_notice.dart';
@@ -34,6 +34,8 @@ const _draft = ReportDraft(
   community: 'Test',
   latitude: 5.8,
   longitude: -0.1,
+  photoPaths: ['one.jpg', 'two.jpg'],
+  photoIsFromCamera: [true, false],
 );
 
 Map<String, dynamic> _candidate() => {
@@ -58,16 +60,8 @@ ReportDuplicatesService _duplicates(List<Map<String, dynamic>> rows) =>
     );
 
 Future<void> _tapCheck(WidgetTester tester, String label) async {
-  await tester.scrollUntilVisible(
-    find.text(label),
-    260,
-    scrollable: find.byType(Scrollable).first,
-  );
-  await Scrollable.ensureVisible(
-    tester.element(find.text(label)),
-    alignment: .5,
-  );
-  await tester.pump();
+  await tester.ensureVisible(find.text(label));
+  await tester.pumpAndSettle();
   await tester.tap(find.text(label));
   await tester.pumpAndSettle();
 }
@@ -297,22 +291,28 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         theme: AppTheme.light,
-        home: CreateReportScreen(duplicates: _duplicates([])),
+        home: CreateReportScreen(
+          resumeAt: ReportDraftStep.details,
+          duplicates: _duplicates([]),
+        ),
       ),
     );
     await tester.pumpAndSettle();
     expect(find.text('New reports are paused'), findsOneWidget);
     expect(find.text('Fixing a data issue.'), findsOneWidget);
-    expect(find.text('Continue to Photos'), findsNothing);
+    expect(find.text('Continue'), findsNothing);
     await _tapCheck(tester, 'Check for an existing report');
-    expect(find.byType(PhotoUploadScreen), findsNothing);
+    expect(find.byType(ReviewReportScreen), findsNothing);
     expect(find.textContaining('No open reports match nearby'), findsOneWidget);
     expect(AppCacheService.instance.reportDraft!.title, _draft.title);
 
     MaintenanceStatusService.instance.intake.value = ReportIntakeStatus.open;
     await tester.pumpAndSettle();
     expect(find.text('New reports are paused'), findsNothing);
-    await _tapCheck(tester, 'Continue to Photos');
-    expect(find.byType(PhotoUploadScreen), findsOneWidget);
+    // Let the passing message go.
+    await tester.pump(const Duration(seconds: 9));
+    await tester.pumpAndSettle();
+    await _tapCheck(tester, 'Continue');
+    expect(find.byType(ReviewReportScreen), findsOneWidget);
   });
 }

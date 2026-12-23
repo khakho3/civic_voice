@@ -12,10 +12,25 @@ import '../core/theme/app_theme.dart';
 /// screen. A badge that mounts with the dot already showing (every tab
 /// switch builds a new bar) shows it at once, so the bar doesn't re-animate.
 class UnreadDotBadge extends StatefulWidget {
-  const UnreadDotBadge({super.key, required this.show, required this.child});
+  const UnreadDotBadge({
+    super.key,
+    required this.show,
+    required this.child,
+    this.inset = 0,
+  });
+
+  /// For the bell of a page header, whose tap area is larger than its icon.
+  const UnreadDotBadge.button({
+    super.key,
+    required this.show,
+    required this.child,
+  }) : inset = (AppDimensions.controlHeightStandard - AppIconSize.md) / 2;
 
   final bool show;
   final Widget child;
+
+  /// How far in from the corner of [child] the dot sits.
+  final double inset;
 
   @override
   State<UnreadDotBadge> createState() => _UnreadDotBadgeState();
@@ -41,8 +56,8 @@ class _UnreadDotBadgeState extends State<UnreadDotBadge> {
       children: [
         child,
         Positioned(
-          top: 0,
-          right: 0,
+          top: widget.inset,
+          right: widget.inset,
           // Error red, not brand gold: gold is 1.47:1 against a light
           // header, and web's shared unread badge uses the error hue too.
           // The dot pops in once when unread state appears; reduced motion

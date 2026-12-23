@@ -236,15 +236,9 @@ class _DuplicateSuggestionsPanelState extends State<DuplicateSuggestionsPanel> {
       key: const ValueKey('duplicate-suggestions'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          'Nearby reports that may be the same issue. Nothing is combined '
-          'unless you choose it.',
-          style: theme.textTheme.bodySmall?.copyWith(color: muted),
-        ),
-        const SizedBox(height: AppSpacing.sm),
-        for (final item in _items)
+        for (final (index, item) in _items.indexed)
           Padding(
-            padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+            padding: EdgeInsets.only(top: index == 0 ? 0 : AppSpacing.sm),
             child: DecoratedBox(
               decoration: BoxDecoration(
                 borderRadius: AppRadius.allMd,
@@ -268,16 +262,20 @@ class _DuplicateSuggestionsPanelState extends State<DuplicateSuggestionsPanel> {
                         runSpacing: AppSpacing.xs,
                         alignment: WrapAlignment.end,
                         children: [
-                          PressScale(child: TextButton(
-                            style: _dense,
-                            onPressed: _busy ? null : () => _dismiss(item),
-                            child: const Text('Different issue'),
-                          )),
-                          PressScale(child: FilledButton(
-                            style: _dense,
-                            onPressed: _busy ? null : () => _combine(item),
-                            child: const Text('Same issue: combine'),
-                          )),
+                          PressScale(
+                            child: TextButton(
+                              style: _dense,
+                              onPressed: _busy ? null : () => _dismiss(item),
+                              child: const Text('Different issue'),
+                            ),
+                          ),
+                          PressScale(
+                            child: FilledButton(
+                              style: _dense,
+                              onPressed: _busy ? null : () => _combine(item),
+                              child: const Text('Same issue: combine'),
+                            ),
+                          ),
                         ],
                       ),
                     ],
@@ -286,13 +284,15 @@ class _DuplicateSuggestionsPanelState extends State<DuplicateSuggestionsPanel> {
               ),
             ),
           ),
-        if (_error != null)
+        if (_error != null) ...[
+          const SizedBox(height: AppSpacing.sm),
           Text(
             _error!,
             style: theme.textTheme.bodySmall?.copyWith(
               color: theme.colorScheme.error,
             ),
           ),
+        ],
       ],
     );
     return widget.wrap?.call(body) ?? body;

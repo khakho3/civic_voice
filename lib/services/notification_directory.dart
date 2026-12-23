@@ -152,9 +152,12 @@ class NotificationDirectory {
 
   /// The one signal every bell/tab dot badge reads — just handed a
   /// different, already-filtered `items` list per surface.
-  bool hasUnread(List<NotificationItem> items) => Firebase.apps.isNotEmpty
-      ? NotificationInboxDirectory.instance.unreadCount > 0
-      : items.any((item) => !item.read);
+  bool hasUnread(List<NotificationItem> items) => unreadCount(items) > 0;
+
+  /// The number the wide-screen bell and sidebar show for the same items.
+  int unreadCount(List<NotificationItem> items) => Firebase.apps.isNotEmpty
+      ? NotificationInboxDirectory.instance.unreadCount
+      : items.where((item) => !item.read).length;
 
   NotificationItem _build({
     required String id,
@@ -432,7 +435,8 @@ class NotificationDirectory {
             icon: switch (task.status) {
               MaintenanceTaskStatus.assigned => AppIcons.statusAssigned,
               MaintenanceTaskStatus.inProgress => AppIcons.statusInProgress,
-              MaintenanceTaskStatus.pendingApproval => AppIcons.statusPendingApproval,
+              MaintenanceTaskStatus.pendingApproval =>
+                AppIcons.statusPendingApproval,
               MaintenanceTaskStatus.completed => AppIcons.statusResolved,
               MaintenanceTaskStatus.failed => AppIcons.statusRejected,
             },

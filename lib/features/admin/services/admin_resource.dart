@@ -1,6 +1,7 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import '../../../models/app_role.dart';
+import '../../../services/api_client.dart';
 import '../../../services/mock_auth_service.dart';
 import '../../../services/notification_inbox_directory.dart';
 import '../models/admin_role_management_data.dart';
@@ -36,6 +37,7 @@ class AdminResource<T> extends ChangeNotifier {
   bool _loading = false,
       _writing = false,
       _uncertain = false,
+      _conflict = false,
       _disposed = false;
   String? _error;
   AdminReadFailure? _failure;
@@ -45,6 +47,9 @@ class AdminResource<T> extends ChangeNotifier {
   bool get loading => _current && _loading;
   bool get writing => _current && _writing;
   bool get uncertain => _current && _uncertain;
+
+  /// The server refused the last write because the record changed first.
+  bool get conflict => _current && _conflict;
   String? get error => _current ? _error : null;
   AdminReadFailure? get failure => _current ? _failure : null;
   int get failureSequence => _current ? _failureSequence : 0;
@@ -57,6 +62,7 @@ class AdminResource<T> extends ChangeNotifier {
     _loading = false;
     _writing = false;
     _uncertain = false;
+    _conflict = false;
     _error = null;
     _failure = null;
     _failureSequence = 0;
@@ -101,6 +107,7 @@ class AdminResource<T> extends ChangeNotifier {
       if (!_owns(key, revision)) return;
       _data = parse(raw);
       _uncertain = false;
+      _conflict = false;
     } catch (exception) {
       if (!_owns(key, revision)) return;
       _failure ??= fetching
@@ -162,8 +169,9 @@ class AdminResource<T> extends ChangeNotifier {
         return false;
       }
       return true;
-    } catch (_) {
+    } catch (exception) {
       if (_owns(key, revision)) {
+        _conflict = exception is ApiException && exception.statusCode == 409;
         _writing = false;
         _uncertain = true;
         _error =

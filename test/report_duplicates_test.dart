@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:civic_voice/core/theme/app_theme.dart';
 import 'package:civic_voice/features/citizen/models/report_draft.dart';
 import 'package:civic_voice/features/citizen/screens/create_report_screen.dart';
-import 'package:civic_voice/features/citizen/screens/photo_upload_screen.dart';
+import 'package:civic_voice/features/citizen/screens/review_report_screen.dart';
 import 'package:civic_voice/features/citizen/services/report_duplicates_service.dart';
 import 'package:civic_voice/features/citizen/widgets/report_duplicates_sheet.dart';
 import 'package:civic_voice/services/api_client.dart';
@@ -38,6 +38,8 @@ const draft = ReportDraft(
   community: 'Test',
   latitude: 5.8,
   longitude: -0.1,
+  photoPaths: ['one.jpg', 'two.jpg'],
+  photoIsFromCamera: [true, false],
 );
 
 ReportDuplicatesService service(
@@ -49,18 +51,10 @@ ReportDuplicatesService service(
   request: request,
 );
 
-Future<void> continueToPhotos(WidgetTester tester) async {
-  await tester.scrollUntilVisible(
-    find.text('Continue to Photos'),
-    260,
-    scrollable: find.byType(Scrollable).first,
-  );
-  await Scrollable.ensureVisible(
-    tester.element(find.text('Continue to Photos')),
-    alignment: .5,
-  );
-  await tester.pump();
-  await tester.tap(find.text('Continue to Photos'));
+Future<void> continueToReview(WidgetTester tester) async {
+  await tester.ensureVisible(find.text('Continue'));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('Continue'));
   await tester.pump();
 }
 
@@ -167,7 +161,7 @@ void main() {
 
   for (final lookupFails in [false, true]) {
     testWidgets(
-      'no-match/failure ($lookupFails) continues once to Photos with the saved pin',
+      'no-match/failure ($lookupFails) continues once to the last step with the saved pin',
       (tester) async {
         SharedPreferences.setMockInitialValues({});
         await AppCacheService.instance.initialize(accountId: 'alice');
@@ -178,6 +172,7 @@ void main() {
           MaterialApp(
             theme: AppTheme.light,
             home: CreateReportScreen(
+              resumeAt: ReportDraftStep.details,
               duplicates: service((_, _) {
                 calls++;
                 return response.future;
@@ -186,7 +181,7 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        await continueToPhotos(tester);
+        await continueToReview(tester);
         // Tapping the disabled action again cannot run another advisory request.
         await tester.tap(find.bySemanticsLabel('Checking similar reports'));
         await tester.pump();
@@ -197,10 +192,10 @@ void main() {
           response.complete([]);
         }
         await tester.pumpAndSettle();
-        expect(find.byType(PhotoUploadScreen), findsOneWidget);
+        expect(find.byType(ReviewReportScreen), findsOneWidget);
         expect(
           tester
-              .widget<PhotoUploadScreen>(find.byType(PhotoUploadScreen))
+              .widget<ReviewReportScreen>(find.byType(ReviewReportScreen))
               .reportLatitude,
           5.8,
         );
@@ -220,21 +215,17 @@ void main() {
         MaterialApp(
           theme: AppTheme.light,
           home: CreateReportScreen(
+            resumeAt: ReportDraftStep.details,
             duplicates: service((_, _) => response.future),
           ),
         ),
       );
       await tester.pumpAndSettle();
-      await continueToPhotos(tester);
-      tester
-          .state<ScrollableState>(find.byType(Scrollable).first)
-          .position
-          .jumpTo(0);
-      await tester.pump();
+      await continueToReview(tester);
       await tester.enterText(find.byType(TextField).first, 'Another issue');
       response.complete([candidate()]);
       await tester.pumpAndSettle();
-      expect(find.byType(PhotoUploadScreen), findsNothing);
+      expect(find.byType(ReviewReportScreen), findsNothing);
       expect(find.byType(ReportDuplicatesSheet), findsNothing);
       expect(find.text('Another issue'), findsOneWidget);
       expect(
@@ -258,6 +249,7 @@ void main() {
           MaterialApp(
             theme: AppTheme.light,
             home: CreateReportScreen(
+              resumeAt: ReportDraftStep.details,
               duplicates: service((_, _) async => [candidate()]),
               confirmDuplicate: (_) async {
                 confirms++;
@@ -266,10 +258,10 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        await continueToPhotos(tester);
+        await continueToReview(tester);
         await tester.pumpAndSettle();
         expect(find.byType(ReportDuplicatesSheet), findsOneWidget);
-        expect(find.byType(PhotoUploadScreen), findsNothing);
+        expect(find.byType(ReviewReportScreen), findsNothing);
         if (second) {
           await tester.tap(find.text('Same issue'));
           await tester.pump();
@@ -279,10 +271,16 @@ void main() {
           await tester.tap(find.text('Mine is a different issue'));
         }
         await tester.pumpAndSettle();
-        await tester.pump(const Duration(milliseconds: 500));
+        // Clearing a draft deletes its photo files for real.
+        for (var i = 0; i < 6; i++) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 20)),
+          );
+          await tester.pumpAndSettle();
+        }
         expect(confirms, second ? 1 : 0);
         expect(
-          find.byType(PhotoUploadScreen),
+          find.byType(ReviewReportScreen),
           second ? findsNothing : findsOneWidget,
         );
         expect(
@@ -339,10 +337,7 @@ void main() {
         () async => fail('must not confirm'),
         result: (value) => result = value,
       );
-      expect(
-        find.text('You already confirmed this.'),
-        findsOneWidget,
-      );
+      expect(find.text('You already confirmed this.'), findsOneWidget);
       expect(find.text('Same issue'), findsNothing);
       await tester.tap(find.text('Mine is a different issue'));
       await tester.pumpAndSettle();

@@ -1,42 +1,25 @@
-import '../../../core/widgets/ghana_refresh_indicator.dart';
 import 'package:flutter/material.dart';
 
-import '../../../widgets/search_filter_list.dart';
-import '../../../widgets/focused_search.dart';
-
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/ghana_refresh_indicator.dart';
+import '../../../core/widgets/press_scale.dart';
 import '../../../models/report_status.dart';
 import '../../../models/team_availability.dart';
-import '../../../services/api_client.dart';
-import '../models/team_data.dart';
-import '../../../widgets/glass_card.dart';
-import '../../../widgets/text_filter_chips.dart';
+import '../../../services/app_haptics.dart';
+import '../../../utils/report_deadline.dart';
+import '../../../utils/report_text.dart';
+import '../../../widgets/civic_filter_chip.dart';
+import '../../../widgets/compact_records.dart';
 import '../../../widgets/confirm_dialog.dart';
-import '../../../widgets/busy_indicator.dart';
+import '../../../widgets/deadline_field.dart';
+import '../../../widgets/focused_search.dart';
+import '../../../widgets/report_detail.dart';
+import '../../../widgets/report_rows.dart';
 import '../../admin/models/admin_maintenance_team_data.dart';
 import '../../admin/services/admin_maintenance_team_directory.dart';
 import '../services/municipal_report_directory.dart';
-import '../widgets/municipal_detail_header.dart';
-import '../widgets/officer_contact_row.dart';
-import '../../../widgets/app_state_message.dart';
-import '../../../widgets/status_badge.dart';
-import 'package:civic_voice/core/widgets/press_scale.dart';
-import '../../../widgets/app_message.dart';
-import '../../../utils/report_deadline.dart';
-import '../../../widgets/deadline_field.dart';
+import '../widgets/municipal_record.dart';
 
-/// MUN-005 — Assign Maintenance Team.
-///
-/// Approved states (Figma "05 - Assigned Team" section): Default, Loading,
-/// Empty ("No Teams Available"), Success ("Team Assigned"), Error
-/// ("Assignment Failed"), Offline, Permission, Disabled.
-///
-/// Unlike Report Review/Verification, this screen has a single failure
-/// point (the assignment submission, not a separate report-load failure),
-/// so the approved "Error" state maps to that submission failure here.
-///
-/// No bottom navigation — a drill-down detail screen reached from
-/// Verification's "Assign Maintenance Team" action, not a tab destination.
 enum MunicipalAssignTeamViewState {
   loading,
   loaded,
@@ -48,6 +31,8 @@ enum MunicipalAssignTeamViewState {
   disabled,
 }
 
+/// Who gets the job (Figma 58:772). Assigning ends the officer's chance to
+/// reject the report, so it asks first.
 class MunicipalAssignTeamScreen extends StatefulWidget {
   const MunicipalAssignTeamScreen({
     super.key,
@@ -55,791 +40,475 @@ class MunicipalAssignTeamScreen extends StatefulWidget {
     this.status = ReportStatus.underReview,
     this.initialState = MunicipalAssignTeamViewState.loaded,
     this.onBack,
-    this.onNavigateToDashboard,
+    this.onBackToInbox,
+    this.onBackToReport,
   });
 
   final String referenceId;
   final ReportStatus status;
   final MunicipalAssignTeamViewState initialState;
 
-  /// Pops one level — wired to the header's back arrow, and to
-  /// Permission's single "Back" action (see below).
+  /// To the checklist.
   final VoidCallback? onBack;
-
-  /// Returns all the way to the Dashboard tab. Used by Empty/Assigned/Error.
-  /// Deliberately *not* used by Permission here: unlike Report
-  /// Review/Verification's Permission state, the approved MUN-005 frame
-  /// shows a single "Back" action rather than "Return to Dashboard" — this
-  /// screen is reached mid-flow from Verification, so returning to the
-  /// report it's about is more useful than jumping to Dashboard.
-  final VoidCallback? onNavigateToDashboard;
+  final VoidCallback? onBackToInbox;
+  final VoidCallback? onBackToReport;
 
   @override
   State<MunicipalAssignTeamScreen> createState() =>
       _MunicipalAssignTeamScreenState();
 }
 
-class _MunicipalAssignTeamScreenState extends State<MunicipalAssignTeamScreen> {
+class _MunicipalAssignTeamScreenState extends State<MunicipalAssignTeamScreen>
+    with MunicipalRecord<MunicipalAssignTeamScreen> {
   late MunicipalAssignTeamViewState _state = widget.initialState;
-  late final AssignTeamData _data;
-  final _searchController = TextEditingController();
-  TeamFilter _filter = TeamFilter.all;
-
-  // First team pre-selected, matching every approved frame that shows a
-  // selection already made — reads live from MaintenanceTeamDirectory
-  // (the same real, Admin-provisioned teams Admin's own Maintenance Teams
-  // screen manages) rather than a separate Municipal-only mock list, so
-  // assigning here is a real action against a real team.
-  String? _selectedTeamId;
+  String _query = '';
+  bool _availableOnly = false;
+  String? _selectedId;
   DeadlinePick _deadline = DeadlinePick.none;
-
-  /// Whether the API knows deadlines; an older one ignores them.
-  bool _hasDeadlines = false;
-
-  /// Kept for the success message.
-  DateTime? _assignedDueAt;
   bool _assigning = false;
   bool _confirming = false;
+  String? _error;
 
-  /// Server explanation for a refused assignment (wrong assembly, not the
-  /// reviewing officer, report already moved). Null for transport failures.
-  String? _errorMessage;
-  bool _errorNeedsReload = false;
+  /// Kept for the page that says it is done.
+  ({MaintenanceTeam team, DateTime? dueAt})? _done;
+
+  @override
+  String get referenceId => widget.referenceId;
+  @override
+  ReportStatus get openedStatus => widget.status;
+
+  static MaintenanceTeamDirectory get _directory =>
+      MaintenanceTeamDirectory.instance;
 
   @override
   void initState() {
     super.initState();
-    MaintenanceTeamDirectory.instance.teams.addListener(_teamsChanged);
-    final report = MunicipalReportDirectory.instance.byReferenceId(
-      widget.referenceId,
-    );
-    _data = report?.apiId == null
-        ? AssignTeamData.mock()
-        : AssignTeamData.fromReport(report!);
-    _hasDeadlines = report?.deadline != null;
-    _searchController.addListener(() => setState(() {}));
-    final teams = MaintenanceTeamDirectory.instance.teams.value;
-    if (teams.isNotEmpty) _selectedTeamId = teams.first.teamId;
-  }
-
-  void _teamsChanged() {
-    if (mounted) setState(() {});
+    _directory.teams.addListener(_teamsChanged);
   }
 
   @override
   void dispose() {
-    MaintenanceTeamDirectory.instance.teams.removeListener(_teamsChanged);
-    _searchController.dispose();
+    _directory.teams.removeListener(_teamsChanged);
     super.dispose();
   }
 
-  /// Real filtering/search — unlike the old static mockup, which showed
-  /// every team unchanged regardless of which filter chip was "selected".
-  List<MaintenanceTeam> get _visibleTeams {
-    var teams = MaintenanceTeamDirectory.instance.teams.value.toList();
-    final query = _searchController.text.trim().toLowerCase();
-    if (query.isNotEmpty) {
-      teams = teams.where((t) => t.name.toLowerCase().contains(query)).toList();
-    }
-    if (_filter == TeamFilter.available) {
-      teams = teams
-          .where((t) => t.availability == TeamAvailability.available)
-          .toList();
-    }
-    return teams;
+  void _teamsChanged() {
+    if (!mounted) return;
+    setState(() {
+      if (_state == MunicipalAssignTeamViewState.empty &&
+          _directory.teams.value.isNotEmpty) {
+        _state = MunicipalAssignTeamViewState.loaded;
+      }
+    });
   }
 
-  MaintenanceTeam? get _selectedTeam {
-    for (final team in MaintenanceTeamDirectory.instance.teams.value) {
-      if (team.teamId == _selectedTeamId) return team;
+  /// Whether the API knows deadlines; an older one ignores them.
+  bool get _hasDeadlines => report.deadline != null;
+
+  static bool _offDuty(MaintenanceTeam team) =>
+      team.availability == TeamAvailability.offDuty;
+
+  List<MaintenanceTeam> _found(String query) {
+    final wanted = query.trim().toLowerCase();
+    return _directory.teams.value
+        .where(
+          (team) =>
+              wanted.isEmpty ||
+              team.name.toLowerCase().contains(wanted) ||
+              (team.leadName?.toLowerCase().contains(wanted) ?? false),
+        )
+        .toList();
+  }
+
+  MaintenanceTeam? get _selected {
+    for (final team in _directory.teams.value) {
+      if (team.teamId == _selectedId && !_offDuty(team)) return team;
     }
     return null;
   }
 
-  void _selectTeam(MaintenanceTeam team) {
-    if (team.availability == TeamAvailability.offDuty) return;
-    setState(() => _selectedTeamId = team.teamId);
+  bool get _usable =>
+      _state == MunicipalAssignTeamViewState.loaded &&
+      !_assigning &&
+      _error == null;
+
+  void _select(MaintenanceTeam team) {
+    if (!_usable || _offDuty(team)) return;
+    AppHaptics.activate();
+    setState(() => _selectedId = team.teamId);
   }
 
-  Future<void> _submitAssign() async {
-    final team = _selectedTeam;
-    if (_assigning ||
-        _confirming ||
-        team == null ||
-        _state != MunicipalAssignTeamViewState.loaded ||
-        team.availability == TeamAvailability.offDuty ||
-        !_deadline.ready()) {
-      return;
-    }
+  Future<void> _assign() async {
+    final team = _selected;
+    if (team == null || !_usable || _confirming || !_deadline.ready()) return;
     final dueAt = _hasDeadlines ? _deadline.dueAt() : null;
     _confirming = true;
     final confirmed = await showConfirmDialog(
       context,
-      title: 'Assign this report?',
+      title: 'Assign ${team.name}?',
       message:
-          'Assign ${widget.referenceId} to ${team.name}? This report can no longer be rejected after assignment.'
-          '${dueAt == null ? '' : ' Due ${formatDeadline(dueAt)}.'}',
-      confirmLabel: 'Assign Team',
+          'They are told about $referenceId, and it can no longer be rejected.'
+          '${_due(dueAt)}',
+      confirmLabel: 'Assign',
     );
     _confirming = false;
     if (!mounted || !confirmed) return;
     setState(() => _assigning = true);
     try {
       await MunicipalReportDirectory.instance.assignTeamOnServer(
-        widget.referenceId,
+        referenceId,
         team.teamId,
         team.name,
         dueAt: dueAt,
       );
-      if (mounted) {
-        setState(() {
-          _assigning = false;
-          _assignedDueAt = dueAt;
-          _state = MunicipalAssignTeamViewState.assigned;
-        });
-      }
-    } catch (error) {
-      if (mounted) {
-        final status = error is ApiException ? error.statusCode : null;
-        setState(() {
-          _assigning = false;
-          _errorNeedsReload = status == 409;
-          _errorMessage = switch (status) {
-            409 =>
-              'This report changed since you opened it. Reload to see its '
-                  'current status before assigning.',
-            400 || 403 || 404 => (error as ApiException).message,
-            _ => null,
-          };
-          _state = MunicipalAssignTeamViewState.error;
-        });
-      }
-    }
-  }
-
-  /// "Try again" used to call [_submitAssign] while the screen was still in
-  /// the error state, which its guard rejects, so the button did nothing.
-  Future<void> _retryAssign() async {
-    if (_errorNeedsReload) {
-      try {
-        await MunicipalReportDirectory.instance.refresh();
-      } catch (_) {
-        // The reload view below stays in place; the team list reload reports
-        // its own failure.
-      }
-      await _retryLoad();
-      if (mounted) {
-        setState(() {
-          _errorMessage = null;
-          _errorNeedsReload = false;
-        });
-      }
-      return;
-    }
-    setState(() {
-      _errorMessage = null;
-      _state = MunicipalAssignTeamViewState.loaded;
-    });
-    await _submitAssign();
-  }
-
-  Future<void> _retryLoad() async {
-    // Keep the retry view in place; its action owns busy feedback.
-    try {
-      await MaintenanceTeamDirectory.instance.refreshForMunicipal();
       if (!mounted) return;
-      final teams = MaintenanceTeamDirectory.instance.teams.value;
       setState(() {
-        _state = teams.isEmpty
+        _assigning = false;
+        _done = (team: team, dueAt: dueAt);
+        _state = MunicipalAssignTeamViewState.assigned;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _assigning = false;
+        _error = refusedMessage(error) ?? ReportNotSavedCard.unconfirmed;
+      });
+    }
+  }
+
+  static String _due(DateTime? dueAt) =>
+      dueAt == null ? '' : ' Due ${formatDeadline(dueAt)}.';
+
+  Future<void> _reload() async {
+    try {
+      await MunicipalReportDirectory.instance.refresh();
+      await _directory.refreshForMunicipal();
+      if (!mounted) return;
+      setState(() {
+        _error = null;
+        _state = _directory.teams.value.isEmpty
             ? MunicipalAssignTeamViewState.empty
             : MunicipalAssignTeamViewState.loaded;
-        if (teams.isNotEmpty && _selectedTeamId == null) {
-          _selectedTeamId = teams.first.teamId;
-        }
       });
     } catch (_) {
-      if (!mounted) return;
-      setState(() => _state = MunicipalAssignTeamViewState.empty);
-      showAppMessage(
-        context,
-        'Could not refresh teams. Check your connection and try again.',
-        tone: AppMessageTone.error,
-      );
+      if (mounted) setState(() => _state = MunicipalAssignTeamViewState.error);
     }
   }
 
+  Widget? get _view {
+    switch (_state) {
+      case MunicipalAssignTeamViewState.loading:
+        return const GhanaLoadingIndicator();
+      case MunicipalAssignTeamViewState.assigned:
+        final done = _done;
+        return ReportDone(
+          title: 'Team assigned',
+          message:
+              '${done?.team.name ?? 'The team'} has this report now.'
+              '${_due(done?.dueAt)}',
+          reference: 'Report $referenceId',
+          actions: [
+            ReportAction(
+              'Back to incoming reports',
+              onPressed: widget.onBackToInbox,
+            ),
+          ],
+          children: [
+            if (done != null)
+              ReportTeamCard(
+                team: done.team.name,
+                person: done.team.leadName,
+                phone: done.team.leadPhone,
+                role: 'Team lead',
+              ),
+          ],
+        );
+      case MunicipalAssignTeamViewState.error:
+        return ReportStateView.failed(
+          title: "Couldn't load the teams",
+          onRetry: _reload,
+        );
+      case MunicipalAssignTeamViewState.permissionDenied:
+        return ReportStateView.denied(
+          actionLabel: 'Go back',
+          onLeave: widget.onBack,
+        );
+      default:
+        break;
+    }
+    if (live) {
+      if (report.status != ReportStatus.underReview ||
+          !report.reviewedByCurrentUser) {
+        return ReportStateView(
+          icon: AppIcons.permissionDenied,
+          title: "You can't assign this report",
+          message:
+              'Only the officer reviewing it can, while it is under '
+              'review.',
+          actionLabel: 'Back to the report',
+          onAction: widget.onBackToReport,
+        );
+      }
+      if (report.verifiedAt == null) {
+        return ReportStateView(
+          icon: AppIcons.team,
+          title: 'Finish the checklist first',
+          message: 'A team can be assigned once the required checks are saved.',
+          actionLabel: 'Open the checklist',
+          onAction: widget.onBack,
+        );
+      }
+    }
+    if (_state == MunicipalAssignTeamViewState.empty) {
+      return ReportStateView(
+        icon: AppIcons.team,
+        title: 'No teams yet',
+        message:
+            'Ask an administrator to create a maintenance team for your '
+            'assembly.',
+        actionLabel: 'Try again',
+        onAction: _reload,
+      );
+    }
+    return null;
+  }
+
   @override
   Widget build(BuildContext context) {
-    final showActionBar =
-        _state == MunicipalAssignTeamViewState.loaded ||
-        _state == MunicipalAssignTeamViewState.offline ||
-        _state == MunicipalAssignTeamViewState.disabled;
-    final interactive =
-        _state == MunicipalAssignTeamViewState.loaded && !_assigning;
-    final selected = _selectedTeam;
-    final canAssign =
-        interactive &&
-        selected != null &&
-        selected.availability != TeamAvailability.offDuty &&
-        _deadline.ready();
-    final deadline = !_hasDeadlines
-        ? null
-        : DeadlineField(
-            value: _deadline,
-            enabled: interactive,
-            onChanged: (value) => setState(() => _deadline = value),
-          );
-    // widget.status is fixed at whatever it was when this screen opened, so
-    // without this the header would keep showing the pre-assignment status
-    // (e.g. "Under Review") even after a team's actually been assigned.
-    final effectiveStatus = _state == MunicipalAssignTeamViewState.assigned
-        ? ReportStatus.assigned
-        : widget.status;
-
-    return Scaffold(
-      body: Stack(
-        children: [
-          Positioned.fill(
-            child: SafeArea(
-              top: false,
-              child: Column(
-                children: [
-                  SizedBox(height: MunicipalDetailHeader.topInset(context)),
-                  if (_state == MunicipalAssignTeamViewState.offline)
-                    const _OfflineBanner(),
-                  Expanded(
-                    child: switch (_state) {
-                      MunicipalAssignTeamViewState.loading =>
-                        const GhanaLoadingIndicator(),
-                      MunicipalAssignTeamViewState.loaded => _AssignBody(
-                        data: _data,
-                        deadline: deadline,
-                        teams: _visibleTeams,
-                        filter: _filter,
-                        onFilterChanged: (filter) =>
-                            setState(() => _filter = filter),
-                        searchController: _searchController,
-                        selected: selected,
-                        onSelect: _selectTeam,
-                        enabled: true,
+    final selected = _selected;
+    final teams = _found(_query)
+        .where(
+          (team) =>
+              !_availableOnly ||
+              team.availability == TeamAvailability.available,
+        )
+        .toList();
+    return ReportPage(
+      title: 'Assign a team',
+      onBack: widget.onBack,
+      state: _view,
+      main: [
+        if (_state == MunicipalAssignTeamViewState.offline)
+          const ReportOfflineNotice(),
+        if (_state == MunicipalAssignTeamViewState.disabled)
+          const PaneCard(
+            icon: AppIcons.warning,
+            title: 'No longer open for assignment',
+            children: [],
+          ),
+        if (_error != null)
+          ReportNotSavedCard(message: _error!, onReload: _reload),
+        ReportHead(
+          title: report.title,
+          facts: [
+            report.referenceId,
+            report.category.label,
+            recordedText(report.locationLabel),
+          ],
+        ),
+        if (_hasDeadlines)
+          CompactCard(
+            child: DeadlineField(
+              value: _deadline,
+              enabled: _usable,
+              onChanged: (value) => setState(() => _deadline = value),
+            ),
+          ),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SearchTriggerField(
+              hintText: 'Search maintenance teams',
+              query: _query,
+              enabled: _usable,
+              onClear: () => setState(() => _query = ''),
+              onOpen: () async {
+                final value = await showFocusedSearch(
+                  context,
+                  screenKey: 'municipal-assign-team',
+                  hintText: 'Search maintenance teams',
+                  initialQuery: _query,
+                  results: (query) => [
+                    for (final team in _found(query))
+                      FocusedSearchResult(
+                        title: team.name,
+                        subtitle: _teamLine(team),
+                        onSelected: _offDuty(team) ? null : () => _select(team),
                       ),
-                      MunicipalAssignTeamViewState.offline => _AssignBody(
-                        data: _data,
-                        deadline: deadline,
-                        teams: _visibleTeams,
-                        filter: _filter,
-                        onFilterChanged: (filter) =>
-                            setState(() => _filter = filter),
-                        searchController: _searchController,
-                        selected: selected,
-                        onSelect: _selectTeam,
-                        enabled: true,
-                      ),
-                      MunicipalAssignTeamViewState.disabled => _AssignBody(
-                        data: _data,
-                        deadline: deadline,
-                        teams: _visibleTeams,
-                        filter: _filter,
-                        onFilterChanged: null,
-                        searchController: _searchController,
-                        selected: selected,
-                        onSelect: (_) {},
-                        enabled: false,
-                        disabledCaption:
-                            'This report is no longer available for assignment.',
-                      ),
-                      MunicipalAssignTeamViewState.empty => AppStateMessage(
-                        icon: AppIcons.team,
-                        title: 'No Teams Available',
-                        message:
-                            'There are no maintenance teams set up for your '
-                            'assembly yet. Ask your Admin to create one '
-                            'before you can assign this report.',
-                        primaryActionLabel: 'Refresh',
-                        onPrimaryAction: _retryLoad,
-                        secondaryActionLabel: 'Return to Dashboard',
-                        onSecondaryAction: widget.onNavigateToDashboard,
-                      ),
-                      MunicipalAssignTeamViewState.assigned => Column(
-                        children: [
-                          Expanded(
-                            child: AppStateMessage(
-                              icon: AppIcons.success,
-                              badgeColor: AppColors.success,
-                              title: 'Team Assigned',
-                              message:
-                                  '${selected?.name ?? 'The maintenance team'} '
-                                  'is now assigned to this report.'
-                                  '${_assignedDueAt == null ? '' : ' Due ${formatDeadline(_assignedDueAt!)}.'}',
-                              primaryActionLabel: 'Return to Dashboard',
-                              onPrimaryAction: widget.onNavigateToDashboard,
-                            ),
-                          ),
-                          if (selected?.leadName != null &&
-                              selected?.leadPhone != null)
-                            Padding(
-                              padding: const EdgeInsets.fromLTRB(
-                                AppSpacing.md,
-                                0,
-                                AppSpacing.md,
-                                AppSpacing.md,
-                              ),
-                              child: OfficerContactRow(
-                                officerName: selected!.leadName!,
-                                officerPhone: selected.leadPhone!,
-                                label: 'Team Lead',
-                                icon: AppIcons.team,
-                              ),
-                            ),
-                        ],
-                      ),
-                      MunicipalAssignTeamViewState.error => AppStateMessage(
-                        icon: AppIcons.warning,
-                        badgeColor: AppColors.error,
-                        primaryActionColor: AppColors.error,
-                        title: 'Assignment Failed',
-                        message:
-                            _errorMessage ??
-                            'We couldn\'t assign this team. Check your '
-                                'connection and try again.',
-                        primaryActionLabel: _errorNeedsReload
-                            ? 'Reload report'
-                            : 'Try again',
-                        onPrimaryAction: _retryAssign,
-                        secondaryActionLabel: 'Back to Report',
-                        onSecondaryAction: () => setState(
-                          () => _state = MunicipalAssignTeamViewState.loaded,
-                        ),
-                      ),
-                      MunicipalAssignTeamViewState.permissionDenied =>
-                        AppStateMessage(
-                          icon: AppIcons.permissionDenied,
-                          badgeColor: AppColors.primary,
-                          title: 'Access Restricted',
-                          message:
-                              'You do not have permission to assign maintenance '
-                              'teams for this district.',
-                          primaryActionLabel: 'Back',
-                          onPrimaryAction: widget.onBack,
-                        ),
-                    },
+                  ],
+                );
+                if (mounted && value != null) setState(() => _query = value);
+              },
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            Wrap(
+              spacing: AppSpacing.sm,
+              children: [
+                for (final (label, value) in const [
+                  ('All', false),
+                  ('Available', true),
+                ])
+                  CivicFilterChip(
+                    label: label,
+                    selected: _availableOnly == value,
+                    onTap: !_usable
+                        ? null
+                        : () {
+                            AppHaptics.activate();
+                            setState(() => _availableOnly = value);
+                          },
                   ),
-                  if (showActionBar)
-                    _ActionBar(
-                      enabled: canAssign && !_assigning,
-                      busy: _assigning,
-                      onAssign: _submitAssign,
-                    ),
-                ],
-              ),
+              ],
             ),
-          ),
-          Align(
-            alignment: Alignment.topCenter,
-            child: MunicipalDetailHeader(
-              title: 'Assign Team',
-              referenceId: widget.referenceId,
-              onBack: widget.onBack,
-              trailing: ReportStatusBadge(status: effectiveStatus),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Offline banner
-// ---------------------------------------------------------------------------
-
-class _OfflineBanner extends StatelessWidget {
-  const _OfflineBanner();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.md,
-        vertical: AppSpacing.sm,
-      ),
-      color: AppColors.error.withValues(alpha: 0.12),
-      child: Row(
-        children: [
-          const Icon(
-            AppIcons.offline,
-            size: AppIconSize.sm,
-            color: AppColors.error,
-          ),
-          const SizedBox(width: AppSpacing.sm),
-          Expanded(
-            child: Text(
-              'No internet connection — changes will sync when you\'re '
-              'back online',
-              style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                color: AppSemanticColors.of(context).errorText,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Body (Default / Offline / Disabled share this — only `enabled` differs)
-// ---------------------------------------------------------------------------
-
-class _AssignBody extends StatelessWidget {
-  const _AssignBody({
-    required this.data,
-    required this.teams,
-    required this.filter,
-    required this.onFilterChanged,
-    required this.searchController,
-    required this.selected,
-    required this.onSelect,
-    required this.enabled,
-    this.deadline,
-    this.disabledCaption,
-  });
-
-  final AssignTeamData data;
-  final List<MaintenanceTeam> teams;
-  final TeamFilter filter;
-  final ValueChanged<TeamFilter>? onFilterChanged;
-  final TextEditingController searchController;
-  final MaintenanceTeam? selected;
-  final ValueChanged<MaintenanceTeam> onSelect;
-  final bool enabled;
-  final Widget? deadline;
-  final String? disabledCaption;
-
-  @override
-  Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-    final colorScheme = Theme.of(context).colorScheme;
-
-    return SearchFilterList(
-      header: SearchFilterHeader(
-        query: searchController.text,
-        onQueryChanged: (value) => searchController.text = value,
-        hintText: 'Search teams...',
-        screenKey: 'municipal-assign-team',
-        results: (query) => [
-          for (final item
-              in MaintenanceTeamDirectory.instance.teams.value.where(
-                (team) =>
-                    filter != TeamFilter.available ||
-                    team.availability == TeamAvailability.available,
-              ))
-            if (item.name.toLowerCase().contains(query.toLowerCase()))
-              FocusedSearchResult(
-                title: item.name,
-                subtitle: item.teamId,
-                onSelected: enabled ? () => onSelect(item) : null,
-              ),
-        ],
-        enabled: enabled,
-        filters: TextFilterChips<TeamFilter>(
-          enabled: enabled,
-          options: [
-            for (final option in TeamFilter.values)
-              TextFilterOption(value: option, label: option.label),
           ],
-          selected: filter,
-          onSelected: (value) {
-            if (enabled) onFilterChanged?.call(value);
-          },
-          padding: EdgeInsets.zero,
         ),
-      ),
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(
-          AppSpacing.md,
-          AppSpacing.sm,
-          AppSpacing.md,
-          AppSpacing.xl,
-        ),
-        children: [
-          _ReportSummaryCard(data: data),
-          const SizedBox(height: AppSpacing.lg),
-          if (disabledCaption != null) ...[
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(AppSpacing.sm),
-              decoration: BoxDecoration(
-                color: colorScheme.surfaceContainer,
-                borderRadius: AppComponentRadius.inputField,
-              ),
-              child: Text(disabledCaption!, style: textTheme.bodySmall),
-            ),
-            const SizedBox(height: AppSpacing.lg),
-          ],
-          if (deadline != null) ...[
-            GlassCard(child: deadline!),
-            const SizedBox(height: AppSpacing.lg),
-          ],
-          if (teams.isEmpty)
-            Text(
-              'No teams match your search.',
-              style: textTheme.bodyMedium,
-              textAlign: TextAlign.center,
-            )
-          else
-            for (final team in teams) ...[
-              _TeamCard(
-                team: team,
-                selected: selected?.name == team.name,
-                enabled:
-                    enabled && team.availability != TeamAvailability.offDuty,
-                onTap: () => onSelect(team),
-              ),
-              if (team != teams.last) const SizedBox(height: AppSpacing.sm),
+        if (teams.isEmpty)
+          const PaneFacts(['No teams to show.'])
+        else
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final (index, team) in teams.indexed) ...[
+                if (index > 0)
+                  const SizedBox(height: AppSpacing.sm + AppSpacing.xs),
+                _TeamRow(
+                  key: ValueKey('assign-team-${team.teamId}'),
+                  team: team,
+                  selected: team.teamId == selected?.teamId,
+                  onTap: _usable && !_offDuty(team)
+                      ? () => _select(team)
+                      : null,
+                ),
+              ],
             ],
-          if (selected != null) ...[
-            const SizedBox(height: AppSpacing.lg),
-            _AssignmentSummaryCard(team: selected!),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-class _ReportSummaryCard extends StatelessWidget {
-  const _ReportSummaryCard({required this.data});
-
-  final AssignTeamData data;
-
-  @override
-  Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-    return GlassCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(data.title, style: textTheme.headlineSmall),
-          const SizedBox(height: AppSpacing.xs),
-          Text(data.locationSummary, style: textTheme.bodySmall),
-          const SizedBox(height: AppSpacing.sm),
-          _NeutralTag(label: data.category.label),
-          const SizedBox(height: AppSpacing.md),
-        ],
-      ),
-    );
-  }
-}
-
-class _NeutralTag extends StatelessWidget {
-  const _NeutralTag({required this.label});
-
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.sm,
-        vertical: 4,
-      ),
-      decoration: BoxDecoration(
-        color: colorScheme.surfaceContainer,
-        borderRadius: AppRadius.allXl,
-      ),
-      child: Text(label, style: Theme.of(context).textTheme.labelMedium),
-    );
-  }
-}
-
-class _AvailabilityBadge extends StatelessWidget {
-  const _AvailabilityBadge({required this.availability, required this.label});
-
-  final TeamAvailability availability;
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    final color = availability.color ?? colorScheme.onSurfaceVariant;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
-        border: Border.all(color: color.withValues(alpha: 0.24)),
-        borderRadius: AppRadius.allXl,
-      ),
-      child: Text(
-        label,
-        style: Theme.of(context).textTheme.labelSmall?.copyWith(
-          color: color,
-          fontWeight: AppFontWeight.semiBold,
+          ),
+      ],
+      actions: [
+        ReportAction(
+          selected == null ? 'Assign team' : 'Assign ${selected.name}',
+          busy: _assigning,
+          busyLabel: 'Assigning',
+          onPressed: selected != null && _usable && _deadline.ready()
+              ? _assign
+              : null,
         ),
-      ),
+      ],
     );
   }
 }
 
-class _TeamCard extends StatelessWidget {
-  const _TeamCard({
+/// "Lead: Kofi Boateng · Busy · 3 open jobs", or "Off duty until 5 Jan".
+String _teamLine(MaintenanceTeam team) => [
+  team.leadName == null ? 'No lead set' : 'Lead: ${team.leadName}',
+  team.availabilityLabel,
+].join(' · ');
+
+class _TeamRow extends StatelessWidget {
+  const _TeamRow({
+    super.key,
     required this.team,
     required this.selected,
-    required this.enabled,
     required this.onTap,
   });
 
   final MaintenanceTeam team;
   final bool selected;
-  final bool enabled;
-  final VoidCallback onTap;
+
+  /// Null when the team can't be picked.
+  final VoidCallback? onTap;
+
+  static const double _tile = 44;
 
   @override
   Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-    final colorScheme = Theme.of(context).colorScheme;
-    final semantic = Theme.of(context).extension<AppSemanticColors>()!;
-
-    return Opacity(
-      opacity: enabled || selected ? 1 : 0.5,
-      child: GlassCard(
-        onTap: enabled ? onTap : null,
-        border: Border.all(
-          color: selected
-              ? AppSemanticColors.of(context).actionText
-              : semantic.glassBorder,
-          width: selected ? 2 : 1,
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(team.name, style: textTheme.titleSmall),
-                      Text(team.assembly.fullName, style: textTheme.bodySmall),
-                    ],
-                  ),
-                ),
-                _AvailabilityBadge(
-                  availability: team.availability,
-                  label: team.availabilityLabel,
-                ),
-              ],
+    final theme = Theme.of(context);
+    final semantic = AppSemanticColors.of(context);
+    return Semantics(
+      inMutuallyExclusiveGroup: true,
+      checked: selected,
+      enabled: onTap != null,
+      child: PressScale(
+        enabled: onTap != null,
+        child: Opacity(
+          opacity: onTap == null && !selected ? 0.7 : 1,
+          child: Material(
+            color: selected ? paleGold(context) : theme.colorScheme.surface,
+            clipBehavior: Clip.antiAlias,
+            shape: RoundedRectangleBorder(
+              borderRadius: AppRadius.allMd,
+              side: BorderSide(
+                color: selected
+                    ? theme.colorScheme.primary
+                    : semantic.glassBorder,
+                width: selected ? 2 : 1,
+              ),
             ),
-            const SizedBox(height: AppSpacing.sm),
-            Row(
-              children: [
-                Icon(
-                  AppIcons.team,
-                  size: AppIconSize.sm,
-                  color: colorScheme.onSurfaceVariant,
+            child: InkWell(
+              onTap: onTap,
+              child: Padding(
+                padding: const EdgeInsets.all(AppSpacing.sm + AppSpacing.xs),
+                child: Row(
+                  children: [
+                    Container(
+                      width: _tile,
+                      height: _tile,
+                      decoration: BoxDecoration(
+                        color: paleGold(context),
+                        borderRadius: AppRadius.allMd,
+                      ),
+                      child: Icon(
+                        AppIcons.team,
+                        size: AppIconSize.md,
+                        color: semantic.actionText,
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.sm + AppSpacing.xs),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(team.name, style: theme.textTheme.labelLarge),
+                          PaneFacts([_teamLine(team)]),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.sm),
+                    _RadioMark(selected: selected),
+                  ],
                 ),
-                const SizedBox(width: 4),
-                Expanded(
-                  child: Text(
-                    '${team.leadName ?? 'No lead set'} · ${team.memberUserIds.length} members',
-                    style: textTheme.bodySmall,
-                  ),
-                ),
-              ],
+              ),
             ),
-          ],
+          ),
         ),
       ),
     );
   }
 }
 
-class _AssignmentSummaryCard extends StatelessWidget {
-  const _AssignmentSummaryCard({required this.team});
+/// Only a mark: the whole row is the control.
+class _RadioMark extends StatelessWidget {
+  const _RadioMark({required this.selected});
 
-  final MaintenanceTeam team;
-
-  @override
-  Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-    final hasLeadContact = team.leadName != null && team.leadPhone != null;
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(AppSpacing.md),
-      decoration: BoxDecoration(
-        color: AppColors.primary.withValues(alpha: 0.08),
-        border: Border.all(color: AppColors.primary.withValues(alpha: 0.24)),
-        borderRadius: AppComponentRadius.card,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(
-                AppIcons.info,
-                size: AppIconSize.md,
-                color: AppSemanticColors.of(context).actionText,
-              ),
-              const SizedBox(width: AppSpacing.sm),
-              Expanded(
-                child: Text(
-                  'Selected team: ${team.name}. Confirm below to assign this report.',
-                  style: textTheme.bodySmall?.copyWith(
-                    color: AppSemanticColors.of(context).actionText,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          if (hasLeadContact) ...[
-            const SizedBox(height: AppSpacing.sm),
-            OfficerContactRow(
-              officerName: team.leadName!,
-              officerPhone: team.leadPhone!,
-              label: 'Team Lead',
-              icon: AppIcons.team,
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-class _ActionBar extends StatelessWidget {
-  const _ActionBar({
-    required this.enabled,
-    required this.onAssign,
-    this.busy = false,
-  });
-
-  final bool enabled;
-  final bool busy;
-  final VoidCallback onAssign;
+  final bool selected;
 
   @override
   Widget build(BuildContext context) {
-    final semantic = Theme.of(context).extension<AppSemanticColors>()!;
+    final color = selected
+        ? AppSemanticColors.of(context).actionText
+        : Theme.of(context).colorScheme.outline;
     return Container(
-      padding: const EdgeInsets.all(AppSpacing.md),
+      width: AppIconSize.md,
+      height: AppIconSize.md,
+      padding: const EdgeInsets.all(AppSpacing.xs),
       decoration: BoxDecoration(
-        border: Border(top: BorderSide(color: semantic.glassBorder)),
+        shape: BoxShape.circle,
+        border: Border.all(color: color, width: 2),
       ),
-      child: SizedBox(
-        width: double.infinity,
-        child: PressScale(child: FilledButton.icon(
-          onPressed: enabled ? onAssign : null,
-          icon: const Icon(AppIcons.statusAssigned, size: AppIconSize.sm + 2),
-          label: BusyLabel(
-            busy: busy,
-            busyLabel: 'Assign Team',
-            child: const Text('Assign Team'),
-          ),
-        )),
-      ),
+      child: selected
+          ? DecoratedBox(
+              decoration: BoxDecoration(shape: BoxShape.circle, color: color),
+            )
+          : null,
     );
   }
 }

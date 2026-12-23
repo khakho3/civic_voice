@@ -32,6 +32,9 @@ class Assembly {
   final AssemblyType type;
   final Region region;
 
+  /// For a list, where "Assembly" on every row says nothing.
+  String get shortName => '$name ${type.label}';
+
   /// e.g. "Kumasi Metropolitan Assembly".
   String get fullName => '$name ${type.label} Assembly';
 }

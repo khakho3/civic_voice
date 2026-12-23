@@ -23,24 +23,27 @@ Map<String, dynamic> _data(bool deactivate) => {
 void main() {
   Future<void> pump(
     WidgetTester tester, {
-    required Future<Map<String, dynamic>> Function() load,
-    Future<Map<String, dynamic>> Function(Map<String, bool>)? save,
+    required Future<Map<String, dynamic>> Function(Map<String, bool>) save,
   }) async {
+    var powers = AssemblyAdminPower.listFrom(_data(false))!;
     await tester.pumpWidget(
       MaterialApp(
         theme: AppTheme.light,
         home: Scaffold(
-          body: AssemblyAdminPowersCard(load: load, save: save),
+          body: SingleChildScrollView(
+            child: StatefulBuilder(
+              builder: (context, setState) => AssemblyAdminPowersCard(
+                powers: powers,
+                save: save,
+                onSaved: (value) => setState(() => powers = value),
+              ),
+            ),
+          ),
         ),
       ),
     );
     await tester.pumpAndSettle();
   }
-
-  testWidgets('hidden when the API cannot be read', (tester) async {
-    await pump(tester, load: () async => throw Exception('403'));
-    expect(find.text('Assembly Admin powers'), findsNothing);
-  });
 
   testWidgets('turning a power on needs ALLOW typed, then saves', (
     tester,
@@ -48,7 +51,6 @@ void main() {
     final saved = <Map<String, bool>>[];
     await pump(
       tester,
-      load: () async => _data(false),
       save: (changes) async {
         saved.add(changes);
         return _data(true);
@@ -73,7 +75,6 @@ void main() {
     final saved = <Map<String, bool>>[];
     await pump(
       tester,
-      load: () async => _data(false),
       save: (changes) async {
         saved.add(changes);
         return {};

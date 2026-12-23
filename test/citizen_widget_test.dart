@@ -122,28 +122,8 @@ Finder _filledButtonWithLabel(String label) => find.ancestor(
 );
 
 Future<void> _revealReviewSubmit(WidgetTester tester) async {
-  final scrollable = find.byType(Scrollable).first;
-  await tester.scrollUntilVisible(
-    find.text('Submit Report'),
-    240,
-    scrollable: scrollable,
-  );
-
-  // scrollUntilVisible stops as soon as the label is mounted, which can leave
-  // the button at the lower edge of the 800x600 test viewport. Center the
-  // actual tappable control in its real ListView before tapping it.
-  final submit = _filledButtonWithLabel('Submit Report');
-  await Scrollable.ensureVisible(
-    tester.element(submit),
-    alignment: 0.5,
-    duration: Duration.zero,
-  );
-  await tester.pump();
-
-  final buttonBounds = tester.getRect(submit);
-  final viewportBounds = tester.getRect(scrollable);
-  expect(buttonBounds.top, greaterThan(viewportBounds.top + 64));
-  expect(buttonBounds.bottom, lessThan(viewportBounds.bottom));
+  await tester.ensureVisible(_filledButtonWithLabel('Send report'));
+  await tester.pumpAndSettle();
 }
 
 /// Waits only for the route produced by a completed submission. This avoids
@@ -279,7 +259,7 @@ void main() {
     await tester.pump();
 
     await _revealReviewSubmit(tester);
-    final submit = _filledButtonWithLabel('Submit Report');
+    final submit = _filledButtonWithLabel('Send report');
     expect(submit, findsOneWidget);
     await tester.tap(submit);
     await tester.tap(submit);
@@ -299,8 +279,8 @@ void main() {
       // Assert the announcement itself without rejecting Flutter's valid
       // button/focus semantics metadata.
       expect(
-        tester.getSemantics(find.bySemanticsLabel('Submitting report')).label,
-        'Submitting report',
+        tester.getSemantics(find.bySemanticsLabel('Sending report')).label,
+        'Sending report',
       );
     } finally {
       semantics.dispose();
@@ -343,7 +323,7 @@ void main() {
       await tester.pump();
 
       await _revealReviewSubmit(tester);
-      final submit = _filledButtonWithLabel('Submit Report');
+      final submit = _filledButtonWithLabel('Send report');
       expect(submit, findsOneWidget);
       await tester.tap(submit);
       await tester.pump();
@@ -380,7 +360,7 @@ void main() {
     );
     await tester.pump();
     await _revealReviewSubmit(tester);
-    await tester.tap(_filledButtonWithLabel('Submit Report'));
+    await tester.tap(_filledButtonWithLabel('Send report'));
     await tester.pump();
 
     await tester.pumpWidget(const SizedBox.shrink());
@@ -406,10 +386,10 @@ void main() {
     );
     await tester.pump();
 
-    expect(find.text('CV-2026-CONFIRMED'), findsOneWidget);
-    expect(find.text('Report Submitted\nSuccessfully'), findsOneWidget);
+    expect(find.textContaining('CV-2026-CONFIRMED'), findsOneWidget);
+    expect(find.text('Report sent'), findsOneWidget);
     await tester.scrollUntilVisible(
-      find.text('Track My Report'),
+      find.text('Track this report'),
       240,
       // The content's scrollable, not the tablet sidebar's list.
       scrollable: find
@@ -420,7 +400,7 @@ void main() {
           )
           .first,
     );
-    expect(find.text('Track My Report'), findsOneWidget);
+    expect(find.text('Track this report'), findsOneWidget);
     expect(find.text('Reference number unavailable'), findsNothing);
   });
 
@@ -440,9 +420,9 @@ void main() {
       await tester.pump();
 
       expect(find.text('Submission confirmation unavailable'), findsOneWidget);
-      expect(find.text('Reference number unavailable'), findsOneWidget);
-      expect(find.text('Report Submitted\nSuccessfully'), findsNothing);
-      expect(find.text('Track My Report'), findsNothing);
+      expect(find.textContaining('Reference'), findsNothing);
+      expect(find.text('Report sent'), findsNothing);
+      expect(find.text('Track this report'), findsNothing);
       expect(find.text('CV-2026-004582'), findsNothing);
     }
 
@@ -457,13 +437,16 @@ void main() {
     await tester.pump();
 
     expect(find.text('Submission confirmation unavailable'), findsOneWidget);
-    expect(find.text('CV-2026-WITHOUT-ID'), findsOneWidget);
-    expect(find.text('Track My Report'), findsNothing);
+    expect(find.textContaining('CV-2026-WITHOUT-ID'), findsOneWidget);
+    expect(find.text('Track this report'), findsNothing);
   });
 
   testWidgets('C03 authoring screens use focused chrome and plain Back', (
     tester,
   ) async {
+    tester.view.physicalSize = const Size(412, 915);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
     await tester.pumpWidget(
       MaterialApp(
         theme: AppTheme.light,
@@ -484,10 +467,10 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(CreateReportScreen), findsOneWidget);
-    expect(find.byTooltip('Back'), findsOneWidget);
+    expect(find.byTooltip('Close'), findsOneWidget);
     expect(find.byType(CivicBottomNav), findsNothing);
 
-    await tester.tap(find.byTooltip('Back'));
+    await tester.tap(find.byTooltip('Close'));
     await tester.pumpAndSettle();
     expect(find.text('Open authoring'), findsOneWidget);
 
@@ -495,7 +478,7 @@ void main() {
       MaterialApp(theme: AppTheme.light, home: const PhotoUploadScreen()),
     );
     await tester.pumpAndSettle();
-    expect(find.byTooltip('Back'), findsOneWidget);
+    expect(find.byTooltip('Close'), findsOneWidget);
     expect(find.byType(CivicBottomNav), findsNothing);
 
     await tester.pumpWidget(
@@ -516,86 +499,65 @@ void main() {
     expect(find.byType(CivicBottomNav), findsNothing);
   });
 
-  testWidgets(
-    'C03 submitted actions preserve My Reports or start a fresh flow',
-    (tester) async {
-      tester.view.physicalSize = const Size(428, 1800);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
+  testWidgets('C03 submitted actions return home or below', (tester) async {
+    tester.view.physicalSize = const Size(428, 1800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
 
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.light,
-          home: Builder(
-            builder: (context) => FilledButton(
-              onPressed: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  settings: const RouteSettings(
-                    name: CitizenReportsScreen.routeName,
-                  ),
-                  builder: (context) => Scaffold(
-                    body: Center(
-                      child: FilledButton(
-                        onPressed: () => Navigator.of(context).push(
-                          MaterialPageRoute<void>(
-                            settings: const RouteSettings(
-                              name: ReportSubmittedScreen.routeName,
-                            ),
-                            builder: (_) => const ReportSubmittedScreen(
-                              returnToReports: true,
-                            ),
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        home: Builder(
+          builder: (context) => FilledButton(
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                settings: const RouteSettings(
+                  name: CitizenReportsScreen.routeName,
+                ),
+                builder: (context) => Scaffold(
+                  body: Center(
+                    child: FilledButton(
+                      onPressed: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          settings: const RouteSettings(
+                            name: ReportSubmittedScreen.routeName,
                           ),
+                          builder: (_) => const ReportSubmittedScreen(),
                         ),
-                        child: const Text('Open submitted'),
                       ),
+                      child: const Text('Open submitted'),
                     ),
                   ),
                 ),
               ),
-              child: const Text('Dashboard origin'),
             ),
+            child: const Text('Dashboard origin'),
           ),
         ),
-      );
+      ),
+    );
 
-      Future<void> openSubmitted() async {
-        await tester.tap(find.text('Dashboard origin'));
-        await tester.pumpAndSettle();
-        await tester.tap(find.text('Open submitted'));
-        await tester.pumpAndSettle();
-        expect(find.byType(ReportSubmittedScreen), findsOneWidget);
-      }
-
-      await openSubmitted();
-      await tester.binding.handlePopRoute();
+    Future<void> openSubmitted() async {
+      await tester.tap(find.text('Dashboard origin'));
       await tester.pumpAndSettle();
-      expect(find.text('Open submitted'), findsOneWidget);
-
       await tester.tap(find.text('Open submitted'));
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('Reports'));
-      await tester.pumpAndSettle();
-      expect(find.text('Open submitted'), findsOneWidget);
+      expect(find.byType(ReportSubmittedScreen), findsOneWidget);
+    }
 
-      await tester.tap(find.text('Open submitted'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Submit Another Report'));
-      await tester.pumpAndSettle();
-      expect(find.byType(CreateReportScreen), findsOneWidget);
-      expect(find.byType(ReportSubmittedScreen), findsNothing);
-      await tester.binding.handlePopRoute();
-      await tester.pumpAndSettle();
-      expect(find.text('Open submitted'), findsOneWidget);
+    await openSubmitted();
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('Open submitted'), findsOneWidget);
 
-      await tester.tap(find.text('Open submitted'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Return to Dashboard'));
-      await tester.pumpAndSettle();
-      expect(find.byType(CitizenDashboardScreen), findsOneWidget);
-      expect(find.byType(ReportSubmittedScreen), findsNothing);
-    },
-  );
+    await tester.tap(find.text('Open submitted'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Back to home'));
+    await tester.pumpAndSettle();
+    expect(find.byType(CitizenDashboardScreen), findsOneWidget);
+    expect(find.byType(ReportSubmittedScreen), findsNothing);
+  });
 
   testWidgets('C03 cancelling Create retains My Reports search and filter', (
     tester,
@@ -632,7 +594,12 @@ void main() {
     await tester.enterText(find.byType(TextField), 'streetlight');
     await tester.testTextInput.receiveAction(TextInputAction.search);
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(ChoiceChip, 'In Progress'));
+    await tester.tap(
+      find.descendant(
+        of: find.byKey(const ValueKey('citizen-reports-totals')),
+        matching: find.text('Active'),
+      ),
+    );
     await tester.pumpAndSettle();
 
     await tester.tap(find.byTooltip('Create report'));
@@ -643,11 +610,12 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('streetlight'), findsOneWidget);
+    // Still filtered: tapping Active again would show every stage.
     expect(
       tester
-          .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'In Progress'))
+          .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'All'))
           .selected,
-      isTrue,
+      isFalse,
     );
   });
 
@@ -685,15 +653,25 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.widgetWithText(ChoiceChip, 'Under Review'));
+    await tester.tap(
+      find.descendant(
+        of: find.byKey(const ValueKey('citizen-reports-totals')),
+        matching: find.text('Active'),
+      ),
+    );
     await tester.pumpAndSettle();
     expect(find.text('Waiting pothole'), findsOneWidget);
-    expect(find.text('Finished drain'), findsNothing);
-
-    await tester.tap(find.widgetWithText(ChoiceChip, 'In Progress'));
-    await tester.pumpAndSettle();
     expect(find.text('Finished drain'), findsOneWidget);
+
+    await tester.tap(
+      find.descendant(
+        of: find.byKey(const ValueKey('citizen-reports-totals')),
+        matching: find.text('Resolved'),
+      ),
+    );
+    await tester.pumpAndSettle();
     expect(find.text('Waiting pothole'), findsNothing);
+    expect(find.text('No matching reports'), findsOneWidget);
   });
 
   testWidgets('Nearby Reports opens as an accessible native bottom sheet', (
@@ -889,24 +867,16 @@ void main() {
       expect(card, findsOneWidget);
       expect(cardSurface, findsOneWidget);
       expect(find.text('View Report'), findsNothing);
-      expect(
-        find.descendant(of: card, matching: find.byIcon(AppIcons.chevronRight)),
-        findsOneWidget,
-      );
-
       final semantics = tester.ensureSemantics();
       try {
         expect(
           tester.getSemantics(card),
-          matchesSemantics(
-            label:
-                'Open report Broken streetlight. Location: Independence Avenue. '
-                'Status: Submitted. Progress: 15%. Reference: CV-2026-CARD.',
-            hint: 'Opens report tracking',
-            isButton: true,
-            hasTapAction: true,
-          ),
+          isSemantics(isButton: true, hasTapAction: true),
         );
+        final label = tester.getSemantics(card).label;
+        expect(label, contains('Broken streetlight'));
+        expect(label, contains('Independence Avenue'));
+        expect(label, contains('Status: Submitted'));
       } finally {
         semantics.dispose();
       }
@@ -933,7 +903,8 @@ void main() {
         location: 'Community Road',
         timeLabel: 'Just now',
         status: ReportStatus.pendingApproval,
-        progressNotes: 'Cleared the first drain and checked the outlet.',
+        resolutionNotes: 'Cleared the first drain and checked the outlet.',
+        progressPercent: 90,
       ),
     ];
 
@@ -954,10 +925,7 @@ void main() {
       findsOneWidget,
     );
     expect(
-      find.text(
-        'The team finished the work and submitted it. A municipal officer is '
-        'confirming it before the report closes.',
-      ),
+      find.text('An officer checks the work before this report closes.'),
       findsOneWidget,
     );
     expect(find.text('Report not found'), findsNothing);
@@ -1364,7 +1332,7 @@ void main() {
       expect(firstPhoto, findsNothing);
       expect(find.byKey(const ValueKey('photo-b.jpg-gallery')), findsOneWidget);
       expect(find.byKey(const ValueKey('photo-c.jpg-camera')), findsOneWidget);
-      expect(find.text('2 / 5 photos'), findsOneWidget);
+      expect(find.text('2 of 5 added.'), findsOneWidget);
     },
   );
 
@@ -1394,7 +1362,7 @@ void main() {
     await tester.pump();
 
     expect(find.textContaining('from the pinned issue'), findsOneWidget);
-    expect(find.text('Submit Report'), findsOneWidget);
+    expect(find.text('Send report'), findsOneWidget);
   });
 
   testWidgets('review omits discrepancy warning within 300m of pin', (
@@ -1423,7 +1391,7 @@ void main() {
     await tester.pump();
 
     expect(find.textContaining('from the pinned issue'), findsNothing);
-    expect(find.text('Submit Report'), findsOneWidget);
+    expect(find.text('Send report'), findsOneWidget);
   });
 
   testWidgets(
@@ -1482,27 +1450,14 @@ void main() {
       await tester.tap(find.text('Report Now').first);
       await tester.pumpAndSettle();
 
-      expect(find.text('Create Report'), findsOneWidget);
-      expect(find.text('Continue to Photos'), findsOneWidget);
-
-      await pumpRoute(app.AppRoutes.citizenPhotoUpload);
-
-      expect(find.text('Upload Photos'), findsOneWidget);
-      expect(
-        find.text('At least 2 photos required as evidence — 2 more needed.'),
-        findsOneWidget,
-      );
-
-      await pumpRoute(app.AppRoutes.citizenReviewReport);
-
-      expect(find.text('Review Report'), findsOneWidget);
-      expect(find.text('Submit Report'), findsOneWidget);
+      expect(find.text('Report an issue'), findsOneWidget);
+      expect(find.text('0 of 5 added. 2 more needed.'), findsOneWidget);
 
       await pumpRoute(app.AppRoutes.citizenReportSubmitted);
 
       expect(find.text('Submission confirmation unavailable'), findsOneWidget);
-      expect(find.text('Reference number unavailable'), findsOneWidget);
-      expect(find.text('Track My Report'), findsNothing);
+      expect(find.textContaining('Reference'), findsNothing);
+      expect(find.text('Track this report'), findsNothing);
       expect(find.text('Review Estimate'), findsNothing);
       expect(find.text('Within 24-48 hours'), findsNothing);
       expect(find.textContaining('Estimated:'), findsNothing);
@@ -1512,8 +1467,8 @@ void main() {
         '${app.AppRoutes.citizenReportTracking}?reportId=missing',
       );
 
-      expect(find.text('Track Report'), findsOneWidget);
-      expect(find.text('Report not found'), findsOneWidget);
+      expect(find.text('Report'), findsOneWidget);
+      expect(find.text("Couldn't load the report"), findsOneWidget);
 
       await pumpRoute(app.AppRoutes.citizenAlerts);
 
@@ -1556,8 +1511,8 @@ void main() {
 
       expect(find.byType(EvidenceImageViewer), findsNothing);
 
-      final evidenceTile = find.byKey(
-        const ValueKey('evidence-photo-fake/streetlight.jpg'),
+      final evidenceTile = find.bySemanticsLabel(
+        RegExp('^Report photo 1 of 1'),
       );
       for (var i = 0; i < 8 && evidenceTile.evaluate().isEmpty; i++) {
         await tester.drag(find.byType(ListView), const Offset(0, -500));

@@ -67,7 +67,11 @@ class AdminSession {
     );
   }
 
+  /// The signed-in admin's name, both tiers, for the account initials.
+  final accountName = ValueNotifier<String>('');
+
   void updateDashboardName(String fullName) {
+    accountName.value = fullName;
     final identity = dashboardIdentity;
     if (identity != null) {
       setDashboardIdentity(

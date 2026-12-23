@@ -1,97 +1,75 @@
-import 'package:flutter/material.dart';
-
 import '../../../models/report_status.dart';
 
-/// The three breakdown dimensions MIN-002 Analytics Dashboard's filter chips
-/// pivot the "Distribution" section between.
-enum AnalyticsDimension {
-  category('Category'),
-  status('Status'),
-  municipality('Municipality');
+/// How far back Analytics looks. A null [days] is everything.
+enum AnalyticsPeriod {
+  month('30 days', 30),
+  quarter('90 days', 90),
+  all('All time', null);
 
-  const AnalyticsDimension(this.label);
+  const AnalyticsPeriod(this.label, this.days);
 
   final String label;
+  final int? days;
 }
 
-/// One row in the pivoted "Distribution" section.
-class AnalyticsBreakdownItem {
-  const AnalyticsBreakdownItem({
-    required this.label,
-    required this.percent,
-    required this.color,
+/// Reports counted over equal stretches of days, the last one ending today.
+class ReportTrend {
+  const ReportTrend({
+    required this.values,
+    required this.labels,
+    required this.description,
   });
 
-  final String label;
-  final int percent;
-  final Color color;
+  final List<int> values;
+
+  /// The start, the middle and "Today".
+  final List<String> labels;
+
+  /// Every point in words, for a screen reader.
+  final String description;
 }
 
-/// One slice of the fixed seven-status "Report Status" donut.
-class StatusSlice {
-  const StatusSlice({
-    required this.label,
-    required this.percent,
-    required this.color,
-  });
-
-  final String label;
-  final int percent;
-  final Color color;
-}
-
-/// Data backing MIN-002 Ministry Analytics' loaded state.
+/// What Analytics shows for one period and region.
 class MinistryAnalyticsData {
   const MinistryAnalyticsData({
-    required this.dateRangeLabel,
     required this.totalReports,
-    required this.resolutionRate,
-    required this.trendValues,
-    required this.trendStartLabel,
-    required this.trendMidLabel,
-    required this.trendEndLabel,
-    this.trendBucketLabels = const [],
-    required this.breakdownsByDimension,
-    required this.statusCounts,
-    required this.statusDistribution,
-    required this.trendInsight,
+    required this.days,
+    required this.busiestDay,
+    required this.dayNote,
+    required this.trend,
+    required this.trendTitle,
+    required this.trendNote,
+    required this.categories,
+    required this.categoryNote,
+    required this.resolutionPercent,
+    required this.categoryRates,
+    required this.statuses,
+    required this.insight,
   });
 
-  final String dateRangeLabel;
   final int totalReports;
-  final double resolutionRate;
 
-  /// Relative bar heights from the selected genuine interval.
-  final List<int> trendValues;
-  final String trendStartLabel;
-  final String trendMidLabel;
-  final String trendEndLabel;
-  final List<String> trendBucketLabels;
+  /// Monday to Sunday.
+  final List<({String name, int count})> days;
 
-  /// Category and municipality values are segment resolution rates; status
-  /// values are shares of the same selected report interval.
-  final Map<AnalyticsDimension, List<AnalyticsBreakdownItem>>
-  breakdownsByDimension;
+  /// Null when two days or more are equally busy.
+  final int? busiestDay;
+  final String? dayNote;
+  final ReportTrend trend;
+  final String trendTitle;
+  final String? trendNote;
 
-  /// Complete selected-interval lifecycle aggregation, including pending
-  /// approval and rejected reports.
-  final Map<ReportStatus, int> statusCounts;
-  final List<StatusSlice> statusDistribution;
+  /// Each category's share of the reports, largest first.
+  final List<({String label, int percent})> categories;
+  final String? categoryNote;
+  final int resolutionPercent;
 
-  /// Deterministic summary derived from the selected genuine interval. I06 AI
-  /// summaries are intentionally not represented by this model.
-  final String trendInsight;
-}
+  /// How much of each category is resolved, highest first.
+  final List<({String label, int percent})> categoryRates;
 
-/// Selectable presets for the date-range picker.
-enum AnalyticsDateRange {
-  allTime('All Time'),
-  last7Days('Last 7 Days'),
-  last30Days('Last 30 Days'),
-  last90Days('Last 90 Days'),
-  thisYear('This Year');
+  /// Every stage in order, also the ones with no reports.
+  final List<({ReportStatus status, int count})> statuses;
 
-  const AnalyticsDateRange(this.label);
-
-  final String label;
+  /// One line that leads to Report Insights.
+  final String insight;
 }

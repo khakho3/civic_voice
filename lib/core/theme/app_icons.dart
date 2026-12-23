@@ -60,6 +60,7 @@ abstract final class AppIcons {
   static const IconData edit = LucideIcons.pencil;
   static const IconData delete = LucideIcons.trash2;
   static const IconData camera = LucideIcons.camera;
+  static const IconData category = LucideIcons.tag;
   static const IconData upload = LucideIcons.upload;
   static const IconData download = LucideIcons.download;
   static const IconData copy = LucideIcons.copy;
@@ -83,6 +84,7 @@ abstract final class AppIcons {
 
   // Feedback & notification types — §19.17.
   static const IconData success = LucideIcons.circleCheck;
+  static const IconData sent = LucideIcons.check;
   static const IconData warning = LucideIcons.triangleAlert;
   static const IconData error = LucideIcons.circleAlert;
   static const IconData info = LucideIcons.info;
@@ -133,6 +135,7 @@ abstract final class AppIcons {
   static const IconData badgeVerified = LucideIcons.badgeCheck;
   static const IconData criticalAlert = LucideIcons.octagonAlert;
   static const IconData navigate = LucideIcons.navigation;
+  static const IconData map = LucideIcons.map;
   static const IconData pinned = LucideIcons.mapPinned;
 
   /// Location is off or blocked (Near you on Citizen Home).

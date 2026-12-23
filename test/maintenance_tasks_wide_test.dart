@@ -17,7 +17,10 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         theme: AppTheme.light,
-        home: AssignedTasksScreen(onOpenTaskDetails: opened.add),
+        home: AssignedTasksScreen(
+          onOpenTaskDetails: opened.add,
+          onUpdateTask: opened.add,
+        ),
       ),
     );
     await tester.pumpAndSettle();

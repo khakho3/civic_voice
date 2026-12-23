@@ -1,5 +1,6 @@
 import 'package:civic_voice/core/theme/app_theme.dart';
 import 'package:civic_voice/features/citizen/models/civic_report.dart';
+import 'package:civic_voice/features/citizen/models/report_draft.dart';
 import 'package:civic_voice/features/citizen/screens/citizen_alerts_screen.dart';
 import 'package:civic_voice/features/citizen/screens/citizen_profile_screen.dart';
 import 'package:civic_voice/features/citizen/screens/citizen_reports_screen.dart';
@@ -46,7 +47,7 @@ void main() {
 
   Future<void> openCreate(WidgetTester tester, {required bool phone}) async {
     await tester.tap(
-      phone ? find.byIcon(AppIcons.add).last : find.text('Create'),
+      phone ? find.byIcon(AppIcons.add).last : find.text('Create report'),
     );
     await tester.pumpAndSettle();
     expect(find.byType(CreateReportScreen), findsOneWidget);
@@ -71,7 +72,7 @@ void main() {
         await open(tester, screen, size);
 
         await openCreate(tester, phone: phone);
-        await tester.tap(find.byTooltip('Back'));
+        await tester.tap(find.byTooltip(phone ? 'Close' : 'Back'));
         await tester.pumpAndSettle();
         expect(find.byType(CreateReportScreen), findsNothing);
         expect(find.byType(type), findsOneWidget);
@@ -88,14 +89,16 @@ void main() {
 
   testWidgets('going back to Notifications keeps the draft', (tester) async {
     await open(tester, const CitizenAlertsScreen(), const Size(412, 915));
+    await AppCacheService.instance.saveReportDraft(
+      ReportDraft.empty.copyWith(photoPaths: ['one.jpg', 'two.jpg']),
+    );
     await openCreate(tester, phone: true);
-    await tester.enterText(find.byType(TextField).first, 'Broken street light');
-    await tester.pump(const Duration(milliseconds: 400));
-    await tester.tap(find.byTooltip('Back'));
+    expect(find.text('2 of 5 added.'), findsOneWidget);
+    await tester.tap(find.byTooltip('Close'));
     await tester.pumpAndSettle();
 
     await openCreate(tester, phone: true);
-    expect(find.text('Broken street light'), findsOneWidget);
+    expect(find.text('2 of 5 added.'), findsOneWidget);
   });
 
   testWidgets('the citizen Notifications tab has no back button', (

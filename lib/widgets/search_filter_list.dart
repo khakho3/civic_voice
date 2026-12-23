@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../core/theme/app_theme.dart';
 import 'collapsible_list_header.dart';
 import 'focused_search.dart';
+import 'role_sidebar.dart';
 
 /// One contract for a list's expanded search, compact rail and focused mode.
 /// Filters remain reachable in both modes; summaries belong in [child].
@@ -38,6 +39,7 @@ class SearchFilterHeader extends StatelessWidget {
     required this.results,
     this.filters,
     this.intro,
+    this.trailing,
     this.enabled = true,
     this.compact = false,
   });
@@ -49,6 +51,10 @@ class SearchFilterHeader extends StatelessWidget {
   final FocusedSearchResultsBuilder results;
   final Widget? filters;
   final Widget? intro;
+
+  /// Sits beside the search field, e.g. a Filters button. It stays in the
+  /// compact rail too, so filters are always one tap away.
+  final Widget? trailing;
   final bool enabled;
   final bool compact;
 
@@ -59,6 +65,7 @@ class SearchFilterHeader extends StatelessWidget {
     onQueryChanged: onQueryChanged,
     results: results,
     filters: filters,
+    trailing: trailing,
     enabled: enabled,
     compact: true,
   );
@@ -83,9 +90,9 @@ class SearchFilterHeader extends StatelessWidget {
       },
     );
     return Padding(
-      padding: const EdgeInsets.fromLTRB(
+      padding: EdgeInsets.fromLTRB(
         AppSpacing.md,
-        AppSpacing.sm,
+        compact ? AppSpacing.sm : WideContent.topOf(context),
         AppSpacing.md,
         AppSpacing.sm,
       ),
@@ -94,6 +101,10 @@ class SearchFilterHeader extends StatelessWidget {
               children: [
                 search,
                 if (filters != null) Expanded(child: filters!),
+                if (trailing != null) ...[
+                  const SizedBox(width: AppSpacing.sm),
+                  trailing!,
+                ],
               ],
             )
           : Column(
@@ -103,7 +114,16 @@ class SearchFilterHeader extends StatelessWidget {
                   intro!,
                   const SizedBox(height: AppSpacing.sm),
                 ],
-                search,
+                if (trailing == null)
+                  search
+                else
+                  Row(
+                    children: [
+                      Expanded(child: search),
+                      const SizedBox(width: AppSpacing.sm),
+                      trailing!,
+                    ],
+                  ),
                 if (filters != null) ...[
                   const SizedBox(height: AppSpacing.sm),
                   filters!,

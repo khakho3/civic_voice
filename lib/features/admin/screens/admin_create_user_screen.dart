@@ -476,23 +476,27 @@ class _AdminCreateUserScreenState extends State<AdminCreateUserScreen> {
               Row(
                 children: [
                   Expanded(
-                    child: PressScale(child: OutlinedButton(
-                      onPressed: _isSubmitting ? null : _handleCancel,
-                      child: const Text('Cancel'),
-                    )),
+                    child: PressScale(
+                      child: OutlinedButton(
+                        onPressed: _isSubmitting ? null : _handleCancel,
+                        child: const Text('Cancel'),
+                      ),
+                    ),
                   ),
                   const SizedBox(width: AppSpacing.sm),
                   Expanded(
-                    child: PressScale(child: FilledButton(
-                      onPressed: (creationDisabled || _isSubmitting)
-                          ? null
-                          : _submit,
-                      child: BusyLabel(
-                        busy: _isSubmitting,
-                        busyLabel: 'Creating user',
-                        child: const Text('Create User'),
+                    child: PressScale(
+                      child: FilledButton(
+                        onPressed: (creationDisabled || _isSubmitting)
+                            ? null
+                            : _submit,
+                        child: BusyLabel(
+                          busy: _isSubmitting,
+                          busyLabel: 'Creating user',
+                          child: const Text('Create User'),
+                        ),
                       ),
-                    )),
+                    ),
                   ),
                 ],
               ),

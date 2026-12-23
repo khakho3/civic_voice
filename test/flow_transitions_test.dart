@@ -7,7 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   test('each flow gets its own transition, by route path', () {
     expect(
-      FlowTransitions.of(AppRoutes.citizenPhotoUpload),
+      FlowTransitions.of(AppRoutes.citizenReviewReport),
       FlowTransition.step,
     );
     expect(
@@ -34,8 +34,6 @@ void main() {
   test('every step and success path is a real route', () {
     const all = <String>{
       AppRoutes.citizenCreateReport,
-      AppRoutes.citizenLocationPicker,
-      AppRoutes.citizenPhotoUpload,
       AppRoutes.citizenReviewReport,
       AppRoutes.registration,
       AppRoutes.forgotPassword,
@@ -60,7 +58,7 @@ void main() {
   });
 
   for (final (name, label) in [
-    (AppRoutes.citizenPhotoUpload, 'step'),
+    (AppRoutes.citizenReviewReport, 'step'),
     (AppRoutes.citizenReportSubmitted, 'success'),
     (AppRoutes.login, 'calm'),
     ('/other', 'drill-in'),

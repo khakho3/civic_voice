@@ -140,7 +140,7 @@ class AdminUserItem {
       apiId: json['id'] as String,
       name: json['fullName'] as String? ?? 'Unnamed user',
       email: json['email'] as String?,
-      phone: json['phone'] as String? ?? 'Phone unavailable',
+      phone: json['phone'] as String? ?? '',
       role: role,
       status: json['active'] == false
           ? AdminUserStatus.inactive
@@ -177,36 +177,9 @@ class AdminUserItem {
     return parts.map((p) => p.isEmpty ? '' : p[0]).take(2).join().toUpperCase();
   }
 
-  /// Illustrative capabilities for [role] — descriptive only (this app has
-  /// no backend to enforce any of it), matching [AdminTier.grantedPermissionLabels]'s
-  /// own "documentation, not enforcement" framing. Admin accounts draw
-  /// theirs from [adminTier] instead of a fixed per-role list, since that's
-  /// the one role where the granted set actually varies by account.
-  List<String> get permissionSummary => switch (role) {
-    AppRole.citizen => const [
-      'Submit reports',
-      'View own reports',
-      'Read notifications',
-    ],
-    AppRole.municipalOfficer => const [
-      'Verify reports',
-      'Assign reports',
-      'View municipal dashboard',
-    ],
-    AppRole.maintenanceTeam => const [
-      'Submit reports',
-      'Update reports',
-      'View assigned zone',
-      'Read notifications',
-    ],
-    AppRole.ministrySupervisor => const [
-      'View analytics',
-      'Export reports',
-      'Read notifications',
-    ],
-    AppRole.systemAdministrator =>
-      adminTier?.grantedPermissionLabels ?? const [],
-  };
+  /// "System Administrator · Super Admin", or just the role.
+  String get roleLabel =>
+      adminTier == null ? role.label : '${role.label} · ${adminTier!.label}';
 
   bool matchesSearch(String query) {
     if (query.isEmpty) return true;

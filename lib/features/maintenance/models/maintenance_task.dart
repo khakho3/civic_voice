@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../models/report_status.dart';
 import '../../../utils/civic_date.dart';
 import '../../../utils/report_deadline.dart';
 
@@ -33,6 +34,15 @@ enum MaintenanceTaskStatus {
 
   final String label;
   final Color color;
+
+  /// The same stage as every other role sees it.
+  ReportStatus get reportStatus => switch (this) {
+    assigned => ReportStatus.assigned,
+    inProgress => ReportStatus.inProgress,
+    pendingApproval => ReportStatus.pendingApproval,
+    completed => ReportStatus.resolved,
+    failed => ReportStatus.rejected,
+  };
 
   /// Text color for [color] rendered on its own low-alpha tint (badges) —
   /// mirrors [ReportStatus.badgeTextColor] exactly for the three states
@@ -87,6 +97,8 @@ class MaintenanceTask {
     this.fieldIssueNotes,
     this.completedAtLabel,
     this.completedWeekday,
+    this.createdAt,
+    this.reviewedAt,
     this.assignedAt,
     this.deadline,
     this.startedAt,
@@ -152,6 +164,8 @@ class MaintenanceTask {
   /// Preview-only day index, from 0 (Monday) to 6 (Sunday). The live
   /// dashboard derives the current week's counts from [approvedAt].
   final int? completedWeekday;
+  final DateTime? createdAt;
+  final DateTime? reviewedAt;
   final DateTime? assignedAt;
 
   /// Null when the API doesn't send deadlines yet.
@@ -175,7 +189,9 @@ class MaintenanceTask {
     final normalizedQuery = query.toLowerCase().trim();
     if (normalizedQuery.isEmpty) return true;
     return [
+      id,
       title,
+      ?teamName,
       locationLabel,
       category,
       eta,
@@ -221,6 +237,8 @@ class MaintenanceTask {
       fieldIssueNotes: fieldIssueNotes ?? this.fieldIssueNotes,
       completedAtLabel: completedAtLabel ?? this.completedAtLabel,
       completedWeekday: completedWeekday ?? this.completedWeekday,
+      createdAt: createdAt,
+      reviewedAt: reviewedAt,
       assignedAt: assignedAt,
       deadline: deadline,
       startedAt: startedAt,
@@ -303,6 +321,8 @@ class MaintenanceTask {
           : updatedAt == null
           ? null
           : formatCivicTimestamp(updatedAt),
+      createdAt: createdAt,
+      reviewedAt: DateTime.tryParse(json['reviewedAt'] as String? ?? ''),
       assignedAt: DateTime.tryParse(json['assignedAt'] as String? ?? ''),
       deadline: ReportDeadline.fromApi(json),
       startedAt: DateTime.tryParse(json['startedAt'] as String? ?? ''),

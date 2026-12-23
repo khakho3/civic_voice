@@ -7,11 +7,10 @@ import 'package:civic_voice/features/municipal/screens/municipal_inbox_screen.da
 import 'package:civic_voice/features/municipal/screens/municipal_report_progress_screen.dart';
 import 'package:civic_voice/features/municipal/screens/municipal_resolved_reports_screen.dart';
 import 'package:civic_voice/features/municipal/services/municipal_report_directory.dart';
-import 'package:civic_voice/features/municipal/widgets/municipal_detail_header.dart';
-import 'package:civic_voice/features/municipal/widgets/municipal_scaffold.dart';
 import 'package:civic_voice/models/report_status.dart';
 import 'package:civic_voice/widgets/glass_card.dart';
-import 'package:civic_voice/widgets/status_badge.dart';
+import 'package:civic_voice/widgets/report_detail.dart';
+import 'package:civic_voice/widgets/report_rows.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -206,35 +205,6 @@ void main() {
                       tester.getRect(locality).bottom,
                   closeTo(AppSpacing.sm, 1),
                 );
-              } else {
-                final list = find.ancestor(
-                  of: title,
-                  matching: find.byType(ListView),
-                );
-                final body = tester.widget<ListView>(list);
-                final context = tester.element(list);
-                final padding = body.padding! as EdgeInsets;
-                expect(padding.top, AppSpacing.sm);
-                expect(
-                  padding.bottom,
-                  MunicipalScaffold.contentPadding(context).bottom +
-                      AppSpacing.xl,
-                );
-                final aboveCard = name == 'inbox'
-                    ? find.byKey(const ValueKey('expanded_header'))
-                    : find.byWidget(
-                        (body.childrenDelegate as SliverChildListDelegate)
-                            .children
-                            .first,
-                      );
-                final firstCard = find
-                    .ancestor(of: title, matching: find.byType(GlassCard))
-                    .first;
-                expect(
-                  tester.getTopLeft(firstCard).dy -
-                      tester.getBottomLeft(aboveCard).dy,
-                  closeTo(AppSpacing.sm, 1),
-                );
               }
               await tester.scrollUntilVisible(
                 title,
@@ -242,7 +212,12 @@ void main() {
                 scrollable: find.byType(Scrollable).first,
               );
               final card = find
-                  .ancestor(of: title, matching: find.byType(GlassCard))
+                  .ancestor(
+                    of: title,
+                    matching: find.byType(
+                      name == 'home' ? GlassCard : ReportRow,
+                    ),
+                  )
                   .first;
               await Scrollable.ensureVisible(
                 tester.element(card),
@@ -255,45 +230,20 @@ void main() {
               final paragraph = tester.renderObject<RenderParagraph>(
                 statusText,
               );
+              // References are long, so rows leave them to the report itself.
               expect(
                 find.descendant(
                   of: card,
                   matching: find.text(report.referenceId),
                 ),
-                findsOneWidget,
+                name == 'home' ? findsOneWidget : findsNothing,
               );
-              if (name == 'active') {
+              if (name != 'home') {
+                final team = name != 'inbox';
                 expect(
                   find.descendant(
                     of: card,
-                    matching: find.text('Fixture crew'),
-                  ),
-                  findsOneWidget,
-                );
-                expect(
-                  find.descendant(of: card, matching: find.text('37%')),
-                  findsOneWidget,
-                );
-                expect(
-                  find.descendant(
-                    of: card,
-                    matching: find.text('View Details'),
-                  ),
-                  findsOneWidget,
-                );
-              }
-              if (name == 'inbox') {
-                expect(
-                  find.descendant(
-                    of: card,
-                    matching: find.text(report.description),
-                  ),
-                  findsOneWidget,
-                );
-                expect(
-                  find.descendant(
-                    of: card,
-                    matching: find.text('View Location'),
+                    matching: find.text(team ? 'Fixture crew' : 'Market Road'),
                   ),
                   findsOneWidget,
                 );
@@ -306,7 +256,9 @@ void main() {
               final titleParagraph = tester.renderObject<RenderParagraph>(
                 title,
               );
-              expect(titleParagraph.didExceedMaxLines, isFalse);
+              if (name == 'home' || scale > 1.3) {
+                expect(titleParagraph.didExceedMaxLines, isFalse);
+              }
               final pill = find
                   .ancestor(of: statusText, matching: find.byType(Container))
                   .first;
@@ -327,21 +279,23 @@ void main() {
                   );
                 }
               }
-              if (direction == TextDirection.ltr) {
+              if (name == 'home') {
+                if (direction == TextDirection.ltr) {
+                  expect(
+                    pillRect.right,
+                    closeTo(cardRect.right - AppSpacing.md, 1),
+                  );
+                } else {
+                  expect(
+                    pillRect.left,
+                    closeTo(cardRect.left + AppSpacing.md, 1),
+                  );
+                }
                 expect(
-                  pillRect.right,
-                  closeTo(cardRect.right - AppSpacing.md, 1),
-                );
-              } else {
-                expect(
-                  pillRect.left,
-                  closeTo(cardRect.left + AppSpacing.md, 1),
+                  pillRect.top,
+                  lessThanOrEqualTo(tester.getRect(title).top + 1),
                 );
               }
-              expect(
-                pillRect.top,
-                lessThanOrEqualTo(tester.getRect(title).top + 1),
-              );
               await tester.tapAt(
                 Offset(cardRect.center.dx, cardRect.bottom - AppSpacing.sm),
               );
@@ -370,7 +324,7 @@ void main() {
     ]) {
       for (final (width, scale) in [(448.0, 1.0), (320.0, 2.0)]) {
         testWidgets(
-          'Progress header shows the complete intrinsic status $status $width/$scale dark=$dark',
+          'Progress page shows the complete intrinsic status $status $width/$scale dark=$dark',
           (tester) async {
             final report = fixture(status);
             MunicipalReportDirectory.instance.reports.value = [report];
@@ -387,33 +341,12 @@ void main() {
               dark,
               TextDirection.ltr,
             );
-            final header = find.byType(MunicipalDetailHeader);
-            final badge = find.descendant(
-              of: header,
-              matching: find.byType(ReportStatusBadge),
-            );
             final text = find.descendant(
-              of: badge,
+              of: find.byType(ReportHead),
               matching: find.text(status.label),
             );
             final paragraph = tester.renderObject<RenderParagraph>(text);
             expect(paragraph.didExceedMaxLines, isFalse);
-            expect(
-              tester.getSize(badge).width,
-              lessThanOrEqualTo(
-                paragraph.getMaxIntrinsicWidth(double.infinity) + 21,
-              ),
-            );
-            final firstCard = find.byType(GlassCard).first;
-            expect(
-              tester.getRect(firstCard).top,
-              greaterThanOrEqualTo(tester.getRect(header).bottom),
-            );
-            await tester.tap(find.byTooltip('Show menu'));
-            await tester.pumpAndSettle();
-            expect(find.text('Share Summary'), findsOneWidget);
-            await tester.tapAt(const Offset(0, 1000));
-            await tester.pumpAndSettle();
             await tester.tap(find.byIcon(AppIcons.back));
             expect(backs, 1);
             expect(tester.takeException(), isNull);

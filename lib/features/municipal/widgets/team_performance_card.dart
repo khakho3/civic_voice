@@ -83,10 +83,12 @@ class TeamPerformanceCard extends StatelessWidget {
                   ),
                 ),
                 if (rows.length > limit)
-                  PressScale(child: TextButton(
-                    onPressed: () => _seeAll(context),
-                    child: const Text('See all'),
-                  )),
+                  PressScale(
+                    child: TextButton(
+                      onPressed: () => _seeAll(context),
+                      child: const Text('See all'),
+                    ),
+                  ),
               ],
             ),
             const SizedBox(height: AppSpacing.xs),
