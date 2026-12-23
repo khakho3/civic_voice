@@ -275,6 +275,7 @@ class _ReportTrackingDetailsState extends State<ReportTrackingDetails> {
         ? splitCompletionPhotos(
             report.resolutionPhotoUrls,
             report.sendBackCount,
+            report.lastCompletionPhotoCount,
           ).current
         : const <String>[];
     return ListView(

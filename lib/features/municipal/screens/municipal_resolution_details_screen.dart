@@ -82,6 +82,7 @@ class MunicipalResolutionDetailsScreen extends StatelessWidget {
     final photos = splitCompletionPhotos(
       report.resolutionPhotoUrls,
       report.sendBackCount,
+      report.lastCompletionPhotoCount,
     );
     return ReportPage(
       title: 'Report ${report.referenceId}',

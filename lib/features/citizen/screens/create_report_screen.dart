@@ -100,9 +100,15 @@ class _CreateReportScreenState extends State<CreateReportScreen>
       _owner == _cache.activeAccountId && _session == _cache.sessionGeneration;
   bool get _reportsPaused =>
       MaintenanceStatusService.instance.intake.value.reportsPaused;
-  bool get _enoughPhotos =>
-      _photos.length >=
-      MaintenanceStatusService.instance.evidenceLimits.value.minReportPhotos;
+
+  /// Within the limits as they are now: a Super Admin can lower the maximum
+  /// while a draft is open.
+  bool get _enoughPhotos {
+    final limits = MaintenanceStatusService.instance.evidenceLimits.value;
+    return _photos.length >= limits.minReportPhotos &&
+        _photos.length <= limits.maxReportPhotos;
+  }
+
   bool get _titleReady =>
       _title.text.trim().length >= ReportTextLimits.minTitle;
 

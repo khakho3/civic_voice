@@ -277,7 +277,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(
-      find.text('Attach 3 photos to submit this for approval.'),
+      find.text('Attach at least 3 photos to submit this for approval.'),
       findsWidgets,
     );
 
@@ -499,7 +499,9 @@ void main() {
     expect(find.text('3 / 3'), findsOneWidget);
     await tester.tap(find.byTooltip('Close'));
     await tester.pumpAndSettle();
-    expect(find.text('3 of 3 photos attached'), findsOneWidget);
+    expect(find.text('3 of 5 added.'), findsOneWidget);
+    expect(find.text('Add 4'), findsOneWidget);
+    expect(find.text('Add 5'), findsNothing);
 
     await tester.enterText(
       find.byType(EditableText).first,

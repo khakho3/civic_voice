@@ -288,6 +288,7 @@ class _MunicipalReportProgressScreenState
     final photos = splitCompletionPhotos(
       report.resolutionPhotoUrls,
       report.sendBackCount,
+      report.lastCompletionPhotoCount,
     );
     final earlier = _pending ? photos.earlier : report.resolutionPhotoUrls;
     final earlierNotes = _pending ? null : report.resolutionNotes;
