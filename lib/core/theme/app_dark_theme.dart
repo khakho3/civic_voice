@@ -338,14 +338,16 @@ abstract final class AppDarkTheme {
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
     ),
 
+    // Light inverse surface in the dark theme, like web's surface-inverse, so
+    // the message bar stands off the charcoal pages.
     snackBarTheme: SnackBarThemeData(
-      backgroundColor: AppColorsDark.secondarySurface,
-      contentTextStyle: _textTheme.bodyMedium?.copyWith(
-        color: AppColorsDark.primaryText,
+      backgroundColor: AppColorsDark.primaryText,
+      contentTextStyle: _textTheme.bodySmall?.copyWith(
+        color: AppColorsLight.surfaceInverse,
       ),
-      actionTextColor: AppColors.primaryDark,
-      disabledActionTextColor: AppColorsDark.secondaryText,
-      closeIconColor: AppColorsDark.primaryText,
+      actionTextColor: AppColors.primaryText,
+      disabledActionTextColor: AppColorsLight.secondaryText,
+      closeIconColor: AppColorsLight.surfaceInverse,
       behavior: SnackBarBehavior.floating,
       elevation: AppElevation.level2,
       shape: const RoundedRectangleBorder(

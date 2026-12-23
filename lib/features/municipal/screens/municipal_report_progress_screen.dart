@@ -22,6 +22,7 @@ import '../widgets/municipal_detail_header.dart';
 import '../widgets/municipal_evidence_gallery.dart';
 import '../widgets/officer_contact_row.dart';
 import '../../../widgets/status_badge.dart';
+import '../../../widgets/app_message.dart';
 
 /// Municipal monitoring is read-only while the crew works. Submitted
 /// completion exposes evidence review, confirm-and-close, or a reasoned
@@ -209,24 +210,26 @@ class _MunicipalReportProgressScreenState
     if (!mounted) return;
     final message = PublicCaseShare.outcomeMessage(outcome);
     if (message.isNotEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(message),
-          action: outcome == PublicShareOutcome.failed
-              ? SnackBarAction(
-                  label: 'Copy',
-                  onPressed: () async {
-                    await PublicCaseShare.copy(
-                      PublicCaseSummary(
-                        reference: _data.referenceId,
-                        title: _data.title,
-                        status: _data.status.name,
-                      ),
-                    );
-                  },
-                )
-              : null,
-        ),
+      showAppMessage(
+        context,
+        message,
+        tone: outcome == PublicShareOutcome.failed
+            ? AppMessageTone.error
+            : AppMessageTone.success,
+        action: outcome == PublicShareOutcome.failed
+            ? SnackBarAction(
+                label: 'Copy',
+                onPressed: () async {
+                  await PublicCaseShare.copy(
+                    PublicCaseSummary(
+                      reference: _data.referenceId,
+                      title: _data.title,
+                      status: _data.status.name,
+                    ),
+                  );
+                },
+              )
+            : null,
       );
     }
   }

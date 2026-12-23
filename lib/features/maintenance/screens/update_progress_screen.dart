@@ -19,6 +19,7 @@ import '../../../services/api_client.dart';
 import '../widgets/returned_work_notice.dart';
 import '../models/maintenance_task.dart';
 import '../services/maintenance_task_directory.dart';
+import '../../../widgets/app_message.dart';
 import '../../../widgets/info_title.dart';
 
 /// MNT-004 — Update Task Progress.
@@ -200,14 +201,12 @@ class _UpdateProgressScreenState extends State<UpdateProgressScreen> {
   }
 
   /// Surfaces a validation failure two ways at once: the inline error text
-  /// next to the field it's about (already there), plus a SnackBar, since
+  /// next to the field it's about (already there), plus the message bar, since
   /// this form is long enough that a Save tap from the bottom (where the
   /// button lives) can leave the inline error scrolled off-screen and
   /// effectively invisible.
-  void _showValidationSnackBar(String message) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(message)));
+  void _showValidationMessage(String message) {
+    showAppMessage(context, message, tone: AppMessageTone.warning);
   }
 
   Future<void> _handleSave() async {
@@ -222,7 +221,7 @@ class _UpdateProgressScreenState extends State<UpdateProgressScreen> {
         _evidenceError = null;
         _saved = false;
       });
-      _showValidationSnackBar(message);
+      _showValidationMessage(message);
       ValidationAttention.firstError(context);
       return;
     }
@@ -234,7 +233,7 @@ class _UpdateProgressScreenState extends State<UpdateProgressScreen> {
         _evidenceError = null;
         _saved = false;
       });
-      _showValidationSnackBar(message);
+      _showValidationMessage(message);
       ValidationAttention.firstError(context);
       return;
     }
@@ -248,7 +247,7 @@ class _UpdateProgressScreenState extends State<UpdateProgressScreen> {
         _evidenceError = message;
         _saved = false;
       });
-      _showValidationSnackBar(message);
+      _showValidationMessage(message);
       ValidationAttention.reveal(context, _evidenceAttention);
       return;
     }

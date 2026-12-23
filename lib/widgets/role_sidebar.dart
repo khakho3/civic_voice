@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../core/theme/app_breakpoints.dart';
 import '../core/theme/app_theme.dart';
+import 'app_message.dart';
 import 'glass_bar.dart';
 import 'nav_selected_pill.dart';
 
@@ -55,7 +56,7 @@ class RoleSidebar extends StatelessWidget {
   Widget build(BuildContext context) {
     final extended = MediaQuery.sizeOf(context).width >= extendedBreakpoint;
     final semantic = AppSemanticColors.of(context);
-    return GlassBar(
+    final bar = GlassBar(
       border: Border(right: BorderSide(color: semantic.glassBorder)),
       child: SafeArea(
         right: false,
@@ -88,6 +89,7 @@ class RoleSidebar extends StatelessWidget {
         ),
       ),
     );
+    return AppMessageClearance.sidebar(child: bar);
   }
 }
 

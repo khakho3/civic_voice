@@ -3,6 +3,7 @@ import 'package:flutter/scheduler.dart';
 
 import '../core/theme/app_colors.dart';
 import '../core/theme/app_motion.dart';
+import 'app_message.dart';
 
 /// Web's `--ease-emphasized`, `cubic-bezier(0.2, 0, 0, 1)`: moves at once and
 /// settles gently. Not Flutter's `easeInOutCubicEmphasized`, which waits and
@@ -167,11 +168,15 @@ class StillBottomNav extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => Hero(
-    tag: heroTag,
-    transitionOnUserGestures: true,
-    child: Material(type: MaterialType.transparency, child: child),
-  );
+  Widget build(BuildContext context) =>
+      // Outside the Hero, which swaps its child out while the nav flies.
+      AppMessageClearance.bottomNav(
+        child: Hero(
+          tag: heroTag,
+          transitionOnUserGestures: true,
+          child: Material(type: MaterialType.transparency, child: child),
+        ),
+      );
 }
 
 /// The one selected state for the tablet sidebar: a neutral pill behind

@@ -324,7 +324,9 @@ class _ProfileNameEditSheetState extends State<ProfileNameEditSheet> {
                       _fieldError = null;
                       _saveUnconfirmed = false;
                     }),
-                    onSubmitted: (_) => _save(),
+                    onSubmitted: (_) {
+                      if (_dirty) _save();
+                    },
                   ),
                 ),
               ),
@@ -338,7 +340,7 @@ class _ProfileNameEditSheetState extends State<ProfileNameEditSheet> {
               const SizedBox(height: AppSpacing.sm),
               PressScale(
                 child: FilledButton(
-                  onPressed: _saving ? null : _save,
+                  onPressed: _saving || !_dirty ? null : _save,
                   child: BusyLabel(
                     busy: _saving,
                     busyLabel: 'Saving changes',

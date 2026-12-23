@@ -36,6 +36,7 @@ import '../../../widgets/confirm_dialog.dart';
 import 'report_tracking_screen.dart';
 import '../../../services/maintenance_status_service.dart';
 import '../widgets/reports_paused_notice.dart';
+import '../../../widgets/app_message.dart';
 
 // Limits the API enforces on report text (POST and PATCH /api/reports).
 const _minTitleLength = 3;
@@ -407,9 +408,7 @@ class _CreateReportScreenState extends State<CreateReportScreen>
 
   void _showLocationError() {
     final message = _locationError ?? 'Location is not available yet.';
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(message)));
+    showAppMessage(context, message, tone: AppMessageTone.warning);
   }
 
   Future<void> _continueToPhotos() async {
@@ -460,33 +459,31 @@ class _CreateReportScreenState extends State<CreateReportScreen>
       // While new reports are paused, the check still runs so a person can
       // confirm an existing issue; only continuing to a new report waits.
       final paused = _reportsPaused;
+      var checkFailed = false;
       List<ReportDuplicateCandidate> candidates = [];
       try {
         candidates = await (widget.duplicates ?? ReportDuplicatesService())
             .suggest(draft);
       } catch (_) {
         // Advisory lookup cannot block reporting or discard the saved draft.
+        checkFailed = true;
         if (mounted && _sameSession && revision == _draftRevision) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(
-                paused
-                    ? 'Similar reports could not be checked. Your draft is saved for when new reports open again.'
-                    : 'Similar reports could not be checked. You can continue with your report.',
-              ),
-            ),
+          showAppMessage(
+            context,
+            paused
+                ? 'Similar reports could not be checked. Your draft is saved for when new reports open again.'
+                : 'Similar reports could not be checked. You can continue with your report.',
+            tone: AppMessageTone.warning,
           );
         }
       }
       if (mounted) setState(() => _checkingDuplicates = false);
       if (!mounted || !_sameSession) return;
       if (revision != _draftRevision || _locationPickerOpening) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-              'Report details changed. Continue again to check the updated issue.',
-            ),
-          ),
+        showAppMessage(
+          context,
+          'Report details changed. Continue again to check the updated issue.',
+          tone: AppMessageTone.warning,
         );
         return;
       }
@@ -529,15 +526,15 @@ class _CreateReportScreenState extends State<CreateReportScreen>
         }
       }
       if (_reportsPaused) {
-        if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              candidates.isEmpty
-                  ? 'No open reports match nearby. You can send yours once new reports open again.'
-                  : 'New reports are paused. Your draft is saved for when they open again.',
-            ),
-          ),
+        // A new message replaces the last one, and "no open reports match"
+        // would be untrue after a failed check.
+        if (!mounted || (checkFailed && paused)) return;
+        showAppMessage(
+          context,
+          candidates.isEmpty
+              ? 'No open reports match nearby. You can send yours once new reports open again.'
+              : 'New reports are paused. Your draft is saved for when they open again.',
+          tone: AppMessageTone.info,
         );
         return;
       }

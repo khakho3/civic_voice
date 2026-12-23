@@ -159,6 +159,7 @@ void main() {
         find.byKey(const ValueKey('citizen-edit-title')),
         'ab',
       );
+      await tester.pump();
       tester
           .widget<ButtonStyleButton>(
             find.ancestor(

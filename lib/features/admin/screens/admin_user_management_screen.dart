@@ -17,6 +17,7 @@ import '../services/admin_session.dart';
 import '../services/admin_user_directory.dart';
 import '../widgets/admin_scaffold.dart';
 import '../widgets/admin_card_grid.dart';
+import '../../../widgets/app_message.dart';
 
 /// ADM-002 — User Management.
 ///
@@ -234,20 +235,20 @@ class _AdminUserManagementScreenState extends State<AdminUserManagementScreen> {
       await AdminUserDirectory.instance.toggleActiveOnServer(user);
     } catch (_) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not update this account.')),
+      showAppMessage(
+        context,
+        'Could not update this account.',
+        tone: AppMessageTone.error,
       );
       return;
     }
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          deactivating
-              ? '${user.name} was deactivated.'
-              : '${user.name} was reactivated.',
-        ),
-      ),
+    showAppMessage(
+      context,
+      deactivating
+          ? '${user.name} was deactivated.'
+          : '${user.name} was reactivated.',
+      tone: AppMessageTone.success,
     );
   }
 
@@ -272,14 +273,18 @@ class _AdminUserManagementScreenState extends State<AdminUserManagementScreen> {
       await AdminUserDirectory.instance.deleteOnServer(user);
     } catch (_) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not delete this account.')),
+      showAppMessage(
+        context,
+        'Could not delete this account.',
+        tone: AppMessageTone.error,
       );
       return;
     }
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('${user.name}\'s account was deleted.')),
+    showAppMessage(
+      context,
+      '${user.name}\'s account was deleted.',
+      tone: AppMessageTone.success,
     );
   }
 

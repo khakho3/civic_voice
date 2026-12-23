@@ -17,6 +17,7 @@ import '../models/report_draft.dart';
 import '../models/photo_upload_view_state.dart';
 import '../widgets/civic_app_chrome.dart';
 import 'review_report_screen.dart';
+import '../../../widgets/app_message.dart';
 
 class PhotoUploadScreen extends StatefulWidget {
   const PhotoUploadScreen({
@@ -218,14 +219,11 @@ class _PhotoUploadScreenState extends State<PhotoUploadScreen> {
       if (size <= maxBytes) kept.add(photo);
     }
     if (kept.length < photos.length && mounted) {
-      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-        SnackBar(
-          key: const ValueKey('photo-too-large'),
-          content: Text(
-            'Each photo must be at most ${_limits.maxPhotoSizeMb} MB. '
-            'Larger photos were left out.',
-          ),
-        ),
+      showAppMessage(
+        context,
+        'Each photo must be at most ${_limits.maxPhotoSizeMb} MB. '
+        'Larger photos were left out.',
+        tone: AppMessageTone.warning,
       );
     }
     return kept;

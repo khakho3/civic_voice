@@ -10,6 +10,7 @@ import '../../../core/theme/app_theme.dart';
 import '../models/resolved_report.dart';
 import '../../../widgets/glass_card.dart';
 import '../widgets/municipal_detail_header.dart';
+import '../../../widgets/app_message.dart';
 
 /// MUN-008 — Resolution Details (drill-down from Resolved Reports).
 ///
@@ -514,32 +515,36 @@ class _ActionBar extends StatelessWidget {
     if (!context.mounted) return;
     final message = PublicCaseShare.outcomeMessage(outcome);
     if (message.isNotEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(message),
-          action: outcome == PublicShareOutcome.failed
-              ? SnackBarAction(
-                  label: 'Copy',
-                  onPressed: () async {
-                    final copied = await PublicCaseShare.copy(
-                      PublicCaseSummary(
-                        reference: data.referenceId,
-                        title: data.title,
-                        status: data.status.name,
-                        locality: data.locationLabel,
-                        resolvedAt: data.resolvedDate,
-                      ),
-                    );
-                    if (!context.mounted) return;
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text(PublicCaseShare.outcomeMessage(copied)),
-                      ),
-                    );
-                  },
-                )
-              : null,
-        ),
+      showAppMessage(
+        context,
+        message,
+        tone: outcome == PublicShareOutcome.failed
+            ? AppMessageTone.error
+            : AppMessageTone.success,
+        action: outcome == PublicShareOutcome.failed
+            ? SnackBarAction(
+                label: 'Copy',
+                onPressed: () async {
+                  final copied = await PublicCaseShare.copy(
+                    PublicCaseSummary(
+                      reference: data.referenceId,
+                      title: data.title,
+                      status: data.status.name,
+                      locality: data.locationLabel,
+                      resolvedAt: data.resolvedDate,
+                    ),
+                  );
+                  if (!context.mounted) return;
+                  showAppMessage(
+                    context,
+                    PublicCaseShare.outcomeMessage(copied),
+                    tone: copied == PublicShareOutcome.failed
+                        ? AppMessageTone.error
+                        : AppMessageTone.success,
+                  );
+                },
+              )
+            : null,
       );
     }
   }

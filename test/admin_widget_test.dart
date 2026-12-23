@@ -2329,6 +2329,10 @@ void main() {
 
       expect(find.text('Changes saved'), findsNothing);
 
+      await tester.tap(find.byType(AppDropdownField<AppRole>));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Citizen').last);
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Save Changes'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
@@ -2421,6 +2425,10 @@ void main() {
       );
       await tester.pump();
 
+      await tester.tap(find.byType(AppDropdownField<AppRole>));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Citizen').last);
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Save Changes'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Save Changes').last);
@@ -2497,6 +2505,39 @@ void main() {
       await tester.tap(find.text('Save Changes').last);
       await tester.pumpAndSettle();
     }
+
+    testWidgets('Save Changes is greyed out until something differs', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(428, 2600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: AdminUserDetailsScreen(user: findMockUser('Yaw Asare')),
+        ),
+      );
+      await tester.pumpAndSettle();
+      VoidCallback? save() => tester
+          .widget<FilledButton>(
+            find.widgetWithText(FilledButton, 'Save Changes'),
+          )
+          .onPressed;
+      Future<void> pick(String role) async {
+        await tester.tap(find.byType(AppDropdownField<AppRole>));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(role).last);
+        await tester.pumpAndSettle();
+      }
+
+      expect(save(), isNull);
+      // Citizen has no assembly, so this also drops the saved one.
+      await pick('Citizen');
+      expect(save(), isNotNull);
+      await pick(AppRole.maintenanceTeam.label);
+      expect(save(), isNull);
+    });
 
     testWidgets(
       'a team lead conflict preserves the proposed role and explains the block',
