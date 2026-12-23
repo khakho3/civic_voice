@@ -12,6 +12,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../models/region.dart';
 import '../../../services/app_cache_service.dart';
 import '../../../services/maintenance_status_service.dart';
+import '../services/gallery_photo_location.dart';
 import '../widgets/civic_glass_card.dart';
 import '../models/report_draft.dart';
 import '../models/photo_upload_view_state.dart';
@@ -174,6 +175,8 @@ class _PhotoUploadScreenState extends State<PhotoUploadScreen> {
     if (_photos.length >= _maxPhotos) return;
 
     try {
+      await GalleryPhotoLocation.prepare();
+      if (!mounted) return;
       final remaining = _maxPhotos - _photos.length;
       final selected = await _picker.pickMultiImage(
         imageQuality: 82,
