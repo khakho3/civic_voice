@@ -106,6 +106,7 @@ class MaintenanceTask {
     this.approvedAt,
     this.sendBackReason,
     this.sendBackCount = 0,
+    this.lastCompletionPhotoCount,
     this.maintenanceContactPublicId,
     this.maintenanceContactName,
   });
@@ -175,6 +176,10 @@ class MaintenanceTask {
   final DateTime? approvedAt;
   final String? sendBackReason;
   final int sendBackCount;
+
+  /// How many of the last [resolutionPhotoUrls] came with the newest
+  /// completion. Null for one sent before the API recorded it.
+  final int? lastCompletionPhotoCount;
   final String? maintenanceContactPublicId;
   final String? maintenanceContactName;
 
@@ -247,6 +252,9 @@ class MaintenanceTask {
       approvedAt: approvedAt,
       sendBackReason: clearSendBack ? null : sendBackReason,
       sendBackCount: sendBackCount,
+      // Photos passed here replace the list, so they are all from now.
+      lastCompletionPhotoCount:
+          resolutionPhotoUrls?.length ?? lastCompletionPhotoCount,
       maintenanceContactPublicId: maintenanceContactPublicId,
       maintenanceContactName: maintenanceContactName,
     );
@@ -332,6 +340,8 @@ class MaintenanceTask {
       approvedAt: DateTime.tryParse(json['approvedAt'] as String? ?? ''),
       sendBackReason: json['sendBackReason'] as String?,
       sendBackCount: (json['sendBackCount'] as num?)?.toInt() ?? 0,
+      lastCompletionPhotoCount: (json['lastCompletionPhotoCount'] as num?)
+          ?.toInt(),
       maintenanceContactPublicId:
           (json['maintenanceContact'] as Map<String, dynamic>?)?['publicId']
               as String?,

@@ -147,6 +147,7 @@ class TaskDetailsScreen extends StatelessWidget {
         : splitCompletionPhotos(
             task.resolutionPhotoUrls,
             task.sendBackCount,
+            task.lastCompletionPhotoCount,
           ).current;
     if (open && photos.isEmpty) return null;
     final completed = task.status == MaintenanceTaskStatus.completed;

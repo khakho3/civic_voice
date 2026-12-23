@@ -56,4 +56,25 @@ void main() {
     expect(split.earlier, ['a', 'b']);
     expect(split.current, ['c', 'd', 'e']);
   });
+
+  test('the recorded count decides which photos are the newest', () {
+    final photos = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
+    expect(splitCompletionPhotos(photos, 0, 5).current, photos);
+    expect(splitCompletionPhotos(photos, 1, 5).current, [
+      'd',
+      'e',
+      'f',
+      'g',
+      'h',
+    ]);
+    expect(splitCompletionPhotos(photos, 1, 4).earlier, ['a', 'b', 'c', 'd']);
+  });
+
+  test('photo wording for every state', () {
+    expect(photoRange(2, 5), '2 to 5');
+    expect(photoRange(2, 2), '2');
+    expect(photoCountNote(1, 3, 5), '1 of 5 added. 2 more needed.');
+    expect(photoCountNote(4, 3, 5), '4 of 5 added.');
+    expect(photoCountNote(3, 2, 2), '3 of 2 added. Remove 1 to continue.');
+  });
 }

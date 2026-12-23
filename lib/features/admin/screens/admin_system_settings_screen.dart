@@ -1142,6 +1142,7 @@ class _SettingsFormState extends State<_SettingsForm> {
                   'Lower these to save storage and data. They apply to new uploads only.',
               items: [
                 'Citizens still need at least two photos per report.',
+                'Maintenance teams always add 3 to 5 photos of finished work.',
                 'The size limit also applies to completion photos from maintenance teams.',
                 'Reports already sent keep their photos.',
               ],

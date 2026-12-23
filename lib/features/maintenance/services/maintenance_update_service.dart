@@ -1,6 +1,8 @@
 import 'dart:io';
 
 import '../../../services/api_client.dart';
+import '../../../services/maintenance_status_service.dart';
+import '../../../utils/report_steps.dart';
 import '../models/maintenance_task.dart';
 
 typedef MaintenanceUpdate =
@@ -15,20 +17,21 @@ typedef MaintenanceUpdate =
 class MaintenanceUpdateService {
   final Set<String> _saving = {};
 
-  bool _hasNewEvidence(MaintenanceTask task, Object? value) {
+  bool _hasNewEvidence(MaintenanceTask task, Object? value, int sent) {
     if (value is! List ||
-        value.length != task.resolutionPhotoUrls.length + 3 ||
+        value.length != task.resolutionPhotoUrls.length + sent ||
         value.any((url) => url is! String || url.trim().isEmpty)) {
       return false;
     }
     // The API appends evidence on each send-back/resubmission cycle. Historic
-    // photos must stay intact, and cannot substitute for the three new ones.
+    // photos must stay intact, and cannot substitute for the new ones.
     final urls = value.cast<String>().map(ApiClient.assetUrl).toList();
     for (var i = 0; i < task.resolutionPhotoUrls.length; i++) {
       if (urls[i] != task.resolutionPhotoUrls[i]) return false;
     }
     final added = urls.skip(task.resolutionPhotoUrls.length).toSet();
-    return added.length == 3 && !added.any(task.resolutionPhotoUrls.contains);
+    return added.length == sent &&
+        !added.any(task.resolutionPhotoUrls.contains);
   }
 
   static Future<void> validate({
@@ -50,14 +53,19 @@ class MaintenanceUpdateService {
       );
     }
     if (status != MaintenanceTaskStatus.completed) return;
-    if (photos.length != 3 || photos.toSet().length != 3) {
-      throw const FormatException(
-        'Attach three new completion evidence photos.',
+    if (photos.length < kMinCompletionPhotos ||
+        photos.length > kMaxCompletionPhotos ||
+        photos.toSet().length != photos.length) {
+      throw FormatException(
+        'Attach ${photoRange(kMinCompletionPhotos, kMaxCompletionPhotos)} '
+        'different photos of the finished work.',
       );
     }
     // The Firebase-free design preview has synthetic image paths. Live saves
     // always check the actual files before sending either workflow request.
     if (!checkFiles) return;
+    // A Super Admin's size limit covers finished work too.
+    final limits = MaintenanceStatusService.instance.evidenceLimits.value;
     for (final path in photos) {
       if (!RegExp(
         r'\.(jpe?g|png|webp|heic|heif)$',
@@ -68,9 +76,10 @@ class MaintenanceUpdateService {
       try {
         final file = File(path);
         final size = await file.length();
-        if (size <= 0 || size > 10 * 1024 * 1024) {
-          throw const FormatException(
-            'Each completion photo must be nonempty and at most 10 MB.',
+        if (size <= 0 || size > limits.maxPhotoBytes) {
+          throw FormatException(
+            'Each completion photo must be nonempty and at most '
+            '${limits.maxPhotoSizeMb} MB.',
           );
         }
       } on FileSystemException {
@@ -120,7 +129,7 @@ class MaintenanceUpdateService {
             (fields['status'] == 'PENDING_APPROVAL' &&
                 (result['progressPercent'] != 100 ||
                     result['resolutionNotes'] != notes.trim() ||
-                    !_hasNewEvidence(task, evidence)))) {
+                    !_hasNewEvidence(task, evidence, files.length)))) {
           throw const ApiException(
             statusCode: 502,
             message: 'Task update was not confirmed. Refresh Tasks.',

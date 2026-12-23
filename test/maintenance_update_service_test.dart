@@ -155,6 +155,30 @@ void main() {
       expect(saved.needsEvidence, false);
     },
   );
+  test(
+    'three, four and five different photos are accepted, six are not',
+    () async {
+      final folder = await Directory.systemTemp.createTemp('completion-count');
+      addTearDown(() => folder.delete(recursive: true));
+      final files = <String>[];
+      for (var index = 0; index < 6; index++) {
+        final file = File('${folder.path}/photo$index.jpg');
+        await file.writeAsBytes([1]);
+        files.add(file.path);
+      }
+      Future<void> check(int count) => MaintenanceUpdateService.validate(
+        status: MaintenanceTaskStatus.completed,
+        notes: 'Completed repairs.',
+        photos: files.take(count).toList(),
+      );
+      for (final count in [3, 4, 5]) {
+        await check(count);
+      }
+      for (final count in [2, 6]) {
+        await expectLater(check(count), throwsFormatException);
+      }
+    },
+  );
   for (final badCount in [0, 2, 4]) {
     test('rejects $badCount completion photos before starting work', () async {
       var writes = 0;
