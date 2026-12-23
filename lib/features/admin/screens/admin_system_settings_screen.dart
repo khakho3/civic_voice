@@ -904,7 +904,6 @@ class _SettingsFormState extends State<_SettingsForm> {
 
     final general = _SystemPreferencesSection(
       title: 'Availability',
-      icon: AppIcons.cloud,
       children: [
         if (draft.maintenanceSupported) ...[
           _SystemPreferenceRow(
@@ -1046,7 +1045,6 @@ class _SettingsFormState extends State<_SettingsForm> {
     );
     final security = _SystemPreferencesSection(
       title: 'Security & access',
-      icon: AppIcons.shield,
       children: [
         _SystemPreferenceRow(
           label: 'Allow new account creation',
@@ -1132,7 +1130,6 @@ class _SettingsFormState extends State<_SettingsForm> {
     );
     final service = _SystemPreferencesSection(
       title: 'Report photos',
-      icon: AppIcons.camera,
       children: [
         if (draft.evidenceLimitsSupported) ...[
           _SystemPreferenceRow(
@@ -1193,7 +1190,6 @@ class _SettingsFormState extends State<_SettingsForm> {
 
     final support = _SystemPreferencesSection(
       title: 'Support contact',
-      icon: AppIcons.email,
       children: [
         _SettingsDisclosure(
           id: 'support',
@@ -1387,6 +1383,7 @@ class _SettingsFormState extends State<_SettingsForm> {
             for (final section in sections)
               CompactRecordRow(
                 key: ValueKey('settings-section-${section.id}'),
+                icon: section.icon,
                 title: section.title,
                 meta: section.summary,
                 tags: tags(section),
@@ -1429,8 +1426,6 @@ class _SettingsFormState extends State<_SettingsForm> {
                   key: const ValueKey('settings-open-section'),
                   child: _SystemPreferencesSection(
                     title: open.title,
-                    icon: open.icon,
-                    showTitle: false,
                     children: open.section.children,
                   ),
                 ),
@@ -1483,7 +1478,11 @@ class _SettingsFormState extends State<_SettingsForm> {
                     padding: EdgeInsets.only(
                       top: index == 0 ? 0 : AppSpacing.lg,
                     ),
-                    child: section.section,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      spacing: AppSpacing.sm,
+                      children: [_SectionHeading(section), section.section],
+                    ),
                   ),
               ],
             ),
@@ -1757,58 +1756,74 @@ class _SettingsStaleNotice extends StatelessWidget {
 class _SystemPreferencesSection extends StatelessWidget {
   const _SystemPreferencesSection({
     required this.title,
-    required this.icon,
     required this.children,
-    this.showTitle = true,
   });
   final String title;
-  final IconData icon;
   final List<Widget> children;
 
-  /// False beside the section list, where the page already says it.
-  final bool showTitle;
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      if (showTitle) ...[
-        Row(
-          children: [
-            Icon(
-              icon,
-              size: 16,
-              color: AppSemanticColors.of(context).actionText,
-            ),
-            const SizedBox(width: AppSpacing.xs),
-            Expanded(
-              child: Text(
-                title,
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: AppSpacing.sm),
+  Widget build(BuildContext context) => Material(
+    key: ValueKey('settings-card-$title'),
+    color: Theme.of(context).colorScheme.surface,
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(16),
+      side: BorderSide(color: AppSemanticColors.of(context).glassBorder),
+    ),
+    clipBehavior: Clip.antiAlias,
+    child: Column(
+      children: [
+        for (var i = 0; i < children.length; i++) ...[
+          if (i > 0) const Divider(height: 1),
+          children[i],
+        ],
       ],
-      Material(
-        key: ValueKey('settings-card-$title'),
-        color: Theme.of(context).colorScheme.surface,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-          side: BorderSide(color: AppSemanticColors.of(context).glassBorder),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: Column(
-          children: [
-            for (var i = 0; i < children.length; i++) ...[
-              if (i > 0) const Divider(height: 1),
-              children[i],
-            ],
-          ],
-        ),
-      ),
-    ],
+    ),
   );
+}
+
+/// The icon, name and summary over a section on a phone.
+class _SectionHeading extends StatelessWidget {
+  const _SectionHeading(this.entry);
+
+  final _SettingsSectionEntry entry;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final gold = AppSemanticColors.of(context).actionText;
+    return Row(
+      children: [
+        DecoratedBox(
+          decoration: BoxDecoration(
+            color: theme.colorScheme.primary.withValues(alpha: 0.12),
+            borderRadius: AppRadius.allMd,
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(AppSpacing.sm),
+            child: Icon(entry.icon, size: AppIconSize.sm, color: gold),
+          ),
+        ),
+        const SizedBox(width: AppSpacing.sm),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Semantics(
+                header: true,
+                child: Text(entry.title, style: theme.textTheme.titleMedium),
+              ),
+              Text(
+                entry.summary,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
 }
 
 class _SystemPreferenceRow extends StatelessWidget {

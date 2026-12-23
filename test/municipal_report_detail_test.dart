@@ -322,9 +322,9 @@ void main() {
       tester,
     ) async {
       await show(tester, const MunicipalAssignTeamScreen());
-      expect(find.text('Lead: Kofi Boateng · 1 active task'), findsOneWidget);
-      expect(find.text('No lead set · no active tasks'), findsOneWidget);
-      expect(find.text('No lead set · 3 active tasks'), findsOneWidget);
+      expect(find.text('Lead: Kofi Boateng · Available'), findsOneWidget);
+      expect(find.text('No lead set · Available'), findsOneWidget);
+      expect(find.text('No lead set · Busy · 3 open jobs'), findsOneWidget);
       expect(find.text('Unit Delta'), findsOneWidget);
       expect(pressOf(tester, 'Assign team'), isNull);
 

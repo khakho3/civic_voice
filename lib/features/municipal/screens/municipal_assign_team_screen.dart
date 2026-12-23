@@ -397,15 +397,10 @@ class _MunicipalAssignTeamScreenState extends State<MunicipalAssignTeamScreen>
   }
 }
 
-/// "Lead: Kofi Boateng · 3 active tasks". A team that is off duty says so.
+/// "Lead: Kofi Boateng · Busy · 3 open jobs", or "Off duty until 5 Jan".
 String _teamLine(MaintenanceTeam team) => [
   team.leadName == null ? 'No lead set' : 'Lead: ${team.leadName}',
-  if (team.availability == TeamAvailability.offDuty)
-    team.availabilityLabel
-  else if (team.openJobs == 0)
-    'no active tasks'
-  else
-    '${team.openJobs} active ${team.openJobs == 1 ? 'task' : 'tasks'}',
+  team.availabilityLabel,
 ].join(' · ');
 
 class _TeamRow extends StatelessWidget {

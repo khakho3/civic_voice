@@ -108,7 +108,7 @@ class CivicTopBar extends StatelessWidget {
                       ReportCrudService.instance.reports,
                       NotificationDirectory.instance.readIds,
                     ]),
-                    builder: (context, _) => UnreadDotBadge(
+                    builder: (context, _) => UnreadDotBadge.button(
                       show: NotificationDirectory.instance.hasUnread(
                         NotificationDirectory.instance.forCitizen(),
                       ),

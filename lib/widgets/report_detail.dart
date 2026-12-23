@@ -804,6 +804,7 @@ class ReportPlaceCard extends StatelessWidget {
             alignment: AlignmentDirectional.centerStart,
             child: PressScale(
               child: TextButton(
+                style: TextButton.styleFrom(padding: EdgeInsets.zero),
                 onPressed: open,
                 child: const Text('View location'),
               ),

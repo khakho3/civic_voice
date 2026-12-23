@@ -612,7 +612,7 @@ class _Header extends StatelessWidget {
                       else
                         AnimatedBuilder(
                           animation: NotificationInboxDirectory.instance,
-                          builder: (context, child) => UnreadDotBadge(
+                          builder: (context, child) => UnreadDotBadge.button(
                             show:
                                 NotificationInboxDirectory
                                     .instance
