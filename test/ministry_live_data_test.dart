@@ -65,14 +65,16 @@ void main() {
     final reports = directory.reportOverview;
 
     expect(directory.dashboard.stats.totalReports, 3);
-    expect(reports.stats.aggregatedReports, 3);
-    expect(reports.stats.resolved, 1);
     expect(reports.reports, hasLength(3));
-    expect(reports.reports.map((report) => report.status), containsAll(<ReportStatus>[
-      ReportStatus.resolved,
-      ReportStatus.inProgress,
-      ReportStatus.rejected,
-    ]));
+    expect(reports.reports, hasLength(3));
+    expect(
+      reports.reports.map((report) => report.status),
+      containsAll(<ReportStatus>[
+        ReportStatus.resolved,
+        ReportStatus.inProgress,
+        ReportStatus.rejected,
+      ]),
+    );
     expect(directory.performance.regionalLeaders, hasLength(2));
     expect(directory.performance.hasReportData, isTrue);
     expect(directory.insights.resolutionPercent, 33);

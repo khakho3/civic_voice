@@ -946,12 +946,14 @@ class CompactNotice extends StatelessWidget {
   const CompactNotice({
     super.key,
     required this.text,
+    this.icon = AppIcons.warning,
     this.info,
     this.action,
     this.onAction,
   });
 
   final String text;
+  final IconData icon;
   final String? info;
   final String? action;
   final VoidCallback? onAction;
@@ -960,7 +962,7 @@ class CompactNotice extends StatelessWidget {
   Widget build(BuildContext context) => Row(
     children: [
       Icon(
-        AppIcons.warning,
+        icon,
         size: AppIconSize.sm,
         color: AppSemanticColors.of(context).warningText,
       ),

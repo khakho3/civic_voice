@@ -1,7 +1,6 @@
 import 'package:civic_voice/services/app_cache_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:url_launcher_platform_interface/link.dart';
 import 'package:url_launcher_platform_interface/url_launcher_platform_interface.dart';
@@ -24,9 +23,9 @@ import 'package:civic_voice/features/ministry/screens/ministry_reports_screen.da
 import 'package:civic_voice/features/ministry/widgets/region_picker_chip.dart';
 import 'package:civic_voice/models/region.dart';
 import 'package:civic_voice/widgets/profile_edit_button.dart';
+import 'package:civic_voice/widgets/report_rows.dart';
 import 'package:civic_voice/widgets/simple_bar_chart.dart';
 import 'package:civic_voice/widgets/glass_card.dart';
-import 'package:civic_voice/widgets/status_badge.dart';
 
 /// Stands in for the real platform channel implementation, which never
 /// resolves in a widget test — there's no host app registered to answer
@@ -274,11 +273,6 @@ MinistryReportInsightsData ministryReportInsightsFixture() {
 
 MinistryReportsData ministryReportsFixture() {
   return const MinistryReportsData(
-    stats: MinistryReportsStats(
-      aggregatedReports: 4,
-      underReview: 1,
-      resolved: 1,
-    ),
     reports: [
       ReportSummaryItem(
         title: 'Pothole on Main Street',
@@ -699,7 +693,7 @@ void main() {
     await tester.tap(find.text('Reports'));
     await advanceRoute();
 
-    expect(find.text('Reports Overview'), findsOneWidget);
+    expect(find.text('Search all reports'), findsNothing);
     expect(find.text('Unable to Load Reports'), findsOneWidget);
 
     await tester.tap(find.byTooltip('Account options'));
@@ -1578,7 +1572,7 @@ void main() {
     await tester.pumpAndSettle();
 
     final filterRow = find.ancestor(
-      of: find.text('All'),
+      of: find.text('All 4'),
       matching: find.byWidgetPredicate(
         (widget) =>
             widget is Scrollable && widget.axisDirection == AxisDirection.right,
@@ -1884,81 +1878,6 @@ void main() {
     expect(find.text('24,812'), findsNothing);
   });
 
-  for (final (width, scale) in [(390.0, 1.0), (320.0, 1.0), (320.0, 2.0)]) {
-    testWidgets(
-      'Ministry report badge stays top-right at width $width and scale $scale',
-      (WidgetTester tester) async {
-        tester.view.physicalSize = Size(width, 1600);
-        tester.view.devicePixelRatio = 1.0;
-        addTearDown(tester.view.resetPhysicalSize);
-        addTearDown(tester.view.resetDevicePixelRatio);
-
-        const title =
-            'Long drainage obstruction report requiring confirmation from the assembly';
-        const location = 'Accra Metropolitan · Sanitation';
-        const date = 'Yesterday';
-
-        await tester.pumpWidget(
-          MaterialApp(
-            theme: AppTheme.light,
-            builder: (context, child) => MediaQuery(
-              data: MediaQuery.of(
-                context,
-              ).copyWith(textScaler: TextScaler.linear(scale)),
-              child: child!,
-            ),
-            home: const MinistryReportsScreen(
-              data: MinistryReportsData(
-                stats: MinistryReportsStats(
-                  aggregatedReports: 1,
-                  underReview: 0,
-                  resolved: 0,
-                ),
-                reports: [
-                  ReportSummaryItem(
-                    title: title,
-                    municipality: 'Accra Metropolitan',
-                    region: Region.greaterAccra,
-                    category: 'Sanitation',
-                    status: ReportStatus.pendingApproval,
-                    dateLabel: date,
-                  ),
-                ],
-              ),
-            ),
-          ),
-        );
-        await tester.pumpAndSettle();
-
-        final titleFinder = find.text(title);
-        final locationFinder = find.text(location);
-        final statusFinder = find.text('Awaiting Confirmation');
-        final dateFinder = find.text(date);
-        final badgeFinder = find.byType(ReportStatusBadge);
-        final cardFinder = find.ancestor(
-          of: titleFinder,
-          matching: find.byType(GlassCard),
-        );
-
-        final card = tester.getRect(cardFinder);
-        final badge = tester.getRect(badgeFinder);
-        final heading = tester.getRect(titleFinder);
-        final metadata = tester.getRect(locationFinder);
-        final timestamp = tester.getRect(dateFinder);
-        expect(badge.top, closeTo(card.top + AppSpacing.md, 1));
-        expect(badge.right, closeTo(card.right - AppSpacing.md, 1));
-        expect(heading.overlaps(badge), isFalse);
-        expect(metadata.top, greaterThan(heading.bottom));
-        expect(timestamp.top, greaterThan(metadata.bottom));
-        expect(
-          tester.renderObject<RenderParagraph>(statusFinder).didExceedMaxLines,
-          isFalse,
-        );
-        expect(tester.takeException(), isNull);
-      },
-    );
-  }
-
   testWidgets(
     'Ministry Reports Overview shows the full report list in its loaded '
     'state',
@@ -1976,40 +1895,16 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Reports Overview'), findsOneWidget);
-      expect(find.text('Search aggregated reports'), findsOneWidget);
-      expect(find.text('All'), findsOneWidget);
-      // "All Regions" (the region picker chip) is appended after the four
-      // status chips and sits beyond the horizontally-scrollable chip
-      // row's initial build extent at this width — same cut-off as
-      // Municipal Performance's own "Needs Attention" chip.
-      // Each of these also labels a status badge on one of the report
-      // cards below, in addition to its own filter chip — "Submitted"
-      // (chip + 4 badges), "Resolved" (chip + stat card label + 4
-      // badges). "Review" is chip-only: badges spell out "Under Review"
-      // in full, a different string.
-      expect(find.text('Submitted'), findsNWidgets(2));
-      expect(find.text('Review'), findsOneWidget);
-      expect(find.text('Resolved'), findsNWidgets(3));
+      expect(find.text('Search all reports'), findsOneWidget);
+      expect(find.text('All 4'), findsOneWidget);
+      expect(find.text('Open 3'), findsOneWidget);
+      expect(find.text('Resolved 1'), findsOneWidget);
 
-      expect(find.text('Aggregated Reports'), findsOneWidget);
-      expect(find.text('4'), findsOneWidget);
-      expect(
-        find.text('National report volume · current period'),
-        findsOneWidget,
-      );
-      // Stat card label + one under-review badge.
-      expect(find.text('Under Review'), findsNWidgets(2));
-      expect(find.text('1'), findsNWidgets(2));
-
-      expect(find.text('4 shown'), findsOneWidget);
+      expect(find.byType(ReportRow), findsNWidgets(4));
       expect(find.text('Pothole on Main Street'), findsOneWidget);
-      expect(
-        find.text('Accra Metropolitan · Road Infrastructure'),
-        findsOneWidget,
-      );
+      expect(find.text('Accra Metropolitan'), findsOneWidget);
       expect(find.text('2 days ago'), findsOneWidget);
-      expect(find.text('Broken Streetlight'), findsOneWidget);
+      expect(find.text('Under Review'), findsOneWidget);
 
       expect(find.text('Report Insights'), findsOneWidget);
     },
@@ -2031,14 +1926,14 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Search aggregated reports'));
+      await tester.tap(find.text('Search all reports'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField), 'pothole');
       await tester.testTextInput.receiveAction(TextInputAction.search);
       await tester.pumpAndSettle();
       await tester.pumpAndSettle();
 
-      expect(find.text('1 shown'), findsOneWidget);
+      expect(find.byType(ReportRow), findsOneWidget);
       expect(find.text('Pothole on Main Street'), findsOneWidget);
       expect(find.text('Broken Streetlight'), findsNothing);
     },
@@ -2060,36 +1955,34 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // "Review" is chip-only — unlike "Submitted"/"Resolved", no status
-    // badge spells out that exact string ("Under Review" is a different
-    // string), so this is unambiguous without needing .first/.last.
-    await tester.tap(find.text('Review'));
+    await tester.tap(find.text('Resolved 1'));
     await tester.pumpAndSettle();
 
-    expect(find.text('1 shown'), findsOneWidget);
-    expect(find.text('Overflowing Drainage'), findsOneWidget);
+    expect(find.byType(ReportRow), findsOneWidget);
+    expect(find.text('Broken Streetlight'), findsOneWidget);
     expect(find.text('Pothole on Main Street'), findsNothing);
   });
 
-  testWidgets(
-    'Ministry Reports Overview keeps national summaries unchanged by filters',
-    (WidgetTester tester) async {
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.light,
-          home: MinistryReportsScreen(data: ministryReportsFixture()),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      expect(find.text('4'), findsOneWidget);
-      await tester.tap(find.text('Review'));
-      await tester.pumpAndSettle();
-
-      expect(find.text('4'), findsOneWidget);
-      expect(find.text('1 shown'), findsOneWidget);
-    },
-  );
+  testWidgets('Ministry report opens as its own page on a phone', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(428, 926);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        home: MinistryReportsScreen(data: ministryReportsFixture()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Broken Streetlight'));
+    await tester.pumpAndSettle();
+    expect(find.text('Handled by'), findsOneWidget);
+    expect(find.text('Kumasi Metropolitan'), findsOneWidget);
+    expect(find.text('Ashanti'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 
   Future<void> pumpMinistryReports(
     WidgetTester tester,
@@ -2112,36 +2005,29 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets(
-    'Ministry Reports Overview Empty shows the approved copy, with filter '
-    'chrome still visible',
-    (WidgetTester tester) async {
-      await pumpMinistryReports(tester, MinistryReportsViewState.empty);
-      expect(find.text('No Reports'), findsOneWidget);
-      expect(find.text('Refresh'), findsOneWidget);
-      expect(find.text('Search aggregated reports'), findsOneWidget);
-      expect(find.text('All'), findsOneWidget);
-    },
-  );
+  testWidgets('Ministry Reports Empty shows the approved copy', (
+    WidgetTester tester,
+  ) async {
+    await pumpMinistryReports(tester, MinistryReportsViewState.empty);
+    expect(find.text('No Reports'), findsOneWidget);
+    expect(find.text('Refresh'), findsOneWidget);
+  });
 
-  testWidgets(
-    'Ministry Reports Overview No Results clears filters and returns to the '
-    'loaded state',
-    (WidgetTester tester) async {
-      await pumpMinistryReports(tester, MinistryReportsViewState.noResults);
-      expect(find.text('No Results'), findsOneWidget);
-      expect(
-        find.text('No aggregated reports match the current search or filters.'),
-        findsOneWidget,
-      );
+  testWidgets('Ministry Reports clears a search with no matches', (
+    WidgetTester tester,
+  ) async {
+    await pumpMinistryReports(tester, MinistryReportsViewState.loaded);
+    await tester.tap(find.text('Search all reports'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'nothing like this');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle();
+    expect(find.text('No matching reports'), findsOneWidget);
 
-      await tester.tap(find.text('Clear Filters'));
-      await tester.pumpAndSettle();
-
-      expect(find.text('4 shown'), findsOneWidget);
-      expect(find.text('Pothole on Main Street'), findsOneWidget);
-    },
-  );
+    await tester.tap(find.text('Clear filters'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ReportRow), findsNWidgets(4));
+  });
 
   testWidgets('Ministry Reports Overview Offline shows the approved copy', (
     WidgetTester tester,

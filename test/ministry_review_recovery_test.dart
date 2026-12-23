@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:civic_voice/core/theme/app_theme.dart';
 import 'package:civic_voice/features/ministry/screens/ministry_analytics_screen.dart';
+import 'package:civic_voice/widgets/report_rows.dart';
 import 'ministry_review_fixtures.dart';
 
 void main() {
@@ -153,7 +154,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Review'));
+      await tester.tap(find.text('Resolved 1'));
       await tester.pumpAndSettle();
       updateParent(() => state = MinistryReportsViewState.error);
       await tester.pumpAndSettle();
@@ -171,7 +172,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Unable to Load Reports'), findsNothing);
-      expect(find.text('1 shown'), findsOneWidget);
+      expect(find.byType(ReportRow), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );

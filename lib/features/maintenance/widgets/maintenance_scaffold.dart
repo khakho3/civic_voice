@@ -25,7 +25,7 @@ import '../services/maintenance_session.dart';
 /// this scaffold intentionally does not carry forward.
 enum MaintenanceTab {
   dashboard(label: 'Home', icon: AppIcons.home, headerTitle: 'CivicVoice'),
-  tasks(label: 'Tasks', icon: AppIcons.task, headerTitle: 'Assigned Tasks'),
+  tasks(label: 'Tasks', icon: AppIcons.task, headerTitle: 'My Tasks'),
   team(label: 'Team', icon: AppIcons.team, headerTitle: 'Team'),
   // Matches the concise title used by the other module profile screens.
   profile(label: 'Profile', icon: AppIcons.profile, headerTitle: 'Profile');

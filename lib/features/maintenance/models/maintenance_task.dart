@@ -170,7 +170,9 @@ class MaintenanceTask {
     final normalizedQuery = query.toLowerCase().trim();
     if (normalizedQuery.isEmpty) return true;
     return [
+      id,
       title,
+      ?teamName,
       locationLabel,
       category,
       eta,

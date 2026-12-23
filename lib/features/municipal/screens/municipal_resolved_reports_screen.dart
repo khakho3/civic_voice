@@ -1,8 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../../../widgets/search_filter_list.dart';
-import '../../../widgets/focused_search.dart';
-
 import 'package:firebase_core/firebase_core.dart';
 
 import '../../../core/theme/app_theme.dart';
@@ -10,10 +7,10 @@ import '../../../core/widgets/ghana_refresh_indicator.dart';
 import '../models/resolved_report.dart';
 import '../../../models/report_status.dart';
 import '../services/municipal_report_directory.dart';
-import '../../../widgets/glass_card.dart';
-import '../../../widgets/text_filter_chips.dart';
+import '../../../core/widgets/press_scale.dart';
+import '../../../utils/report_text.dart';
+import '../../../widgets/report_rows.dart';
 import '../widgets/municipal_scaffold.dart';
-import '../widgets/municipal_report_heading.dart';
 import '../../../widgets/app_state_message.dart';
 
 /// MUN-008 — Resolved Reports.
@@ -73,14 +70,13 @@ class _MunicipalResolvedReportsScreenState
     extends State<MunicipalResolvedReportsScreen> {
   late MunicipalResolvedReportsViewState _state = widget.initialState;
   late List<ResolvedReportItem> _data = _resolvedReports();
-  final _searchController = TextEditingController();
+  String _query = '';
   ResolvedReportFilter _filter = ResolvedReportFilter.all;
 
   @override
   void initState() {
     super.initState();
     MunicipalReportDirectory.instance.reports.addListener(_directoryChanged);
-    _searchController.addListener(() => setState(() {}));
   }
 
   void _directoryChanged() {
@@ -90,43 +86,33 @@ class _MunicipalResolvedReportsScreenState
   @override
   void dispose() {
     MunicipalReportDirectory.instance.reports.removeListener(_directoryChanged);
-    _searchController.dispose();
     super.dispose();
   }
 
-  /// Real filtering/search — matching the interactive treatment already
-  /// established on MUN-005/MUN-006's lists, rather than the static
-  /// mockup's non-functional chips.
-  List<ResolvedReportItem> get _visibleReports =>
-      _reportsForQuery(_searchController.text);
+  bool _inFilter(ResolvedReportItem report, ResolvedReportFilter filter) =>
+      filter.status == null || report.status == filter.status;
 
-  List<ResolvedReportItem> _reportsForQuery(String term) {
-    var reports = _data.toList();
-    final query = term.trim().toLowerCase();
-    if (query.isNotEmpty) {
-      reports = reports
-          .where(
-            (r) =>
-                r.referenceId.toLowerCase().contains(query) ||
-                r.title.toLowerCase().contains(query) ||
-                r.locationLabel.toLowerCase().contains(query),
-          )
-          .toList();
-    }
-    final now = DateTime.now();
-    switch (_filter) {
-      case ResolvedReportFilter.all:
-        break;
-      case ResolvedReportFilter.thisWeek:
-        reports = reports
-            .where((r) => now.difference(r.resolvedDate).inDays < 7)
-            .toList();
-      case ResolvedReportFilter.thisMonth:
-        reports = reports
-            .where((r) => now.difference(r.resolvedDate).inDays < 30)
-            .toList();
-    }
-    return reports;
+  List<ResolvedReportItem> _found(String query) {
+    final term = query.trim().toLowerCase();
+    return [
+      for (final report in _data)
+        if (_inFilter(report, _filter) &&
+            [
+              report.referenceId,
+              report.title,
+              report.locationLabel,
+              ?report.teamName,
+            ].any((field) => field.toLowerCase().contains(term)))
+          report,
+    ];
+  }
+
+  ResolvedReportItem? _byId(String id) =>
+      _data.where((report) => report.referenceId == id).firstOrNull;
+
+  void _open(String id) {
+    final report = _byId(id);
+    if (report != null) widget.onReportTap?.call(report);
   }
 
   static List<ResolvedReportItem> _resolvedReports() {
@@ -134,7 +120,7 @@ class _MunicipalResolvedReportsScreenState
     final live =
         Firebase.apps.isNotEmpty ||
         MunicipalReportDirectory.instance.hasLiveSnapshot;
-    return live
+    final closed = live
         ? reports
               .where(
                 (report) =>
@@ -154,6 +140,7 @@ class _MunicipalResolvedReportsScreenState
                 )
                 .map(ResolvedReportItem.fromReport),
           ];
+    return closed..sort((a, b) => b.resolvedDate.compareTo(a.resolvedDate));
   }
 
   Future<void> _retryLoad() async {
@@ -183,7 +170,7 @@ class _MunicipalResolvedReportsScreenState
 
   @override
   Widget build(BuildContext context) {
-    final chromeInset = MunicipalScaffold.contentPadding(context);
+    final chrome = MunicipalScaffold.contentPadding(context);
     return MunicipalScaffold(
       selectedTab: MunicipalTab.resolved,
       onNotificationsTap: widget.onNotificationsTap,
@@ -195,399 +182,142 @@ class _MunicipalResolvedReportsScreenState
           widget.onNavigateToActiveReports?.call();
         }
       },
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SizedBox(height: chromeInset.top),
-          if (_state == MunicipalResolvedReportsViewState.offline)
-            const _OfflineBanner(),
-          Expanded(
-            child: switch (_state) {
-              MunicipalResolvedReportsViewState.loading =>
-                const GhanaLoadingIndicator(),
-              MunicipalResolvedReportsViewState.loaded => GhanaRefreshIndicator(
-                onRefresh: _pullToRefresh,
-                child: _ResolvedReportsBody(
-                  reports: _visibleReports,
-                  searchReports: _reportsForQuery(''),
-                  cached: false,
-                  searchController: _searchController,
-                  filter: _filter,
-                  onFilterChanged: (filter) => setState(() => _filter = filter),
-                  onReportTap: widget.onReportTap,
-                ),
-              ),
-              MunicipalResolvedReportsViewState.offline =>
-                GhanaRefreshIndicator(
-                  onRefresh: _pullToRefresh,
-                  child: _ResolvedReportsBody(
-                    reports: _visibleReports,
-                    searchReports: _reportsForQuery(''),
-                    cached: true,
-                    searchController: _searchController,
-                    filter: _filter,
-                    onFilterChanged: (filter) =>
-                        setState(() => _filter = filter),
-                    onReportTap: widget.onReportTap,
-                  ),
-                ),
-              MunicipalResolvedReportsViewState.empty => Padding(
-                padding: EdgeInsets.only(bottom: chromeInset.bottom),
-                child: AppStateMessage(
-                  icon: AppIcons.empty,
-                  badgeColor: AppColors.primary,
-                  title: 'No Closed Reports Yet',
-                  message:
-                      'Resolved and rejected reports will appear here as a '
-                      'durable case history.',
-                  primaryActionLabel: 'View Active Reports',
-                  onPrimaryAction: widget.onNavigateToActiveReports,
-                  secondaryActionLabel: 'Refresh',
-                  onSecondaryAction: _retryLoad,
-                ),
-              ),
-            },
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Offline banner
-// ---------------------------------------------------------------------------
-
-class _OfflineBanner extends StatelessWidget {
-  const _OfflineBanner();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.md,
-        vertical: AppSpacing.sm,
-      ),
-      color: AppColors.error.withValues(alpha: 0.12),
-      child: Row(
-        children: [
-          const Icon(
-            AppIcons.offline,
-            size: AppIconSize.sm,
-            color: AppColors.error,
-          ),
-          const SizedBox(width: AppSpacing.sm),
-          Expanded(
-            child: Text(
-              'Offline Mode — showing cached closed reports',
-              style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                color: AppSemanticColors.of(context).errorText,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Body (Default / Offline share this — only `cached` differs)
-// ---------------------------------------------------------------------------
-
-class _ResolvedReportsBody extends StatelessWidget {
-  const _ResolvedReportsBody({
-    required this.reports,
-    required this.searchReports,
-    required this.cached,
-    required this.searchController,
-    required this.filter,
-    required this.onFilterChanged,
-    this.onReportTap,
-  });
-
-  final List<ResolvedReportItem> reports;
-  final List<ResolvedReportItem> searchReports;
-  final bool cached;
-  final TextEditingController searchController;
-  final ResolvedReportFilter filter;
-  final ValueChanged<ResolvedReportFilter> onFilterChanged;
-  final ValueChanged<ResolvedReportItem>? onReportTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-    final stats = ResolvedReportStats.fromReports(reports);
-
-    return SearchFilterList(
-      header: SearchFilterHeader(
-        query: searchController.text,
-        onQueryChanged: (value) {
-          searchController.text = value;
-        },
-        hintText: 'Search closed reports...',
-        screenKey: 'municipal-closed',
-        results: (query) => [
-          for (final item in searchReports)
-            if ('${item.referenceId} ${item.title} ${item.locationLabel}'
-                .toLowerCase()
-                .contains(query.toLowerCase()))
-              FocusedSearchResult(
-                title: item.title,
-                subtitle: item.referenceId,
-                onSelected: onReportTap == null
-                    ? null
-                    : () => onReportTap!(item),
-              ),
-        ],
-        filters: TextFilterChips<ResolvedReportFilter>(
-          options: [
-            for (final option in ResolvedReportFilter.values)
-              TextFilterOption(value: option, label: option.label),
-          ],
-          selected: filter,
-          onSelected: onFilterChanged,
-          padding: EdgeInsets.zero,
+      body: switch (_state) {
+        MunicipalResolvedReportsViewState.loading => Padding(
+          padding: chrome,
+          child: const GhanaLoadingIndicator(label: 'Loading reports…'),
         ),
-      ),
-      // Stats scroll with the list body, not the collapsible chrome — only
-      // the search field/filter chips are transient chrome worth hiding on
-      // scroll; a stats row is content, same as the cards below it.
-      child: ListView(
-        // Keeps the list draggable even once the collapsed chrome frees
-        // enough room for all cards to fit the viewport — otherwise
-        // maxScrollExtent hits 0, the default physics stop accepting
-        // drags, and the hidden search chrome could never be pulled back
-        // out.
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: MunicipalScaffold.reportListPadding(context),
-        children: [
-          _StatsRow(stats: stats),
-          if (reports.isEmpty)
-            Padding(
-              padding: const EdgeInsets.only(
-                top: AppSpacing.xl + AppSpacing.sm,
-                bottom: AppSpacing.xl,
-              ),
-              child: Text(
-                'No closed reports match your search.',
-                style: textTheme.bodyMedium,
-                textAlign: TextAlign.center,
-              ),
-            )
-          else
-            for (final report in reports) ...[
-              const SizedBox(height: AppSpacing.sm),
-              _ResolvedReportCard(
-                report: report,
-                cached: cached,
-                onTap: onReportTap == null ? null : () => onReportTap!(report),
-              ),
-            ],
-        ],
-      ),
+        MunicipalResolvedReportsViewState.empty => _empty(chrome),
+        MunicipalResolvedReportsViewState.loaded ||
+        MunicipalResolvedReportsViewState.offline =>
+          _data.isEmpty ? _empty(chrome) : _list(chrome),
+      },
     );
   }
+
+  Widget _empty(EdgeInsets chrome) => ReportListMessage(
+    chrome: chrome,
+    onRefresh: _pullToRefresh,
+    message: AppStateMessage(
+      icon: AppIcons.empty,
+      badgeColor: AppColors.primary,
+      title: 'No Closed Reports Yet',
+      message: 'Resolved and rejected reports will appear here.',
+      primaryActionLabel: 'View Active Reports',
+      onPrimaryAction: widget.onNavigateToActiveReports,
+      secondaryActionLabel: 'Refresh',
+      onSecondaryAction: _retryLoad,
+    ),
+  );
+
+  Widget _list(EdgeInsets chrome) => ReportBrowser<ResolvedReportFilter>(
+    screenKey: 'municipal-closed',
+    searchLabel: 'Search closed reports',
+    query: _query,
+    onQueryChanged: (value) => setState(() => _query = value),
+    filters: [
+      for (final filter in ResolvedReportFilter.values)
+        ReportFilter(
+          filter,
+          filter.label,
+          _data.where((report) => _inFilter(report, filter)).length,
+        ),
+    ],
+    filter: _filter,
+    onFilterChanged: (value) => setState(() => _filter = value),
+    rows: (query) => [
+      for (final report in _found(query))
+        ReportRowData.of(
+          report.status,
+          id: report.referenceId,
+          title: report.title,
+          photo: report.photoUrl,
+          place:
+              recordedText(report.teamName) ??
+              recordedText(report.locationLabel),
+          when: report.closedOn,
+        ),
+    ],
+    noMatches: 'No matching closed reports',
+    onClear: () => setState(() {
+      _query = '';
+      _filter = ResolvedReportFilter.all;
+    }),
+    onOpen: _open,
+    onRefresh: _pullToRefresh,
+    notice: _state == MunicipalResolvedReportsViewState.offline
+        ? const ReportOfflineNotice()
+        : null,
+    rowKey: 'municipal-closed-card-',
+    paneKey: 'municipal-closed-pane-',
+    chrome: chrome,
+    detailBuilder: (id, padding) => _ClosedDetail(
+      report: _byId(id)!,
+      padding: padding,
+      onOpen: () => _open(id),
+    ),
+  );
 }
 
-class _StatsRow extends StatelessWidget {
-  const _StatsRow({required this.stats});
-
-  final ResolvedReportStats stats;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Expanded(
-          child: _StatCard(
-            icon: AppIcons.statusResolved,
-            label: 'Resolved',
-            value: '${stats.resolvedThisMonth}',
-            caption: 'This month',
-          ),
-        ),
-        const SizedBox(width: AppSpacing.sm),
-        Expanded(
-          child: _StatCard(
-            icon: AppIcons.eta,
-            label: 'Avg Time',
-            value: '${stats.avgResolutionDays}d',
-            caption: 'vs last month',
-          ),
-        ),
-        const SizedBox(width: AppSpacing.sm),
-        Expanded(
-          child: _StatCard(
-            icon: AppIcons.analytics,
-            label: 'SLA Met',
-            value: '${stats.slaMetPercent}%',
-            caption: 'This month',
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _StatCard extends StatelessWidget {
-  const _StatCard({
-    required this.icon,
-    required this.label,
-    required this.value,
-    required this.caption,
-  });
-
-  final IconData icon;
-  final String label;
-  final String value;
-  final String caption;
-
-  @override
-  Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-    final colorScheme = Theme.of(context).colorScheme;
-    return GlassCard(
-      padding: const EdgeInsets.all(AppSpacing.sm),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(
-                icon,
-                size: AppIconSize.sm,
-                color: colorScheme.onSurfaceVariant,
-              ),
-              const SizedBox(width: 4),
-              Expanded(
-                child: Text(
-                  label.toUpperCase(),
-                  style: textTheme.labelSmall?.copyWith(
-                    color: colorScheme.onSurfaceVariant,
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 4),
-          Text(value, style: textTheme.titleLarge),
-          Text(
-            caption,
-            style: textTheme.labelSmall?.copyWith(
-              color: colorScheme.onSurfaceVariant,
-            ),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _ResolvedReportCard extends StatelessWidget {
-  const _ResolvedReportCard({
+class _ClosedDetail extends StatelessWidget {
+  const _ClosedDetail({
     required this.report,
-    required this.cached,
-    this.onTap,
+    required this.padding,
+    required this.onOpen,
   });
 
   final ResolvedReportItem report;
-  final bool cached;
-  final VoidCallback? onTap;
+  final EdgeInsets padding;
+  final VoidCallback onOpen;
 
   @override
   Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-    final colorScheme = Theme.of(context).colorScheme;
-
-    return GlassCard(
-      onTap: onTap,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          MunicipalReportHeading(
-            title: report.title,
-            referenceId: report.referenceId,
-            status: report.status,
+    final category = recordedText(report.rejectionCategory);
+    final line = [?recordedText(report.teamName), ?report.closedOn].join(' · ');
+    final photos = report.isRejected
+        ? const <String>[]
+        : report.evidencePhotoUrls;
+    return ReportPane(
+      padding: padding,
+      actions: [
+        PressScale(
+          child: FilledButton(
+            onPressed: onOpen,
+            child: const Text('View details'),
           ),
-          const SizedBox(height: AppSpacing.xs),
-          Row(
+        ),
+      ],
+      children: [
+        ReportSummaryCard(
+          title: report.title,
+          description: report.description,
+          statusLabel: report.status.label,
+          statusColor: report.status.color,
+          facts: [
+            report.referenceId,
+            recordedText(report.locationLabel),
+            report.category,
+          ],
+        ),
+        if (report.noteRecorded || line.isNotEmpty || category != null)
+          PaneCard(
+            icon: report.status.icon,
+            title: report.isRejected
+                ? 'Why it was rejected'
+                : 'How it was fixed',
             children: [
-              Icon(
-                AppIcons.location,
-                size: AppIconSize.sm,
-                color: colorScheme.onSurfaceVariant,
-              ),
-              const SizedBox(width: 4),
-              Expanded(
-                child: Text(
-                  report.locationLabel,
-                  style: textTheme.bodySmall,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+              if (report.isRejected && category != null)
+                PaneLead(sentenceStart(category.toLowerCase())),
+              if (report.noteRecorded)
+                Text(
+                  report.resolutionNote,
+                  style: Theme.of(context).textTheme.bodyMedium,
                 ),
-              ),
+              if (photos.isNotEmpty) PanePhotos(photos: photos),
+              if (line.isNotEmpty) PaneFacts([sentenceStart(line)]),
             ],
           ),
-          const SizedBox(height: AppSpacing.xs),
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                AppIcons.calendar,
-                size: AppIconSize.sm,
-                color: colorScheme.onSurfaceVariant,
-              ),
-              const SizedBox(width: 4),
-              Flexible(
-                child: Text(
-                  formatResolvedDate(report.resolvedDate),
-                  style: textTheme.bodySmall,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          Row(
-            children: [
-              Icon(
-                AppIcons.eta,
-                size: AppIconSize.sm,
-                color: colorScheme.onSurfaceVariant,
-              ),
-              const SizedBox(width: 4),
-              Expanded(
-                child: Text(
-                  report.isRejected
-                      ? 'Rejected after ${report.durationDays}d'
-                      : 'Resolved in ${report.durationDays}d',
-                  style: textTheme.bodySmall,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-              Flexible(
-                child: Text(
-                  'View Details',
-                  style: textTheme.labelLarge?.copyWith(
-                    color: AppSemanticColors.of(context).actionText,
-                  ),
-                ),
-              ),
-              Icon(
-                AppIcons.chevronRight,
-                size: AppIconSize.sm,
-                color: AppSemanticColors.of(context).actionText,
-              ),
-            ],
-          ),
-        ],
-      ),
+      ],
     );
   }
 }

@@ -1,4 +1,5 @@
 import '../../../utils/civic_date.dart';
+import '../../../utils/report_text.dart';
 import 'incoming_report.dart';
 import '../../../models/report_status.dart';
 
@@ -20,6 +21,12 @@ class ResolvedReportItem {
     this.evidencePhotoUrls = const [],
     this.rejectionCategory,
     this.status = ReportStatus.resolved,
+    this.description = '',
+    this.category,
+    this.teamName,
+    this.photoUrl,
+    this.closedDayRecorded = true,
+    this.noteRecorded = true,
   });
 
   final double? latitude;
@@ -46,6 +53,22 @@ class ResolvedReportItem {
   final List<String> evidencePhotoUrls;
   final ReportStatus status;
   final String? rejectionCategory;
+
+  final String description;
+  final String? category;
+  final String? teamName;
+  final String? photoUrl;
+
+  /// False when [resolvedDate] is only the closest time on record.
+  final bool closedDayRecorded;
+
+  /// False when [resolutionNote] only says that none was written.
+  final bool noteRecorded;
+
+  /// "fixed 30 Nov" or "rejected 30 Nov". Null when no day was recorded.
+  String? get closedOn => closedDayRecorded
+      ? '${isRejected ? 'rejected' : 'fixed'} ${civicDayWord(resolvedDate)}'
+      : null;
 
   bool get isRejected => status == ReportStatus.rejected;
 
@@ -78,6 +101,22 @@ class ResolvedReportItem {
           : report.resolutionPhotoUrls,
       status: report.status,
       rejectionCategory: report.rejectionCategory,
+      description: report.description,
+      category: report.category.label,
+      teamName: report.teamName,
+      photoUrl: report.photoUrl,
+      closedDayRecorded:
+          (report.status == ReportStatus.rejected
+              ? report.rejectedAt
+              : report.approvedAt) !=
+          null,
+      noteRecorded:
+          recordedText(
+            report.status == ReportStatus.rejected
+                ? report.rejectionReason
+                : report.resolutionNotes,
+          ) !=
+          null,
     );
   }
 
@@ -160,72 +199,18 @@ class ResolvedReportItem {
   }
 }
 
-/// Filter chips for MUN-008 — a time window over the resolved list.
+/// Filter chips for Closed Reports.
 enum ResolvedReportFilter {
   all('All'),
-  thisWeek('This Week'),
-  thisMonth('This Month');
+  resolved('Resolved', ReportStatus.resolved),
+  rejected('Rejected', ReportStatus.rejected);
 
-  const ResolvedReportFilter(this.label);
+  const ResolvedReportFilter(this.label, [this.status]);
 
   final String label;
-}
 
-/// Aggregate stats shown at the top of the list — fixed regardless of the
-/// active filter/search, matching Dashboard's stats grid (which likewise
-/// doesn't react to Recent Reports' own filtering).
-///
-/// The approved frame's third stat was an "Avg Rating" star score. Dropped
-/// deliberately: each resolved report would only ever have one possible
-/// rater (the original reporter), so per-report stars are n=1 sentiment
-/// presented as an aggregate — and subjective scores are the most gameable
-/// surface in an app whose whole premise is being resistant to political
-/// manipulation. SLA compliance carries the same "how well are we doing"
-/// signal, but derived from timestamps nobody can brigade.
-class ResolvedReportStats {
-  const ResolvedReportStats({
-    required this.resolvedThisMonth,
-    required this.avgResolutionDays,
-    required this.slaMetPercent,
-  });
-
-  final int resolvedThisMonth;
-  final double avgResolutionDays;
-  final int slaMetPercent;
-
-  static const mock = ResolvedReportStats(
-    resolvedThisMonth: 128,
-    avgResolutionDays: 2.4,
-    slaMetPercent: 94,
-  );
-
-  factory ResolvedReportStats.fromReports(List<ResolvedReportItem> reports) {
-    reports = reports.where((report) => !report.isRejected).toList();
-    final now = DateTime.now();
-    final thisMonth = reports
-        .where(
-          (report) =>
-              report.resolvedDate.year == now.year &&
-              report.resolvedDate.month == now.month,
-        )
-        .toList();
-    final source = thisMonth.isEmpty ? reports : thisMonth;
-    final average = source.isEmpty
-        ? 0.0
-        : source.fold<int>(0, (sum, report) => sum + report.durationDays) /
-              source.length;
-    final sla = source.isEmpty
-        ? 0
-        : (source.where((report) => report.slaPercent == 100).length /
-                  source.length *
-                  100)
-              .round();
-    return ResolvedReportStats(
-      resolvedThisMonth: thisMonth.length,
-      avgResolutionDays: average,
-      slaMetPercent: sla,
-    );
-  }
+  /// Null keeps every closed report.
+  final ReportStatus? status;
 }
 
 String formatResolvedDate(DateTime date) => formatCivicDate(date);

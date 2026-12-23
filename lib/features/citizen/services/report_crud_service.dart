@@ -18,6 +18,8 @@ import '../../../services/report_rows.dart';
 
 export '../models/report_draft.dart';
 
+enum ReportsLoad { idle, loading, failed }
+
 class ReportCrudService implements ReportsRepository {
   ReportCrudService._();
 
@@ -60,7 +62,23 @@ class ReportCrudService implements ReportsRepository {
     return token;
   }
 
+  /// How the last [refresh] went. A list that never loaded is not empty.
+  final ValueNotifier<ReportsLoad> load = ValueNotifier(ReportsLoad.idle);
+  int _loads = 0;
+
   Future<void> refresh() async {
+    final attempt = ++_loads;
+    load.value = ReportsLoad.loading;
+    try {
+      await _fetchReports();
+      if (attempt == _loads) load.value = ReportsLoad.idle;
+    } catch (_) {
+      if (attempt == _loads) load.value = ReportsLoad.failed;
+      rethrow;
+    }
+  }
+
+  Future<void> _fetchReports() async {
     final identity = _account(), generation = _sessionGeneration;
     final token = await _token();
     if (identity != _account() || generation != _sessionGeneration) return;
@@ -71,6 +89,8 @@ class ReportCrudService implements ReportsRepository {
 
   void clearSession() {
     _sessionGeneration++;
+    _loads++;
+    load.value = ReportsLoad.idle;
     _publishReports(const <CivicReport>[]);
   }
 

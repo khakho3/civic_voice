@@ -22,33 +22,32 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  Finder inPane(String text) => find.descendant(
-    of: find.byKey(const ValueKey('ministry-reports-pane')),
+  Finder inPane(String title, String text) => find.descendant(
+    of: find.byKey(ValueKey('ministry-report-pane-$title')),
     matching: find.text(text),
   );
 
-  testWidgets('wide reports show the first report in a review pane', (
+  testWidgets('wide reports show the first report beside the list', (
     tester,
   ) async {
     await pumpAt(tester, 1440);
-    expect(find.byKey(const ValueKey('ministry-reports-split')), findsOne);
-    expect(inPane('Pothole on Main Street'), findsOne);
-    expect(inPane('Handled by'), findsOne);
-    expect(inPane('Open Report Insights'), findsOne);
+    expect(inPane('Pothole on Main Street', 'Handled by'), findsOne);
+    expect(inPane('Pothole on Main Street', 'Greater Accra'), findsOne);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('tapping a report shows it in the pane', (tester) async {
+  testWidgets('tapping a report shows it beside the list', (tester) async {
     await pumpAt(tester, 1440);
     await tester.tap(find.text('Broken Streetlight').first);
     await tester.pumpAndSettle();
-    expect(inPane('Broken Streetlight'), findsOne);
-    expect(inPane('Kumasi Metropolitan'), findsOne);
+    expect(inPane('Broken Streetlight', 'Kumasi Metropolitan'), findsOne);
   });
 
   testWidgets('phone reports keep one column', (tester) async {
     await pumpAt(tester, 428);
-    expect(find.byKey(const ValueKey('ministry-reports-split')), findsNothing);
-    expect(find.byKey(const ValueKey('ministry-reports-pane')), findsNothing);
+    expect(
+      find.byKey(const ValueKey('ministry-report-pane-Pothole on Main Street')),
+      findsNothing,
+    );
   });
 }

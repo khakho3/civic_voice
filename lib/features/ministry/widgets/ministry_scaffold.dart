@@ -45,7 +45,7 @@ enum MinistryTab {
   reports(
     label: 'Reports',
     icon: AppIcons.report,
-    headerTitle: 'Reports Overview',
+    headerTitle: 'Reports',
   );
 
   const MinistryTab({

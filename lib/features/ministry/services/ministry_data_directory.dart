@@ -213,11 +213,6 @@ class MinistryDataDirectory {
   }
 
   MinistryReportsData get reportOverview => MinistryReportsData(
-    stats: MinistryReportsStats(
-      aggregatedReports: reports.length,
-      underReview: _countStatus(ReportStatus.underReview),
-      resolved: _countStatus(ReportStatus.resolved),
-    ),
     reports: [
       for (final report in reports)
         ReportSummaryItem(
@@ -228,6 +223,9 @@ class MinistryDataDirectory {
           status: report.status,
           dateLabel: report.timeAgo,
           apiId: report.apiId,
+          referenceId: report.referenceId,
+          createdAt: report.createdAt,
+          description: report.description,
         ),
     ],
   );

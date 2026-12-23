@@ -67,6 +67,7 @@ void main() {
               'performance' => '14%',
               'detail' => reviewMunicipality.name,
               'insights' => 'Infrastructure',
+              'reports' => 'All 7',
               _ => '7',
             };
             expect(

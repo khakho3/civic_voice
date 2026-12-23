@@ -196,15 +196,10 @@ void main() {
     ),
     'Ministry reports': () => MinistryReportsScreen(
       data: MinistryReportsData(
-        stats: const MinistryReportsStats(
-          aggregatedReports: 30,
-          underReview: 30,
-          resolved: 0,
-        ),
         reports: [
           for (var i = 0; i < 30; i++)
-            const ReportSummaryItem(
-              title: 'Record',
+            ReportSummaryItem(
+              title: 'Record $i',
               municipality: 'Test municipality',
               region: Region.ashanti,
               category: 'Sanitation',
@@ -309,4 +304,5 @@ bool _isSplitPane(Key? key) =>
     (key.value.startsWith('municipal-inbox-pane-') ||
         key.value.startsWith('municipal-active-pane-') ||
         key.value.startsWith('maintenance-tasks-pane-') ||
-        key.value == 'ministry-reports-pane-scroll');
+        key.value.startsWith('municipal-closed-pane-') ||
+        key.value.startsWith('ministry-report-pane-'));

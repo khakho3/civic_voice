@@ -3431,6 +3431,7 @@ Widget _maintenanceAssignedTasks(BuildContext context) {
     onNotificationsTap: () =>
         Navigator.of(context).pushNamed(AppRoutes.maintenanceNotifications),
     onOpenTaskDetails: (taskId) => _pushMaintenanceTaskDetails(context, taskId),
+    onUpdateTask: (taskId) => _pushMaintenanceUpdateProgress(context, taskId),
   );
 }
 

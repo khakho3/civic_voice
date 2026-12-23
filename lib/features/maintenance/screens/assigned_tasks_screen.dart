@@ -1,18 +1,17 @@
 import 'package:flutter/material.dart';
-import 'package:civic_voice/core/theme/app_theme.dart';
 
+import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/ghana_refresh_indicator.dart';
-import '../../../widgets/glass_card.dart';
-import '../../../widgets/async_action_button.dart';
-import '../../../widgets/focused_search.dart';
-import '../../../widgets/search_filter_list.dart';
-import '../../../widgets/text_filter_chips.dart';
-import '../../../widgets/status_badge.dart';
+import '../../../core/widgets/press_scale.dart';
+import '../../../utils/report_text.dart';
+import '../../../widgets/app_state_message.dart';
+import '../../../widgets/report_location_map_screen.dart';
+import '../../../widgets/report_rows.dart';
 import '../models/maintenance_task.dart';
 import '../services/maintenance_task_directory.dart';
-import '../widgets/maintenance_scaffold.dart';
 import '../widgets/maintenance_assignment_notice.dart';
-import 'package:civic_voice/core/widgets/press_scale.dart';
+import '../widgets/maintenance_scaffold.dart';
+import '../widgets/returned_work_notice.dart';
 
 /// MNT-002 — Maintenance Team Assigned Tasks.
 class AssignedTasksScreen extends StatefulWidget {
@@ -24,6 +23,7 @@ class AssignedTasksScreen extends StatefulWidget {
     this.onNavigateToTeam,
     this.onNotificationsTap,
     this.onOpenTaskDetails,
+    this.onUpdateTask,
     this.initialState = AppScreenState.success,
   });
 
@@ -36,6 +36,9 @@ class AssignedTasksScreen extends StatefulWidget {
 
   /// Opens Task Details for the tapped task, by [MaintenanceTask.id].
   final ValueChanged<String>? onOpenTaskDetails;
+
+  /// Opens Update Progress from the pane beside the list.
+  final ValueChanged<String>? onUpdateTask;
   final AppScreenState initialState;
 
   /// Optional data source override for hosted previews and deterministic checks.
@@ -50,7 +53,6 @@ class _AssignedTasksScreenState extends State<AssignedTasksScreen> {
   bool _manualRefresh = false;
   String _query = '';
   MaintenanceTaskStatus? _statusFilter;
-  String? _selectedId;
 
   @override
   Widget build(BuildContext context) {
@@ -106,824 +108,234 @@ class _AssignedTasksScreenState extends State<AssignedTasksScreen> {
   }
 
   Widget _buildBody(BuildContext context, List<MaintenanceTask> tasks) {
-    if (MaintenanceTaskDirectory.instance.loading.value && !_manualRefresh) {
+    final directory = MaintenanceTaskDirectory.instance;
+    final chrome = MaintenanceScaffold.contentPadding(context);
+    if (directory.loading.value && !_manualRefresh) {
       return const GhanaLoadingIndicator();
     }
-    if (MaintenanceTaskDirectory.instance.error.value != null) {
-      return _ErrorView(onRetry: _reload);
-    }
-    if (MaintenanceTaskDirectory.instance.unassigned) {
-      final inset = MaintenanceScaffold.contentPadding(context);
+    if (directory.unassigned && directory.error.value == null) {
       return ListView(
         physics: const AlwaysScrollableScrollPhysics(),
         padding: EdgeInsets.fromLTRB(
           AppSpacing.md,
-          inset.top + AppSpacing.md,
+          chrome.top + AppSpacing.md,
           AppSpacing.md,
-          inset.bottom + AppSpacing.md,
+          chrome.bottom + AppSpacing.md,
         ),
         children: [MaintenanceAssignmentNotice(onRetry: _reload)],
       );
     }
-    switch (_state) {
-      case AppScreenState.loading:
-        return const GhanaLoadingIndicator();
-      case AppScreenState.empty:
-        return _EmptyView(onRetry: _reload);
-      case AppScreenState.error:
-        return _ErrorView(onRetry: _reload);
-      case AppScreenState.offline:
-        return _OfflineView(onRetry: _reload);
-      case AppScreenState.permission:
-        return _PermissionView(onRetry: _reload);
-      case AppScreenState.disabled:
-      case AppScreenState.success:
-        // Open/active work only — completed and failed tasks have their own
-        // read-only record (Task Completed / the task's own status on
-        // Dashboard) rather than cluttering the working queue.
-        final openTasks = tasks
-            .where(
-              (task) =>
-                  task.status != MaintenanceTaskStatus.completed &&
-                  task.status != MaintenanceTaskStatus.failed,
-            )
-            .toList(growable: false);
-        if (openTasks.isEmpty) return _EmptyView(onRetry: _reload);
-        return _AssignedTasksContent(
-          tasks: openTasks,
-          query: _query,
-          statusFilter: _statusFilter,
-          disabled: _state == AppScreenState.disabled,
-          onQueryChanged: (value) => setState(() => _query = value),
-          onStatusChanged: (value) => setState(() => _statusFilter = value),
-          onOpenTaskDetails: widget.onOpenTaskDetails,
-          selectedId: _selectedId,
-          onSelect: (id) => setState(() => _selectedId = id),
-        );
-    }
-  }
-}
-
-class _AssignedTasksContent extends StatelessWidget {
-  const _AssignedTasksContent({
-    required this.tasks,
-    required this.query,
-    required this.statusFilter,
-    required this.disabled,
-    required this.onQueryChanged,
-    required this.onStatusChanged,
-    required this.onOpenTaskDetails,
-    this.selectedId,
-    this.onSelect,
-  });
-
-  final List<MaintenanceTask> tasks;
-  final String query;
-  final MaintenanceTaskStatus? statusFilter;
-  final bool disabled;
-  final ValueChanged<String> onQueryChanged;
-  final ValueChanged<MaintenanceTaskStatus?> onStatusChanged;
-  final ValueChanged<String>? onOpenTaskDetails;
-  final String? selectedId;
-  final ValueChanged<String>? onSelect;
-
-  @override
-  Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-    final chromeInset = MaintenanceScaffold.contentPadding(context);
-    final filteredTasks = tasks
-        .where((task) {
-          final queryMatch = query.trim().isEmpty || task.matches(query);
-          final statusMatch =
-              statusFilter == null || task.status == statusFilter;
-          return queryMatch && statusMatch;
-        })
-        .toList(growable: false);
-
-    return Opacity(
-      opacity: disabled ? 0.5 : 1.0,
-      child: IgnorePointer(
-        ignoring: disabled,
-        child: Padding(
-          padding: EdgeInsets.only(top: chromeInset.top),
-          child: SearchFilterList(
-            header: SearchFilterHeader(
-              screenKey: 'maintenance-tasks',
-              hintText: 'Search assigned tasks...',
-              query: query,
-              onQueryChanged: onQueryChanged,
-              enabled: !disabled,
-              results: (term) => [
-                for (final task in tasks)
-                  if (task.matches(term) &&
-                      (statusFilter == null || task.status == statusFilter))
-                    FocusedSearchResult(
-                      title: task.title,
-                      subtitle: task.id,
-                      onSelected: onOpenTaskDetails == null
-                          ? null
-                          : () => onOpenTaskDetails!(task.id),
-                    ),
-              ],
-              filters: _FilterRail(
-                enabled: !disabled,
-                statusFilter: statusFilter,
-                onStatusChanged: onStatusChanged,
-              ),
-            ),
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final wide =
-                    onSelect != null &&
-                    !disabled &&
-                    filteredTasks.isNotEmpty &&
-                    constraints.maxWidth >= maintenanceTasksSplitWidth;
-                MaintenanceTask? pane;
-                if (wide) {
-                  pane = filteredTasks.firstWhere(
-                    (task) => task.id == selectedId,
-                    orElse: () => filteredTasks.first,
-                  );
-                }
-                final list = ListView(
-                  // Stays draggable even when a short/filtered task list fits the
-                  // viewport — otherwise pull-to-refresh silently wouldn't trigger.
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  padding: EdgeInsets.fromLTRB(
-                    AppSpacing.md,
-                    AppSpacing.md,
-                    AppSpacing.md,
-                    chromeInset.bottom + AppSpacing.xl,
-                  ),
-                  children: [
-                    _QueueOverview(tasks: tasks),
-                    const SizedBox(height: AppSpacing.md),
-                    Row(
-                      children: [
-                        Text('Queue', style: textTheme.titleMedium),
-                        const SizedBox(width: AppSpacing.sm),
-                        _CountPill(count: filteredTasks.length),
-                      ],
-                    ),
-                    const SizedBox(height: AppSpacing.sm),
-                    ...filteredTasks.map(
-                      (task) => Padding(
-                        padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-                        child: _TaskCard(
-                          key: ValueKey('maintenance-task-card-${task.id}'),
-                          task: task,
-                          selected: pane?.id == task.id,
-                          onOpenDetails: pane != null
-                              ? () => onSelect!(task.id)
-                              : onOpenTaskDetails == null
-                              ? null
-                              : () => onOpenTaskDetails!(task.id),
-                        ),
-                      ),
-                    ),
-                    if (filteredTasks.isEmpty) const _NoMatchesCard(),
-                  ],
-                );
-                if (pane == null) return list;
-                final picked = pane;
-                return Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(flex: 2, child: list),
-                    Expanded(
-                      flex: 3,
-                      child: _TaskPane(
-                        key: ValueKey('maintenance-tasks-pane-${picked.id}'),
-                        task: picked,
-                        bottomInset: chromeInset.bottom,
-                        onOpen: onOpenTaskDetails == null
-                            ? null
-                            : () => onOpenTaskDetails!(picked.id),
-                      ),
-                    ),
-                  ],
-                );
-              },
-            ),
-          ),
+    Widget message(AppStateMessage message) =>
+        ReportListMessage(chrome: chrome, message: message);
+    final state = directory.error.value != null ? AppScreenState.error : _state;
+    // A failed task has its own read-only record.
+    final shown = [
+      for (final task in tasks)
+        if (task.status != MaintenanceTaskStatus.failed) task,
+    ];
+    return switch (state) {
+      AppScreenState.loading => const GhanaLoadingIndicator(),
+      AppScreenState.error => message(
+        AppStateMessage(
+          icon: AppIcons.error,
+          badgeColor: AppColors.error,
+          primaryActionColor: AppColors.error,
+          title: 'Unable to load tasks',
+          message: 'Try again. No maintenance work has been changed.',
+          primaryActionLabel: 'Retry',
+          onPrimaryAction: _reload,
         ),
       ),
+      AppScreenState.offline => message(
+        AppStateMessage(
+          icon: AppIcons.offline,
+          title: 'Offline',
+          message: 'Reconnect to view the latest assigned work.',
+          primaryActionLabel: 'Retry',
+          onPrimaryAction: _reload,
+        ),
+      ),
+      AppScreenState.permission => message(
+        AppStateMessage(
+          icon: AppIcons.permissionDenied,
+          title: 'Permission required',
+          message: 'Maintenance team access is required for this screen.',
+          primaryActionLabel: 'Retry',
+          onPrimaryAction: _reload,
+        ),
+      ),
+      AppScreenState.empty || AppScreenState.disabled || AppScreenState.success
+          when state == AppScreenState.empty || shown.isEmpty =>
+        message(
+          AppStateMessage(
+            icon: AppIcons.task,
+            title: 'No assigned tasks',
+            message: 'Work assigned to your team appears here.',
+            primaryActionLabel: 'Refresh',
+            onPrimaryAction: _reload,
+          ),
+        ),
+      _ => _buildTasks(shown, chrome, state != AppScreenState.disabled),
+    };
+  }
+
+  Widget _buildTasks(
+    List<MaintenanceTask> tasks,
+    EdgeInsets chrome,
+    bool enabled,
+  ) {
+    final browser = ReportBrowser<MaintenanceTaskStatus?>(
+      screenKey: 'maintenance-tasks',
+      searchLabel: 'Search my tasks',
+      query: _query,
+      onQueryChanged: (value) => setState(() => _query = value),
+      filters: [
+        ReportFilter(null, 'All', tasks.length),
+        for (final (status, label) in const [
+          (MaintenanceTaskStatus.assigned, 'New'),
+          (MaintenanceTaskStatus.inProgress, 'Active'),
+          (MaintenanceTaskStatus.pendingApproval, 'Awaiting Confirmation'),
+          (MaintenanceTaskStatus.completed, 'Completed'),
+        ])
+          ReportFilter(
+            status,
+            label,
+            tasks.where((task) => task.status == status).length,
+          ),
+      ],
+      filter: _statusFilter,
+      onFilterChanged: (value) => setState(() => _statusFilter = value),
+      rows: (query) => [
+        for (final task in tasks)
+          if ((_statusFilter == null || task.status == _statusFilter) &&
+              task.matches(query))
+            ReportRowData(
+              id: task.id,
+              title: task.title,
+              statusLabel: task.status.label,
+              statusColor: task.status.color,
+              photo: task.reportPhotoUrls.firstOrNull,
+              place: recordedText(task.locationLabel),
+              when: _taskWhen(task),
+            ),
+      ],
+      noMatches: 'No matching tasks',
+      onClear: () => setState(() {
+        _query = '';
+        _statusFilter = null;
+      }),
+      onOpen: widget.onOpenTaskDetails,
+      rowKey: 'maintenance-task-card-',
+      paneKey: 'maintenance-tasks-pane-',
+      chrome: chrome,
+      enabled: enabled,
+      detailBuilder: (id, padding) => _TaskPane(
+        task: tasks.firstWhere((task) => task.id == id),
+        padding: padding,
+        onUpdate: !enabled || widget.onUpdateTask == null
+            ? null
+            : () => widget.onUpdateTask!(id),
+      ),
     );
+    return enabled ? browser : Opacity(opacity: 0.5, child: browser);
   }
 }
 
-/// Content width at which Assigned Tasks shows the queue and the picked task
-/// side by side (Figma Maintenance / Tasks desktop).
-@visibleForTesting
-const double maintenanceTasksSplitWidth = 880;
+bool _isReturned(MaintenanceTask task) =>
+    task.status == MaintenanceTaskStatus.inProgress &&
+    (task.sendBackReason ?? '').isNotEmpty;
 
-/// Wide-screen task pane. Progress updates, photos and the map stay on Task
-/// Details, so the pane opens it.
+/// The one thing a crew needs next to the place.
+String? _taskWhen(MaintenanceTask task) {
+  if (_isReturned(task)) return 'sent back';
+  if (task.status == MaintenanceTaskStatus.completed &&
+      task.approvedAt != null) {
+    return 'done ${civicDayWord(task.approvedAt!)}';
+  }
+  if (task.status == MaintenanceTaskStatus.pendingApproval &&
+      task.completionSubmittedAt != null) {
+    return 'sent ${civicDayWord(task.completionSubmittedAt!)}';
+  }
+  if (task.assignedAt != null) {
+    return 'assigned ${civicDayWord(task.assignedAt!)}';
+  }
+  // The preview tasks carry a written time instead of real dates.
+  return task.apiId == null ? task.eta : null;
+}
+
+/// Figma 59:1797, without the citizen card: crews can't see who reported it.
+/// Photos and notes go through Update Progress, so the pane links there.
 class _TaskPane extends StatelessWidget {
-  const _TaskPane({
-    super.key,
-    required this.task,
-    required this.bottomInset,
-    this.onOpen,
-  });
+  const _TaskPane({required this.task, required this.padding, this.onUpdate});
 
   final MaintenanceTask task;
-  final double bottomInset;
-  final VoidCallback? onOpen;
+  final EdgeInsets padding;
+  final VoidCallback? onUpdate;
 
   @override
   Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-    final secondary = Theme.of(context).colorScheme.onSurfaceVariant;
-    final brightness = Theme.of(context).brightness;
     final waiting = task.status == MaintenanceTaskStatus.pendingApproval;
-    final returned = !waiting && (task.sendBackReason ?? '').isNotEmpty;
-    Widget fact(String label, String value) => Padding(
-      padding: const EdgeInsets.only(top: AppSpacing.sm),
-      child: Row(
-        children: [
-          Text(label, style: textTheme.bodyMedium?.copyWith(color: secondary)),
-          const SizedBox(width: AppSpacing.md),
-          Expanded(
-            child: Text(
-              value,
-              textAlign: TextAlign.end,
-              style: textTheme.bodyMedium,
+    final done = task.status == MaintenanceTaskStatus.completed;
+    final returned = _isReturned(task);
+    final address = recordedText(task.locationLabel);
+    final when = returned ? null : _taskWhen(task);
+    final mapped = ReportLocationMapScreen.valid(task.latitude, task.longitude);
+    return ReportPane(
+      padding: padding,
+      actions: [
+        if (mapped)
+          PressScale(
+            child: OutlinedButton(
+              onPressed: () => ReportLocationMapScreen.open(
+                context,
+                latitude: task.latitude,
+                longitude: task.longitude,
+                label: address ?? task.title,
+              ),
+              child: const Text('Open in map'),
             ),
           ),
-        ],
-      ),
-    );
-    Widget note(String title, String body) => GlassCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(title, style: textTheme.titleSmall),
-          const SizedBox(height: AppSpacing.xs),
-          Text(body, style: textTheme.bodySmall),
-        ],
-      ),
-    );
-    return ListView(
-      padding: EdgeInsets.fromLTRB(
-        AppSpacing.md,
-        AppSpacing.md,
-        AppSpacing.md,
-        bottomInset + AppSpacing.xl,
-      ),
+        if (!waiting && !done)
+          PressScale(
+            child: FilledButton(
+              onPressed: onUpdate,
+              child: Text(returned ? 'Fix and resend' : 'Update progress'),
+            ),
+          ),
+      ],
       children: [
-        GlassCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      '${task.id} · ${task.category}',
-                      style: textTheme.bodySmall,
-                    ),
-                  ),
-                  TintedBadge(
-                    label: task.status.label,
-                    color: task.status.color,
-                    textColor: task.status.badgeTextColor(brightness),
-                  ),
-                ],
-              ),
-              const SizedBox(height: AppSpacing.sm),
-              Text(task.title, style: textTheme.titleLarge),
-              const SizedBox(height: AppSpacing.sm),
-              Text(task.description, style: textTheme.bodyMedium),
-              fact(
-                'Location',
-                '${task.locationLabel} · ${task.distanceLabel} away',
-              ),
-              fact('When', task.eta),
-              if ((task.teamName ?? '').isNotEmpty)
-                fact('Team', task.teamName!),
-            ],
-          ),
+        if (returned) ReturnedWorkNotice(reason: task.sendBackReason!),
+        ReportSummaryCard(
+          title: task.title,
+          description: task.description,
+          statusLabel: task.status.label,
+          statusColor: task.status.color,
+          facts: [task.id, task.category, recordedText(task.teamName)],
         ),
-        if (returned) ...[
-          const SizedBox(height: AppSpacing.md),
-          note('Returned for rework', task.sendBackReason!),
-        ],
-        if (waiting) ...[
-          const SizedBox(height: AppSpacing.md),
-          note(
-            'Sent for approval',
-            'A municipal officer is checking your photos.',
-          ),
-        ],
-        const SizedBox(height: AppSpacing.md),
-        Align(
-          alignment: Alignment.centerRight,
-          child: PressScale(child: FilledButton(
-            onPressed: onOpen,
-            child: Text(returned ? 'Fix and resend' : 'Open task'),
-          )),
-        ),
-      ],
-    );
-  }
-}
-
-class _QueueOverview extends StatelessWidget {
-  const _QueueOverview({required this.tasks});
-
-  final List<MaintenanceTask> tasks;
-
-  @override
-  Widget build(BuildContext context) {
-    final semantic = Theme.of(context).extension<AppSemanticColors>()!;
-    final activeCount = tasks
-        .where((task) => task.status == MaintenanceTaskStatus.inProgress)
-        .length;
-    final newCount = tasks
-        .where((task) => task.status == MaintenanceTaskStatus.assigned)
-        .length;
-
-    return GlassCard(
-      child: Row(
-        children: [
-          Expanded(
-            child: _QueueMetric(
-              icon: AppIcons.task,
-              value: '${tasks.length}',
-              label: 'Open',
-              color: Theme.of(context).colorScheme.primary,
-            ),
-          ),
-          Expanded(
-            child: _QueueMetric(
-              icon: AppIcons.statusInProgress,
-              value: '$activeCount',
-              label: 'Active',
-              color: semantic.statusInProgress,
-            ),
-          ),
-          Expanded(
-            child: _QueueMetric(
-              icon: AppIcons.statusAssigned,
-              value: '$newCount',
-              label: 'New',
-              color: Theme.of(context).colorScheme.secondary,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _QueueMetric extends StatelessWidget {
-  const _QueueMetric({
-    required this.icon,
-    required this.value,
-    required this.label,
-    required this.color,
-  });
-
-  final IconData icon;
-  final String value;
-  final String label;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Container(
-          padding: const EdgeInsets.all(AppSpacing.sm),
-          decoration: BoxDecoration(
-            color: color.withValues(alpha: 0.12),
-            borderRadius: AppRadius.allSm,
-          ),
-          child: Icon(
-            icon,
-            size: AppIconSize.md,
-            color: AppSemanticColors.of(context).foregroundFor(color),
-          ),
-        ),
-        const SizedBox(height: AppSpacing.sm),
-        Text(value, style: textTheme.titleLarge),
-        Text(
-          label,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: textTheme.labelMedium?.copyWith(
-            color: AppSemanticColors.of(context).foregroundFor(color),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _FilterRail extends StatelessWidget {
-  const _FilterRail({
-    required this.statusFilter,
-    required this.enabled,
-    required this.onStatusChanged,
-  });
-  final bool enabled;
-  final MaintenanceTaskStatus? statusFilter;
-  final ValueChanged<MaintenanceTaskStatus?> onStatusChanged;
-  @override
-  Widget build(BuildContext context) => TextFilterChips<MaintenanceTaskStatus?>(
-    enabled: enabled,
-    padding: EdgeInsets.zero,
-    options: const [
-      TextFilterOption(value: null, label: 'All'),
-      TextFilterOption(
-        value: MaintenanceTaskStatus.assigned,
-        label: 'Assigned',
-      ),
-      TextFilterOption(
-        value: MaintenanceTaskStatus.inProgress,
-        label: 'In Progress',
-      ),
-      TextFilterOption(
-        value: MaintenanceTaskStatus.pendingApproval,
-        label: 'Awaiting Confirmation',
-      ),
-    ],
-    selected: statusFilter,
-    onSelected: onStatusChanged,
-  );
-}
-
-class _CountPill extends StatelessWidget {
-  const _CountPill({required this.count});
-
-  final int count;
-
-  @override
-  Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-
-    return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.sm,
-        vertical: AppSpacing.xs,
-      ),
-      decoration: BoxDecoration(
-        color: colorScheme.primaryContainer,
-        borderRadius: BorderRadius.circular(AppRadius.xl),
-      ),
-      child: Text(
-        '$count',
-        style: Theme.of(context).textTheme.labelMedium?.copyWith(
-          color: AppSemanticColors.of(context).actionText,
-        ),
-      ),
-    );
-  }
-}
-
-class _NoMatchesCard extends StatelessWidget {
-  const _NoMatchesCard();
-
-  @override
-  Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-
-    return GlassCard(
-      child: Column(
-        children: [
-          Icon(
-            AppIcons.noFilterMatch,
-            size: AppIconSize.lg,
-            color: colorScheme.onSurfaceVariant,
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          Text(
-            'No matching tasks',
-            style: Theme.of(context).textTheme.titleSmall,
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Matches Municipal Officer's own `_ActiveReportCard` shape (title/status
-/// row, location row, team+action row) instead of the boxed, multi-chip
-/// "web card" layout this replaced — a left color stripe plus a status
-/// badge plus a priority badge plus three more meta chips, none of them
-/// matching how any other module's report/task cards actually look.
-class _TaskCard extends StatelessWidget {
-  const _TaskCard({
-    super.key,
-    required this.task,
-    required this.onOpenDetails,
-    this.selected = false,
-  });
-
-  final MaintenanceTask task;
-  final VoidCallback? onOpenDetails;
-  final bool selected;
-
-  @override
-  Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-    final colorScheme = Theme.of(context).colorScheme;
-    final brightness = Theme.of(context).brightness;
-    final team = MaintenanceTaskDirectory.instance.teamForTask(task);
-
-    return GlassCard(
-      onTap: onOpenDetails,
-      border: selected
-          ? Border.all(color: colorScheme.primary, width: 1.5)
-          : null,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      task.title,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: textTheme.titleMedium,
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      task.category,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: textTheme.labelMedium?.copyWith(
-                        color: colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: AppSpacing.sm),
-              Flexible(
-                child: TintedBadge(
-                  label: task.status.label,
-                  color: task.status.color,
-                  textColor: task.status.badgeTextColor(brightness),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.xs),
-          Row(
-            children: [
-              Icon(
-                AppIcons.location,
-                size: AppIconSize.sm,
-                color: colorScheme.onSurfaceVariant,
-              ),
-              const SizedBox(width: 4),
-              Expanded(
-                child: Text(
-                  task.locationLabel,
-                  style: textTheme.bodySmall,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          Text(
-            task.eta,
-            style: textTheme.bodySmall?.copyWith(
-              color: colorScheme.onSurfaceVariant,
-            ),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          Row(
-            children: [
-              CircleAvatar(
-                radius: 14,
-                backgroundColor: colorScheme.surfaceContainer,
-                child: Icon(
-                  AppIcons.team,
-                  size: AppIconSize.sm,
-                  color: colorScheme.onSurfaceVariant,
-                ),
-              ),
-              const SizedBox(width: AppSpacing.sm),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      task.teamName ?? team?.name ?? 'Unassigned team',
-                      style: textTheme.titleSmall,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    Text(
-                      task.teamNote,
-                      style: textTheme.bodySmall,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ],
-                ),
-              ),
-              PressScale(child: OutlinedButton(
-                onPressed: onOpenDetails,
-                child: const Text('View'),
-              )),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _EmptyView extends StatelessWidget {
-  const _EmptyView({required this.onRetry});
-  final Future<void> Function() onRetry;
-
-  @override
-  Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    final inset = MaintenanceScaffold.contentPadding(context);
-    return CustomScrollView(
-      physics: const AlwaysScrollableScrollPhysics(),
-      slivers: [
-        SliverPadding(
-          padding: EdgeInsets.fromLTRB(
-            AppSpacing.lg,
-            inset.top + AppSpacing.lg,
-            AppSpacing.lg,
-            inset.bottom + AppSpacing.lg,
-          ),
-          sliver: SliverFillRemaining(
-            hasScrollBody: false,
-            child: Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    AppIcons.task,
-                    size: AppIconSize.xl,
-                    color: colorScheme.onSurfaceVariant,
-                  ),
-                  const SizedBox(height: AppSpacing.md),
-                  Text(
-                    'No assigned tasks',
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                  const SizedBox(height: AppSpacing.xs),
-                  Text(
-                    'Assigned maintenance tasks will appear here.',
-                    textAlign: TextAlign.center,
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                  const SizedBox(height: AppSpacing.lg),
-                  AsyncActionButton(onPressed: onRetry, label: 'Retry'),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _ErrorView extends StatelessWidget {
-  const _ErrorView({required this.onRetry});
-  final Future<void> Function() onRetry;
-
-  @override
-  Widget build(BuildContext context) {
-    final semantic = Theme.of(context).extension<AppSemanticColors>()!;
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.lg),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
+        PaneCard(
+          icon: AppIcons.location,
+          title: 'Location',
           children: [
-            Icon(AppIcons.error, size: AppIconSize.xl, color: semantic.error),
-            const SizedBox(height: AppSpacing.md),
-            Text(
-              'Unable to load tasks',
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-            const SizedBox(height: AppSpacing.xs),
-            Text(
-              'Try again. No workflow has been changed.',
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-              ),
-            ),
-            const SizedBox(height: AppSpacing.lg),
-            AsyncActionButton(
-              style: FilledButton.styleFrom(
-                backgroundColor: semantic.error,
-                foregroundColor: semantic.onError,
-              ),
-              onPressed: onRetry,
-              label: 'Retry',
-            ),
+            PaneLead(address ?? 'No address was recorded. Use the map.'),
+            PaneFacts([
+              // Real tasks have no distance, only a hint to open the map.
+              if (task.apiId == null) '${task.distanceLabel} away',
+              if (when != null) sentenceStart(when),
+            ]),
           ],
         ),
-      ),
-    );
-  }
-}
-
-class _OfflineView extends StatelessWidget {
-  const _OfflineView({required this.onRetry});
-  final Future<void> Function() onRetry;
-
-  @override
-  Widget build(BuildContext context) {
-    final semantic = Theme.of(context).extension<AppSemanticColors>()!;
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.lg),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              AppIcons.offline,
-              size: AppIconSize.xl,
-              color: semantic.warning,
-            ),
-            const SizedBox(height: AppSpacing.md),
-            Text('Offline', style: Theme.of(context).textTheme.titleMedium),
-            const SizedBox(height: AppSpacing.xs),
-            Text(
-              'Reconnect to view and update assigned tasks.',
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
+        if (waiting)
+          PaneCard(
+            icon: AppIcons.statusPendingApproval,
+            title: 'Sent for approval',
+            children: [
+              Text(
+                "You can't update it until the officer responds.",
+                style: Theme.of(context).textTheme.bodyMedium,
               ),
-            ),
-            const SizedBox(height: AppSpacing.lg),
-            AsyncActionButton(
-              style: FilledButton.styleFrom(backgroundColor: semantic.warning),
-              onPressed: onRetry,
-              label: 'Retry',
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _PermissionView extends StatelessWidget {
-  const _PermissionView({required this.onRetry});
-  final Future<void> Function() onRetry;
-
-  @override
-  Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.lg),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              AppIcons.permissionDenied,
-              size: AppIconSize.xl,
-              color: colorScheme.onSurfaceVariant,
-            ),
-            const SizedBox(height: AppSpacing.md),
-            Text(
-              'Permission required',
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-            const SizedBox(height: AppSpacing.xs),
-            Text(
-              'Maintenance team access is required for this screen.',
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                color: colorScheme.onSurfaceVariant,
-              ),
-            ),
-            const SizedBox(height: AppSpacing.lg),
-            AsyncActionButton(onPressed: onRetry, label: 'Retry'),
-          ],
-        ),
-      ),
+            ],
+          ),
+      ],
     );
   }
 }

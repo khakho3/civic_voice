@@ -204,9 +204,8 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Queue'), findsOneWidget);
+    expect(find.text('All 5'), findsOneWidget);
     expect(find.text('Broken Street Light at Main Ave'), findsOneWidget);
-    expect(find.text('View').first, findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -484,7 +483,7 @@ void main() {
     await tester.tap(find.text('Tasks'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Search assigned tasks...'), findsOneWidget);
+    expect(find.text('Search my tasks'), findsOneWidget);
     expect(find.text('Broken Street Light at Main Ave'), findsOneWidget);
 
     await tester.tap(find.text('Broken Street Light at Main Ave'));

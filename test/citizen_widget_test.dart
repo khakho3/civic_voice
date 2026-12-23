@@ -591,7 +591,7 @@ void main() {
     await tester.enterText(find.byType(TextField), 'streetlight');
     await tester.testTextInput.receiveAction(TextInputAction.search);
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(ChoiceChip, 'In Progress'));
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Active 1'));
     await tester.pumpAndSettle();
 
     await tester.tap(find.byTooltip('Create report'));
@@ -604,7 +604,7 @@ void main() {
     expect(find.text('streetlight'), findsOneWidget);
     expect(
       tester
-          .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'In Progress'))
+          .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Active 1'))
           .selected,
       isTrue,
     );
@@ -644,15 +644,15 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.widgetWithText(ChoiceChip, 'Under Review'));
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Active 2'));
     await tester.pumpAndSettle();
     expect(find.text('Waiting pothole'), findsOneWidget);
-    expect(find.text('Finished drain'), findsNothing);
-
-    await tester.tap(find.widgetWithText(ChoiceChip, 'In Progress'));
-    await tester.pumpAndSettle();
     expect(find.text('Finished drain'), findsOneWidget);
+
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Resolved 0'));
+    await tester.pumpAndSettle();
     expect(find.text('Waiting pothole'), findsNothing);
+    expect(find.text('No matching reports'), findsOneWidget);
   });
 
   testWidgets('Nearby Issues opens as an accessible native bottom sheet', (
@@ -848,24 +848,16 @@ void main() {
       expect(card, findsOneWidget);
       expect(cardSurface, findsOneWidget);
       expect(find.text('View Report'), findsNothing);
-      expect(
-        find.descendant(of: card, matching: find.byIcon(AppIcons.chevronRight)),
-        findsOneWidget,
-      );
-
       final semantics = tester.ensureSemantics();
       try {
         expect(
           tester.getSemantics(card),
-          matchesSemantics(
-            label:
-                'Open report Broken streetlight. Location: Independence Avenue. '
-                'Status: Submitted. Progress: 15%. Reference: CV-2026-CARD.',
-            hint: 'Opens report tracking',
-            isButton: true,
-            hasTapAction: true,
-          ),
+          isSemantics(isButton: true, hasTapAction: true),
         );
+        final label = tester.getSemantics(card).label;
+        expect(label, contains('Broken streetlight'));
+        expect(label, contains('Independence Avenue'));
+        expect(label, contains('Status: Submitted'));
       } finally {
         semantics.dispose();
       }

@@ -24,6 +24,7 @@ class TintedBadge extends StatelessWidget {
     required this.textColor,
     this.icon,
     this.maxLines = 1,
+    this.dot = false,
   });
 
   final String label;
@@ -41,6 +42,12 @@ class TintedBadge extends StatelessWidget {
   /// verification pills) carry a small icon before the label.
   final IconData? icon;
 
+  /// A dot before a report's stage, as in the Figma lists.
+  final bool dot;
+
+  /// The dot and the gap after it.
+  static const double dotWidth = 12;
+
   @override
   Widget build(BuildContext context) {
     final ink = AppSemanticColors.of(context).foregroundFor(textColor);
@@ -54,6 +61,14 @@ class TintedBadge extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
+          if (dot) ...[
+            Container(
+              width: dotWidth / 2,
+              height: dotWidth / 2,
+              decoration: BoxDecoration(color: ink, shape: BoxShape.circle),
+            ),
+            const SizedBox(width: dotWidth / 2),
+          ],
           if (icon != null) ...[
             Icon(icon, size: AppIconSize.sm - 2, color: ink),
             const SizedBox(width: 4),
@@ -86,16 +101,37 @@ class ReportStatusBadge extends StatelessWidget {
   final int maxLines;
 
   @override
-  Widget build(BuildContext context) {
-    return Semantics(
-      label: 'Status: ${status.label}',
-      excludeSemantics: true,
-      child: TintedBadge(
-        label: status.label,
-        color: status.color,
-        textColor: status.color,
-        maxLines: maxLines,
-      ),
-    );
-  }
+  Widget build(BuildContext context) => ReportStatusPill(
+    label: status.label,
+    color: status.color,
+    maxLines: maxLines,
+  );
+}
+
+/// [ReportStatusBadge] with a role's own word for a stage, such as a crew's
+/// "Completed" for a resolved report.
+class ReportStatusPill extends StatelessWidget {
+  const ReportStatusPill({
+    super.key,
+    required this.label,
+    required this.color,
+    this.maxLines = 1,
+  });
+
+  final String label;
+  final Color color;
+  final int maxLines;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    label: 'Status: $label',
+    excludeSemantics: true,
+    child: TintedBadge(
+      label: label,
+      color: color,
+      textColor: color,
+      maxLines: maxLines,
+      dot: true,
+    ),
+  );
 }

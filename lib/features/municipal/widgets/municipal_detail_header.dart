@@ -77,7 +77,10 @@ class MunicipalDetailHeader extends StatelessWidget {
     );
     const border = AppDimensions.borderWidthThin * 2;
     final badgeWidth =
-        badgeSize.width + TintedBadge.contentPadding.horizontal + border;
+        badgeSize.width +
+        TintedBadge.dotWidth +
+        TintedBadge.contentPadding.horizontal +
+        border;
     final controls = kMinInteractiveDimension * (trailing == null ? 1 : 2);
     final statusBelow =
         controls + AppSpacing.xs * 2 + titleSize.width + badgeWidth > width;
@@ -89,7 +92,10 @@ class MunicipalDetailHeader extends StatelessWidget {
       textTheme.labelSmall?.copyWith(fontWeight: AppFontWeight.semiBold),
       maxWidth: math.max(
         0,
-        width - TintedBadge.contentPadding.horizontal - border,
+        width -
+            TintedBadge.dotWidth -
+            TintedBadge.contentPadding.horizontal -
+            border,
       ),
     );
     final height =

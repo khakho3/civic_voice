@@ -1,17 +1,16 @@
 import 'package:flutter/material.dart';
 
-import '../../../widgets/search_filter_list.dart';
-import '../../../widgets/focused_search.dart';
-
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/ghana_refresh_indicator.dart';
 import '../../../models/report_status.dart';
 import '../models/incoming_report.dart';
 import '../services/municipal_report_directory.dart';
-import '../../../widgets/glass_card.dart';
-import '../../../widgets/text_filter_chips.dart';
+import '../../../utils/civic_date.dart';
+import '../../../utils/report_confidence.dart';
+import '../../../utils/report_text.dart';
+import '../../../widgets/report_rows.dart';
+import '../widgets/municipal_report_row.dart';
 import '../widgets/municipal_scaffold.dart';
-import '../widgets/municipal_report_heading.dart';
 import '../../../widgets/app_state_message.dart';
 import 'package:civic_voice/core/widgets/press_scale.dart';
 
@@ -81,9 +80,8 @@ class MunicipalInboxScreen extends StatefulWidget {
 }
 
 class _MunicipalInboxScreenState extends State<MunicipalInboxScreen> {
-  String? _selectedId;
   late MunicipalInboxViewState _state = widget.initialState;
-  final _searchController = TextEditingController();
+  String _query = '';
   ReportCategory? _selectedCategory;
   // Only new/reviewed-but-unassigned reports belong in the Inbox — once a
   // team is assigned, a report only shows on Active Reports (see
@@ -109,9 +107,8 @@ class _MunicipalInboxScreenState extends State<MunicipalInboxScreen> {
     if (widget.initialState == MunicipalInboxViewState.noResults) {
       // Deliberately matches nothing in the mock dataset, exactly like the
       // approved No-Results reference frame.
-      _searchController.text = 'Pothole on Main St';
+      _query = 'Pothole on Main St';
     }
-    _searchController.addListener(() => setState(() {}));
   }
 
   void _directoryChanged() {
@@ -121,30 +118,40 @@ class _MunicipalInboxScreenState extends State<MunicipalInboxScreen> {
   @override
   void dispose() {
     MunicipalReportDirectory.instance.reports.removeListener(_directoryChanged);
-    _searchController.dispose();
     super.dispose();
   }
 
-  List<IncomingReportItem> get _filtered {
-    final query = _searchController.text.trim().toLowerCase();
-    return _reports.where((report) {
-      final matchesQuery =
-          query.isEmpty || report.title.toLowerCase().contains(query);
-      final matchesCategory =
-          _selectedCategory == null || report.category == _selectedCategory;
-      return matchesQuery && matchesCategory;
-    }).toList();
+  /// The categories in use, in the usual order.
+  List<ReportCategory> get _categories => [
+    for (final category in ReportCategory.values)
+      if (_reports.any((report) => report.category == category)) category,
+  ];
+
+  List<IncomingReportItem> _found(String query) {
+    final term = query.trim().toLowerCase();
+    return [
+      for (final report in _reports)
+        if ((_selectedCategory == null ||
+                report.category == _selectedCategory) &&
+            '${report.title} ${report.referenceId} ${report.description} ${report.locationLabel}'
+                .toLowerCase()
+                .contains(term))
+          report,
+    ];
   }
 
-  bool get _hasActiveFilters =>
-      _searchController.text.trim().isNotEmpty || _selectedCategory != null;
+  IncomingReportItem? _byId(String id) =>
+      _reports.where((report) => report.referenceId == id).firstOrNull;
 
-  void _clearFilters() {
-    setState(() {
-      _searchController.clear();
-      _selectedCategory = null;
-    });
+  void _open(String id) {
+    final report = _byId(id);
+    if (report != null) widget.onReportTap?.call(report);
   }
+
+  void _clearFilters() => setState(() {
+    _query = '';
+    _selectedCategory = null;
+  });
 
   Future<void> _retry() async {
     // Keep the retry view in place; its action owns busy feedback.
@@ -173,6 +180,7 @@ class _MunicipalInboxScreenState extends State<MunicipalInboxScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final chrome = MunicipalScaffold.contentPadding(context);
     return MunicipalScaffold(
       selectedTab: MunicipalTab.inbox,
       onNotificationsTap: widget.onNotificationsTap,
@@ -187,33 +195,52 @@ class _MunicipalInboxScreenState extends State<MunicipalInboxScreen> {
         }
       },
       body: switch (_state) {
-        MunicipalInboxViewState.loading => const _InboxContent(loading: true),
+        MunicipalInboxViewState.loading => Padding(
+          padding: chrome,
+          child: const GhanaLoadingIndicator(label: 'Loading reports…'),
+        ),
         MunicipalInboxViewState.loaded ||
         MunicipalInboxViewState.empty ||
-        MunicipalInboxViewState.noResults => GhanaRefreshIndicator(
-          onRefresh: _pullToRefresh,
-          // The header paints on top of this content (a later sibling in
-          // MunicipalScaffold's own Stack), so without this the pull
-          // indicator would grow in from behind it — _InboxContent's own
-          // top spacer pushes its content down but doesn't move where
-          // GhanaRefreshIndicator itself anchors its star/bar.
-          topOffset: MunicipalScaffold.contentPadding(context).top,
-          child: _InboxContent(
-            loading: false,
-            rawReports: _reports,
-            filteredReports: _filtered,
-            hasActiveFilters: _hasActiveFilters,
-            searchController: _searchController,
-            selectedCategory: _selectedCategory,
-            onCategorySelected: (category) =>
-                setState(() => _selectedCategory = category),
-            onClearFilters: _clearFilters,
-            onReportTap: widget.onReportTap,
-            selectedId: _selectedId,
-            onSelect: (report) =>
-                setState(() => _selectedId = report.referenceId),
-          ),
-        ),
+        MunicipalInboxViewState.noResults =>
+          _reports.isEmpty
+              ? ReportListMessage(
+                  chrome: chrome,
+                  onRefresh: _pullToRefresh,
+                  message: const AppStateMessage(
+                    icon: AppIcons.inbox,
+                    title: 'No incoming reports',
+                    message: 'New reports in your assembly appear here.',
+                  ),
+                )
+              : ReportBrowser<ReportCategory?>(
+                  screenKey: 'municipal-inbox',
+                  searchLabel: 'Search incoming reports',
+                  query: _query,
+                  onQueryChanged: (value) => setState(() => _query = value),
+                  filters: [
+                    ReportFilter(null, 'All new', _reports.length),
+                    for (final category in _categories)
+                      ReportFilter(category, category.label),
+                  ],
+                  filter: _selectedCategory,
+                  onFilterChanged: (value) =>
+                      setState(() => _selectedCategory = value),
+                  rows: (query) => [
+                    for (final report in _found(query)) municipalRow(report),
+                  ],
+                  noMatches: 'No matching reports',
+                  onClear: _clearFilters,
+                  onOpen: _open,
+                  onRefresh: _pullToRefresh,
+                  rowKey: 'municipal-inbox-card-',
+                  paneKey: 'municipal-inbox-pane-',
+                  chrome: chrome,
+                  detailBuilder: (id, padding) => _InboxDetail(
+                    report: _byId(id)!,
+                    padding: padding,
+                    onReview: () => _open(id),
+                  ),
+                ),
         MunicipalInboxViewState.error => Padding(
           padding: MunicipalScaffold.contentPadding(context),
           child: AppStateMessage(
@@ -264,592 +291,81 @@ class _MunicipalInboxScreenState extends State<MunicipalInboxScreen> {
   }
 }
 
-// ---------------------------------------------------------------------------
-// Shared shell for Loading / Loaded / Empty / No-Results
-// ---------------------------------------------------------------------------
-
-class _InboxContent extends StatelessWidget {
-  const _InboxContent({
-    required this.loading,
-    this.rawReports = const [],
-    this.filteredReports = const [],
-    this.hasActiveFilters = false,
-    this.searchController,
-    this.selectedCategory,
-    this.onCategorySelected,
-    this.onClearFilters,
-    this.onReportTap,
-    this.selectedId,
-    this.onSelect,
-  });
-
-  final String? selectedId;
-  final ValueChanged<IncomingReportItem>? onSelect;
-  final bool loading;
-  final List<IncomingReportItem> rawReports;
-  final List<IncomingReportItem> filteredReports;
-  final bool hasActiveFilters;
-  final TextEditingController? searchController;
-  final ReportCategory? selectedCategory;
-  final ValueChanged<ReportCategory?>? onCategorySelected;
-  final VoidCallback? onClearFilters;
-  final ValueChanged<IncomingReportItem>? onReportTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final isNoResults =
-        !loading && rawReports.isNotEmpty && filteredReports.isEmpty;
-    final isEmpty = !loading && rawReports.isEmpty;
-    final topChromeInset = MunicipalScaffold.contentPadding(context).top;
-
-    return Column(
-      children: [
-        SizedBox(height: topChromeInset),
-        Expanded(
-          child: SearchFilterList(
-            header: SearchFilterHeader(
-              query: searchController?.text ?? '',
-              onQueryChanged: (value) {
-                searchController?.text = value;
-              },
-              hintText: 'Search incoming reports...',
-              screenKey: 'municipal-inbox',
-              results: (query) => [
-                for (final item in rawReports.where(
-                  (item) =>
-                      selectedCategory == null ||
-                      item.category == selectedCategory,
-                ))
-                  if ('${item.referenceId} ${item.title} ${item.locationLabel}'
-                      .toLowerCase()
-                      .contains(query.toLowerCase()))
-                    FocusedSearchResult(
-                      title: item.title,
-                      subtitle: item.referenceId,
-                      onSelected: onReportTap == null
-                          ? null
-                          : () => onReportTap!(item),
-                    ),
-              ],
-              enabled: !loading,
-              filters: isNoResults
-                  ? _ActiveFilterTags(
-                      query: searchController?.text.trim() ?? '',
-                      category: selectedCategory,
-                      onCategoryCleared: () => onCategorySelected?.call(null),
-                      onQueryCleared: () => searchController?.clear(),
-                    )
-                  : _CategoryChips(
-                      selected: selectedCategory,
-                      onSelected: loading ? null : onCategorySelected,
-                    ),
-            ),
-            child: loading
-                ? Padding(
-                    padding: MunicipalScaffold.reportListPadding(context),
-                    child: const GhanaLoadingIndicator(
-                      label: 'Loading reports…',
-                    ),
-                  )
-                : isEmpty
-                ? const _InboxEmpty()
-                : isNoResults
-                ? _InboxNoResults(onClearFilters: onClearFilters)
-                : LayoutBuilder(
-                    builder: (context, constraints) {
-                      final wide =
-                          onSelect != null &&
-                          constraints.maxWidth >= municipalInboxSplitWidth;
-                      if (!wide) {
-                        return _ReportList(
-                          reports: filteredReports,
-                          onReportTap: onReportTap,
-                        );
-                      }
-                      final pane = filteredReports.firstWhere(
-                        (item) => item.referenceId == selectedId,
-                        orElse: () => filteredReports.first,
-                      );
-                      return Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Expanded(
-                            flex: 2,
-                            child: _ReportList(
-                              reports: filteredReports,
-                              onReportTap: onSelect,
-                              selectedId: pane.referenceId,
-                            ),
-                          ),
-                          Expanded(
-                            flex: 3,
-                            child: _InboxDetail(
-                              key: ValueKey(
-                                'municipal-inbox-pane-${pane.referenceId}',
-                              ),
-                              report: pane,
-                              onReview: onReportTap == null
-                                  ? null
-                                  : () => onReportTap!(pane),
-                            ),
-                          ),
-                        ],
-                      );
-                    },
-                  ),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _CategoryChips extends StatelessWidget {
-  const _CategoryChips({required this.selected, required this.onSelected});
-  final ReportCategory? selected;
-  final ValueChanged<ReportCategory?>? onSelected;
-  @override
-  Widget build(BuildContext context) => IgnorePointer(
-    ignoring: onSelected == null,
-    child: TextFilterChips<ReportCategory?>(
-      enabled: onSelected != null,
-      padding: EdgeInsets.zero,
-      options: [
-        const TextFilterOption(value: null, label: 'All New'),
-        for (final category in ReportCategory.values)
-          TextFilterOption(value: category, label: category.label),
-      ],
-      selected: selected,
-      onSelected: (value) => onSelected?.call(value),
-    ),
-  );
-}
-
-class _ActiveFilterTags extends StatelessWidget {
-  const _ActiveFilterTags({
-    required this.query,
-    required this.category,
-    required this.onQueryCleared,
-    required this.onCategoryCleared,
-  });
-
-  final String query;
-  final ReportCategory? category;
-  final VoidCallback onQueryCleared;
-  final VoidCallback onCategoryCleared;
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      height: 40,
-      child: ListView(
-        scrollDirection: Axis.horizontal,
-        children: [
-          if (query.isNotEmpty)
-            _FilterTag(label: '"$query"', onCleared: onQueryCleared),
-          if (category != null) ...[
-            if (query.isNotEmpty) const SizedBox(width: AppSpacing.sm),
-            _FilterTag(
-              label: 'Category: ${category!.label}',
-              onCleared: onCategoryCleared,
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-class _FilterTag extends StatelessWidget {
-  const _FilterTag({required this.label, required this.onCleared});
-
-  final String label;
-  final VoidCallback onCleared;
-
-  @override
-  Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-    return Container(
-      padding: const EdgeInsets.only(left: AppSpacing.md, right: AppSpacing.sm),
-      decoration: BoxDecoration(
-        color: AppColors.statusAssigned.withValues(alpha: 0.12),
-        border: Border.all(
-          color: AppColors.statusAssigned.withValues(alpha: 0.24),
-        ),
-        borderRadius: AppRadius.allXl,
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            label,
-            style: textTheme.labelLarge?.copyWith(
-              color: AppSemanticColors.of(context).statusAssignedText,
-            ),
-          ),
-          InkWell(
-            onTap: onCleared,
-            child: Icon(
-              AppIcons.close,
-              size: AppIconSize.sm,
-              color: AppColors.statusAssigned,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Report list
-// ---------------------------------------------------------------------------
-
-class _ReportList extends StatelessWidget {
-  const _ReportList({required this.reports, this.onReportTap, this.selectedId});
-
-  final List<IncomingReportItem> reports;
-  final ValueChanged<IncomingReportItem>? onReportTap;
-  final String? selectedId;
-
-  @override
-  Widget build(BuildContext context) {
-    return ListView.separated(
-      // Stays draggable even when the collapsed chrome lets a short (e.g.
-      // filtered-down) list fit the viewport — see Resolved Reports for
-      // the failure mode this prevents.
-      physics: const AlwaysScrollableScrollPhysics(),
-      padding: MunicipalScaffold.reportListPadding(context),
-      itemCount: reports.length,
-      separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.sm),
-      itemBuilder: (context, index) => _ReportCard(
-        report: reports[index],
-        selected:
-            selectedId != null && reports[index].referenceId == selectedId,
-        onTap: onReportTap == null ? null : () => onReportTap!(reports[index]),
-      ),
-    );
-  }
-}
-
-class _ReportCard extends StatelessWidget {
-  const _ReportCard({required this.report, this.onTap, this.selected = false});
-
-  final IncomingReportItem report;
-  final VoidCallback? onTap;
-  final bool selected;
-
-  @override
-  Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-    return GlassCard(
-      key: ValueKey('municipal-inbox-card-${report.referenceId}'),
-      onTap: onTap,
-      border: selected
-          ? Border.all(color: Theme.of(context).colorScheme.primary, width: 1.5)
-          : null,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          MunicipalReportHeading(
-            title: report.title,
-            referenceId: report.referenceId,
-            status: report.status,
-          ),
-          const SizedBox(height: AppSpacing.xs),
-          Text(report.timeAgo, style: textTheme.bodySmall),
-          const SizedBox(height: AppSpacing.sm),
-          Text(
-            report.description,
-            style: textTheme.bodyMedium,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-          ),
-          const SizedBox(height: AppSpacing.md),
-          Row(
-            children: [
-              _ReportAvatar(photoUrl: report.photoUrl),
-              const SizedBox(width: AppSpacing.sm),
-              Icon(
-                AppIcons.location,
-                size: AppIconSize.sm,
-                color: AppSemanticColors.of(context).actionText,
-              ),
-              const SizedBox(width: 2),
-              Expanded(
-                child: Text(
-                  'View Location',
-                  style: textTheme.labelLarge?.copyWith(
-                    color: AppSemanticColors.of(context).actionText,
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-              const SizedBox(width: AppSpacing.sm),
-              Flexible(child: _CategoryTag(category: report.category)),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _ReportAvatar extends StatelessWidget {
-  const _ReportAvatar({this.photoUrl});
-
-  final String? photoUrl;
-
-  @override
-  Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    return CircleAvatar(
-      radius: 16,
-      backgroundColor: colorScheme.surfaceContainer,
-      backgroundImage: photoUrl != null ? NetworkImage(photoUrl!) : null,
-      child: photoUrl == null
-          ? Icon(
-              AppIcons.task,
-              size: AppIconSize.sm,
-              color: colorScheme.onSurfaceVariant,
-            )
-          : null,
-    );
-  }
-}
-
-class _CategoryTag extends StatelessWidget {
-  const _CategoryTag({required this.category});
-
-  final ReportCategory category;
-
-  @override
-  Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.sm,
-        vertical: 4,
-      ),
-      decoration: BoxDecoration(
-        color: colorScheme.surfaceContainer,
-        borderRadius: AppRadius.allXl,
-      ),
-      child: Text(
-        category.label,
-        style: Theme.of(context).textTheme.labelMedium,
-      ),
-    );
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Empty / No-Results — keep the page shell, only the list area swaps
-// ---------------------------------------------------------------------------
-
-class _InboxEmpty extends StatelessWidget {
-  const _InboxEmpty();
-
-  @override
-  Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-    final semantic = Theme.of(context).extension<AppSemanticColors>()!;
-    return _CenteredScrollable(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 72,
-            height: 72,
-            decoration: BoxDecoration(
-              color: semantic.iconBadgeSurface,
-              shape: BoxShape.circle,
-            ),
-            child: Icon(
-              AppIcons.inbox,
-              size: AppIconSize.lg,
-              color: AppSemanticColors.of(context).actionText,
-            ),
-          ),
-          const SizedBox(height: AppSpacing.md),
-          Text(
-            'No incoming reports',
-            style: textTheme.titleMedium,
-            textAlign: TextAlign.center,
-          ),
-          const SizedBox(height: AppSpacing.xs),
-          Text(
-            'All reports have been processed for your district. Enjoy the calm.',
-            style: textTheme.bodyMedium,
-            textAlign: TextAlign.center,
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _InboxNoResults extends StatelessWidget {
-  const _InboxNoResults({this.onClearFilters});
-
-  final VoidCallback? onClearFilters;
-
-  @override
-  Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-    final semantic = Theme.of(context).extension<AppSemanticColors>()!;
-    return _CenteredScrollable(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 72,
-            height: 72,
-            decoration: BoxDecoration(
-              color: semantic.iconBadgeSurface,
-              shape: BoxShape.circle,
-            ),
-            child: Icon(
-              AppIcons.inbox,
-              size: AppIconSize.lg,
-              color: AppSemanticColors.of(context).actionText,
-            ),
-          ),
-          const SizedBox(height: AppSpacing.md),
-          Text(
-            'No reports match your filters',
-            style: textTheme.titleMedium,
-            textAlign: TextAlign.center,
-          ),
-          const SizedBox(height: AppSpacing.xs),
-          Text(
-            'Try adjusting your search terms or filters to find what '
-            'you\'re looking for.',
-            style: textTheme.bodyMedium,
-            textAlign: TextAlign.center,
-          ),
-          const SizedBox(height: AppSpacing.lg),
-          SizedBox(
-            width: double.infinity,
-            child: PressScale(child: FilledButton(
-              onPressed: onClearFilters,
-              child: const Text('Clear all filters'),
-            )),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Centers [child] when it fits the available height; scrolls instead of
-/// overflowing when it doesn't (keyboard open, large accessibility text
-/// scale, small/split-screen devices). Deliberately a plain
-/// SingleChildScrollView + ConstrainedBox — not a Sliver-based approach,
-/// which proved fragile when the surrounding content structurally changes
-/// on every keystroke (see search-filtering flow).
-class _CenteredScrollable extends StatelessWidget {
-  const _CenteredScrollable({required this.child});
-
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    // This sits inside the Expanded area below the header, whose box
-    // extends to the true screen bottom (behind the glass bottom nav, so
-    // list content can scroll under it) — without accounting for that, the
-    // illustration would visually center a bit low, biased toward the
-    // hidden strip behind the nav.
-    final bottomChromeInset = MunicipalScaffold.contentPadding(context).bottom;
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final verticalPadding = AppSpacing.xl * 2 + bottomChromeInset;
-        return SingleChildScrollView(
-          padding: EdgeInsets.fromLTRB(
-            AppSpacing.xl,
-            AppSpacing.xl,
-            AppSpacing.xl,
-            AppSpacing.xl + bottomChromeInset,
-          ),
-          child: ConstrainedBox(
-            constraints: BoxConstraints(
-              minHeight: (constraints.maxHeight - verticalPadding).clamp(
-                0.0,
-                double.infinity,
-              ),
-            ),
-            child: Center(child: child),
-          ),
-        );
-      },
-    );
-  }
-}
-
-/// Content width at which Incoming reports shows the picked report beside
-/// the list (2:3), as in the Figma Municipal / Incoming reports desktop
-/// frame and web #43. Same threshold as the other split screens.
-@visibleForTesting
-const double municipalInboxSplitWidth = 880;
-
+/// What the officer needs before opening the review (Figma 58:820). Reject and
+/// Verify stay on the review, because the four checks come first.
 class _InboxDetail extends StatelessWidget {
-  const _InboxDetail({super.key, required this.report, this.onReview});
+  const _InboxDetail({
+    required this.report,
+    required this.padding,
+    required this.onReview,
+  });
 
   final IncomingReportItem report;
-  final VoidCallback? onReview;
+  final EdgeInsets padding;
+  final VoidCallback onReview;
 
   @override
   Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-    final secondary = Theme.of(context).colorScheme.onSurfaceVariant;
-    Widget fact(IconData icon, String label, String value) => Padding(
-      padding: const EdgeInsets.only(top: AppSpacing.sm),
-      child: Row(
-        children: [
-          Icon(icon, size: AppIconSize.sm, color: secondary),
-          const SizedBox(width: AppSpacing.xs),
-          Text(label, style: textTheme.bodyMedium?.copyWith(color: secondary)),
-          const SizedBox(width: AppSpacing.md),
-          Expanded(
-            child: Text(
-              value,
-              textAlign: TextAlign.end,
-              style: textTheme.bodyMedium,
-            ),
+    final semantic = AppSemanticColors.of(context);
+    final confidence = ConfidenceSummary.of(report.confidence);
+    return ReportPane(
+      padding: padding,
+      actions: [
+        PressScale(
+          child: FilledButton(
+            onPressed: onReview,
+            child: const Text('Review in full'),
           ),
-        ],
-      ),
-    );
-    return ListView(
-      padding: MunicipalScaffold.reportListPadding(context),
+        ),
+      ],
       children: [
-        GlassCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+        ReportSummaryCard(
+          title: report.title,
+          description: report.description,
+          statusLabel: report.status.label,
+          statusColor: report.status.color,
+          facts: [
+            report.referenceId,
+            recordedText(report.locationLabel),
+            report.category.label,
+            report.createdAt == null
+                ? recordedText(report.timeAgo)
+                : formatCivicMoment(report.createdAt!),
+          ],
+        ),
+        if (recordedText(report.citizenName) case final name?)
+          PaneCard(
+            icon: AppIcons.profile,
+            title: 'Citizen information',
             children: [
-              MunicipalReportHeading(
-                title: report.title,
-                referenceId: report.referenceId,
-                status: report.status,
+              PanePerson(
+                name: name,
+                lines: [
+                  report.citizenIsGuest
+                      ? 'Guest report'
+                      : report.citizenPhone ?? 'Phone unavailable',
+                  if (report.citizenLowTrust) 'Low-trust account',
+                ],
               ),
-              const SizedBox(height: AppSpacing.xs),
-              Text(report.timeAgo, style: textTheme.bodySmall),
-              const SizedBox(height: AppSpacing.sm),
-              Text(report.description, style: textTheme.bodyMedium),
-              fact(AppIcons.location, 'Location', report.locationLabel),
-              fact(AppIcons.report, 'Category', report.category.label),
             ],
           ),
-        ),
-        const SizedBox(height: AppSpacing.md),
-        Align(
-          alignment: Alignment.centerRight,
-          child: PressScale(child: FilledButton(
-            onPressed: onReview,
-            child: const Text('Review report'),
-          )),
-        ),
+        if (confidence != null)
+          PaneCard(
+            icon: AppIcons.verify,
+            title: 'Confidence signals',
+            info: ConfidenceSummary.info,
+            children: [
+              PaneLead(
+                confidence.label,
+                color: switch (confidence.tone) {
+                  ConfidenceTone.low => semantic.errorText,
+                  ConfidenceTone.moderate => semantic.warningText,
+                  ConfidenceTone.high => semantic.successText,
+                },
+              ),
+              PaneFacts([confidence.phone]),
+            ],
+          ),
       ],
     );
   }

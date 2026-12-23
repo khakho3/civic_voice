@@ -102,6 +102,23 @@ void _preserveNotificationReadIds() {
   addTearDown(() => NotificationDirectory.instance.readIds.value = original);
 }
 
+/// The chips over a list scroll sideways.
+Future<void> _revealChip(WidgetTester tester, Finder chip) async {
+  await tester.scrollUntilVisible(
+    chip,
+    120,
+    scrollable: find.descendant(
+      of: find.byType(SearchFilterHeader),
+      matching: find.byWidgetPredicate(
+        (widget) =>
+            widget is Scrollable && widget.axisDirection == AxisDirection.right,
+      ),
+    ),
+  );
+  await tester.ensureVisible(chip);
+  await tester.pumpAndSettle();
+}
+
 Future<void> _applyFocusedQuery(
   WidgetTester tester,
   String hint,
@@ -305,15 +322,15 @@ void main() {
 
     await _applyFocusedQuery(
       tester,
-      'Search incoming reports...',
+      'Search incoming reports',
       'Pothole on Main St',
     );
     await tester.pumpAndSettle();
 
     expect(find.text('Traffic Light Malfunction'), findsNothing);
-    expect(find.text('No reports match your filters'), findsOneWidget);
+    expect(find.text('No matching reports'), findsOneWidget);
 
-    await tester.tap(find.text('Clear all filters'));
+    await tester.tap(find.text('Clear filters'));
     await tester.pumpAndSettle();
 
     expect(find.text('Traffic Light Malfunction'), findsOneWidget);
@@ -349,7 +366,7 @@ void main() {
 
       expect(tester.takeException(), isNull);
       expect(find.text('Home'), findsNothing);
-      expect(find.text('No reports match your filters'), findsOneWidget);
+      expect(find.text('No matching reports'), findsOneWidget);
     },
   );
 
@@ -377,7 +394,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Search incoming reports...'));
+    await tester.tap(find.text('Search incoming reports'));
     await tester.pumpAndSettle();
     tester.view.viewInsets = const FakeViewPadding(bottom: 340);
     await tester.pumpAndSettle();
@@ -1265,8 +1282,9 @@ void main() {
       expect(find.text('Broken Streetlight'), findsOneWidget);
       expect(find.text('Overflowing Trash Bin'), findsOneWidget);
       expect(find.text('Water Leak Near Curb'), findsOneWidget);
-      expect(find.text('Sidewalk Crack'), findsOneWidget);
-      expect(find.text('5 reports'), findsOneWidget);
+      // Closed reports have their own list.
+      expect(find.text('Sidewalk Crack'), findsNothing);
+      expect(find.text('All 4'), findsOneWidget);
     },
   );
 
@@ -1286,14 +1304,9 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // 'In Progress' also appears as the status badge on matching report
-      // cards too. Scope the tap to the search/filter header.
-      await tester.tap(
-        find.descendant(
-          of: find.byType(SearchFilterHeader),
-          matching: find.text('In Progress'),
-        ),
-      );
+      final chip = find.text('In Progress 2');
+      await _revealChip(tester, chip);
+      await tester.tap(chip);
       await tester.pumpAndSettle();
 
       expect(find.text('Severe Pothole on Main St.'), findsOneWidget);
@@ -1320,7 +1333,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await _applyFocusedQuery(tester, 'Search report ID or street...', 'Cedar');
+    await _applyFocusedQuery(tester, 'Search active reports', 'Unit Delta');
     await tester.pumpAndSettle();
 
     expect(find.text('Water Leak Near Curb'), findsOneWidget);
@@ -1373,19 +1386,18 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      await tester.tap(find.widgetWithText(TextButton, 'Sort'));
+      await _revealChip(tester, find.text('Most Recent'));
+      await tester.tap(find.text('Most Recent'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Lowest Progress'));
       await tester.pumpAndSettle();
 
-      // Water Leak Near Curb (10%) should now sort above Sidewalk Crack
-      // (100%) — confirms the sort actually reordered the list rather than
-      // being a decorative no-op menu.
-      final waterLeakY = tester
-          .getTopLeft(find.text('Water Leak Near Curb'))
-          .dy;
-      final sidewalkY = tester.getTopLeft(find.text('Sidewalk Crack')).dy;
-      expect(waterLeakY, lessThan(sidewalkY));
+      // Water Leak Near Curb (10%) now sorts above Severe Pothole (60%), so
+      // the menu really reorders the list.
+      expect(
+        tester.getTopLeft(find.text('Water Leak Near Curb')).dy,
+        lessThan(tester.getTopLeft(find.text('Severe Pothole on Main St.')).dy),
+      );
     },
   );
 
@@ -1662,7 +1674,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await _applyFocusedQuery(tester, 'Search closed reports...', 'Elm');
+    await _applyFocusedQuery(tester, 'Search closed reports', 'Elm');
     await tester.pumpAndSettle();
 
     expect(find.text('Pothole Cluster — Elm Rd'), findsOneWidget);
@@ -1866,9 +1878,8 @@ void main() {
     },
   );
 
-  testWidgets('Municipal Resolved Reports keeps search reachable while '
-      'the stats row scrolls as ordinary '
-      'content', (WidgetTester tester) async {
+  testWidgets('Municipal Resolved Reports keeps search reachable while the '
+      'list scrolls', (WidgetTester tester) async {
     tester.view.physicalSize = const Size(428, 900);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
@@ -1885,10 +1896,6 @@ void main() {
     final headerFinder = find.byKey(const ValueKey('collapsible_header'));
     final searchExpandedHeight = tester.getSize(headerFinder).height;
     expect(searchExpandedHeight, greaterThan(0));
-    // The stats row is regular scrolling content now, not collapsible
-    // chrome — it's always in the tree regardless of header state.
-    // ("Resolved" also labels each card's own status badge, hence
-    // findsWidgets rather than findsOneWidget.)
     expect(find.text('Resolved'), findsWidgets);
 
     final listFinder = find.byType(ListView).last;

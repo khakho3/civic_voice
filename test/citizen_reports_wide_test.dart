@@ -45,7 +45,7 @@ void main() {
   }
 
   testWidgets('wide My Reports shows tracking beside the list', (tester) async {
-    await pumpAt(tester, citizenReportsSplitWidth + 300);
+    await pumpAt(tester, 1180);
     expect(
       find.byKey(const ValueKey('reports-tracking-pane-wide-a')),
       findsOne,
