@@ -745,7 +745,7 @@ class ReportPlaceCard extends StatelessWidget {
   final double? longitude;
   final String? detail;
 
-  /// Adds "Directions" beside "Open in map".
+  /// For the crew: "Directions" and "Open in map" instead of "View location".
   final VoidCallback? onDirections;
 
   /// Replaces the usual full-screen map.
@@ -755,20 +755,15 @@ class ReportPlaceCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final where = recordedText(place);
     final mapped = ReportLocationMapScreen.valid(latitude, longitude);
-    final open = PressScale(
-      child: OutlinedButton(
-        onPressed: !mapped
-            ? null
-            : onOpenMap ??
-                  () => ReportLocationMapScreen.open(
-                    context,
-                    latitude: latitude,
-                    longitude: longitude,
-                    label: where ?? 'Report pin',
-                  ),
-        child: const Text('Open in map', textAlign: TextAlign.center),
-      ),
-    );
+    final open = !mapped
+        ? null
+        : onOpenMap ??
+              () => ReportLocationMapScreen.open(
+                context,
+                latitude: latitude,
+                longitude: longitude,
+                label: where ?? 'Report pin',
+              );
     return PaneCard(
       icon: AppIcons.location,
       title: 'Location',
@@ -791,17 +786,35 @@ class ReportPlaceCard extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: AppSpacing.sm + AppSpacing.xs),
-              Expanded(child: open),
+              Expanded(
+                child: PressScale(
+                  child: OutlinedButton(
+                    onPressed: open,
+                    child: const Text(
+                      'Open in map',
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                ),
+              ),
             ],
           )
         else if (mapped)
-          open,
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: PressScale(
+              child: TextButton(
+                onPressed: open,
+                child: const Text('View location'),
+              ),
+            ),
+          ),
       ],
     );
   }
 }
 
-/// A picture of the pin, not a map to move: "Open in map" is for that.
+/// A picture of the pin, not a map to move: the button under it opens that.
 class _MapPreview extends StatelessWidget {
   const _MapPreview({required this.latitude, required this.longitude});
 

@@ -402,7 +402,7 @@ class AdminScaffold extends StatelessWidget {
         ),
       if (isSuperAdmin && openRouting != null)
         drawer(
-          AppIcons.map,
+          AppIcons.location,
           'Report Routing',
           'Overview',
           openRouting,
@@ -797,7 +797,7 @@ class _AdminDrawer extends StatelessWidget {
                     ),
                   if (onOpenRouting != null)
                     _DrawerItem(
-                      icon: AppIcons.map,
+                      icon: AppIcons.location,
                       label: 'Report Routing',
                       selected: false,
                       onTap: () {
