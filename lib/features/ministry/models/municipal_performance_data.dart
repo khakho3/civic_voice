@@ -16,6 +16,30 @@ class RegionalLeaderItem {
   final String responseTimeLabel;
 }
 
+/// The figures over the assemblies, for one region or all of them. Null means
+/// nothing was recorded to work it out from.
+class MunicipalPerformanceData {
+  const MunicipalPerformanceData({
+    required this.firstReviewHours,
+    required this.resolutionPercent,
+    required this.quickRate,
+    required this.open,
+    required this.days,
+    required this.firstReviews,
+    required this.confirmedFixes,
+  });
+
+  final double? firstReviewHours;
+  final int? resolutionPercent;
+  final int? quickRate;
+  final int open;
+
+  /// The last 7 days, as "17 Dec".
+  final List<String> days;
+  final List<int> firstReviews;
+  final List<int> confirmedFixes;
+}
+
 class MinistryOfficerContact {
   const MinistryOfficerContact({
     required this.publicId,

@@ -9,26 +9,33 @@ import '../../../widgets/report_rows.dart';
 import '../models/civic_report.dart';
 import '../services/report_crud_service.dart';
 import '../widgets/civic_app_chrome.dart';
+import '../../../widgets/dashboard_stat_card.dart';
 import 'citizen_tab_routes.dart';
 import 'create_report_screen.dart';
 import 'report_tracking_screen.dart';
 
+/// A chip for each stage, as on the web. The Active total sets [active],
+/// which has no chip of its own.
 enum _ReportFilter {
   all('All'),
   active('Active'),
-  resolved('Resolved'),
-  rejected('Rejected');
+  submitted('Submitted', ReportStatus.submitted),
+  underReview('Under Review', ReportStatus.underReview),
+  assigned('Assigned', ReportStatus.assigned),
+  inProgress('In Progress', ReportStatus.inProgress),
+  pendingApproval('Awaiting Confirmation', ReportStatus.pendingApproval),
+  resolved('Resolved', ReportStatus.resolved),
+  rejected('Rejected', ReportStatus.rejected);
 
-  const _ReportFilter(this.label);
+  const _ReportFilter(this.label, [this.status]);
 
   final String label;
+  final ReportStatus? status;
 
-  bool matches(ReportStatus status) => switch (this) {
+  bool matches(ReportStatus other) => switch (this) {
     all => true,
-    active =>
-      status != ReportStatus.resolved && status != ReportStatus.rejected,
-    resolved => status == ReportStatus.resolved,
-    rejected => status == ReportStatus.rejected,
+    active => !other.isClosed,
+    _ => status == other,
   };
 }
 
@@ -65,6 +72,11 @@ class _CitizenReportsScreenState extends State<CitizenReportsScreen> {
                 ? Theme.of(context).colorScheme.onSurfaceVariant
                 : report.status.color,
             photo: report.photoPaths.firstOrNull,
+            icon: report.status.icon,
+            progress: report.status.progressPercent,
+            reference: report.referenceNumber.isEmpty
+                ? 'Reference pending'
+                : report.referenceNumber,
             place: recordedText(report.location),
             when: report.submittedAt == null
                 ? recordedText(report.timeLabel)
@@ -201,12 +213,14 @@ class _CitizenReportsScreenState extends State<CitizenReportsScreen> {
       onQueryChanged: (value) => setState(() => _query = value),
       filters: [
         for (final filter in _ReportFilter.values)
-          ReportFilter(
-            filter,
-            filter.label,
-            reports.where((report) => filter.matches(report.status)).length,
-          ),
+          if (filter != _ReportFilter.active)
+            ReportFilter(filter, filter.label),
       ],
+      summary: _ReportTotals(
+        reports: reports,
+        filter: _filter,
+        onFilter: (value) => setState(() => _filter = value),
+      ),
       filter: _filter,
       onFilterChanged: (value) => setState(() => _filter = value),
       rows: (query) => _rows(reports, query),
@@ -223,6 +237,77 @@ class _CitizenReportsScreenState extends State<CitizenReportsScreen> {
       detailBuilder: (id, padding) => ReportTrackingDetails(
         report: reports.firstWhere((report) => report.id == id),
         padding: padding,
+      ),
+    );
+  }
+}
+
+/// My Reports totals in the Maintenance home arrangement (icon, number,
+/// label). Each tile also filters the list: Submitted shows everything,
+/// Active and Resolved narrow it, and tapping them again clears it.
+class _ReportTotals extends StatelessWidget {
+  const _ReportTotals({
+    required this.reports,
+    required this.filter,
+    required this.onFilter,
+  });
+
+  final List<CivicReport> reports;
+  final _ReportFilter filter;
+  final ValueChanged<_ReportFilter> onFilter;
+
+  @override
+  Widget build(BuildContext context) {
+    final semantic = AppSemanticColors.of(context);
+    final resolvedCount = reports
+        .where((report) => report.status == ReportStatus.resolved)
+        .length;
+    final activeCount = reports
+        .where((report) => !report.status.isClosed)
+        .length;
+    void toggle(_ReportFilter value) =>
+        onFilter(filter == value ? _ReportFilter.all : value);
+
+    Widget tile(Widget child) => Expanded(child: child);
+
+    return IntrinsicHeight(
+      child: Row(
+        key: const ValueKey('citizen-reports-totals'),
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          tile(
+            DashboardStatCard(
+              icon: AppIcons.report,
+              label: 'Submitted',
+              value: '${reports.length}',
+              accentColor: Theme.of(context).colorScheme.primary,
+              selected: filter == _ReportFilter.all,
+              onTap: () => onFilter(_ReportFilter.all),
+            ),
+          ),
+          const SizedBox(width: AppSpacing.sm),
+          tile(
+            DashboardStatCard(
+              icon: AppIcons.statusInProgress,
+              label: 'Active',
+              value: '$activeCount',
+              accentColor: semantic.statusInProgress,
+              selected: filter == _ReportFilter.active,
+              onTap: () => toggle(_ReportFilter.active),
+            ),
+          ),
+          const SizedBox(width: AppSpacing.sm),
+          tile(
+            DashboardStatCard(
+              icon: AppIcons.statusResolved,
+              label: 'Resolved',
+              value: '$resolvedCount',
+              accentColor: semantic.success,
+              selected: filter == _ReportFilter.resolved,
+              onTap: () => toggle(_ReportFilter.resolved),
+            ),
+          ),
+        ],
       ),
     );
   }

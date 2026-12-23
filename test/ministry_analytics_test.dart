@@ -78,16 +78,16 @@ void main() {
         _report(_now.add(const Duration(hours: 1))),
       ]);
       expect(data.totalReports, 3);
-      expect(data.trendNote, '3 reports, up 50% on the 30 days before');
+      expect(data.trendNote, 'Up 50% on the 30 days before');
       expect(data.trend.values, hasLength(4));
       expect(data.trend.labels, ['26 Nov', '10 Dec', 'Today']);
     });
 
     test('nothing before means no comparison, and no change says so', () {
-      expect(month([_report(_ago(1))]).trendNote, '1 report');
+      expect(month([_report(_ago(1))]).trendNote, isNull);
       expect(
         month([_report(_ago(1)), _report(_ago(40))]).trendNote,
-        '1 report, same as the 30 days before',
+        'Same as the 30 days before',
       );
     });
 
@@ -134,6 +134,43 @@ void main() {
       expect(data.categoryNote, 'Sanitation leads with 67%');
     });
 
+    test('what became of the reports', () {
+      final data = month([
+        _report(_ago(5), approvedAfter: const Duration(hours: 1)),
+        _report(_ago(5), status: ReportStatus.pendingApproval),
+        _report(_ago(5), category: ReportCategory.safety),
+      ]);
+      expect(data.resolutionPercent, 33);
+      expect(data.categoryRates, [
+        (label: 'Sanitation', percent: 50),
+        (label: 'Safety', percent: 0),
+      ]);
+      expect(data.statuses, hasLength(ReportStatus.values.length));
+      expect(
+        data.insight,
+        '1 of 3 reports are resolved. 1 report is awaiting confirmation.',
+      );
+    });
+
+    test('the last 7 days count first reviews and confirmed fixes', () {
+      final data = municipalPerformance([
+        _report(
+          _ago(3),
+          reviewedAfter: const Duration(hours: 10),
+          approvedAfter: const Duration(hours: 60),
+        ),
+        _report(_ago(20), reviewedAfter: const Duration(hours: 23)),
+        _report(_ago(1)),
+      ], _now);
+      expect(data.days.last, '23 Dec');
+      expect(data.firstReviews, [0, 0, 0, 1, 0, 0, 0]);
+      expect(data.confirmedFixes, [0, 0, 0, 0, 0, 0, 1]);
+      expect(hoursLabel(data.firstReviewHours!), '16.5h');
+      expect((data.resolutionPercent, data.quickRate, data.open), (33, 0, 2));
+      final none = municipalPerformance(const [], _now);
+      expect((none.firstReviewHours, none.resolutionPercent), (null, null));
+    });
+
     test('a region leaves the others out', () {
       final data = ministryAnalytics(
         [_report(_ago(1)), _report(_ago(1), region: Region.volta)],
@@ -155,7 +192,7 @@ void main() {
         'Slow',
         'None yet',
       ]);
-      expect((ranking.best, ranking.lowest), (75, 25));
+      expect(ranking.best, 75);
       expect(ranking.note, 'Fast leads at 75%');
       expect(ranking.areas[0].isLow, isFalse);
       expect(ranking.areas[1].isLow, isTrue);
@@ -198,7 +235,7 @@ void main() {
   ];
 
   for (final (width, scale) in [(320.0, 2.0), (390.0, 1.0), (1440.0, 1.0)]) {
-    testWidgets('Analytics shows its three charts at $width/$scale', (
+    testWidgets('Analytics shows all its charts at $width/$scale', (
       tester,
     ) async {
       await show(
@@ -212,6 +249,9 @@ void main() {
         'Reports by day',
         'Reports per week',
         'Reports by category',
+        'Resolution rate by category',
+        'Report status',
+        'Trend Insights',
       ]) {
         await tester.scrollUntilVisible(
           find.text(title),
@@ -257,7 +297,7 @@ void main() {
     await tester.tap(find.text('Show all time'));
     await tester.pumpAndSettle();
     expect(find.text('Reports by day'), findsOneWidget);
-    expect(find.text('1 report'), findsOneWidget);
+    expect(find.text('1 total'), findsOneWidget);
   });
 
   testWidgets('the region chip lists only regions with reports', (
@@ -289,7 +329,6 @@ void main() {
       ),
     );
     expect(find.text('Fast assembly leads at 75%'), findsOneWidget);
-    expect(find.text('Assemblies'), findsNothing);
     expect(find.byType(RankedBar), findsNWidgets(10));
     final bars = tester.widgetList<RankedBar>(find.byType(RankedBar)).toList();
     expect(bars[0].belowTarget, isFalse);
@@ -302,6 +341,48 @@ void main() {
 
     await tester.tap(find.text('Slow assembly'));
     expect(opened!.name, 'Slow assembly');
+  });
+
+  testWidgets('the ranking can be cut to the top ten or the ones in red', (
+    tester,
+  ) async {
+    await show(
+      tester,
+      MinistryMunicipalPerformanceScreen(
+        reports: reports,
+        asOf: _now,
+        areas: [
+          _area('Fast assembly', quick: 3, slow: 1),
+          _area('Slow assembly', quick: 1, slow: 3),
+          _area('New assembly', open: 1),
+        ],
+      ),
+      width: 1000,
+    );
+    await tester.tap(find.text('Needs attention'));
+    await tester.pumpAndSettle();
+    expect(find.byType(RankedBar), findsOneWidget);
+    expect(find.text('Slow assembly'), findsWidgets);
+    await tester.tap(find.text('Top 10'));
+    await tester.pumpAndSettle();
+    expect(find.byType(RankedBar), findsNWidgets(2));
+    expect(find.text('New assembly'), findsNothing);
+    // Nothing was reviewed in the last week.
+    await tester.scrollUntilVisible(
+      find.text('Efficiency trend'),
+      200,
+      scrollable: find
+          .ancestor(
+            of: find.byType(RankedBar).first,
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    expect(find.text('No data for this period'), findsOneWidget);
+    await tester.ensureVisible(find.text('Resolution').last);
+    await tester.tap(find.text('Resolution').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Confirmed fixes · last 7 days'), findsOneWidget);
   });
 
   testWidgets('a wide screen shows the picked assembly beside the ranking', (
@@ -321,10 +402,10 @@ void main() {
       width: 1440,
     );
     for (final label in [
-      'Assemblies',
-      'Best 48 h rate',
-      'Lowest 48 h rate',
-      'Open reports',
+      'Avg response',
+      'Resolved within 48h',
+      'Backlog',
+      'Efficiency trend',
     ]) {
       expect(find.text(label), findsOneWidget);
     }

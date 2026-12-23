@@ -2913,6 +2913,8 @@ void _openMinistryTab(BuildContext context, MinistryTab tab) => _replaceWith(
 
 Widget _ministryAnalytics(BuildContext context) => _withMinistryRecords(
   (directory, state, refresh) => MinistryAnalyticsScreen(
+    onOpenInsights: () =>
+        Navigator.of(context).pushNamed(AppRoutes.ministryReportInsights),
     state: state,
     reports: directory.hasLiveSnapshot ? directory.reports : const [],
     onRefresh: refresh,

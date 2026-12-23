@@ -1,4 +1,5 @@
 import 'package:civic_voice/core/widgets/press_scale.dart';
+import '../../../widgets/stat_cell.dart';
 import '../../../widgets/validation_attention.dart';
 import 'package:flutter/material.dart';
 
@@ -889,8 +890,6 @@ class _TeamListView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final inset = AdminScaffold.contentPadding(context);
-    final theme = Theme.of(context);
-    final noLead = found.where((team) => team.leadUserId == null).length;
     return Padding(
       padding: EdgeInsets.only(top: inset.top),
       child: SearchFilterList.builder(
@@ -901,6 +900,7 @@ class _TeamListView extends StatelessWidget {
           query: query,
           onQueryChanged: onQueryChanged,
           onCreateTeam: onCreateTeam,
+          totals: teams.isEmpty ? null : _TeamTotals(teams: teams),
           results: (term) => [
             for (final team in teams)
               if (team.matchesSearch(term))
@@ -947,18 +947,7 @@ class _TeamListView extends StatelessWidget {
                 primaryActionLabel: 'Clear search',
                 onPrimaryAction: onClearSearch,
               )
-            else ...[
-              Semantics(
-                liveRegion: true,
-                child: Text(
-                  '${_count(found.length, 'team')}'
-                  '${noLead == 0 ? '' : ' · $noLead without a lead'}',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ),
-              const SizedBox(height: AppSpacing.sm),
+            else
               CompactGroup(
                 children: [
                   for (final team in found)
@@ -976,10 +965,52 @@ class _TeamListView extends StatelessWidget {
                     ),
                 ],
               ),
-            ],
           ],
         ),
       ),
+    );
+  }
+}
+
+/// How many teams there are, and how many can't take work yet.
+class _TeamTotals extends StatelessWidget {
+  const _TeamTotals({required this.teams});
+
+  final List<MaintenanceTeam> teams;
+
+  @override
+  Widget build(BuildContext context) {
+    final semantic = AppSemanticColors.of(context);
+    int count(bool Function(MaintenanceTeam) test) => teams.where(test).length;
+    return StatCellGrid(
+      key: const ValueKey('admin-team-totals'),
+      cells: [
+        StatCell(
+          value: '${teams.length}',
+          label: 'Teams',
+          icon: AppIcons.maintenanceTeam,
+          accent: Theme.of(context).colorScheme.primary,
+        ),
+        StatCell(
+          value:
+              '${teams.fold(0, (sum, team) => sum + team.memberUserIds.length)}',
+          label: 'Crew members',
+          icon: AppIcons.team,
+          accent: semantic.statusInProgress,
+        ),
+        StatCell(
+          value: '${count((team) => team.leadUserId == null)}',
+          label: 'Without a lead',
+          icon: AppIcons.teamLead,
+          accent: semantic.statusUnderReview,
+        ),
+        StatCell(
+          value: '${count((team) => team.memberUserIds.isEmpty)}',
+          label: 'No members yet',
+          icon: AppIcons.warning,
+          accent: semantic.error,
+        ),
+      ],
     );
   }
 }
@@ -1011,6 +1042,7 @@ class _TeamsChrome extends StatelessWidget {
     this.onCreateTeam,
     this.compact = false,
     this.results = emptySearchResults,
+    this.totals,
   });
   final TextEditingController controller;
   final bool enabled;
@@ -1019,6 +1051,7 @@ class _TeamsChrome extends StatelessWidget {
   final VoidCallback? onCreateTeam;
   final bool compact;
   final FocusedSearchResultsBuilder results;
+  final Widget? totals;
   @override
   Widget build(BuildContext context) => SearchFilterHeader(
     screenKey: 'admin-teams',
@@ -1027,6 +1060,7 @@ class _TeamsChrome extends StatelessWidget {
     enabled: enabled,
     compact: compact,
     results: results,
+    intro: totals,
     onQueryChanged: (value) {
       controller.text = value;
       onQueryChanged?.call(value);

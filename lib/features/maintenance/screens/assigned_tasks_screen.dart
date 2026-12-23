@@ -212,6 +212,7 @@ class _AssignedTasksScreenState extends State<AssignedTasksScreen> {
               statusLabel: task.status.label,
               statusColor: task.status.color,
               photo: task.reportPhotoUrls.firstOrNull,
+              icon: task.status.reportStatus.icon,
               place: recordedText(task.locationLabel),
               when: _taskWhen(task),
               overdue: task.deadline?.overdue ?? false,
