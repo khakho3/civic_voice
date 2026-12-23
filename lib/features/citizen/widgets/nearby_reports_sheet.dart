@@ -10,6 +10,7 @@ import '../../../core/widgets/ghana_refresh_indicator.dart';
 import 'civic_glass_card.dart';
 import 'nearby_seconding_card.dart';
 import 'package:civic_voice/core/widgets/press_scale.dart';
+import '../../../widgets/info_title.dart';
 
 /// Privacy-limited nearby summaries. Foreign reports never enter own tracking.
 class NearbyReportsSheet extends StatefulWidget {
@@ -114,25 +115,20 @@ class _NearbyReportsSheetState extends State<NearbyReportsSheet> {
     final selected = _selected;
     return Semantics(
       namesRoute: true,
-      label: 'Nearby Issues',
+      label: 'Nearby Reports',
       child: SafeArea(
         child: SizedBox(
           height: MediaQuery.sizeOf(context).height * .75,
           child: ListView(
             padding: const EdgeInsets.all(AppSpacing.md),
             children: [
-              Semantics(
-                header: true,
-                child: Text(
-                  'Nearby Issues',
-                  style: Theme.of(context).textTheme.titleLarge,
-                ),
+              const InfoTitle(
+                title: 'Nearby Reports',
+                message:
+                    'Reports within 300 metres that you can help confirm. '
+                    'Your own reports stay in My Reports.',
               ),
               const SizedBox(height: AppSpacing.sm),
-              const Text(
-                'Reports within 300 metres that you can help confirm. Your own reports stay in My Reports.',
-              ),
-              const SizedBox(height: AppSpacing.md),
               if (_loading)
                 const GhanaLoadingIndicator(label: 'Checking nearby reports…'),
               if (!_loading && _error != null) ...[

@@ -4010,6 +4010,7 @@ void main() {
       expect(find.text('Account Details'), findsOneWidget);
       expect(find.text('Access'), findsOneWidget);
       expect(find.text('Full Name'), findsOneWidget);
+      expect(find.byTooltip('About Account Details'), findsOneWidget);
       expect(find.text('Phone Number'), findsOneWidget);
       expect(find.byType(AppDropdownField<AppRole>), findsOneWidget);
 

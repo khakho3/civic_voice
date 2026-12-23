@@ -49,6 +49,19 @@ void main() {
       });
     }
   }
+  testWidgets('the explanation sits behind the info icon by the title', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      host(NearbyReportsSheet(load: () async => [report], confirm: (_) async {})),
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Your own reports stay'), findsNothing);
+    await tester.tap(find.byTooltip('About Nearby Reports'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Your own reports stay'), findsOneWidget);
+  });
+
   testWidgets(
     'API summaries require explicit selection and confirmation; duplicate taps ignored',
     (tester) async {

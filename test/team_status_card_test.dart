@@ -39,6 +39,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Busy · 2 open jobs'), findsOne);
     expect(find.text('Set Off duty'), findsNothing);
+    // How the status works sits behind the info icon.
+    expect(find.textContaining('Your team lead can set'), findsNothing);
+    await tester.tap(find.byTooltip('About Team status'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Your team lead can set'), findsOne);
   });
 
   testWidgets('the lead sets Off duty until turned back, then back on duty', (
