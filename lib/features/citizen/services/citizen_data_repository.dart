@@ -8,7 +8,6 @@ abstract interface class ReportsRepository {
   ValueListenable<List<CivicReport>> get reports;
 
   Stream<List<CivicReport>> watchReports();
-  Stream<CivicReport?> watchReport(String id);
   Future<List<CivicReport>> listReports();
   Future<CivicReport?> getReport(String id);
   Future<CivicReport> createReport(ReportDraft draft);

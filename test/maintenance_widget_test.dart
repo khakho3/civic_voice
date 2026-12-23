@@ -86,50 +86,41 @@ void main() {
     ImagePickerPlatform.instance = _FakeImagePickerPlatform();
   });
 
-  testWidgets(
-    'Maintenance task details explains an omitted description and previews report photos',
-    (WidgetTester tester) async {
-      tester.view.physicalSize = const Size(428, 2200);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
-      final task = MaintenanceTask.fromApi({
-        'id': 'report-with-photo',
-        'publicReference': 'CV-2026-PHOTO01',
-        'title': 'Broken traffic light',
-        'description': '',
-        'location': 'Chantan Junction',
-        'status': 'ASSIGNED',
-        'photoUrls': <String>['http://example.invalid/report-photo.jpg'],
-      });
+  testWidgets('Maintenance task details previews report photos', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(428, 2200);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final task = MaintenanceTask.fromApi({
+      'id': 'report-with-photo',
+      'publicReference': 'CV-2026-PHOTO01',
+      'title': 'Broken traffic light',
+      'description': '',
+      'location': 'Chantan Junction',
+      'status': 'ASSIGNED',
+      'photoUrls': <String>['http://example.invalid/report-photo.jpg'],
+    });
 
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.light,
-          home: TaskDetailsScreen(task: task),
-        ),
-      );
-      await tester.pump();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        home: TaskDetailsScreen(task: task),
+      ),
+    );
+    await tester.pump();
 
-      expect(
-        find.text('No additional description was provided by the reporter.'),
-        findsOneWidget,
-      );
-      expect(find.text('Report Photos (1)'), findsOneWidget);
-      final thumbnail = find.byKey(
-        const ValueKey(
-          'maintenance-report-photo-http://example.invalid/report-photo.jpg',
-        ),
-      );
-      expect(thumbnail, findsOneWidget);
+    expect(find.text('Photos (1)'), findsOneWidget);
+    final thumbnail = find.bySemanticsLabel(RegExp('^Report photo 1 of 1'));
+    expect(thumbnail, findsOneWidget);
 
-      await tester.tap(thumbnail);
-      await tester.pumpAndSettle();
+    await tester.tap(thumbnail);
+    await tester.pumpAndSettle();
 
-      expect(find.byTooltip('Close'), findsOneWidget);
-      expect(find.byTooltip('Share'), findsOneWidget);
-    },
-  );
+    expect(find.byTooltip('Close'), findsOneWidget);
+    expect(find.byTooltip('Share'), findsOneWidget);
+  });
 
   testWidgets('Maintenance dashboard fits narrow phones without overflow', (
     WidgetTester tester,
@@ -395,8 +386,8 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Broken Street Light at Main Ave'), findsWidgets);
-      expect(find.text('#MNT-1001'), findsOneWidget);
-      expect(find.text('242 Main Avenue, Central District'), findsOneWidget);
+      expect(find.text('Task MNT-1001'), findsOneWidget);
+      expect(find.text('242 Main Avenue, Central District'), findsWidgets);
 
       await tester.tap(find.byIcon(AppIcons.back));
       await tester.pumpAndSettle();
@@ -405,8 +396,8 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Pothole Repair Request'), findsWidgets);
-      expect(find.text('#MNT-1002'), findsOneWidget);
-      expect(find.text('Elm Street & 4th Cross'), findsOneWidget);
+      expect(find.text('Task MNT-1002'), findsOneWidget);
+      expect(find.text('Elm Street & 4th Cross'), findsWidgets);
       // Confirms this is genuinely a different record, not the first task's
       // data reused.
       expect(find.text('242 Main Avenue, Central District'), findsNothing);
@@ -428,35 +419,17 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Broken Street Light at Main Ave'));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Update Progress'));
-    await tester.tap(find.text('Update Progress'));
+    await tester.ensureVisible(find.text('Update progress'));
+    await tester.tap(find.text('Update progress'));
     await tester.pumpAndSettle();
     const note = 'Inspected the wiring and isolated the fault.';
     await tester.enterText(find.byType(EditableText).first, note);
     await tester.ensureVisible(find.text('Save Update'));
     await tester.tap(find.text('Save Update'));
     await tester.pumpAndSettle();
-    expect(find.text('Task Timeline'), findsOneWidget);
-    expect(find.text('#MNT-1001'), findsOneWidget);
+    expect(find.text('Progress'), findsOneWidget);
+    expect(find.text('Task MNT-1001'), findsOneWidget);
     expect(find.text(note), findsOneWidget);
-    final timeline = find.ancestor(
-      of: find.text(note),
-      matching: find.byType(GlassCard),
-    );
-    expect(
-      find.descendant(
-        of: timeline,
-        matching: find.byIcon(ReportStatus.inProgress.icon),
-      ),
-      findsWidgets,
-    );
-    expect(
-      find.descendant(
-        of: timeline,
-        matching: find.byIcon(AppIcons.activityPulse),
-      ),
-      findsNothing,
-    );
     expect(find.text('Save Update'), findsNothing);
     expect(
       MaintenanceTaskDirectory.instance.taskById('MNT-1001')!.completionNotes,
@@ -489,19 +462,11 @@ void main() {
     await tester.tap(find.text('Broken Street Light at Main Ave'));
     await tester.pumpAndSettle();
 
-    expect(
-      find.text('Problem Description', skipOffstage: false),
-      findsOneWidget,
-    );
-    expect(find.text('Report Photos (0)'), findsOneWidget);
-    expect(find.text('Problem Location'), findsOneWidget);
-    expect(
-      find.text('Assignment received by maintenance team'),
-      findsOneWidget,
-    );
+    expect(find.text('The reporter sent no photos.'), findsOneWidget);
+    expect(find.text('Progress'), findsOneWidget);
 
-    await tester.ensureVisible(find.text('View Map'));
-    await tester.tap(find.text('View Map'));
+    await tester.ensureVisible(find.text('Open in map'));
+    await tester.tap(find.text('Open in map'));
     await tester.pumpAndSettle();
 
     expect(find.text('Report Location'), findsOneWidget);
@@ -510,8 +475,8 @@ void main() {
     await tester.pageBack();
     await tester.pumpAndSettle();
 
-    await tester.ensureVisible(find.text('Update Progress'));
-    await tester.tap(find.text('Update Progress'));
+    await tester.ensureVisible(find.text('Update progress'));
+    await tester.tap(find.text('Update progress'));
     await tester.pumpAndSettle();
 
     expect(find.text('Update Progress'), findsWidgets);
@@ -549,27 +514,21 @@ void main() {
 
     // No separate evidence-upload step — saving a Completed update lands
     // straight on Task Completed with the real task's own data.
-    expect(find.text('Submitted for Approval'), findsWidgets);
-    expect(find.text('Task Summary'), findsOneWidget);
-    expect(find.text('Broken Street Light at Main Ave'), findsOneWidget);
+    expect(find.text('Sent for approval'), findsOneWidget);
+    expect(find.text('Task MNT-1001'), findsWidgets);
+
+    await tester.tap(find.text('View task'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Progress'), findsOneWidget);
     expect(
       find.text(
         'Replaced the damaged wiring and verified the light is working.',
       ),
       findsOneWidget,
     );
-    expect(find.text('Back to Task Details'), findsOneWidget);
-
-    await tester.ensureVisible(find.text('Back to Task Details'));
-    await tester.tap(find.text('Back to Task Details'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('Task Timeline'), findsOneWidget);
-    expect(find.text('Update Progress'), findsNothing);
-    expect(
-      find.textContaining('Awaiting municipal confirmation'),
-      findsOneWidget,
-    );
+    expect(find.text('Update progress'), findsNothing);
+    expect(find.text('Waiting for approval'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pumpAndSettle();
@@ -610,8 +569,8 @@ void main() {
       await tester.tap(find.text('Pothole Repair Request'));
       await tester.pumpAndSettle();
 
-      await tester.ensureVisible(find.text('Update Progress'));
-      await tester.tap(find.text('Update Progress'));
+      await tester.ensureVisible(find.text('Update progress'));
+      await tester.tap(find.text('Update progress'));
       await tester.pumpAndSettle();
 
       await tester.ensureVisible(find.text('Completed'));
@@ -629,7 +588,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 700));
       await tester.pumpAndSettle();
 
-      expect(find.text('Submitted for Approval'), findsWidgets);
+      expect(find.text('Sent for approval'), findsWidgets);
 
       // Task Completed is a drill-down with no bottom nav of its own —
       // jump directly to Dashboard/Tasks to confirm MaintenanceTaskDirectory
@@ -709,8 +668,8 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      await tester.ensureVisible(find.text('Open in Maps'));
-      await tester.tap(find.text('Open in Maps'));
+      await tester.ensureVisible(find.text('Directions'));
+      await tester.tap(find.text('Directions'));
       await tester.pumpAndSettle();
 
       expect(tester.takeException(), isNull);

@@ -884,7 +884,8 @@ void main() {
         location: 'Community Road',
         timeLabel: 'Just now',
         status: ReportStatus.pendingApproval,
-        progressNotes: 'Cleared the first drain and checked the outlet.',
+        resolutionNotes: 'Cleared the first drain and checked the outlet.',
+        progressPercent: 90,
       ),
     ];
 
@@ -905,10 +906,7 @@ void main() {
       findsOneWidget,
     );
     expect(
-      find.text(
-        'The team finished the work and submitted it. A municipal officer is '
-        'confirming it before the report closes.',
-      ),
+      find.text('An officer checks the work before this report closes.'),
       findsOneWidget,
     );
     expect(find.text('Report not found'), findsNothing);
@@ -1446,8 +1444,8 @@ void main() {
         '${app.AppRoutes.citizenReportTracking}?reportId=missing',
       );
 
-      expect(find.text('Track Report'), findsOneWidget);
-      expect(find.text('Report not found'), findsOneWidget);
+      expect(find.text('Report'), findsOneWidget);
+      expect(find.text("Couldn't load the report"), findsOneWidget);
 
       await pumpRoute(app.AppRoutes.citizenAlerts);
 
@@ -1490,8 +1488,8 @@ void main() {
 
       expect(find.byType(EvidenceImageViewer), findsNothing);
 
-      final evidenceTile = find.byKey(
-        const ValueKey('evidence-photo-fake/streetlight.jpg'),
+      final evidenceTile = find.bySemanticsLabel(
+        RegExp('^Report photo 1 of 1'),
       );
       for (var i = 0; i < 8 && evidenceTile.evaluate().isEmpty; i++) {
         await tester.drag(find.byType(ListView), const Offset(0, -500));

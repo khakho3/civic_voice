@@ -1463,6 +1463,25 @@ void _popOrReplaceWith(BuildContext context, String routeName) {
   _replaceWith(context, routeName);
 }
 
+/// Leaves a finished flow for the list it began from, without stacking a
+/// second copy of that list on top.
+void _backTo(BuildContext context, String routeName) {
+  final navigator = Navigator.of(context);
+  var found = false;
+  navigator.popUntil((route) {
+    found = route.settings.name == routeName;
+    return found || route.isFirst;
+  });
+  if (found) return;
+  navigator.pushReplacement(
+    tabRoute(
+      navigator.context,
+      _tabRouteBuilders[routeName]!,
+      routeName: routeName,
+    ),
+  );
+}
+
 String? _routeForRole(AppRole? role) {
   return switch (role) {
     AppRole.systemAdministrator => AppRoutes.adminDashboard,
@@ -3082,6 +3101,31 @@ void _pushMunicipalReportReview(
   );
 }
 
+/// Back to the report a step belongs to, as it stands now.
+void _backToMunicipalReport(BuildContext context, IncomingReportItem report) {
+  final navigator = Navigator.of(context);
+  final current =
+      MunicipalReportDirectory.instance.byReferenceId(report.referenceId) ??
+      report;
+  navigator.popUntil(
+    (route) =>
+        route.isFirst ||
+        ![
+          AppRoutes.municipalReportReview,
+          AppRoutes.municipalVerification,
+          AppRoutes.municipalAssignTeam,
+        ].contains(Uri.tryParse(route.settings.name ?? '')?.path),
+  );
+  if (current.status.isClosed) {
+    _pushMunicipalResolutionDetails(
+      navigator.context,
+      ResolvedReportItem.fromReport(current),
+    );
+  } else {
+    _pushMunicipalReportReview(navigator.context, current);
+  }
+}
+
 void _pushMunicipalVerification(
   BuildContext context,
   IncomingReportItem report,
@@ -3257,8 +3301,7 @@ Widget _municipalReportReview(
     referenceId: report.referenceId,
     status: report.status,
     onBack: () => _popOrReplaceWith(context, AppRoutes.municipalInbox),
-    onNavigateToDashboard: () =>
-        _replaceWith(context, AppRoutes.municipalDashboard),
+    onBackToInbox: () => _backTo(context, AppRoutes.municipalInbox),
     onOpenVerification: () => _pushMunicipalVerification(context, report),
   );
 }
@@ -3278,9 +3321,7 @@ Widget _municipalVerification(
     referenceId: report.referenceId,
     status: report.status,
     onBack: () => _popOrReplaceWith(context, AppRoutes.municipalReportReview),
-    onNavigateToDashboard: () =>
-        _replaceWith(context, AppRoutes.municipalDashboard),
-    onBackToInbox: () => _replaceWith(context, AppRoutes.municipalInbox),
+    onBackToInbox: () => _backTo(context, AppRoutes.municipalInbox),
     onAssignTeam: () => Navigator.of(context).pushNamed(
       _reportRoute(AppRoutes.municipalAssignTeam, report.referenceId),
       arguments: report,
@@ -3303,8 +3344,8 @@ Widget _municipalAssignTeam(BuildContext context, IncomingReportItem? report) {
         ? MunicipalAssignTeamViewState.empty
         : MunicipalAssignTeamViewState.loaded,
     onBack: () => _popOrReplaceWith(context, AppRoutes.municipalVerification),
-    onNavigateToDashboard: () =>
-        _replaceWith(context, AppRoutes.municipalDashboard),
+    onBackToInbox: () => _backTo(context, AppRoutes.municipalInbox),
+    onBackToReport: () => _backToMunicipalReport(context, report),
   );
 }
 
@@ -3323,6 +3364,13 @@ Widget _municipalReportProgress(
     referenceId: report.referenceId,
     status: report.status,
     onBack: () => _popOrReplaceWith(context, AppRoutes.municipalActiveReports),
+    onOpenClosed: () => _pushMunicipalResolutionDetails(
+      context,
+      ResolvedReportItem.fromReport(
+        MunicipalReportDirectory.instance.byReferenceId(report.referenceId) ??
+            report,
+      ),
+    ),
   );
 }
 
@@ -3338,7 +3386,6 @@ Widget _municipalResolutionDetails(
     );
   }
   return MunicipalResolutionDetailsScreen(
-    referenceId: report.referenceId,
     data: report,
     onBack: () =>
         _popOrReplaceWith(context, AppRoutes.municipalResolvedReports),
@@ -3466,7 +3513,8 @@ Widget _maintenanceTaskCompleted(BuildContext context, String? taskId) {
         _popOrReplaceWith(context, AppRoutes.maintenanceAssignedTasks),
     builder: (context, task) => maintenance_completed.TaskCompletedScreen(
       task: task,
-      onNavigateToDashboard: () {
+      onBackToTasks: () => _backTo(context, AppRoutes.maintenanceAssignedTasks),
+      onViewTask: () {
         var foundDetails = false;
         Navigator.of(context).popUntil((route) {
           foundDetails =

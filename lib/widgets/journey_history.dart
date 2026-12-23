@@ -241,7 +241,8 @@ class JourneyHistoryView extends StatelessWidget {
     final count = steps.length == 1 ? '1 step' : '${steps.length} steps';
     return Container(
       key: const ValueKey('report-history-card'),
-      margin: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+      // Space above only while there is a card to show.
+      margin: const EdgeInsets.only(top: AppSpacing.md),
       decoration: BoxDecoration(
         color: colors.surface,
         borderRadius: AppComponentRadius.card,
@@ -276,7 +277,7 @@ class JourneyHistoryView extends StatelessWidget {
                           ),
                           const SizedBox(height: AppSpacing.xs / 2),
                           Text(
-                            '${latest.title} · ${formatCivicTimestamp(latest.at)} · $count',
+                            '${latest.title} · ${formatCivicMoment(latest.at)} · $count',
                             style: theme.textTheme.bodySmall?.copyWith(
                               color: colors.onSurfaceVariant,
                             ),
@@ -353,7 +354,7 @@ class _StepRow extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final semantic = theme.extension<AppSemanticColors>()!;
-    final meta = [formatCivicTimestamp(step.at), ?step.by].join(' · ');
+    final meta = [formatCivicMoment(step.at), ?step.by].join(' · ');
     final Widget marker;
     final double markerHeight;
     if (step.isStage) {

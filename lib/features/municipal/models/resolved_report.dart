@@ -27,6 +27,7 @@ class ResolvedReportItem {
     this.photoUrl,
     this.closedDayRecorded = true,
     this.noteRecorded = true,
+    this.report,
   });
 
   final double? latitude;
@@ -65,6 +66,9 @@ class ResolvedReportItem {
   /// False when [resolutionNote] only says that none was written.
   final bool noteRecorded;
 
+  /// The whole report this row stands for. Null in the preview's samples.
+  final IncomingReportItem? report;
+
   /// "fixed 30 Nov" or "rejected 30 Nov". Null when no day was recorded.
   String? get closedOn => closedDayRecorded
       ? '${isRejected ? 'rejected' : 'fixed'} ${civicDayWord(resolvedDate)}'
@@ -81,6 +85,7 @@ class ResolvedReportItem {
     final createdAt = report.createdAt ?? resolvedAt;
     final duration = resolvedAt.difference(createdAt).inDays;
     return ResolvedReportItem(
+      report: report,
       referenceId: report.referenceId,
       latitude: report.latitude,
       longitude: report.longitude,
@@ -212,5 +217,3 @@ enum ResolvedReportFilter {
   /// Null keeps every closed report.
   final ReportStatus? status;
 }
-
-String formatResolvedDate(DateTime date) => formatCivicDate(date);

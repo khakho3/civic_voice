@@ -106,6 +106,10 @@ class IncomingReportItem {
     this.verificationRevision = 0,
     this.verificationChecklist,
     this.verifiedAt,
+    this.verificationSavedAt,
+    this.verificationSavedBy,
+    this.progressNotes,
+    this.combinedInto,
   });
 
   /// Internal database identifier used for API calls. [referenceId] remains
@@ -168,6 +172,16 @@ class IncomingReportItem {
   final int verificationRevision;
   final Map<String, bool>? verificationChecklist;
   final DateTime? verifiedAt;
+
+  /// When the checklist was last saved, and the public ID of who saved it.
+  final DateTime? verificationSavedAt;
+  final String? verificationSavedBy;
+
+  /// The team's latest note on the work.
+  final String? progressNotes;
+
+  /// The reference of the report this one was combined with.
+  final String? combinedInto;
 
   final String? maintenanceFailureNotes;
   final DateTime? maintenanceFailedAt;
@@ -276,6 +290,14 @@ class IncomingReportItem {
           (json['verificationRevision'] as num?)?.toInt() ?? 0,
       verificationChecklist: _checklistFromApi(json['verificationChecklist']),
       verifiedAt: DateTime.tryParse(json['verifiedAt'] as String? ?? ''),
+      verificationSavedAt: DateTime.tryParse(
+        json['verificationSavedAt'] as String? ?? '',
+      ),
+      verificationSavedBy: json['verificationSavedBy'] as String?,
+      progressNotes: json['maintenanceProgressNotes'] as String?,
+      combinedInto:
+          (json['combinedInto'] as Map<String, dynamic>?)?['publicReference']
+              as String?,
     );
   }
 
@@ -301,6 +323,8 @@ class IncomingReportItem {
     int? verificationRevision,
     Map<String, bool>? verificationChecklist,
     DateTime? verifiedAt,
+    DateTime? verificationSavedAt,
+    String? verificationSavedBy,
     ReportDeadline? deadline,
   }) {
     return IncomingReportItem(
@@ -356,6 +380,100 @@ class IncomingReportItem {
       verificationChecklist:
           verificationChecklist ?? this.verificationChecklist,
       verifiedAt: verifiedAt ?? this.verifiedAt,
+      verificationSavedAt: verificationSavedAt ?? this.verificationSavedAt,
+      verificationSavedBy: verificationSavedBy ?? this.verificationSavedBy,
+      progressNotes: progressNotes,
+      combinedInto: combinedInto,
+    );
+  }
+
+  /// The moment each stage was reached, for `reportSteps`.
+  Map<ReportStatus, DateTime?> get stageTimes => {
+    ReportStatus.submitted: createdAt,
+    ReportStatus.underReview: reviewedAt,
+    ReportStatus.assigned: assignedAt,
+    ReportStatus.inProgress: startedAt,
+    ReportStatus.pendingApproval: completionSubmittedAt,
+    if (status == ReportStatus.resolved) ReportStatus.resolved: approvedAt,
+    if (status == ReportStatus.rejected) ReportStatus.rejected: rejectedAt,
+  };
+
+  /// A made-up report for the preview roles, which have no server. What
+  /// [from] knows is kept.
+  factory IncomingReportItem.sample({
+    required String referenceId,
+    required ReportStatus status,
+    IncomingReportItem? from,
+  }) {
+    final now = DateTime.now();
+    final stage = status == ReportStatus.rejected ? 1 : status.index;
+    DateTime? reached(ReportStatus step, int days) =>
+        stage >= step.index ? now.subtract(Duration(days: days)) : null;
+    final assigned = status.index >= ReportStatus.assigned.index;
+    return IncomingReportItem(
+      referenceId: referenceId,
+      title: from?.title ?? 'Severe Pothole on Main St.',
+      description:
+          from?.description ??
+          'Deep pothole in the right lane causing vehicles to swerve into '
+              'oncoming traffic.',
+      locationLabel: from?.locationLabel ?? 'Main St · Downtown',
+      category: from?.category ?? ReportCategory.infrastructure,
+      status: status,
+      timeAgo: from?.timeAgo ?? '2 hrs ago',
+      teamName:
+          from?.teamName ??
+          (assigned && status != ReportStatus.rejected ? 'Unit Alpha' : null),
+      progressPercent: from?.progressPercent,
+      updatedLabel: from?.updatedLabel,
+      citizenName: from?.citizenName ?? 'Eleanor Vance',
+      citizenPhone: from?.citizenPhone ?? '+233 24 000 0000',
+      citizenIsGuest: from?.citizenIsGuest ?? false,
+      createdAt: from?.createdAt ?? now.subtract(const Duration(days: 5)),
+      updatedAt: from?.updatedAt,
+      reviewedAt: from?.reviewedAt ?? reached(ReportStatus.underReview, 4),
+      assignedAt: from?.assignedAt ?? reached(ReportStatus.assigned, 3),
+      startedAt: from?.startedAt ?? reached(ReportStatus.inProgress, 2),
+      completionSubmittedAt:
+          from?.completionSubmittedAt ??
+          reached(ReportStatus.pendingApproval, 1),
+      approvedAt: from?.approvedAt,
+      rejectedAt: from?.rejectedAt,
+      rejectionReason: from?.rejectionReason,
+      rejectionCategory: from?.rejectionCategory,
+      sendBackReason: from?.sendBackReason,
+      sendBackCount: from?.sendBackCount ?? 0,
+      resolutionNotes: from?.resolutionNotes,
+      resolutionPhotoUrls: from?.resolutionPhotoUrls ?? const [],
+      photoUrl: from?.photoUrl,
+      photoUrls: from?.photoUrls ?? const [],
+      latitude: from?.latitude,
+      longitude: from?.longitude,
+      assembly: from?.assembly,
+      region: from?.region,
+      deadline: from?.deadline,
+      reviewerName: from?.reviewerName,
+      reviewerPhone: from?.reviewerPhone,
+      reviewerPublicId: from?.reviewerPublicId,
+      reviewedByCurrentUser: from?.reviewedByCurrentUser ?? false,
+      maintenanceContactName: from?.maintenanceContactName,
+      maintenanceContactPhone: from?.maintenanceContactPhone,
+      maintenanceFailureNotes: from?.maintenanceFailureNotes,
+      confidence:
+          from?.confidence ??
+          const ReportConfidence(
+            score: 75,
+            seconderCount: 2,
+            liveGpsDistanceMeters: 42,
+            photoExifDistanceMeters: 86,
+          ),
+      citizenLowTrust: from?.citizenLowTrust ?? false,
+      verificationRevision: from?.verificationRevision ?? 0,
+      verificationChecklist: from?.verificationChecklist,
+      verificationSavedAt: from?.verificationSavedAt,
+      verificationSavedBy: from?.verificationSavedBy,
+      verifiedAt: from?.verifiedAt,
+      progressNotes: from?.progressNotes,
     );
   }
 

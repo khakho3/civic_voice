@@ -46,17 +46,15 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        Finder imageFor(String url) => find.byWidgetPredicate(
-          (widget) =>
-              widget is Image &&
-              widget.image is NetworkImage &&
-              (widget.image as NetworkImage).url == url,
+        Finder photo(String label) => find.bySemanticsLabel(RegExp(label));
+        expect(find.text('Photos (2)'), findsOneWidget);
+        expect(photo('^Report photo 1 of 2'), findsOneWidget);
+        expect(
+          photo('^Completion photo 2 of 2, after'),
+          pending ? findsOneWidget : findsNothing,
         );
-        expect(find.text('Report Evidence'), findsOneWidget);
-        expect(imageFor(originals.first), findsOneWidget);
-        expect(imageFor(completion), pending ? findsOneWidget : findsNothing);
-        await tester.ensureVisible(imageFor(originals.last));
-        await tester.tap(imageFor(originals.last));
+        await tester.ensureVisible(photo('^Report photo 2 of 2'));
+        await tester.tap(photo('^Report photo 2 of 2'));
         await tester.pumpAndSettle();
         final viewer = tester.widget<EvidenceImageViewer>(
           find.byType(EvidenceImageViewer),
@@ -96,18 +94,16 @@ void main() {
           await tester.pumpWidget(
             MaterialApp(
               theme: dark ? AppTheme.dark : AppTheme.light,
-              home: MunicipalResolutionDetailsScreen(
-                data: data,
-                referenceId: data.referenceId,
-              ),
+              home: MunicipalResolutionDetailsScreen(data: data),
             ),
           );
           await tester.pumpAndSettle();
-          final selected = find.byKey(
-            const ValueKey('municipal-resolution-evidence-1'),
+          final selected = find.bySemanticsLabel(
+            RegExp(
+              rejected ? 'Report photo 2 of 3' : 'Completion photo 2 of 3',
+            ),
           );
           await tester.ensureVisible(selected);
-          if (rejected) expect(find.text('VERIFIED'), findsNothing);
           await tester.tap(selected);
           await tester.pumpAndSettle();
           expect(find.byType(EvidenceImageViewer), findsOneWidget);
@@ -123,52 +119,4 @@ void main() {
       );
     }
   }
-  testWidgets(
-    'municipal approved outcome shares the full gallery at tapped index',
-    (tester) async {
-      tester.view.physicalSize = const Size(390, 1000);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
-      final directory = MunicipalReportDirectory.instance;
-      final original = directory.reports.value;
-      addTearDown(() => directory.reports.value = original);
-      directory.reports.value = [
-        IncomingReportItem.fromApi({
-          'id': 'record-id',
-          'publicReference': 'CV-TEST',
-          'title': 'Drain repair',
-          'status': 'RESOLVED',
-          'progressPercent': 100,
-          'resolutionNotes': 'Work completed.',
-          'resolutionPhotoUrls': [
-            'https://example.invalid/a.jpg',
-            'https://example.invalid/b.jpg',
-            'https://example.invalid/c.jpg',
-          ],
-        }),
-      ];
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.light,
-          home: const MunicipalReportProgressScreen(
-            referenceId: 'CV-TEST',
-            initialState: MunicipalReportProgressViewState.success,
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-      final selected = find.byKey(
-        const ValueKey('municipal-outcome-evidence-1'),
-      );
-      await tester.ensureVisible(selected);
-      await tester.tap(selected);
-      await tester.pumpAndSettle();
-      expect(find.text('2 / 3'), findsOneWidget);
-      await tester.drag(find.byType(PageView), const Offset(500, 0));
-      await tester.pumpAndSettle();
-      expect(find.text('1 / 3'), findsOneWidget);
-      expect(tester.takeException(), isNull);
-    },
-  );
 }

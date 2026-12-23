@@ -101,20 +101,6 @@ class ReportCrudService implements ReportsRepository {
   }
 
   @override
-  Stream<CivicReport?> watchReport(String id) async* {
-    yield _findReport(reports.value, id);
-    try {
-      final remote = await getReport(id);
-      if (remote != null) yield remote;
-    } catch (_) {
-      // Preserve the last cached value while offline or in widget tests.
-    }
-    await for (final updatedReports in watchReports()) {
-      yield _findReport(updatedReports, id);
-    }
-  }
-
-  @override
   Future<List<CivicReport>> listReports() async {
     await refresh();
     return List<CivicReport>.unmodifiable(reports.value);
@@ -339,13 +325,6 @@ class ReportCrudService implements ReportsRepository {
     }
   }
 
-  CivicReport? _findReport(List<CivicReport> source, String id) {
-    for (final report in source) {
-      if (report.id == id) return report;
-    }
-    return null;
-  }
-
   void _publishReports(List<CivicReport> updatedReports) {
     final immutableReports = List<CivicReport>.unmodifiable(updatedReports);
     reports.value = immutableReports;
@@ -384,6 +363,15 @@ class ReportCrudService implements ReportsRepository {
       ),
       approvedAt: DateTime.tryParse(json['approvedAt'] as String? ?? ''),
       sendBackReason: json['sendBackReason'] as String?,
+      sendBackCount: (json['sendBackCount'] as num?)?.toInt() ?? 0,
+      progressPercent: (json['progressPercent'] as num?)?.toInt(),
+      resolutionNotes: json['resolutionNotes'] as String?,
+      resolutionPhotoUrls:
+          (json['resolutionPhotoUrls'] as List? ?? const <dynamic>[])
+              .whereType<String>()
+              .map(ApiClient.assetUrl)
+              .toList(),
+      updatedAt: DateTime.tryParse(json['updatedAt'] as String? ?? ''),
       hasMunicipalCoverage: json['hasMunicipalCoverage'] as bool?,
       duplicateOfId: json['duplicateOfId'] as String?,
       combinedInto: CombinedOriginal.fromApi(json['combinedInto']),

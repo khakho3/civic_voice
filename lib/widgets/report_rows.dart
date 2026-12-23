@@ -9,6 +9,7 @@ import '../services/app_haptics.dart';
 import 'app_state_message.dart';
 import 'civic_filter_chip.dart';
 import 'compact_records.dart';
+import 'contact_actions.dart';
 import 'evidence_image_viewer.dart';
 import 'focused_search.dart';
 import 'list_detail_layout.dart';
@@ -264,7 +265,8 @@ class _PlaceAndTime extends MultiChildLayoutDelegate {
       height != oldDelegate.height || minPlace != oldDelegate.minPlace;
 }
 
-Color _paleGold(BuildContext context) {
+/// The quiet gold behind initials, sample photos and notices.
+Color paleGold(BuildContext context) {
   final scheme = Theme.of(context).colorScheme;
   return Color.alphaBlend(
     scheme.primary.withValues(alpha: 0.18),
@@ -284,7 +286,7 @@ class _ReportTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final semantic = AppSemanticColors.of(context);
     final empty = ColoredBox(
-      color: _paleGold(context),
+      color: paleGold(context),
       child: Center(
         child: Icon(
           AppIcons.report,
@@ -868,10 +870,18 @@ class PanePhotos extends StatelessWidget {
 
 /// A person with their initials (Figma 58:820).
 class PanePerson extends StatelessWidget {
-  const PanePerson({super.key, required this.name, this.lines = const []});
+  const PanePerson({
+    super.key,
+    required this.name,
+    this.lines = const [],
+    this.phone,
+  });
 
   final String name;
   final List<String?> lines;
+
+  /// Adds message and call buttons when there is a number.
+  final String? phone;
 
   @override
   Widget build(BuildContext context) {
@@ -888,7 +898,7 @@ class PanePerson extends StatelessWidget {
         ExcludeSemantics(
           child: CircleAvatar(
             radius: 22,
-            backgroundColor: _paleGold(context),
+            backgroundColor: paleGold(context),
             child: Text(
               initials,
               textScaler: TextScaler.noScaling,
@@ -914,6 +924,7 @@ class PanePerson extends StatelessWidget {
             ],
           ),
         ),
+        ContactActions(name: name, phone: phone),
       ],
     );
   }
