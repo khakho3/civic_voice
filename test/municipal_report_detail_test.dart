@@ -278,6 +278,28 @@ void main() {
       expect(find.text('Back to incoming reports'), findsOneWidget);
     });
 
+    testWidgets('Try again after a failed load opens the checklist', (
+      tester,
+    ) async {
+      seed({
+        'status': 'UNDER_REVIEW',
+        'reviewer': {'publicId': 'MUN-1', 'fullName': 'Test Officer'},
+        'reviewedByCurrentUser': true,
+      });
+      await show(
+        tester,
+        const MunicipalVerificationScreen(
+          referenceId: 'CV-1',
+          initialState: MunicipalVerificationViewState.error,
+        ),
+      );
+      expect(find.text("Couldn't load the report"), findsOneWidget);
+      await tester.tap(find.text('Try again'));
+      await tester.pumpAndSettle();
+      expect(find.text("Couldn't load the report"), findsNothing);
+      expect(find.text('Continue to assignment'), findsOneWidget);
+    });
+
     testWidgets('only the officer reviewing it can use the checklist', (
       tester,
     ) async {
