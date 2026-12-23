@@ -462,7 +462,12 @@ class _AdminOverviewScreenState extends State<AdminOverviewScreen>
                               note: !data.activityAllowed
                                   ? 'A Super Admin has turned off activity history for Assembly Admins.'
                                   : !data.collectionEnabled
-                                  ? 'Audit collection is off. Existing history remains available.'
+                                  ? 'Audit collection is off'
+                                  : null,
+                              noteInfo:
+                                  data.activityAllowed &&
+                                      !data.collectionEnabled
+                                  ? 'Existing history stays. Ordinary new events are not being recorded.'
                                   : null,
                               onSeeAll: data.activityAllowed
                                   ? widget.onActivity

@@ -17,8 +17,6 @@ class CitizenAccountScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final service = ProfileCrudService.instance;
-    final textTheme = Theme.of(context).textTheme;
-    final colorScheme = Theme.of(context).colorScheme;
     final bottomInset = MediaQuery.paddingOf(context).bottom;
     return Scaffold(
       body: Stack(
@@ -52,18 +50,6 @@ class CitizenAccountScreen extends StatelessWidget {
                                 : profile.phone,
                           ),
                         ],
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.sm),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: AppSpacing.md,
-                      ),
-                      child: Text(
-                        'Your phone number is how you sign in to CivicVoice.',
-                        style: textTheme.bodySmall?.copyWith(
-                          color: colorScheme.onSurfaceVariant,
-                        ),
                       ),
                     ),
                     const SizedBox(height: AppSpacing.xxxl),
