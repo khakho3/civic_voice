@@ -594,7 +594,12 @@ void main() {
     await tester.enterText(find.byType(TextField), 'streetlight');
     await tester.testTextInput.receiveAction(TextInputAction.search);
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(ChoiceChip, 'Active 1'));
+    await tester.tap(
+      find.descendant(
+        of: find.byKey(const ValueKey('citizen-reports-totals')),
+        matching: find.text('Active'),
+      ),
+    );
     await tester.pumpAndSettle();
 
     await tester.tap(find.byTooltip('Create report'));
@@ -605,11 +610,12 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('streetlight'), findsOneWidget);
+    // Still filtered: tapping Active again would show every stage.
     expect(
       tester
-          .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Active 1'))
+          .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'All'))
           .selected,
-      isTrue,
+      isFalse,
     );
   });
 
@@ -647,12 +653,22 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.widgetWithText(ChoiceChip, 'Active 2'));
+    await tester.tap(
+      find.descendant(
+        of: find.byKey(const ValueKey('citizen-reports-totals')),
+        matching: find.text('Active'),
+      ),
+    );
     await tester.pumpAndSettle();
     expect(find.text('Waiting pothole'), findsOneWidget);
     expect(find.text('Finished drain'), findsOneWidget);
 
-    await tester.tap(find.widgetWithText(ChoiceChip, 'Resolved 0'));
+    await tester.tap(
+      find.descendant(
+        of: find.byKey(const ValueKey('citizen-reports-totals')),
+        matching: find.text('Resolved'),
+      ),
+    );
     await tester.pumpAndSettle();
     expect(find.text('Waiting pothole'), findsNothing);
     expect(find.text('No matching reports'), findsOneWidget);
