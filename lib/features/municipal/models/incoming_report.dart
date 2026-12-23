@@ -1,4 +1,5 @@
 import '../../../utils/civic_date.dart';
+import '../../../utils/report_deadline.dart';
 import '../../../models/report_category.dart';
 import '../../../models/report_status.dart';
 import '../../../models/region.dart';
@@ -95,6 +96,7 @@ class IncomingReportItem {
     this.confidence,
     this.citizenLowTrust = false,
     this.assignedAt,
+    this.deadline,
     this.startedAt,
     this.completionSubmittedAt,
     this.approvedAt,
@@ -148,6 +150,9 @@ class IncomingReportItem {
   final String? rejectionReason;
   final DateTime? rejectedAt;
   final DateTime? assignedAt;
+
+  /// Null when the API doesn't send deadlines yet.
+  final ReportDeadline? deadline;
   final DateTime? startedAt;
   final DateTime? completionSubmittedAt;
   final DateTime? approvedAt;
@@ -229,6 +234,7 @@ class IncomingReportItem {
       rejectionReason: json['rejectionReason'] as String?,
       rejectedAt: DateTime.tryParse(json['rejectedAt'] as String? ?? ''),
       assignedAt: DateTime.tryParse(json['assignedAt'] as String? ?? ''),
+      deadline: ReportDeadline.fromApi(json),
       startedAt: DateTime.tryParse(json['startedAt'] as String? ?? ''),
       completionSubmittedAt: DateTime.tryParse(
         json['completionSubmittedAt'] as String? ?? '',
@@ -295,6 +301,7 @@ class IncomingReportItem {
     int? verificationRevision,
     Map<String, bool>? verificationChecklist,
     DateTime? verifiedAt,
+    ReportDeadline? deadline,
   }) {
     return IncomingReportItem(
       apiId: apiId,
@@ -323,6 +330,7 @@ class IncomingReportItem {
       rejectionReason: rejectionReason ?? this.rejectionReason,
       rejectedAt: rejectedAt ?? this.rejectedAt,
       assignedAt: assignedAt,
+      deadline: deadline ?? this.deadline,
       startedAt: startedAt,
       completionSubmittedAt: completionSubmittedAt,
       approvedAt: approvedAt ?? this.approvedAt,

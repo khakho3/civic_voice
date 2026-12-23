@@ -23,6 +23,10 @@ import '../widgets/municipal_evidence_gallery.dart';
 import '../widgets/officer_contact_row.dart';
 import '../../../widgets/status_badge.dart';
 import '../../../widgets/app_message.dart';
+import '../../../services/api_client.dart';
+import '../../../utils/report_deadline.dart';
+import '../../../widgets/deadline_field.dart';
+import '../../../widgets/report_deadline_card.dart';
 
 /// Municipal monitoring is read-only while the crew works. Submitted
 /// completion exposes evidence review, confirm-and-close, or a reasoned
@@ -71,6 +75,7 @@ class _MunicipalReportProgressScreenState
   bool _missing = false;
   String? _actionError;
   String _sendBackReason = '';
+  DeadlinePick _sendBackDeadline = DeadlinePick.none;
   IncomingReportItem? get _report =>
       MunicipalReportDirectory.instance.byReferenceId(widget.referenceId);
 
@@ -118,21 +123,80 @@ class _MunicipalReportProgressScreenState
       return;
     }
     _decisionOpen = true;
-    final reason = await showCivicBottomSheet<String>(
+    final decision = await showCivicBottomSheet<_SendBackDecision>(
       context: context,
       isScrollControlled: true,
       form: true,
-      builder: (context) => _SendBackForm(initialReason: _sendBackReason),
+      builder: (context) => _SendBackForm(
+        initialReason: _sendBackReason,
+        initialDeadline: _sendBackDeadline,
+        deadline: _report?.deadline,
+      ),
     );
     _decisionOpen = false;
-    if (!mounted || reason == null) return;
-    _sendBackReason = reason;
-    await _submitCompletion(approve: false, reason: reason);
+    if (!mounted || decision == null) return;
+    _sendBackReason = decision.reason;
+    _sendBackDeadline = decision.deadline;
+    await _submitCompletion(
+      approve: false,
+      reason: decision.reason,
+      dueAt: decision.deadline.dueAt(),
+    );
+  }
+
+  /// The API lets only the reviewing officer change it, while the team has
+  /// the job.
+  bool get _canChangeDeadline =>
+      _state == MunicipalReportProgressViewState.loaded &&
+      _actionError == null &&
+      !_submitting &&
+      _report?.deadline != null &&
+      _report!.reviewedByCurrentUser &&
+      (_report!.status == ReportStatus.assigned ||
+          _report!.status == ReportStatus.inProgress);
+
+  Future<void> _changeDeadline() async {
+    if (!_canChangeDeadline || _decisionOpen) return;
+    _decisionOpen = true;
+    final change = await showChangeDeadlineSheet(
+      context,
+      current: _report?.deadline?.dueAt,
+    );
+    _decisionOpen = false;
+    if (!mounted || change == null) return;
+    setState(() => _submitting = true);
+    try {
+      await MunicipalReportDirectory.instance.setDeadline(
+        widget.referenceId,
+        change.dueAt,
+      );
+      if (!mounted) return;
+      setState(() {
+        _submitting = false;
+        _data = ReportProgressData.fromReport(_report!);
+      });
+      showAppMessage(
+        context,
+        change.dueAt == null ? 'Deadline removed.' : 'Deadline saved.',
+        tone: AppMessageTone.success,
+      );
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _submitting = false;
+        _actionError =
+            error is ApiException &&
+                const [400, 403, 409, 502].contains(error.statusCode)
+            ? error.message
+            : 'The change could not be confirmed. Check your connection and permissions, then refresh before retrying.';
+      });
+    }
   }
 
   Future<void> _submitCompletion({
     required bool approve,
     String? reason,
+    DateTime? dueAt,
   }) async {
     if (_submitting) return;
     setState(() {
@@ -148,6 +212,7 @@ class _MunicipalReportProgressScreenState
         await MunicipalReportDirectory.instance.sendBackCompletion(
           widget.referenceId,
           reason!,
+          dueAt: dueAt,
         );
       }
       if (!mounted) return;
@@ -156,6 +221,7 @@ class _MunicipalReportProgressScreenState
         _submitting = false;
         _sentBack = !approve;
         _sendBackReason = '';
+        _sendBackDeadline = DeadlinePick.none;
         if (approve) _state = MunicipalReportProgressViewState.success;
       });
     } catch (_) {
@@ -331,6 +397,10 @@ class _MunicipalReportProgressScreenState
                                 timelineKey: _timelineKey,
                                 onRetrySync: _retrySync,
                                 reportApiId: _report?.apiId,
+                                deadline: _report?.deadline,
+                                onChangeDeadline: _canChangeDeadline
+                                    ? _changeDeadline
+                                    : null,
                               ),
                             MunicipalReportProgressViewState.success =>
                               _SuccessBody(
@@ -478,6 +548,8 @@ class _ProgressBody extends StatelessWidget {
     required this.timelineKey,
     required this.onRetrySync,
     this.reportApiId,
+    this.deadline,
+    this.onChangeDeadline,
   });
 
   final ReportProgressData data;
@@ -485,6 +557,8 @@ class _ProgressBody extends StatelessWidget {
   final GlobalKey timelineKey;
   final VoidCallback onRetrySync;
   final String? reportApiId;
+  final ReportDeadline? deadline;
+  final VoidCallback? onChangeDeadline;
 
   @override
   Widget build(BuildContext context) {
@@ -499,6 +573,10 @@ class _ProgressBody extends StatelessWidget {
       children: [
         _SummaryCard(data: data),
         const SizedBox(height: AppSpacing.lg),
+        if (deadline != null) ...[
+          ReportDeadlineCard(deadline: deadline!, onChange: onChangeDeadline),
+          const SizedBox(height: AppSpacing.lg),
+        ],
         GlassCard(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -1078,20 +1156,51 @@ class _LabeledValue extends StatelessWidget {
   }
 }
 
+typedef _SendBackDecision = ({String reason, DeadlinePick deadline});
+
 class _SendBackForm extends StatefulWidget {
-  const _SendBackForm({required this.initialReason});
+  const _SendBackForm({
+    required this.initialReason,
+    required this.initialDeadline,
+    required this.deadline,
+  });
   final String initialReason;
+  final DeadlinePick initialDeadline;
+
+  /// The report's deadline, or null when the API sends none: the field is
+  /// left out.
+  final ReportDeadline? deadline;
   @override
   State<_SendBackForm> createState() => _SendBackFormState();
 }
 
 class _SendBackFormState extends State<_SendBackForm> {
   late final _reason = TextEditingController(text: widget.initialReason);
+  late DeadlinePick _deadline = widget.initialDeadline;
   String? _error;
+
+  /// What happens to a deadline that is set when the officer picks no new one.
+  String? get _keptNote {
+    final dueAt = widget.deadline?.dueAt;
+    if (dueAt == null) return null;
+    return dueAt.isAfter(DateTime.now())
+        ? 'Stays ${formatDeadline(dueAt)}'
+        : 'The deadline passed on ${formatDeadline(dueAt)}. The job goes back as overdue.';
+  }
+
   @override
   void dispose() {
     _reason.dispose();
     super.dispose();
+  }
+
+  void _submit() {
+    final reason = _reason.text.trim();
+    if (reason.isEmpty) {
+      setState(() => _error = 'Explain what needs to be corrected.');
+      return;
+    }
+    Navigator.pop(context, (reason: reason, deadline: _deadline));
   }
 
   @override
@@ -1109,7 +1218,14 @@ class _SendBackFormState extends State<_SendBackForm> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Send Back', style: Theme.of(context).textTheme.titleLarge),
+          Text(
+            'Send back to the team?',
+            style: Theme.of(context).textTheme.titleLarge,
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          const Text(
+            'Tell the team what still needs doing. The report returns to In Progress.',
+          ),
           const SizedBox(height: AppSpacing.md),
           TextField(
             controller: _reason,
@@ -1117,31 +1233,38 @@ class _SendBackFormState extends State<_SendBackForm> {
             maxLines: 4,
             maxLength: 1000,
             decoration: InputDecoration(
-              labelText: 'Reason for returning the work',
+              labelText: 'What needs to change',
               errorText: _error,
             ),
           ),
+          if (widget.deadline != null) ...[
+            const SizedBox(height: AppSpacing.sm),
+            DeadlineField(
+              label: 'New deadline (optional)',
+              noneLabel: _keptNote == null ? null : 'Keep current',
+              note: _keptNote,
+              value: _deadline,
+              onChanged: (value) => setState(() => _deadline = value),
+            ),
+          ],
           const SizedBox(height: AppSpacing.md),
-          PressScale(
-            child: TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Cancel'),
-            ),
-          ),
-          PressScale(
-            child: FilledButton(
-              onPressed: () {
-                final value = _reason.text.trim();
-                if (value.isEmpty) {
-                  setState(
-                    () => _error = 'Explain what needs to be corrected.',
-                  );
-                  return;
-                }
-                Navigator.pop(context, value);
-              },
-              child: const Text('Return to Team'),
-            ),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.end,
+            children: [
+              PressScale(
+                child: TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text('Cancel'),
+                ),
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              PressScale(
+                child: FilledButton(
+                  onPressed: _deadline.ready() ? _submit : null,
+                  child: const Text('Send Back'),
+                ),
+              ),
+            ],
           ),
         ],
       ),

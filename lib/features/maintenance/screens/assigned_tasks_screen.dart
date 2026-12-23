@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:civic_voice/core/theme/app_theme.dart';
 
 import '../../../core/widgets/ghana_refresh_indicator.dart';
+import '../../../widgets/deadline_tag.dart';
 import '../../../widgets/glass_card.dart';
 import '../../../widgets/async_action_button.dart';
 import '../../../widgets/focused_search.dart';
@@ -400,6 +401,11 @@ class _TaskPane extends StatelessWidget {
                 '${task.locationLabel} · ${task.distanceLabel} away',
               ),
               fact('When', task.eta),
+              if (task.deadline?.label() != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: AppSpacing.sm),
+                  child: DeadlineTag(deadline: task.deadline),
+                ),
               if ((task.teamName ?? '').isNotEmpty)
                 fact('Team', task.teamName!),
             ],
@@ -698,14 +704,17 @@ class _TaskCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: AppSpacing.sm),
-          Text(
-            task.eta,
-            style: textTheme.bodySmall?.copyWith(
-              color: colorScheme.onSurfaceVariant,
+          if (task.deadline?.label() != null)
+            DeadlineTag(deadline: task.deadline)
+          else
+            Text(
+              task.eta,
+              style: textTheme.bodySmall?.copyWith(
+                color: colorScheme.onSurfaceVariant,
+              ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
             ),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
           const SizedBox(height: AppSpacing.sm),
           Row(
             children: [
