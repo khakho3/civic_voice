@@ -183,15 +183,16 @@ class CompactRecordRow extends StatelessWidget {
     String text,
     TextStyle? style,
     String? end,
-    TextStyle? endStyle,
-  ) => Row(
+    TextStyle? endStyle, {
+    int maxLines = 1,
+  }) => Row(
     crossAxisAlignment: CrossAxisAlignment.baseline,
     textBaseline: TextBaseline.alphabetic,
     children: [
       Expanded(
         child: Text(
           text,
-          maxLines: 1,
+          maxLines: maxLines,
           overflow: TextOverflow.ellipsis,
           style: style,
         ),
@@ -267,6 +268,13 @@ class CompactRecordRow extends StatelessWidget {
                               theme.textTheme.labelLarge,
                               eyebrow == null ? time : null,
                               muted,
+                              // Large text leaves too little of a name on
+                              // one line beside the time.
+                              maxLines:
+                                  MediaQuery.textScalerOf(context).scale(1) >
+                                      1.3
+                                  ? 3
+                                  : 1,
                             ),
                             if (meta?.isNotEmpty ?? false)
                               Row(

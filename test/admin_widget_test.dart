@@ -4014,86 +4014,114 @@ void main() {
     },
   );
 
-  testWidgets(
-    'Admin Maintenance Teams keeps full-width jurisdiction filters in its '
-    'scrollable list',
-    (WidgetTester tester) async {
-      SharedPreferences.setMockInitialValues({});
-      await MockAuthService().initialize();
-      await MockAuthService().selectRole(
-        AppRole.systemAdministrator,
-        adminTier: AdminTier.superAdmin,
-      );
-      addTearDown(() => MockAuthService().clearUser());
+  testWidgets('Admin Maintenance Teams counts teams and says what is missing', (
+    WidgetTester tester,
+  ) async {
+    _usePhone(tester);
+    final team = _seedAdminMaintenanceTeamFixture();
+    MaintenanceTeamDirectory.instance.teams.value = [
+      team,
+      MaintenanceTeam(
+        teamId: 'TEAM-0002',
+        name: 'Tema Drains',
+        region: Region.greaterAccra,
+        assembly: assemblyNamed(Region.greaterAccra, 'Tema'),
+        memberUserIds: const [],
+        createdAt: DateTime(2026),
+      ),
+    ];
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        home: const AdminMaintenanceTeamsScreen(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('2 teams · 1 without a lead'), findsOneWidget);
+    expect(find.text('2 members'), findsOneWidget);
+    expect(find.text('No members'), findsOneWidget);
 
-      final originalTeams = MaintenanceTeamDirectory.instance.teams.value;
-      final originalState = MaintenanceTeamDirectory.instance.state.value;
-      addTearDown(() {
-        MaintenanceTeamDirectory.instance.teams.value = originalTeams;
-        MaintenanceTeamDirectory.instance.state.value = originalState;
-      });
-      final assembly = assemblyNamed(Region.ashanti, 'Kumasi');
-      MaintenanceTeamDirectory.instance.teams.value = List.generate(
-        12,
-        (index) => MaintenanceTeam(
-          teamId: 'TEST-TEAM-$index',
-          name: 'Scrollable maintenance team $index',
-          region: Region.ashanti,
-          assembly: assembly,
-          memberUserIds: const [],
-          createdAt: DateTime(2026, 1, index + 1),
+    // One search covers the name, region and assembly.
+    await tester.tap(find.text('Search team or place'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'ashanti');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle();
+    await tester.pumpAndSettle();
+    expect(find.text('1 team'), findsOneWidget);
+    expect(find.text('Tema Drains'), findsNothing);
+  });
+
+  testWidgets('wide Maintenance Teams opens the first team beside the list', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(1440, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final team = _seedAdminMaintenanceTeamFixture();
+    final other = MaintenanceTeam(
+      teamId: 'TEAM-0002',
+      name: 'Tema Drains',
+      region: Region.greaterAccra,
+      assembly: assemblyNamed(Region.greaterAccra, 'Tema'),
+      memberUserIds: const [],
+      createdAt: DateTime(2026),
+    );
+    MaintenanceTeamDirectory.instance.teams.value = [team, other];
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        home: AdminMaintenanceTeamsScreen(
+          detailsPaneBuilder: (team) =>
+              AdminMaintenanceTeamDetailsScreen(team: team, embedded: true),
         ),
-      );
-      MaintenanceTeamDirectory.instance.state.value =
-          MaintenanceTeamDirectoryState.loaded;
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('admin-team-pane-TEAM-0001')),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Tema Drains'));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('admin-team-pane-TEAM-0002')),
+      findsOneWidget,
+    );
+    expect(find.text('No members yet'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 
-      tester.view.physicalSize = const Size(375, 640);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
-
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.light,
-          home: const AdminMaintenanceTeamsScreen(),
-        ),
-      );
-      await tester.pump();
-
-      final regionField = find.byType(AppDropdownField<Region>);
-      final assemblyField = find.byType(AppDropdownField<Assembly>);
-      expect(regionField, findsOneWidget);
-      expect(assemblyField, findsOneWidget);
-      expect(
-        tester.widget<AppDropdownField<Region>>(regionField).hint,
-        'Select region',
-      );
-      expect(
-        tester.widget<AppDropdownField<Assembly>>(assemblyField).hint,
-        'Select Region first',
-      );
-      expect(tester.getRect(regionField).width, closeTo(343, 0.1));
-      expect(tester.getRect(assemblyField).width, closeTo(343, 0.1));
-
-      final list = find.ancestor(
-        of: regionField,
-        matching: find.byType(ListView),
-      );
-      final scrollable = find.byType(Scrollable).last;
-      expect(list, findsOneWidget);
-      expect(scrollable, findsOneWidget);
-      final initialRegionTop = tester.getTopLeft(regionField).dy;
-      // The search header folds with the first stretch of the drag (it
-      // takes the finger's travel before the list does), so drag past it.
-      await tester.drag(list, const Offset(0, -300));
-      await tester.pumpAndSettle();
-      expect(
-        tester.state<ScrollableState>(scrollable).position.pixels,
-        greaterThan(0),
-      );
-      expect(tester.getTopLeft(regionField).dy, lessThan(initialRegionTop));
-    },
-  );
+  testWidgets('removing the lead says the team will have no lead', (
+    WidgetTester tester,
+  ) async {
+    _usePhone(tester);
+    final team = _seedAdminMaintenanceTeamFixture();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        home: AdminMaintenanceTeamDetailsScreen(team: team),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Actions for Yaw Asare'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Remove from team'));
+    await tester.pumpAndSettle();
+    expect(find.text('Remove this member?'), findsOneWidget);
+    expect(find.textContaining('The team will have no lead.'), findsOneWidget);
+    await tester.tap(find.text('Remove'));
+    await tester.pumpAndSettle();
+    // No server here, so nobody may look removed.
+    expect(find.text('Lead'), findsWidgets);
+    expect(find.byTooltip('Actions for Yaw Asare'), findsOneWidget);
+    expect(
+      find.text(
+        'The change could not be confirmed. Refresh before trying again.',
+      ),
+      findsOneWidget,
+    );
+  });
 
   testWidgets(
     'Admin Maintenance Teams does not present an unfetched directory as '
@@ -4142,10 +4170,7 @@ void main() {
     );
     await tester.pump();
 
-    expect(
-      find.text('No maintenance teams in the system yet.'),
-      findsOneWidget,
-    );
+    expect(find.text('No teams yet'), findsOneWidget);
     expect(find.text('Team data unavailable'), findsNothing);
   });
 
@@ -4476,16 +4501,8 @@ void main() {
       );
       await tester.pump();
 
-      expect(
-        find.text('No maintenance staff have been added to this team yet.'),
-        findsOneWidget,
-      );
-      expect(
-        find.text(
-          'Member details are unavailable. This team has assigned members, but their details cannot be shown yet.',
-        ),
-        findsNothing,
-      );
+      expect(find.text('No members yet'), findsOneWidget);
+      expect(find.text('The member list is not available yet.'), findsNothing);
     },
   );
 
@@ -4510,17 +4527,8 @@ void main() {
     );
     await tester.pump();
 
-    expect(
-      find.text(
-        'Member details are unavailable. This team has assigned members, '
-        'but their details cannot be shown yet.',
-      ),
-      findsOneWidget,
-    );
-    expect(
-      find.text('No maintenance staff have been added to this team yet.'),
-      findsNothing,
-    );
+    expect(find.text('The member list is not available yet.'), findsOneWidget);
+    expect(find.text('No members yet'), findsNothing);
   });
 
   testWidgets('Admin Team Details identifies loading member data', (
@@ -4544,7 +4552,7 @@ void main() {
     );
     await tester.pump();
 
-    expect(find.text('Loading member details for this team.'), findsOneWidget);
+    expect(find.text('Loading members'), findsOneWidget);
   });
 
   testWidgets(
@@ -4567,10 +4575,7 @@ void main() {
         ),
       );
       await tester.pump();
-      expect(
-        find.text('Loading member details for this team.'),
-        findsOneWidget,
-      );
+      expect(find.text('Loading members'), findsOneWidget);
 
       _setAdminUserDirectoryState(
         users: _maintenanceMemberFixtures(),
@@ -4580,9 +4585,10 @@ void main() {
       );
       await tester.pump();
 
-      expect(find.text('Yaw Asare'), findsOneWidget);
+      // In the member list, and as the lead.
+      expect(find.text('Yaw Asare'), findsNWidgets(2));
       expect(find.text('Kojo Mensah-Boateng'), findsOneWidget);
-      expect(find.text('Loading member details for this team.'), findsNothing);
+      expect(find.text('Loading members'), findsNothing);
     },
   );
 
@@ -4607,14 +4613,10 @@ void main() {
     );
     await tester.pump();
 
-    expect(find.text('Yaw Asare'), findsOneWidget);
+    // In the member list, and as the lead.
+    expect(find.text('Yaw Asare'), findsNWidgets(2));
     expect(find.text('Kojo Mensah-Boateng'), findsNothing);
-    expect(
-      find.text(
-        'Some member details are unavailable. 1 assigned member could not be resolved.',
-      ),
-      findsOneWidget,
-    );
+    expect(find.text('1 member could not be shown.'), findsOneWidget);
   });
 
   testWidgets('Admin Team Details marks failed-refresh member data as stale', (
@@ -4640,13 +4642,11 @@ void main() {
     await tester.pump();
 
     expect(
-      find.text(
-        'Member details may be out of date. Showing previously loaded '
-        'information.',
-      ),
+      find.text('Could not refresh. These details may be out of date.'),
       findsOneWidget,
     );
-    expect(find.text('Yaw Asare'), findsOneWidget);
+    // In the member list, and as the lead.
+    expect(find.text('Yaw Asare'), findsNWidgets(2));
     expect(find.text('Kojo Mensah-Boateng'), findsOneWidget);
   });
 

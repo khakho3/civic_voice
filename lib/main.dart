@@ -2575,7 +2575,10 @@ Widget _adminUserDetailsScreen(
   );
 }
 
-Widget _adminMaintenanceTeams(BuildContext context) {
+Widget _adminMaintenanceTeams(
+  BuildContext context, {
+  MaintenanceTeam? initialSelectedTeam,
+}) {
   return AdminMaintenanceTeamsScreen(
     initialState: AdminSession.instance.canManageTeams
         ? AdminMaintenanceTeamsViewState.loaded
@@ -2595,6 +2598,9 @@ Widget _adminMaintenanceTeams(BuildContext context) {
     onCreateTeam: () => _pushAdminMaintenanceTeamForm(context),
     onOpenTeamDetails: (team) =>
         _pushAdminMaintenanceTeamDetails(context, team),
+    initialSelectedTeam: initialSelectedTeam,
+    detailsPaneBuilder: (team) =>
+        _adminMaintenanceTeamDetailsScreen(context, team, embedded: true),
     onNotificationsTap: () => _openAdminNotifications(context),
   );
 }
@@ -2630,8 +2636,22 @@ Widget _adminMaintenanceTeamDetails(
       returnRoute: AppRoutes.adminMaintenanceTeams,
     );
   }
+  // A link to one team on a wide screen opens the list with it beside.
+  return Builder(
+    builder: (context) => RoleSidebar.pageWidth(context) >= adminTeamsSplitWidth
+        ? _adminMaintenanceTeams(context, initialSelectedTeam: team)
+        : _adminMaintenanceTeamDetailsScreen(context, team),
+  );
+}
+
+Widget _adminMaintenanceTeamDetailsScreen(
+  BuildContext context,
+  MaintenanceTeam team, {
+  bool embedded = false,
+}) {
   return AdminMaintenanceTeamDetailsScreen(
     team: team,
+    embedded: embedded,
     onNavigateToDashboard: () =>
         _replaceWith(context, AppRoutes.adminDashboard),
     onNavigateToUsers: () =>

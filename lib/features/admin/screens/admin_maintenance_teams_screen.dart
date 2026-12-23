@@ -2,7 +2,6 @@ import 'package:civic_voice/core/widgets/press_scale.dart';
 import '../../../widgets/validation_attention.dart';
 import 'package:flutter/material.dart';
 
-import '../../../widgets/stat_cell.dart';
 import '../../../widgets/busy_indicator.dart';
 
 import '../../../widgets/search_filter_list.dart';
@@ -15,17 +14,21 @@ import '../../../models/ghana_assemblies_data.dart';
 import '../../../models/region.dart';
 import '../../../widgets/app_dropdown_field.dart';
 import '../../../widgets/app_state_message.dart';
+import '../../../services/api_client.dart';
+import '../../../utils/civic_date.dart';
+import '../../../widgets/compact_records.dart';
 import '../../../widgets/confirm_dialog.dart';
-import '../../../widgets/glass_card.dart';
 import '../../../widgets/glass_fab.dart';
 import '../../../widgets/kebab_menu_button.dart';
+import '../../../widgets/list_detail_layout.dart';
+import '../../../widgets/record_page.dart';
+import '../../../widgets/role_sidebar.dart';
 import '../models/admin_maintenance_team_data.dart';
 import '../models/admin_user_management_data.dart';
 import '../services/admin_maintenance_team_directory.dart';
 import '../services/admin_session.dart';
 import '../services/admin_user_directory.dart';
 import '../widgets/admin_scaffold.dart';
-import '../widgets/admin_card_grid.dart';
 
 enum AdminMaintenanceTeamsViewState {
   loading,
@@ -50,6 +53,8 @@ class AdminMaintenanceTeamsScreen extends StatefulWidget {
     this.onNotificationsTap,
     this.onCreateTeam,
     this.onOpenTeamDetails,
+    this.detailsPaneBuilder,
+    this.initialSelectedTeam,
   });
 
   final AdminMaintenanceTeamsViewState initialState;
@@ -66,18 +71,27 @@ class AdminMaintenanceTeamsScreen extends StatefulWidget {
   final VoidCallback? onCreateTeam;
   final ValueChanged<MaintenanceTeam>? onOpenTeamDetails;
 
+  /// The open team beside the list on wide screens (Figma 68:434). Without
+  /// it a team always opens as its own page.
+  final Widget Function(MaintenanceTeam team)? detailsPaneBuilder;
+
+  /// Open from the start in the wide split, for a link to one team.
+  final MaintenanceTeam? initialSelectedTeam;
+
   @override
   State<AdminMaintenanceTeamsScreen> createState() =>
       _AdminMaintenanceTeamsScreenState();
 }
 
+/// Width at which the team list and one team sit side by side.
+const double adminTeamsSplitWidth = ListDetailLayout.breakpoint;
+
 class _AdminMaintenanceTeamsScreenState
     extends State<AdminMaintenanceTeamsScreen> {
   late AdminMaintenanceTeamsViewState _state = widget.initialState;
+  late String? _selectedId = widget.initialSelectedTeam?.teamId;
   final _searchController = TextEditingController();
   String _query = '';
-  Region? _region;
-  Assembly? _assembly;
 
   @override
   void dispose() {
@@ -95,21 +109,16 @@ class _AdminMaintenanceTeamsScreenState
     }
   }
 
-  void _clearFilters() {
+  void _clearSearch() {
     setState(() {
       _searchController.clear();
       _query = '';
-      _region = null;
-      _assembly = null;
       _state = AdminMaintenanceTeamsViewState.loaded;
     });
   }
 
   @override
   Widget build(BuildContext context) {
-    final chromeEnabled =
-        _state == AdminMaintenanceTeamsViewState.empty ||
-        _state == AdminMaintenanceTeamsViewState.noResults;
     return AdminScaffold(
       selectedTab: AdminTab.maintenance,
       activeDrawerDestination: AdminDrawerDestination.maintenanceTeams,
@@ -119,22 +128,12 @@ class _AdminMaintenanceTeamsScreenState
       onOpenMaintenanceTeams: () {},
       onOpenProfile: widget.onOpenProfile,
       onNotificationsTap: widget.onNotificationsTap,
-      body: Stack(
-        children: [
-          Positioned.fill(child: _buildBody(context, chromeEnabled)),
-          if (widget.onCreateTeam != null &&
-              _state != AdminMaintenanceTeamsViewState.unauthorized)
-            Positioned(
-              right: AppSpacing.md,
-              bottom:
-                  AdminScaffold.contentPadding(context).bottom + AppSpacing.md,
-              child: GlassFab(
-                tooltip: 'Create maintenance team',
-                onPressed: widget.onCreateTeam,
-                icon: AppIcons.add,
-              ),
-            ),
-        ],
+      body: LayoutBuilder(
+        builder: (context, constraints) => _buildBody(
+          context,
+          widget.detailsPaneBuilder != null &&
+              constraints.maxWidth >= adminTeamsSplitWidth,
+        ),
       ),
     );
   }
@@ -147,101 +146,109 @@ class _AdminMaintenanceTeamsScreenState
     if (tab == AdminTab.settings) widget.onNavigateToSettings?.call();
   }
 
-  Widget _buildBody(BuildContext context, bool chromeEnabled) {
-    return switch (_state) {
-      AdminMaintenanceTeamsViewState.loading => const _PageLoading(),
-      AdminMaintenanceTeamsViewState.loaded => GhanaRefreshIndicator(
-        onRefresh: MaintenanceTeamDirectory.instance.refreshForAdmin,
-        // The header paints on top of this content (a later sibling in
-        // AdminScaffold's own Stack); _TeamListView's own top SizedBox
-        // pushes its content down but doesn't move where
-        // GhanaRefreshIndicator itself anchors its star/bar.
-        topOffset: AdminScaffold.contentPadding(context).top,
-        child: ValueListenableBuilder<MaintenanceTeamDirectoryState>(
-          valueListenable: MaintenanceTeamDirectory.instance.state,
-          builder: (context, directoryState, _) =>
-              ValueListenableBuilder<List<MaintenanceTeam>>(
-                valueListenable: MaintenanceTeamDirectory.instance.teams,
-                builder: (context, teams, _) {
-                  if (directoryState ==
-                          MaintenanceTeamDirectoryState.unavailable &&
-                      teams.isEmpty) {
-                    return _DirectoryUnavailableMessage(
-                      onRetry:
-                          MaintenanceTeamDirectory.instance.canRefreshForAdmin
-                          ? _retry
-                          : null,
-                    );
-                  }
-                  if (directoryState == MaintenanceTeamDirectoryState.loading &&
-                      teams.isEmpty) {
-                    return const _PageLoading();
-                  }
-                  return _TeamListView(
-                    teams: AdminSession.instance.visibleTeams(teams),
-                    query: _query,
-                    region: _region,
-                    assembly: _assembly,
-                    searchController: _searchController,
-                    staleDataMessage:
-                        directoryState == MaintenanceTeamDirectoryState.failed
-                        ? 'The latest team data could not be refreshed. '
-                              'Showing previously loaded records.'
-                        : null,
-                    onQueryChanged: (value) => setState(() => _query = value),
-                    onRegionChanged: (region) => setState(() {
-                      _region = region;
-                      _assembly = null;
-                    }),
-                    onAssemblyChanged: (assembly) =>
-                        setState(() => _assembly = assembly),
-                    onClearFilters: _clearFilters,
-                    onOpenTeam: widget.onOpenTeamDetails,
-                  );
-                },
-              ),
+  /// [child] with the floating "+", for every view without one by the search.
+  Widget _withCreate(BuildContext context, Widget child) => Stack(
+    children: [
+      Positioned.fill(child: child),
+      if (widget.onCreateTeam != null &&
+          _state != AdminMaintenanceTeamsViewState.unauthorized)
+        Positioned(
+          right: AppSpacing.md,
+          bottom: AdminScaffold.contentPadding(context).bottom + AppSpacing.md,
+          child: GlassFab(
+            tooltip: 'Create maintenance team',
+            onPressed: widget.onCreateTeam,
+            icon: AppIcons.add,
+          ),
         ),
-      ),
-      _ => Column(
-        children: [
-          SizedBox(height: AdminScaffold.contentPadding(context).top),
-          _TeamsChrome(
-            controller: _searchController,
-            enabled: chromeEnabled,
+    ],
+  );
+
+  Widget _buildBody(BuildContext context, bool wide) {
+    final top = AdminScaffold.contentPadding(context).top;
+    if (_state == AdminMaintenanceTeamsViewState.loading) {
+      return const _PageLoading();
+    }
+    if (_state != AdminMaintenanceTeamsViewState.loaded) {
+      return _withCreate(
+        context,
+        Column(
+          children: [
+            SizedBox(height: top),
+            _TeamsChrome(
+              controller: _searchController,
+              enabled: false,
+              query: _query,
+            ),
+            Expanded(
+              child: _StateMessage(
+                state: _state,
+                onRetry: _retry,
+                onClear: _clearSearch,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+    final directory = MaintenanceTeamDirectory.instance;
+    return ListenableBuilder(
+      listenable: Listenable.merge([directory.state, directory.teams]),
+      builder: (context, _) {
+        final directoryState = directory.state.value;
+        if (directory.teams.value.isEmpty) {
+          if (directoryState == MaintenanceTeamDirectoryState.unavailable) {
+            return _DirectoryUnavailableMessage(
+              onRetry: directory.canRefreshForAdmin ? _retry : null,
+            );
+          }
+          if (directoryState == MaintenanceTeamDirectoryState.loading) {
+            return const _PageLoading();
+          }
+        }
+        final teams = AdminSession.instance.visibleTeams(directory.teams.value);
+        final found = [
+          for (final team in teams)
+            if (team.matchesSearch(_query)) team,
+        ];
+        final split = wide && teams.isNotEmpty;
+        final shown = !split
+            ? null
+            : teams.where((team) => team.teamId == _selectedId).firstOrNull ??
+                  found.firstOrNull;
+        final list = GhanaRefreshIndicator(
+          onRefresh: directory.refreshForAdmin,
+          // The header paints on top of this content.
+          topOffset: top,
+          child: _TeamListView(
+            teams: teams,
+            found: found,
             query: _query,
-            onQueryChanged: chromeEnabled
-                ? (value) => setState(() => _query = value)
-                : null,
+            searchController: _searchController,
+            stale: directoryState == MaintenanceTeamDirectoryState.failed,
+            selectedId: shown?.teamId,
+            onCreateTeam: split ? widget.onCreateTeam : null,
+            onQueryChanged: (value) => setState(() => _query = value),
+            onClearSearch: _clearSearch,
+            onOpenTeam: split
+                ? (team) => setState(() => _selectedId = team.teamId)
+                : widget.onOpenTeamDetails,
           ),
-          if (chromeEnabled && AdminSession.instance.isSuperAdmin)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                AppSpacing.md,
-                0,
-                AppSpacing.md,
-                AppSpacing.sm,
-              ),
-              child: _MaintenanceTeamsJurisdictionPicker(
-                region: _region,
-                assembly: _assembly,
-                onRegionChanged: (region) => setState(() {
-                  _region = region;
-                  _assembly = null;
-                }),
-                onAssemblyChanged: (assembly) =>
-                    setState(() => _assembly = assembly),
-              ),
-            ),
-          Expanded(
-            child: _StateMessage(
-              state: _state,
-              onRetry: _retry,
-              onClear: _clearFilters,
-            ),
-          ),
-        ],
-      ),
-    };
+        );
+        if (!split) return _withCreate(context, list);
+        return ListDetailLayout(
+          key: const ValueKey('admin-teams-split'),
+          topInset: top,
+          list: list,
+          detail: shown == null
+              ? const SizedBox.shrink()
+              : KeyedSubtree(
+                  key: ValueKey('admin-team-pane-${shown.teamId}'),
+                  child: widget.detailsPaneBuilder!(shown),
+                ),
+        );
+      },
+    );
   }
 }
 
@@ -411,9 +418,7 @@ class _AdminMaintenanceTeamFormScreenState
     } catch (error) {
       if (!mounted) return;
       setState(() => _saving = false);
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(error.toString())));
+      _showTeamError(context, error);
       return;
     }
     await _closeRoute();
@@ -566,7 +571,9 @@ class _AdminMaintenanceTeamFormScreenState
                             Expanded(
                               child: PressScale(
                                 child: FilledButton(
-                                  onPressed: _saving ? null : _save,
+                                  onPressed: _saving || (_editing && !_dirty)
+                                      ? null
+                                      : _save,
                                   child: BusyLabel(
                                     busy: _saving,
                                     busyLabel: 'Saving team',
@@ -600,10 +607,13 @@ class _AdminMaintenanceTeamFormScreenState
   }
 }
 
-class AdminMaintenanceTeamDetailsScreen extends StatelessWidget {
+/// One crew: where it works, who leads it and who is in it (Figma 68:434). A
+/// page on phones, the pane beside the team list on wide screens.
+class AdminMaintenanceTeamDetailsScreen extends StatefulWidget {
   const AdminMaintenanceTeamDetailsScreen({
     super.key,
     required this.team,
+    this.embedded = false,
     this.onNavigateToDashboard,
     this.onNavigateToUsers,
     this.onNavigateToRoles,
@@ -617,6 +627,9 @@ class AdminMaintenanceTeamDetailsScreen extends StatelessWidget {
   });
 
   final MaintenanceTeam team;
+
+  /// Only the team, with no [AdminScaffold], to sit beside the list.
+  final bool embedded;
   final VoidCallback? onNavigateToDashboard;
   final VoidCallback? onNavigateToUsers;
   final VoidCallback? onNavigateToRoles;
@@ -632,212 +645,362 @@ class AdminMaintenanceTeamDetailsScreen extends StatelessWidget {
   final ValueChanged<AdminUserItem>? onOpenUserDetails;
 
   @override
+  State<AdminMaintenanceTeamDetailsScreen> createState() =>
+      _AdminMaintenanceTeamDetailsScreenState();
+}
+
+class _AdminMaintenanceTeamDetailsScreenState
+    extends State<AdminMaintenanceTeamDetailsScreen> {
+  bool _busy = false;
+
+  Future<void> _delete(MaintenanceTeam team) async {
+    final confirmed = await showConfirmDialog(
+      context,
+      title: 'Delete this team?',
+      message: '${team.name} will be deleted. Its members keep their accounts.',
+      confirmLabel: 'Delete',
+      destructive: true,
+      confirmWord: 'DELETE',
+    );
+    if (!confirmed || !mounted || _busy) return;
+    setState(() => _busy = true);
+    try {
+      await MaintenanceTeamDirectory.instance.deleteTeamOnServer(team);
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _busy = false);
+      _showTeamError(context, error);
+      return;
+    }
+    // Beside the list the pane goes with the row.
+    if (mounted && !widget.embedded) widget.onBackToTeams?.call();
+  }
+
+  Future<void> _remove(MaintenanceTeam team, AdminUserItem member) async {
+    final lead = member.userId == team.leadUserId;
+    final confirmed = await showConfirmDialog(
+      context,
+      title: 'Remove this member?',
+      message:
+          '${member.name} will leave ${team.name}.'
+          '${lead ? ' The team will have no lead.' : ''}',
+      confirmLabel: 'Remove',
+      destructive: true,
+    );
+    if (!confirmed || !mounted || _busy) return;
+    setState(() => _busy = true);
+    try {
+      await MaintenanceTeamDirectory.instance.updateTeamOnServer(
+        team.copyWith(
+          memberUserIds: [
+            for (final id in team.memberUserIds)
+              if (id != member.userId) id,
+          ],
+          leadUserId: lead ? null : team.leadUserId,
+        ),
+      );
+    } catch (error) {
+      if (mounted) _showTeamError(context, error);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Widget _menu(MaintenanceTeam team, {required bool withEdit}) =>
+      KebabMenuButton<void>(
+        tooltip: 'Team actions',
+        enabled: !_busy,
+        iconColor: Theme.of(context).colorScheme.onSurface,
+        itemBuilder: (context) => [
+          if (withEdit)
+            PopupMenuItem(
+              onTap: () => widget.onEditTeam?.call(team),
+              child: const Text('Edit team'),
+            ),
+          PopupMenuItem(
+            onTap: () => _delete(team),
+            child: Text(
+              'Delete team',
+              style: TextStyle(color: AppSemanticColors.of(context).errorText),
+            ),
+          ),
+        ],
+      );
+
+  @override
   Widget build(BuildContext context) {
-    return ValueListenableBuilder<List<MaintenanceTeam>>(
-      valueListenable: MaintenanceTeamDirectory.instance.teams,
-      builder: (context, teams, _) {
-        final current = MaintenanceTeamDirectory.instance.teamById(team.teamId);
-        if (current == null) {
-          return _MissingTeamScreen(
-            onBackToTeams: onBackToTeams,
-            onNavigateToDashboard: onNavigateToDashboard,
-            onNavigateToUsers: onNavigateToUsers,
-            onNavigateToRoles: onNavigateToRoles,
-            onNavigateToSettings: onNavigateToSettings,
-            onNavigateToActivity: onNavigateToActivity,
-            onOpenProfile: onOpenProfile,
-            onNotificationsTap: onNotificationsTap,
-          );
-        }
-        return _TeamDetailsBody(
-          team: current,
-          onNavigateToDashboard: onNavigateToDashboard,
-          onNavigateToUsers: onNavigateToUsers,
-          onNavigateToRoles: onNavigateToRoles,
-          onNavigateToSettings: onNavigateToSettings,
-          onNavigateToActivity: onNavigateToActivity,
-          onOpenProfile: onOpenProfile,
-          onNotificationsTap: onNotificationsTap,
-          onBackToTeams: onBackToTeams,
-          onEditTeam: onEditTeam,
-          onOpenUserDetails: onOpenUserDetails,
+    final users = AdminUserDirectory.instance;
+    return ListenableBuilder(
+      listenable: Listenable.merge([
+        MaintenanceTeamDirectory.instance.teams,
+        users.users,
+        users.state,
+        users.loading,
+      ]),
+      builder: (context, _) {
+        final team = MaintenanceTeamDirectory.instance.teamById(
+          widget.team.teamId,
+        );
+        final body = team == null
+            ? Padding(
+                padding: AdminScaffold.contentPadding(context),
+                child: const AppStateMessage(
+                  icon: AppIcons.warning,
+                  badgeColor: AppColors.error,
+                  title: 'Team not found',
+                  message: 'It may have been deleted.',
+                ),
+              )
+            : _record(context, team);
+        if (widget.embedded) return body;
+        return AdminScaffold(
+          selectedTab: AdminTab.maintenance,
+          activeDrawerDestination: AdminDrawerDestination.maintenanceTeams,
+          headerTitle: 'Team Details',
+          headerAction: team == null
+              ? const SizedBox.shrink()
+              : _menu(team, withEdit: true),
+          onTabSelected: (tab) => switch (tab) {
+            AdminTab.dashboard => widget.onNavigateToDashboard?.call(),
+            AdminTab.users => widget.onNavigateToUsers?.call(),
+            AdminTab.activity => widget.onNavigateToActivity?.call(),
+            AdminTab.maintenance => widget.onBackToTeams?.call(),
+            AdminTab.settings => widget.onNavigateToSettings?.call(),
+          },
+          onOpenRoleManagement: widget.onNavigateToRoles,
+          onOpenMaintenanceTeams: widget.onBackToTeams,
+          onOpenProfile: widget.onOpenProfile,
+          onNotificationsTap: widget.onNotificationsTap,
+          onBack: widget.onBackToTeams,
+          body: body,
         );
       },
     );
   }
-}
 
-/// What an admin acts on here: how many crews and people there are, and
-/// which crews still need a lead or members. From the loaded team list.
-class _TeamTotals extends StatelessWidget {
-  const _TeamTotals({required this.teams});
-
-  final List<MaintenanceTeam> teams;
-
-  @override
-  Widget build(BuildContext context) {
-    final semantic = AppSemanticColors.of(context);
-    final members = teams.fold<int>(
-      0,
-      (sum, team) => sum + team.memberUserIds.length,
-    );
-    return KeyedSubtree(
-      key: const ValueKey('admin-team-totals'),
-      child: StatCellGrid(
-        columns: MediaQuery.sizeOf(context).width >= 880 ? 4 : 2,
-        cells: [
-          StatCell(
-            value: '${teams.length}',
-            label: 'Teams',
-            icon: AppIcons.maintenanceTeam,
-            accent: Theme.of(context).colorScheme.primary,
-          ),
-          StatCell(
-            value: '$members',
-            label: 'Crew members',
-            icon: AppIcons.team,
-            accent: semantic.statusInProgress,
-          ),
-          StatCell(
-            value: '${teams.where((t) => t.leadUserId == null).length}',
-            label: 'Without a lead',
-            icon: AppIcons.teamLead,
-            accent: semantic.statusUnderReview,
-          ),
-          StatCell(
-            value: '${teams.where((t) => t.memberUserIds.isEmpty).length}',
-            label: 'No members yet',
-            icon: AppIcons.warning,
-            accent: semantic.error,
-          ),
-        ],
+  Widget _record(BuildContext context, MaintenanceTeam team) {
+    final inset = AdminScaffold.contentPadding(context);
+    final users = AdminUserDirectory.instance;
+    final wide = RoleSidebar.showsFor(context);
+    return ListView(
+      padding: EdgeInsets.fromLTRB(
+        AppSpacing.md,
+        inset.top + (wide ? WideContent.topOf(context) : AppSpacing.md),
+        AppSpacing.md,
+        inset.bottom + AppSpacing.xl,
       ),
+      children: [
+        RecordPage(
+          title: team.name,
+          tags: _gaps(team),
+          actions: [
+            if (wide) ...[
+              PressScale(
+                child: OutlinedButton(
+                  onPressed: _busy || widget.onEditTeam == null
+                      ? null
+                      : () => widget.onEditTeam!(team),
+                  child: const Text('Edit team'),
+                ),
+              ),
+              _menu(team, withEdit: false),
+            ],
+          ],
+          facts: [
+            CompactFact('Region', team.region.label),
+            CompactFact('Assembly', team.assembly.fullName),
+            CompactFact('Lead', _leadName(team, users.users.value)),
+            CompactFact('Members', '${team.memberUserIds.length}'),
+            CompactFact('Created', formatCivicFullDay(team.createdAt)),
+            CompactFact('Team ID', team.teamId, copyable: true),
+          ],
+          side: [
+            RecordCard(
+              title: 'Members',
+              children: [
+                _TeamMemberDetails(
+                  team: team,
+                  users: users.users.value,
+                  state: users.state.value,
+                  loading: users.loading.value,
+                  hasLiveSnapshot: users.hasLiveSnapshot,
+                  onOpenUserDetails: widget.onOpenUserDetails,
+                  onRemoveMember: _busy
+                      ? null
+                      : (member) => _remove(team, member),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ],
     );
   }
+
+  /// The API sends the lead's name with the team; the user list covers a lead
+  /// changed since.
+  static String? _leadName(MaintenanceTeam team, List<AdminUserItem> users) =>
+      team.leadUserId == null
+      ? null
+      : team.leadName ??
+            users
+                .where((user) => user.userId == team.leadUserId)
+                .firstOrNull
+                ?.name;
 }
 
 class _TeamListView extends StatelessWidget {
   const _TeamListView({
     required this.teams,
+    required this.found,
     required this.query,
-    required this.region,
-    required this.assembly,
     required this.searchController,
+    required this.stale,
     required this.onQueryChanged,
-    required this.onRegionChanged,
-    required this.onAssemblyChanged,
-    required this.onClearFilters,
-    this.staleDataMessage,
+    required this.onClearSearch,
+    this.selectedId,
+    this.onCreateTeam,
     this.onOpenTeam,
   });
 
   final List<MaintenanceTeam> teams;
+
+  /// The ones that match the search.
+  final List<MaintenanceTeam> found;
   final String query;
-  final Region? region;
-  final Assembly? assembly;
   final TextEditingController searchController;
+
+  /// The last refresh failed.
+  final bool stale;
+
+  /// The team open beside the list.
+  final String? selectedId;
+
+  /// Null keeps the floating button.
+  final VoidCallback? onCreateTeam;
   final ValueChanged<String> onQueryChanged;
-  final ValueChanged<Region?> onRegionChanged;
-  final ValueChanged<Assembly?> onAssemblyChanged;
-  final VoidCallback onClearFilters;
-  final String? staleDataMessage;
+  final VoidCallback onClearSearch;
   final ValueChanged<MaintenanceTeam>? onOpenTeam;
+
+  static String _count(int count, String one) =>
+      '$count $one${count == 1 ? '' : 's'}';
 
   @override
   Widget build(BuildContext context) {
-    final filtered = [
-      for (final team in teams)
-        if (team.matchesSearch(query) &&
-            (region == null || team.region == region) &&
-            (assembly == null ||
-                (team.assembly.name == assembly!.name &&
-                    team.assembly.region == assembly!.region)))
-          team,
-    ];
-    final bottomInset = AdminScaffold.contentPadding(context).bottom;
-    return Column(
-      children: [
-        SizedBox(height: AdminScaffold.contentPadding(context).top),
-        Expanded(
-          child: SearchFilterList.builder(
-            headerBuilder: (compact) => _TeamsChrome(
-              compact: compact,
-              controller: searchController,
-              enabled: true,
-              query: query,
-              onQueryChanged: onQueryChanged,
-              results: (term) => [
-                for (final team in teams)
-                  if (team.matchesSearch(term) &&
-                      (region == null || team.region == region) &&
-                      (assembly == null ||
-                          (team.assembly.name == assembly!.name &&
-                              team.assembly.region == assembly!.region)))
-                    FocusedSearchResult(
+    final inset = AdminScaffold.contentPadding(context);
+    final theme = Theme.of(context);
+    final noLead = found.where((team) => team.leadUserId == null).length;
+    return Padding(
+      padding: EdgeInsets.only(top: inset.top),
+      child: SearchFilterList.builder(
+        headerBuilder: (compact) => _TeamsChrome(
+          compact: compact,
+          controller: searchController,
+          enabled: true,
+          query: query,
+          onQueryChanged: onQueryChanged,
+          onCreateTeam: onCreateTeam,
+          results: (term) => [
+            for (final team in teams)
+              if (team.matchesSearch(term))
+                FocusedSearchResult(
+                  title: team.name,
+                  subtitle: team.assembly.fullName,
+                  onSelected: onOpenTeam == null
+                      ? null
+                      : () => onOpenTeam!(team),
+                ),
+          ],
+        ),
+        child: ListView(
+          // Stays draggable when a short list fits, so pull-to-refresh works.
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: EdgeInsets.fromLTRB(
+            AppSpacing.md,
+            AppSpacing.sm,
+            AppSpacing.md,
+            // Clears the floating "+" on phones.
+            inset.bottom +
+                AppSpacing.xl +
+                (onCreateTeam == null
+                    ? AppDimensions.controlHeightStandard
+                    : 0),
+          ),
+          children: [
+            if (stale) ...[
+              const CompactNotice(
+                text: 'Could not refresh. This list may be out of date.',
+              ),
+              const SizedBox(height: AppSpacing.sm),
+            ],
+            if (teams.isEmpty)
+              const AppStateMessage(
+                icon: AppIcons.maintenanceTeam,
+                title: 'No teams yet',
+                message: 'Use the + button to create the first one.',
+              )
+            else if (found.isEmpty)
+              AppStateMessage(
+                icon: AppIcons.noFilterMatch,
+                title: 'No matching teams',
+                primaryActionLabel: 'Clear search',
+                onPrimaryAction: onClearSearch,
+              )
+            else ...[
+              Semantics(
+                liveRegion: true,
+                child: Text(
+                  '${_count(found.length, 'team')}'
+                  '${noLead == 0 ? '' : ' · $noLead without a lead'}',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              CompactGroup(
+                children: [
+                  for (final team in found)
+                    CompactRecordRow(
+                      key: ValueKey('team-${team.teamId}'),
                       title: team.name,
-                      subtitle: team.teamId,
-                      onSelected: onOpenTeam == null
+                      time: _count(team.memberUserIds.length, 'member'),
+                      metaIcon: AppIcons.location,
+                      meta: team.assembly.shortName,
+                      tags: [CompactTag(team.region.label), ..._gaps(team)],
+                      selected: team.teamId == selectedId,
+                      onTap: onOpenTeam == null
                           ? null
                           : () => onOpenTeam!(team),
                     ),
-              ],
-            ),
-            child: ListView(
-              // Stays draggable even when a short/filtered list fits the
-              // viewport — otherwise pull-to-refresh silently wouldn't
-              // trigger.
-              physics: const AlwaysScrollableScrollPhysics(),
-              padding: EdgeInsets.fromLTRB(
-                AppSpacing.md,
-                0,
-                AppSpacing.md,
-                bottomInset + AppSpacing.xl,
+                ],
               ),
-              children: [
-                if (teams.isNotEmpty) ...[
-                  _TeamTotals(teams: teams),
-                  const SizedBox(height: AppSpacing.md),
-                ],
-                if (AdminSession.instance.isSuperAdmin) ...[
-                  _MaintenanceTeamsJurisdictionPicker(
-                    region: region,
-                    assembly: assembly,
-                    onRegionChanged: onRegionChanged,
-                    onAssemblyChanged: onAssemblyChanged,
-                  ),
-                  const SizedBox(height: AppSpacing.md),
-                ],
-                if (staleDataMessage != null) ...[
-                  _RefreshFailureHint(message: staleDataMessage!),
-                  const SizedBox(height: AppSpacing.md),
-                ],
-                if (teams.isEmpty)
-                  const _NoTeamsInScopeHint()
-                else if (filtered.isEmpty)
-                  _InlineEmptyHint(onClear: onClearFilters)
-                else
-                  AdminCardGrid(
-                    children: [
-                      for (final team in filtered)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-                          child: _TeamCard(
-                            team: team,
-                            onTap: onOpenTeam == null
-                                ? null
-                                : () => onOpenTeam!(team),
-                          ),
-                        ),
-                    ],
-                  ),
-              ],
-            ),
-          ),
+            ],
+          ],
         ),
-      ],
+      ),
     );
   }
 }
+
+/// What the team still needs before it can take work.
+List<CompactTag> _gaps(MaintenanceTeam team) => [
+  if (team.memberUserIds.isEmpty)
+    const CompactTag('No members', tone: CompactTone.warning)
+  else if (team.leadUserId == null)
+    const CompactTag('No lead', tone: CompactTone.warning),
+];
+
+/// The API says why a change was refused ("A team with this name already
+/// exists in the assembly"); anything else may or may not have gone through.
+String _teamError(Object error) =>
+    error is ApiException && error.statusCode >= 400 && error.statusCode < 500
+    ? error.message
+    : 'The change could not be confirmed. Refresh before trying again.';
+
+void _showTeamError(BuildContext context, Object error) => ScaffoldMessenger.of(
+  context,
+).showSnackBar(SnackBar(content: Text(_teamError(error))));
 
 class _TeamsChrome extends StatelessWidget {
   const _TeamsChrome({
@@ -845,6 +1008,7 @@ class _TeamsChrome extends StatelessWidget {
     required this.enabled,
     required this.query,
     this.onQueryChanged,
+    this.onCreateTeam,
     this.compact = false,
     this.results = emptySearchResults,
   });
@@ -852,24 +1016,27 @@ class _TeamsChrome extends StatelessWidget {
   final bool enabled;
   final String query;
   final ValueChanged<String>? onQueryChanged;
+  final VoidCallback? onCreateTeam;
   final bool compact;
   final FocusedSearchResultsBuilder results;
   @override
   Widget build(BuildContext context) => SearchFilterHeader(
     screenKey: 'admin-teams',
-    hintText: 'Search teams',
+    hintText: 'Search team or place',
     query: query,
     enabled: enabled,
     compact: compact,
     results: results,
-    intro: Text(
-      'Create, edit, and assign maintenance crews by assembly.',
-      style: Theme.of(context).textTheme.bodyMedium,
-    ),
     onQueryChanged: (value) {
       controller.text = value;
       onQueryChanged?.call(value);
     },
+    trailing: onCreateTeam == null
+        ? null
+        : ListAddButton(
+            tooltip: 'Create maintenance team',
+            onPressed: onCreateTeam,
+          ),
   );
 }
 
@@ -933,221 +1100,6 @@ class _MaintenanceTeamsJurisdictionPicker extends StatelessWidget {
   }
 }
 
-class _TeamCard extends StatelessWidget {
-  const _TeamCard({required this.team, this.onTap});
-
-  final MaintenanceTeam team;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-    return GlassCard(
-      onTap: onTap,
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          CircleAvatar(
-            radius: AppIconSize.lg / 2,
-            backgroundColor: AppColors.primary.withValues(alpha: 0.12),
-            child: Icon(
-              AppIcons.maintenanceTeam,
-              size: AppIconSize.md,
-              color: AppSemanticColors.of(context).actionText,
-            ),
-          ),
-          const SizedBox(width: AppSpacing.md),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  team.name,
-                  style: textTheme.titleSmall,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                const SizedBox(height: AppSpacing.xs),
-                _IconLine(
-                  icon: AppIcons.municipality,
-                  label: team.assembly.fullName,
-                ),
-                const SizedBox(height: AppSpacing.xs),
-                _IconLine(
-                  icon: AppIcons.team,
-                  label:
-                      '${team.memberUserIds.length} member${team.memberUserIds.length == 1 ? '' : 's'}',
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _TeamDetailsBody extends StatelessWidget {
-  const _TeamDetailsBody({
-    required this.team,
-    this.onNavigateToDashboard,
-    this.onNavigateToUsers,
-    this.onNavigateToRoles,
-    this.onNavigateToSettings,
-    this.onNavigateToActivity,
-    this.onOpenProfile,
-    this.onNotificationsTap,
-    this.onBackToTeams,
-    this.onEditTeam,
-    this.onOpenUserDetails,
-  });
-
-  final MaintenanceTeam team;
-  final VoidCallback? onNavigateToDashboard;
-  final VoidCallback? onNavigateToUsers;
-  final VoidCallback? onNavigateToRoles;
-  final VoidCallback? onNavigateToSettings;
-  final VoidCallback? onNavigateToActivity;
-  final VoidCallback? onOpenProfile;
-  final VoidCallback? onNotificationsTap;
-  final VoidCallback? onBackToTeams;
-  final ValueChanged<MaintenanceTeam>? onEditTeam;
-  final ValueChanged<AdminUserItem>? onOpenUserDetails;
-
-  @override
-  Widget build(BuildContext context) {
-    final userDirectory = AdminUserDirectory.instance;
-    return AnimatedBuilder(
-      animation: Listenable.merge([
-        userDirectory.users,
-        userDirectory.state,
-        userDirectory.loading,
-        userDirectory.error,
-      ]),
-      builder: (context, _) {
-        return AdminScaffold(
-          selectedTab: AdminTab.maintenance,
-          activeDrawerDestination: AdminDrawerDestination.maintenanceTeams,
-          headerTitle: 'Team Details',
-          onTabSelected: (tab) {
-            if (tab == AdminTab.dashboard) onNavigateToDashboard?.call();
-            if (tab == AdminTab.users) onNavigateToUsers?.call();
-            if (tab == AdminTab.activity) onNavigateToActivity?.call();
-            if (tab == AdminTab.maintenance) onBackToTeams?.call();
-            if (tab == AdminTab.settings) onNavigateToSettings?.call();
-          },
-          onOpenRoleManagement: onNavigateToRoles,
-          onOpenMaintenanceTeams: onBackToTeams,
-          onOpenProfile: onOpenProfile,
-          onNotificationsTap: onNotificationsTap,
-          onBack: onBackToTeams,
-          body: ListView(
-            padding: EdgeInsets.fromLTRB(
-              AppSpacing.md,
-              AdminScaffold.contentPadding(context).top + AppSpacing.md,
-              AppSpacing.md,
-              AdminScaffold.contentPadding(context).bottom + AppSpacing.xl,
-            ),
-            children: [
-              Align(
-                alignment: Alignment.centerRight,
-                child: KebabMenuButton<String>(
-                  tooltip: 'Team actions',
-                  onSelected: (action) async {
-                    if (action == 'edit') onEditTeam?.call(team);
-                    if (action == 'delete') {
-                      final confirmed = await showConfirmDialog(
-                        context,
-                        title: 'Delete team?',
-                        message:
-                            '${team.name} will be removed from maintenance team management.',
-                        confirmLabel: 'Delete',
-                        destructive: true,
-                        confirmWord: 'DELETE',
-                      );
-                      if (!confirmed || !context.mounted) return;
-                      try {
-                        await MaintenanceTeamDirectory.instance
-                            .deleteTeamOnServer(team);
-                      } catch (error) {
-                        if (!context.mounted) return;
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(content: Text(error.toString())),
-                        );
-                        return;
-                      }
-                      onBackToTeams?.call();
-                    }
-                  },
-                  itemBuilder: (context) => const [
-                    PopupMenuItem(value: 'edit', child: Text('Edit Team')),
-                    PopupMenuItem(value: 'delete', child: Text('Delete Team')),
-                  ],
-                ),
-              ),
-              _Section(
-                icon: AppIcons.maintenanceTeam,
-                title: team.name,
-                child: Column(
-                  children: [
-                    _ReadOnlyField(label: 'Team ID', value: team.teamId),
-                    const SizedBox(height: AppSpacing.sm),
-                    _ReadOnlyField(
-                      label: 'Assembly',
-                      value: team.assembly.fullName,
-                    ),
-                    const SizedBox(height: AppSpacing.sm),
-                    _ReadOnlyField(label: 'Region', value: team.region.label),
-                  ],
-                ),
-              ),
-              const SizedBox(height: AppSpacing.lg),
-              _Section(
-                icon: AppIcons.team,
-                title: 'Members',
-                child: _TeamMemberDetails(
-                  team: team,
-                  users: userDirectory.users.value,
-                  state: userDirectory.state.value,
-                  loading: userDirectory.loading.value,
-                  hasLiveSnapshot: userDirectory.hasLiveSnapshot,
-                  onOpenUserDetails: onOpenUserDetails,
-                  onRemoveMember: (member) => _removeMember(context, member),
-                ),
-              ),
-            ],
-          ),
-        );
-      },
-    );
-  }
-
-  Future<void> _removeMember(BuildContext context, AdminUserItem member) async {
-    final confirmed = await showConfirmDialog(
-      context,
-      title: 'Remove member?',
-      message: 'Remove ${member.name} from ${team.name}?',
-      confirmLabel: 'Remove',
-      destructive: true,
-    );
-    if (!confirmed) return;
-    final updated = team.copyWith(
-      memberUserIds: team.memberUserIds
-          .where((id) => id != member.userId)
-          .toList(),
-      leadUserId: team.leadUserId == member.userId ? null : team.leadUserId,
-    );
-    try {
-      await MaintenanceTeamDirectory.instance.updateTeamOnServer(updated);
-    } catch (error) {
-      if (!context.mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(error.toString())));
-    }
-  }
-}
-
 class _TeamMemberDetails extends StatelessWidget {
   const _TeamMemberDetails({
     required this.team,
@@ -1165,14 +1117,18 @@ class _TeamMemberDetails extends StatelessWidget {
   final bool loading;
   final bool hasLiveSnapshot;
   final ValueChanged<AdminUserItem>? onOpenUserDetails;
-  final ValueChanged<AdminUserItem> onRemoveMember;
+
+  /// Null while a change is being saved.
+  final ValueChanged<AdminUserItem>? onRemoveMember;
 
   @override
   Widget build(BuildContext context) {
     if (team.memberUserIds.isEmpty) {
       return Text(
-        'No maintenance staff have been added to this team yet.',
-        style: Theme.of(context).textTheme.bodyMedium,
+        'No members yet',
+        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+          color: Theme.of(context).colorScheme.onSurfaceVariant,
+        ),
       );
     }
 
@@ -1192,12 +1148,10 @@ class _TeamMemberDetails extends StatelessWidget {
 
     if (!confirmedSnapshot && !staleSnapshot) {
       final message = loading || state == AdminUserDirectoryState.loading
-          ? 'Loading member details for this team.'
+          ? 'Loading members'
           : state == AdminUserDirectoryState.failed
-          ? 'Member details could not be loaded. This team has assigned '
-                'members, but their details are unavailable.'
-          : 'Member details are unavailable. This team has assigned members, '
-                'but their details cannot be shown yet.';
+          ? 'The member list could not be loaded.'
+          : 'The member list is not available yet.';
       return Semantics(liveRegion: true, child: Text(message));
     }
 
@@ -1207,10 +1161,7 @@ class _TeamMemberDetails extends StatelessWidget {
         if (staleSnapshot) ...[
           Semantics(
             liveRegion: true,
-            child: Text(
-              'Member details may be out of date. Showing previously loaded '
-              'information.',
-            ),
+            child: Text('Could not refresh. These details may be out of date.'),
           ),
           const SizedBox(height: AppSpacing.sm),
         ],
@@ -1218,10 +1169,9 @@ class _TeamMemberDetails extends StatelessWidget {
           Semantics(
             liveRegion: true,
             child: Text(
-              'Some member details are unavailable. '
-              '${unresolvedIds.length} assigned '
+              '${unresolvedIds.length} '
               'member${unresolvedIds.length == 1 ? '' : 's'} '
-              'could not be resolved.',
+              'could not be shown.',
             ),
           ),
           if (members.isNotEmpty) const SizedBox(height: AppSpacing.sm),
@@ -1233,9 +1183,11 @@ class _TeamMemberDetails extends StatelessWidget {
             onTap: onOpenUserDetails == null
                 ? null
                 : () => onOpenUserDetails!(member),
-            onRemove: () => onRemoveMember(member),
+            onRemove: onRemoveMember == null
+                ? null
+                : () => onRemoveMember!(member),
           ),
-          if (member != members.last) const Divider(height: AppSpacing.lg),
+          if (member != members.last) const Divider(height: AppSpacing.md),
         ],
       ],
     );
@@ -1294,10 +1246,21 @@ class _MemberPicker extends StatelessWidget {
             style: Theme.of(context).textTheme.bodyMedium,
           )
         else if (users.isEmpty)
-          Text(
-            'No available maintenance staff match this assembly and search. '
-            'Workers already assigned to another team must be removed first.',
-            style: Theme.of(context).textTheme.bodyMedium,
+          Row(
+            children: [
+              Flexible(
+                child: Text(
+                  'No available staff match',
+                  style: Theme.of(context).textTheme.bodyMedium,
+                ),
+              ),
+              const CompactInfo(
+                title: 'Available staff',
+                message:
+                    'Someone already on another team has to be removed from it '
+                    'first.',
+              ),
+            ],
           )
         else
           // CheckboxListTile paints its own background/ink on the nearest
@@ -1362,74 +1325,62 @@ class _MemberRow extends StatelessWidget {
 
   final AdminUserItem user;
   final VoidCallback? onTap;
-  final VoidCallback onRemove;
+  final VoidCallback? onRemove;
   final bool isLead;
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    return InkWell(
-      onTap: onTap,
-      borderRadius: AppRadius.allMd,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
-        child: Row(
-          children: [
-            CircleAvatar(
-              radius: AppIconSize.md / 2,
-              backgroundColor: AppColors.primary.withValues(alpha: 0.12),
-              child: Text(
-                user.initials,
-                style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                  color: AppSemanticColors.of(context).actionText,
-                ),
-              ),
-            ),
-            const SizedBox(width: AppSpacing.sm),
-            Expanded(
+    final theme = Theme.of(context);
+    return Row(
+      children: [
+        Expanded(
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: AppRadius.allMd,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
-                    children: [
-                      Flexible(
-                        child: Text(
-                          user.name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                      if (isLead) ...[
-                        const SizedBox(width: AppSpacing.xs),
-                        Icon(
-                          AppIcons.teamLead,
-                          size: AppIconSize.sm,
-                          color: AppColors.warning,
-                        ),
-                      ],
-                    ],
-                  ),
                   Text(
-                    user.phone,
-                    style: Theme.of(context).textTheme.bodySmall,
-                    maxLines: 1,
+                    user.name,
+                    style: theme.textTheme.labelLarge,
+                    maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                   ),
+                  if (user.phone.isNotEmpty)
+                    Text(
+                      user.phone,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
                 ],
               ),
             ),
-            KebabMenuButton<String>(
-              iconColor: colorScheme.onSurfaceVariant,
-              onSelected: (action) {
-                if (action == 'remove') onRemove();
-              },
-              itemBuilder: (context) => const [
-                PopupMenuItem(value: 'remove', child: Text('Remove from team')),
-              ],
+          ),
+        ),
+        if (isLead) ...[
+          const SizedBox(width: AppSpacing.sm),
+          const CompactTag('Lead'),
+        ],
+        KebabMenuButton<void>(
+          tooltip: 'Actions for ${user.name}',
+          enabled: onRemove != null,
+          iconColor: theme.colorScheme.onSurfaceVariant,
+          itemBuilder: (context) => [
+            PopupMenuItem(
+              onTap: onRemove,
+              child: Text(
+                'Remove from team',
+                style: TextStyle(
+                  color: AppSemanticColors.of(context).errorText,
+                ),
+              ),
             ),
           ],
         ),
-      ),
+      ],
     );
   }
 }
@@ -1453,33 +1404,31 @@ class _StateMessage extends StatelessWidget {
         AdminMaintenanceTeamsViewState.empty => AppStateMessage(
           icon: AppIcons.maintenanceTeam,
           badgeColor: AppColors.primary,
-          title: 'No Teams',
-          message: 'Maintenance teams will appear here once created.',
+          title: 'No teams yet',
           primaryActionLabel: 'Refresh',
           onPrimaryAction: onRetry,
         ),
         AdminMaintenanceTeamsViewState.noResults => AppStateMessage(
           icon: AppIcons.noFilterMatch,
           badgeColor: AppColors.primary,
-          title: 'No Results',
-          message: 'No maintenance teams match the current filters.',
-          primaryActionLabel: 'Clear Filters',
+          title: 'No matching teams',
+          primaryActionLabel: 'Clear search',
           onPrimaryAction: onClear,
         ),
         AdminMaintenanceTeamsViewState.offline => AppStateMessage(
           icon: AppIcons.offline,
           badgeColor: AppColors.error,
           title: 'You\'re offline',
-          message: 'Check your connection and retry loading teams.',
-          primaryActionLabel: 'Retry connection',
+          message: 'Check your connection and try again.',
+          primaryActionLabel: 'Retry',
           onPrimaryAction: onRetry,
           primaryActionColor: AppColors.error,
         ),
         AdminMaintenanceTeamsViewState.error => AppStateMessage(
           icon: AppIcons.warning,
           badgeColor: AppColors.error,
-          title: 'Unable to Load Teams',
-          message: 'Maintenance team records could not load right now.',
+          title: 'Unable to load teams',
+          message: 'Check your connection and try again.',
           primaryActionLabel: 'Retry',
           onPrimaryAction: onRetry,
           primaryActionColor: AppColors.error,
@@ -1487,8 +1436,8 @@ class _StateMessage extends StatelessWidget {
         AdminMaintenanceTeamsViewState.unauthorized => const AppStateMessage(
           icon: AppIcons.permissionDenied,
           badgeColor: AppColors.error,
-          title: 'Unauthorized Access',
-          message: 'Admin privileges are required to manage maintenance teams.',
+          title: 'Administrator access required',
+          message: 'Your account needs administrator access to manage teams.',
         ),
         _ => const SizedBox.shrink(),
       },
@@ -1516,148 +1465,6 @@ class _DirectoryUnavailableMessage extends StatelessWidget {
         primaryActionLabel: onRetry == null ? null : 'Refresh',
         onPrimaryAction: onRetry,
         primaryActionColor: AppColors.error,
-      ),
-    );
-  }
-}
-
-class _RefreshFailureHint extends StatelessWidget {
-  const _RefreshFailureHint({required this.message});
-
-  final String message;
-
-  @override
-  Widget build(BuildContext context) {
-    return Semantics(
-      liveRegion: true,
-      child: Container(
-        width: double.infinity,
-        padding: const EdgeInsets.all(AppSpacing.sm),
-        decoration: BoxDecoration(
-          color: AppColors.error.withValues(alpha: 0.08),
-          borderRadius: AppComponentRadius.card,
-        ),
-        child: Text(message, style: Theme.of(context).textTheme.bodySmall),
-      ),
-    );
-  }
-}
-
-class _NoTeamsInScopeHint extends StatelessWidget {
-  const _NoTeamsInScopeHint();
-
-  @override
-  Widget build(BuildContext context) {
-    final session = AdminSession.instance;
-    final scopeLabel = session.isSuperAdmin
-        ? 'the system'
-        : session.assembly?.fullName ?? 'your assembly';
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: AppSpacing.lg),
-      child: Column(
-        children: [
-          Icon(
-            AppIcons.maintenanceTeam,
-            size: AppIconSize.lg,
-            color: Theme.of(context).colorScheme.onSurfaceVariant,
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          Text(
-            'No maintenance teams in $scopeLabel yet.',
-            style: Theme.of(context).textTheme.bodyMedium,
-            textAlign: TextAlign.center,
-          ),
-          const SizedBox(height: AppSpacing.xs),
-          Text(
-            'Use the + button to create the first team.',
-            style: Theme.of(context).textTheme.bodySmall,
-            textAlign: TextAlign.center,
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _InlineEmptyHint extends StatelessWidget {
-  const _InlineEmptyHint({required this.onClear});
-
-  final VoidCallback onClear;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: AppSpacing.lg),
-      child: Column(
-        children: [
-          Icon(
-            AppIcons.noFilterMatch,
-            size: AppIconSize.lg,
-            color: Theme.of(context).colorScheme.onSurfaceVariant,
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          Text(
-            'No teams match your search or filter.',
-            style: Theme.of(context).textTheme.bodyMedium,
-            textAlign: TextAlign.center,
-          ),
-          const SizedBox(height: AppSpacing.xs),
-          PressScale(
-            child: TextButton(onPressed: onClear, child: const Text('Clear')),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _MissingTeamScreen extends StatelessWidget {
-  const _MissingTeamScreen({
-    this.onBackToTeams,
-    this.onNavigateToDashboard,
-    this.onNavigateToUsers,
-    this.onNavigateToRoles,
-    this.onNavigateToSettings,
-    this.onNavigateToActivity,
-    this.onOpenProfile,
-    this.onNotificationsTap,
-  });
-
-  final VoidCallback? onBackToTeams;
-  final VoidCallback? onNavigateToDashboard;
-  final VoidCallback? onNavigateToUsers;
-  final VoidCallback? onNavigateToRoles;
-  final VoidCallback? onNavigateToSettings;
-  final VoidCallback? onNavigateToActivity;
-  final VoidCallback? onOpenProfile;
-  final VoidCallback? onNotificationsTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return AdminScaffold(
-      selectedTab: AdminTab.maintenance,
-      activeDrawerDestination: AdminDrawerDestination.maintenanceTeams,
-      headerTitle: 'Team Details',
-      onTabSelected: (tab) {
-        if (tab == AdminTab.dashboard) onNavigateToDashboard?.call();
-        if (tab == AdminTab.users) onNavigateToUsers?.call();
-        if (tab == AdminTab.activity) onNavigateToActivity?.call();
-        if (tab == AdminTab.maintenance) onBackToTeams?.call();
-        if (tab == AdminTab.settings) onNavigateToSettings?.call();
-      },
-      onOpenRoleManagement: onNavigateToRoles,
-      onOpenMaintenanceTeams: onBackToTeams,
-      onOpenProfile: onOpenProfile,
-      onNotificationsTap: onNotificationsTap,
-      onBack: onBackToTeams,
-      body: Padding(
-        padding: AdminScaffold.contentPadding(context),
-        child: AppStateMessage(
-          icon: AppIcons.warning,
-          badgeColor: AppColors.error,
-          title: 'Team not found',
-          message: 'This maintenance team may have been deleted.',
-        ),
       ),
     );
   }
@@ -1768,34 +1575,6 @@ class _ReadOnlyField extends StatelessWidget {
           child: Text(
             value,
             style: Theme.of(context).textTheme.bodyLarge,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _IconLine extends StatelessWidget {
-  const _IconLine({required this.icon, required this.label});
-
-  final IconData icon;
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    return Row(
-      children: [
-        Icon(icon, size: AppIconSize.sm, color: colorScheme.onSurfaceVariant),
-        const SizedBox(width: AppSpacing.xs),
-        Expanded(
-          child: Text(
-            label,
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              color: colorScheme.onSurfaceVariant,
-            ),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),
