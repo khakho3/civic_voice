@@ -17,6 +17,7 @@ class RecordPage extends StatelessWidget {
     required this.facts,
     this.side = const [],
     this.after = const [],
+    this.stacked = false,
   });
 
   final String title;
@@ -35,6 +36,9 @@ class RecordPage extends StatelessWidget {
   /// Cards under the facts, or last when stacked.
   final List<Widget> after;
 
+  /// One column at any width, for several records on one page.
+  final bool stacked;
+
   /// A pane at least this wide gets two columns.
   static const double breakpoint = 640;
 
@@ -49,7 +53,7 @@ class RecordPage extends StatelessWidget {
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
       final theme = Theme.of(context);
-      final wide = constraints.maxWidth >= breakpoint;
+      final wide = !stacked && constraints.maxWidth >= breakpoint;
       final heading = Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

@@ -5,7 +5,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../services/api_client.dart';
 import '../../../widgets/confirm_dialog.dart';
 import '../../../widgets/settings_section.dart';
-import '../../../widgets/profile_info_button.dart';
+import '../../../widgets/record_page.dart';
 
 /// One Role Management switch: what every Assembly Admin may do.
 class AssemblyAdminPower {
@@ -50,18 +50,24 @@ class AssemblyAdminPower {
   }
 }
 
-typedef PowersLoader = Future<Map<String, dynamic>> Function();
 typedef PowersSaver =
     Future<Map<String, dynamic>> Function(Map<String, bool> changes);
 
 /// Super Admin switches for Assembly Admin powers (Role Management).
 /// Turning a power on needs ALLOW typed, because it widens access for every
-/// Assembly Admin; turning one off is a plain confirm. Shows nothing when
-/// the API can't be read, so the rest of the screen stays as it was.
+/// Assembly Admin; turning one off is a plain confirm.
 class AssemblyAdminPowersCard extends StatefulWidget {
-  const AssemblyAdminPowersCard({super.key, this.load, this.save});
+  const AssemblyAdminPowersCard({
+    super.key,
+    required this.powers,
+    required this.onSaved,
+    this.save,
+  });
 
-  final PowersLoader? load;
+  final List<AssemblyAdminPower> powers;
+
+  /// The switches as the server has them after a change.
+  final ValueChanged<List<AssemblyAdminPower>> onSaved;
   final PowersSaver? save;
 
   @override
@@ -70,7 +76,6 @@ class AssemblyAdminPowersCard extends StatefulWidget {
 }
 
 class _AssemblyAdminPowersCardState extends State<AssemblyAdminPowersCard> {
-  List<AssemblyAdminPower>? _powers;
   String? _busyId;
   String? _error;
 
@@ -79,10 +84,6 @@ class _AssemblyAdminPowersCardState extends State<AssemblyAdminPowersCard> {
     if (token == null) throw StateError('signed out');
     return token;
   }
-
-  Future<Map<String, dynamic>> _load() => widget.load != null
-      ? widget.load!()
-      : _token().then((t) => ApiClient.instance.getAdminRoles(idToken: t));
 
   Future<Map<String, dynamic>> _save(Map<String, bool> changes) =>
       widget.save != null
@@ -93,17 +94,6 @@ class _AssemblyAdminPowersCardState extends State<AssemblyAdminPowersCard> {
             powers: changes,
           ),
         );
-
-  @override
-  void initState() {
-    super.initState();
-    _load()
-        .then((data) {
-          if (mounted)
-            setState(() => _powers = AssemblyAdminPower.listFrom(data));
-        })
-        .catchError((_) {});
-  }
 
   Future<void> _toggle(AssemblyAdminPower power, bool on) async {
     final confirmed = await showConfirmDialog(
@@ -126,11 +116,10 @@ class _AssemblyAdminPowersCardState extends State<AssemblyAdminPowersCard> {
     try {
       final result = await _save({power.id: on});
       if (!mounted) return;
-      setState(() {
-        _powers =
-            AssemblyAdminPower.listFrom(result) ??
+      widget.onSaved(
+        AssemblyAdminPower.listFrom(result) ??
             [
-              for (final item in _powers!)
+              for (final item in widget.powers)
                 item.id == power.id
                     ? AssemblyAdminPower(
                         id: item.id,
@@ -139,8 +128,8 @@ class _AssemblyAdminPowersCardState extends State<AssemblyAdminPowersCard> {
                         on: on,
                       )
                     : item,
-            ];
-      });
+            ],
+      );
     } catch (_) {
       if (mounted) {
         setState(() => _error = 'The change could not be saved. Try again.');
@@ -152,20 +141,17 @@ class _AssemblyAdminPowersCardState extends State<AssemblyAdminPowersCard> {
 
   @override
   Widget build(BuildContext context) {
-    final powers = _powers;
-    if (powers == null || powers.isEmpty) return const SizedBox.shrink();
     final theme = Theme.of(context);
-    return SettingsSection(
+    return RecordCard(
       key: const ValueKey('assembly-admin-powers'),
-      icon: AppIcons.roleManagement,
       title: 'Assembly Admin powers',
-      info: const ProfileInfoButton(
-        title: 'Assembly Admin powers',
-        message:
-            'These apply to every Assembly Admin, only inside their own assembly. Super Admins keep every power, and each change is recorded in Activity.',
-      ),
+      info:
+          'These apply to every Assembly Admin, only inside their own '
+          'assembly. Super Admins keep every power, and each change is '
+          'recorded in Activity.',
       children: [
-        for (final power in powers)
+        for (final (index, power) in widget.powers.indexed) ...[
+          if (index > 0) const Divider(height: AppSpacing.lg),
           SettingsRow(
             label: power.title ?? power.label,
             description: power.title == null ? null : power.label,
@@ -177,6 +163,7 @@ class _AssemblyAdminPowersCardState extends State<AssemblyAdminPowersCard> {
                   : (value) => _toggle(power, value),
             ),
           ),
+        ],
         if (_error != null)
           Text(
             _error!,

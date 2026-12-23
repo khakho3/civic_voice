@@ -2674,13 +2674,9 @@ Widget _adminMaintenanceTeamDetailsScreen(
 
 Widget _adminRoleManagement(BuildContext context) {
   return AdminRoleManagementScreen(
-    // An assembly Admin has no tiers to review — Role Management is a
-    // Super Admin-only screen. The drawer already hides its entry point
-    // for them; this is the fallback if the route is still reached
-    // directly (e.g. a stale deep link).
-    initialState: AdminSession.instance.isSuperAdmin
-        ? AdminRoleManagementViewState.loaded
-        : AdminRoleManagementViewState.unauthorized,
+    // Super Admin only. The drawer hides the entry for an assembly Admin; this
+    // covers a stale link.
+    allowed: AdminSession.instance.isSuperAdmin,
     onNavigateToDashboard: () =>
         _replaceWith(context, AppRoutes.adminDashboard),
     onNavigateToUsers: () =>

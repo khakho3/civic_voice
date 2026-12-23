@@ -1,77 +1,43 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/ghana_refresh_indicator.dart';
+import '../../../core/widgets/press_scale.dart';
+import '../../../services/api_client.dart';
 import '../../../widgets/app_state_message.dart';
-import '../../../widgets/glass_card.dart';
+import '../../../widgets/compact_records.dart';
+import '../../../widgets/list_detail_layout.dart';
+import '../../../widgets/record_page.dart';
+import '../../../widgets/role_sidebar.dart';
 import '../models/admin_role_management_data.dart';
-import '../widgets/assembly_admin_powers_card.dart';
+import '../services/admin_read_failure.dart';
+import '../services/admin_resource.dart';
 import '../widgets/admin_scaffold.dart';
+import '../widgets/assembly_admin_powers_card.dart';
 
-/// Content width at which the permission comparison moves beside the tiers.
-const double adminRolesSplitWidth = 880;
+/// What GET /api/admin/roles says: the two levels and the Assembly Admin
+/// switches.
+typedef AdminRoles = ({
+  List<AdminLevel> levels,
+  List<AssemblyAdminPower>? powers,
+});
 
-/// ADM-004 — Role Management.
-///
-/// The approved Figma export shows an admin-creatable list of arbitrary
-/// "roles" (Super Admin/Moderator/Field Officer, each with a free-text
-/// permission-tag list edited inline, plus an "Add Role" flow) — rebuilt
-/// here as a fixed two-tier system ([AdminTier.admin]/[AdminTier.superAdmin])
-/// instead, for two reasons:
-///
-/// - The export's own permission vocabulary ("Edit Post", "Content Ban")
-///   doesn't correspond to anything in CivicVoice — there's no "post" or
-///   community-moderation surface in this app, the same kind of
-///   copy-pasted-from-elsewhere content already caught once this session in
-///   ADM-002's fake "Moderator/Support/Auditor" account roles.
-/// - An open-ended, admin-creatable permission system needs somewhere that
-///   actually enforces it, and this app has no backend — nothing here can
-///   ever be more than descriptive. The one real, scoped need is
-///   differentiating privilege *within* the System Administrator account
-///   pool itself (not every admin should be able to delete records or
-///   reassign other admins' tiers) — a closed two-value set handles that
-///   without pretending to be general-purpose RBAC.
-///
-/// This screen is read-only: it documents what each tier can do, it
-/// doesn't create or edit tiers (there's nothing to add — the set is
-/// closed) and it doesn't assign a tier to a specific account either.
-/// Promoting/demoting an admin between tiers belongs on ADM-003 User
-/// Details, the same way User Management's own activate/deactivate action
-/// lives on the account, not here.
-///
-/// Reviewed rarely compared to Users/Activity/Settings (it's a fixed
-/// catalog, not something that changes session to session), so it's
-/// reached only via [AdminScaffold]'s drawer rather than a bottom-nav tab —
-/// see [AdminTab]'s own doc comment. [AdminScaffold.selectedTab] is null
-/// here, matching ADM-008 Admin Profile's own drawer-only treatment.
-///
-/// Approved states kept from the export: Loading, Offline, Error
-/// ("Something went wrong"), Unauthorized. No Empty state — [AdminTier] is
-/// a fixed, always-populated enum, so "no tiers exist" can't happen (same
-/// reasoning as [AdminDashboardScreen] having no Empty state of its own).
-///
-/// Export quirks, resolved by content rather than folder/file name (the
-/// same kind of split-across-two-folders slip seen throughout this app):
-/// "erro" (dark only) pairs with "error" (light only) as Error's two theme
-/// variants.
-///
-/// Error/Offline/Unauthorized render as a floating card over a dimmed
-/// title block in the export — inconsistent with every other screen in
-/// this module (a full [AppStateMessage] swap, title fully visible, same
-/// as [AdminDashboardScreen]/`AdminUserManagementScreen`). Normalized to
-/// match.
-enum AdminRoleManagementViewState {
-  loading,
-  loaded,
-  offline,
-  error,
-  unauthorized,
-}
+AdminRoles parseAdminRoles(Map<String, dynamic> data) => (
+  levels: AdminLevel.listFrom(data),
+  powers: AssemblyAdminPower.listFrom(data),
+);
 
+/// ADM-004 Role Management (Figma 68:217): what each admin level may do, in
+/// the server's own words, and the switches for every Assembly Admin. The
+/// levels are fixed; one account's level is changed on its own page.
 class AdminRoleManagementScreen extends StatefulWidget {
   const AdminRoleManagementScreen({
     super.key,
-    this.initialState = AdminRoleManagementViewState.loaded,
+    this.allowed = true,
+    this.source,
+    this.savePowers,
     this.onNavigateToDashboard,
     this.onNavigateToUsers,
     this.onNavigateToSettings,
@@ -81,22 +47,19 @@ class AdminRoleManagementScreen extends StatefulWidget {
     this.onNotificationsTap,
   });
 
-  final AdminRoleManagementViewState initialState;
+  /// Only a Super Admin may read this.
+  final bool allowed;
 
-  /// Wired by the app shell so the bottom nav can switch tabs.
+  /// Replaces the live API in tests.
+  final AdminResource<AdminRoles>? source;
+  final PowersSaver? savePowers;
+
   final VoidCallback? onNavigateToDashboard;
   final VoidCallback? onNavigateToUsers;
   final VoidCallback? onNavigateToSettings;
-
-  /// Opens ADM-006 System Activity — also this screen's own "View Detailed
-  /// Logs" destination, same shared-destination pattern as Dashboard's
-  /// Activity Monitoring card.
   final VoidCallback? onNavigateToActivity;
   final VoidCallback? onNavigateToMaintenanceTeams;
-
-  /// Forwarded to [AdminScaffold]'s drawer.
   final VoidCallback? onOpenProfile;
-
   final VoidCallback? onNotificationsTap;
 
   @override
@@ -105,473 +68,239 @@ class AdminRoleManagementScreen extends StatefulWidget {
 }
 
 class _AdminRoleManagementScreenState extends State<AdminRoleManagementScreen> {
-  late final AdminRoleManagementViewState _state = widget.initialState;
+  late final AdminResource<AdminRoles> _source =
+      widget.source ??
+      AdminResource(
+        fetch: (token) => ApiClient.instance.getAdminRoles(idToken: token),
+        parse: parseAdminRoles,
+      );
+
+  /// The level open beside the list on wide screens.
+  String _selected = 'superAdmin';
+
+  /// The switches after a change here, until the page is read again.
+  List<AssemblyAdminPower>? _saved;
 
   @override
-  Widget build(BuildContext context) {
-    return AdminScaffold(
-      selectedTab: null,
-      activeDrawerDestination: AdminDrawerDestination.roleManagement,
-      headerTitle: 'Role Management',
-      onNotificationsTap: widget.onNotificationsTap,
-      onTabSelected: (tab) {
-        if (tab == AdminTab.dashboard) widget.onNavigateToDashboard?.call();
-        if (tab == AdminTab.users) widget.onNavigateToUsers?.call();
-        if (tab == AdminTab.activity) widget.onNavigateToActivity?.call();
-        if (tab == AdminTab.maintenance) {
-          widget.onNavigateToMaintenanceTeams?.call();
-        }
-        if (tab == AdminTab.settings) widget.onNavigateToSettings?.call();
-      },
-      onOpenMaintenanceTeams: widget.onNavigateToMaintenanceTeams,
-      onOpenProfile: widget.onOpenProfile,
-      body: switch (_state) {
-        AdminRoleManagementViewState.loading => const _PageLoading(),
-        _ => _RoleManagementBody(state: _state),
-      },
-    );
+  void initState() {
+    super.initState();
+    if (widget.allowed) unawaited(_source.load());
   }
-}
 
-// ---------------------------------------------------------------------------
-// Body
-// ---------------------------------------------------------------------------
-
-class _RoleManagementBody extends StatelessWidget {
-  const _RoleManagementBody({required this.state});
-
-  final AdminRoleManagementViewState state;
+  Future<void> _refresh() async {
+    await _source.load();
+    if (mounted) setState(() => _saved = null);
+  }
 
   @override
-  Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-    final chromeInset = AdminScaffold.contentPadding(context);
-    final dimmed =
-        state == AdminRoleManagementViewState.offline ||
-        state == AdminRoleManagementViewState.error ||
-        state == AdminRoleManagementViewState.unauthorized;
+  void dispose() {
+    if (widget.source == null) _source.dispose();
+    super.dispose();
+  }
 
-    return ListView(
-      padding: EdgeInsets.fromLTRB(
-        AppSpacing.md,
-        chromeInset.top + AppSpacing.md,
-        AppSpacing.md,
-        chromeInset.bottom + AppSpacing.xl,
-      ),
-      children: [
-        Opacity(
-          opacity: dimmed ? 0.5 : 1,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('System Access Control', style: textTheme.headlineSmall),
-              const SizedBox(height: AppSpacing.xs),
-              Text(
-                'Privilege tiers for System Administrator accounts.',
-                style: textTheme.bodyMedium,
+  @override
+  Widget build(BuildContext context) => AdminScaffold(
+    selectedTab: null,
+    activeDrawerDestination: AdminDrawerDestination.roleManagement,
+    headerTitle: 'Role Management',
+    onNotificationsTap: widget.onNotificationsTap,
+    onTabSelected: (tab) => switch (tab) {
+      AdminTab.dashboard => widget.onNavigateToDashboard?.call(),
+      AdminTab.users => widget.onNavigateToUsers?.call(),
+      AdminTab.activity => widget.onNavigateToActivity?.call(),
+      AdminTab.maintenance => widget.onNavigateToMaintenanceTeams?.call(),
+      AdminTab.settings => widget.onNavigateToSettings?.call(),
+    },
+    onOpenMaintenanceTeams: widget.onNavigateToMaintenanceTeams,
+    onOpenProfile: widget.onOpenProfile,
+    body: ListenableBuilder(
+      listenable: _source,
+      builder: (context, _) => _body(context),
+    ),
+  );
+
+  Widget _body(BuildContext context) {
+    final inset = AdminScaffold.contentPadding(context);
+    final failure = _source.failure;
+    if (!widget.allowed || failure == AdminReadFailure.unauthorized) {
+      return _state(
+        const AppStateMessage(
+          icon: AppIcons.permissionDenied,
+          badgeColor: AppColors.error,
+          title: 'Super Admin access required',
+          message: 'Only a Super Admin can see what each admin level may do.',
+        ),
+      );
+    }
+    final data = _source.data;
+    if (data == null) {
+      return failure == null
+          ? Padding(
+              padding: inset,
+              child: const GhanaLoadingIndicator(label: 'Loading roles'),
+            )
+          : _state(
+              AppStateMessage(
+                icon: failure == AdminReadFailure.unreachable
+                    ? AppIcons.offline
+                    : AppIcons.warning,
+                badgeColor: AppColors.error,
+                title: failure == AdminReadFailure.unreachable
+                    ? 'You\'re offline'
+                    : 'Unable to load roles',
+                message: 'Check your connection and try again.',
+                primaryActionLabel: 'Retry',
+                onPrimaryAction: _source.load,
               ),
-            ],
-          ),
-        ),
-        const SizedBox(height: AppSpacing.lg),
-        switch (state) {
-          AdminRoleManagementViewState.loading ||
-          AdminRoleManagementViewState.loaded => const Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              _LoadedContent(),
-              SizedBox(height: AppSpacing.lg),
-              AssemblyAdminPowersCard(),
-            ],
-          ),
-          AdminRoleManagementViewState.offline => const AppStateMessage(
-            icon: AppIcons.offline,
-            badgeColor: AppColors.error,
-            title: 'You\'re offline',
-            message:
-                'Role reference information is unavailable while offline. '
-                'No live role refresh is available in this build.',
-            bordered: true,
-          ),
-          AdminRoleManagementViewState.error => const AppStateMessage(
-            icon: AppIcons.warning,
-            badgeColor: AppColors.error,
-            title: 'Something went wrong',
-            message:
-                'Role reference information could not be shown. '
-                'No live role refresh is available in this build.',
-            bordered: true,
-          ),
-          AdminRoleManagementViewState.unauthorized => const AppStateMessage(
-            icon: AppIcons.permissionDenied,
-            badgeColor: AppColors.error,
-            title: 'Unauthorized Access',
-            message: 'Administrative privileges are required to manage roles.',
-            bordered: true,
-          ),
-        },
-      ],
-    );
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Loaded content — tier cards, Security Audit callout, permissions table
-// ---------------------------------------------------------------------------
-
-class _LoadedContent extends StatelessWidget {
-  const _LoadedContent();
-
-  @override
-  Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-    const tiers = [AdminTier.superAdmin, AdminTier.admin];
-
-    final tierCards = [
-      for (final tier in tiers)
-        Padding(
-          padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-          child: _TierCard(tier: tier),
-        ),
-    ];
-    final audit = GlassCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text('Audit history unavailable', style: textTheme.titleSmall),
-          const SizedBox(height: AppSpacing.xs),
-          Text(
-            'Verified permission-audit history and detailed audit '
-            'navigation are not available in this build.',
-            style: textTheme.bodySmall,
-          ),
-        ],
-      ),
-    );
-    final permissions = GlassCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text('Reference permission comparison', style: textTheme.titleMedium),
-          const SizedBox(height: AppSpacing.xs),
-          Text(
-            'This reference does not verify current server authorization.',
-            style: textTheme.bodySmall,
-          ),
-          const SizedBox(height: AppSpacing.md),
-          const _PermissionTable(tiers: tiers),
-        ],
-      ),
-    );
-
+            );
+    }
     return LayoutBuilder(
-      builder: (context, constraints) {
-        if (constraints.maxWidth >= adminRolesSplitWidth) {
-          return Row(
-            key: const ValueKey('admin-roles-split'),
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                flex: 2,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    ...tierCards,
-                    const SizedBox(height: AppSpacing.sm),
-                    audit,
-                  ],
-                ),
-              ),
-              const SizedBox(width: AppSpacing.lg),
-              Expanded(flex: 3, child: permissions),
-            ],
-          );
-        }
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+      builder: (context, constraints) =>
+          constraints.maxWidth >= ListDetailLayout.breakpoint
+          ? _split(context, data)
+          : _stacked(context, data),
+    );
+  }
+
+  Widget _state(Widget message) => Padding(
+    padding:
+        AdminScaffold.contentPadding(context) +
+        const EdgeInsets.all(AppSpacing.md),
+    child: message,
+  );
+
+  /// Pages under the header, with room for what floats over them.
+  Widget _scroll(BuildContext context, List<Widget> children) {
+    final inset = AdminScaffold.contentPadding(context);
+    return GhanaRefreshIndicator(
+      onRefresh: _refresh,
+      topOffset: inset.top,
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: EdgeInsets.fromLTRB(
+          AppSpacing.md,
+          inset.top +
+              (RoleSidebar.showsFor(context)
+                  ? WideContent.topOf(context)
+                  : AppSpacing.sm),
+          AppSpacing.md,
+          inset.bottom + AppSpacing.xl,
+        ),
+        children: children,
+      ),
+    );
+  }
+
+  Widget _intro(BuildContext context) => Row(
+    children: [
+      Flexible(
+        child: Text(
+          'Admin levels',
+          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
+        ),
+      ),
+      const CompactInfo(
+        title: 'Admin levels',
+        message:
+            "These permissions are fixed. To change someone's access, open "
+            'them in Users.',
+      ),
+    ],
+  );
+
+  Widget get _activity => PressScale(
+    child: OutlinedButton(
+      onPressed: widget.onNavigateToActivity,
+      child: const Text('View activity'),
+    ),
+  );
+
+  Widget? _powers(AdminRoles data) {
+    final powers = _saved ?? data.powers;
+    if (powers == null || powers.isEmpty) return null;
+    return AssemblyAdminPowersCard(
+      powers: powers,
+      save: widget.savePowers,
+      onSaved: (powers) => setState(() => _saved = powers),
+    );
+  }
+
+  RecordPage _record(
+    AdminLevel level, {
+    List<Widget> actions = const [],
+    List<Widget> side = const [],
+    bool stacked = false,
+  }) => RecordPage(
+    stacked: stacked,
+    title: level.label,
+    actions: actions,
+    summary: level.description,
+    facts: [
+      for (final (label, value) in level.permissions) CompactFact(label, value),
+    ],
+    side: side,
+  );
+
+  Widget _stacked(BuildContext context, AdminRoles data) => _scroll(context, [
+    _intro(context),
+    const SizedBox(height: AppSpacing.sm),
+    for (final level in data.levels) ...[
+      _record(level, stacked: true),
+      const SizedBox(height: AppSpacing.md),
+    ],
+    if (_powers(data) case final card?) ...[
+      card,
+      const SizedBox(height: AppSpacing.md),
+    ],
+    _activity,
+    const SizedBox(height: AppSpacing.sm),
+    PressScale(
+      child: FilledButton(
+        onPressed: widget.onNavigateToUsers,
+        child: const Text('Manage user access'),
+      ),
+    ),
+  ]);
+
+  Widget _split(BuildContext context, AdminRoles data) {
+    final open = data.levels.firstWhere((level) => level.id == _selected);
+    final powers = _powers(data);
+    return ListDetailLayout(
+      key: const ValueKey('admin-roles-split'),
+      topInset: AdminScaffold.contentPadding(context).top,
+      list: _scroll(context, [
+        _intro(context),
+        const SizedBox(height: AppSpacing.sm),
+        CompactGroup(
           children: [
-            ...tierCards,
-            const SizedBox(height: AppSpacing.sm),
-            audit,
-            const SizedBox(height: AppSpacing.sm),
-            permissions,
-          ],
-        );
-      },
-    );
-  }
-}
-
-class _PermissionTable extends StatelessWidget {
-  const _PermissionTable({required this.tiers});
-
-  final List<AdminTier> tiers;
-
-  @override
-  Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-    final colorScheme = Theme.of(context).colorScheme;
-    final textScale = MediaQuery.textScalerOf(context).scale(1.0);
-
-    Widget headerCell(String label, {int flex = 1}) => Expanded(
-      flex: flex,
-      child: Text(
-        label,
-        style: textTheme.labelMedium?.copyWith(
-          color: colorScheme.onSurfaceVariant,
-        ),
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-      ),
-    );
-
-    final isCompact = MediaQuery.sizeOf(context).width < 400 || textScale > 1.2;
-    if (isCompact) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          for (final permission in PermissionType.values) ...[
-            Text(permission.label, style: textTheme.bodyMedium),
-            const SizedBox(height: AppSpacing.xs),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                for (final tier in tiers)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: AppSpacing.xs),
-                    child: _ReferencePermissionResult(
-                      tier: tier,
-                      permission: permission,
-                      allowed: tier.permissions[permission] ?? false,
-                    ),
-                  ),
-              ],
-            ),
-            if (permission != PermissionType.values.last)
-              const Divider(height: AppSpacing.lg),
-          ],
-        ],
-      );
-    }
-
-    return Column(
-      children: [
-        Row(
-          children: [
-            headerCell('Permission Type', flex: 2),
-            for (final tier in tiers) headerCell(tier.label, flex: 1),
+            for (final level in data.levels)
+              CompactRecordRow(
+                title: level.label,
+                meta: level.scope,
+                selected: level.id == _selected,
+                onTap: () => setState(() => _selected = level.id),
+              ),
           ],
         ),
-        const Divider(height: AppSpacing.lg),
-        for (var i = 0; i < PermissionType.values.length; i++) ...[
-          Row(
-            children: [
-              Expanded(
-                flex: 2,
-                child: Text(
-                  PermissionType.values[i].label,
-                  style: textTheme.bodyMedium,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
+        const SizedBox(height: AppSpacing.md),
+        _activity,
+      ]),
+      detail: _scroll(context, [
+        _record(
+          open,
+          actions: [
+            PressScale(
+              child: OutlinedButton(
+                onPressed: widget.onNavigateToUsers,
+                child: const Text('Manage user access'),
               ),
-              for (final tier in tiers)
-                Expanded(
-                  flex: 1,
-                  child: _ReferencePermissionResult(
-                    tier: tier,
-                    permission: PermissionType.values[i],
-                    allowed:
-                        tier.permissions[PermissionType.values[i]] ?? false,
-                    compact: true,
-                  ),
-                ),
-            ],
-          ),
-          if (i != PermissionType.values.length - 1)
-            const Divider(height: AppSpacing.lg),
-        ],
-      ],
-    );
-  }
-}
-
-class _ReferencePermissionResult extends StatelessWidget {
-  const _ReferencePermissionResult({
-    required this.tier,
-    required this.permission,
-    required this.allowed,
-    this.compact = false,
-  });
-
-  final AdminTier tier;
-  final PermissionType permission;
-  final bool allowed;
-  final bool compact;
-
-  @override
-  Widget build(BuildContext context) {
-    // Export doesn't exist yet for anyone (Franz, Dec 22), same as web.
-    if (permission == PermissionType.exportReports) {
-      final text = compact
-          ? 'Not available yet'
-          : '${tier.label}: Not available yet';
-      return Semantics(
-        container: true,
-        label:
-            'Reference permission: ${permission.label} is not available yet.',
-        child: ExcludeSemantics(
-          child: Text(
-            text,
-            textAlign: compact ? TextAlign.center : TextAlign.start,
-            style: Theme.of(context).textTheme.labelMedium?.copyWith(
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
             ),
-          ),
+          ],
+          side: [if (open.id == 'admin') ?powers],
         ),
-      );
-    }
-    final label =
-        'Reference permission: ${tier.label} '
-        '${allowed ? 'allows' : 'does not include'} ${permission.label}.';
-    final color = allowed ? AppColors.statusResolved : AppColors.error;
-    final icon = allowed ? AppIcons.success : AppIcons.statusRejected;
-
-    return Semantics(
-      container: true,
-      label: label,
-      child: ExcludeSemantics(
-        child: compact
-            ? Center(
-                child: Icon(icon, size: AppIconSize.md, color: color),
-              )
-            : Row(
-                children: [
-                  Icon(icon, size: AppIconSize.md, color: color),
-                  const SizedBox(width: AppSpacing.xs),
-                  Flexible(
-                    child: Text(
-                      '${tier.label}: ${allowed ? 'Allowed' : 'Not included'}',
-                      style: Theme.of(context).textTheme.labelMedium,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                ],
-              ),
-      ),
-    );
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Tier card
-// ---------------------------------------------------------------------------
-
-class _TierCard extends StatelessWidget {
-  const _TierCard({required this.tier});
-
-  final AdminTier tier;
-
-  @override
-  Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-
-    return GlassCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                width: AppIconSize.lg,
-                height: AppIconSize.lg,
-                decoration: BoxDecoration(
-                  color: tier.tint.withValues(alpha: 0.12),
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(
-                  tier.icon,
-                  size: AppIconSize.sm + 2,
-                  color: AppSemanticColors.of(context).foregroundFor(tier.tint),
-                ),
-              ),
-              const SizedBox(width: AppSpacing.md),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      tier.label,
-                      style: textTheme.titleSmall,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    Text(
-                      tier.scope,
-                      style: textTheme.bodySmall,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          Text(tier.description, style: textTheme.bodyMedium),
-          const SizedBox(height: AppSpacing.xs),
-          Text(
-            'Reference tier — server enforcement is verified separately.',
-            style: textTheme.bodySmall?.copyWith(
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
-            ),
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          Wrap(
-            spacing: AppSpacing.xs,
-            runSpacing: AppSpacing.xs,
-            children: [
-              for (final label in tier.grantedPermissionLabels) _TagChip(label),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _TagChip extends StatelessWidget {
-  const _TagChip(this.label);
-
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.sm,
-        vertical: AppSpacing.xs,
-      ),
-      decoration: BoxDecoration(
-        color: colorScheme.surfaceContainer,
-        borderRadius: AppRadius.allXl,
-      ),
-      child: Text(label, style: Theme.of(context).textTheme.labelMedium),
-    );
-  }
-}
-
-class _PageLoading extends StatelessWidget {
-  const _PageLoading();
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: AdminScaffold.contentPadding(context),
-      child: const GhanaLoadingIndicator(label: 'Loading roles…'),
+      ]),
     );
   }
 }
