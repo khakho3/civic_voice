@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 
 import 'package:civic_voice/core/theme/app_theme.dart';
 
+import '../../../widgets/motion_feedback.dart';
 import 'growing_underline_border.dart';
 
 /// Restrained brand atmosphere shared by the input-heavy authentication flow.
@@ -1046,7 +1047,10 @@ class AuthStatusAlert extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(icon, color: statusColor, size: AppIconSize.standard),
+            if (icon == AppIcons.success)
+              const SuccessCheck()
+            else
+              Icon(icon, color: statusColor, size: AppIconSize.standard),
             const SizedBox(width: AppSpacing.sm),
             Expanded(
               child: Column(

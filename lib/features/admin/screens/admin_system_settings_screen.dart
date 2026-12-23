@@ -16,6 +16,7 @@ import '../../../widgets/list_detail_layout.dart';
 import '../../../widgets/role_sidebar.dart';
 import '../../../widgets/confirm_dialog.dart';
 import '../../../widgets/profile_info_button.dart';
+import '../../../widgets/motion_feedback.dart';
 import '../models/admin_system_settings_data.dart';
 import '../services/admin_system_settings_directory.dart';
 import '../widgets/admin_scaffold.dart';
@@ -1941,7 +1942,10 @@ class _Banner extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, color: color, size: AppIconSize.md),
+          if (icon == AppIcons.success)
+            const SuccessCheck()
+          else
+            Icon(icon, color: color, size: AppIconSize.md),
           const SizedBox(width: AppSpacing.sm),
           Expanded(
             child: Column(

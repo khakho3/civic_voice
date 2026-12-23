@@ -740,7 +740,6 @@ class _DetailsForm extends StatelessWidget {
             if (showSuccess)
               const CompactAlertCard(
                 tone: CompactTone.success,
-                icon: AppIcons.success,
                 title: 'Access updated',
               ),
             _access(context),
