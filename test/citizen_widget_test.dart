@@ -562,6 +562,10 @@ void main() {
   testWidgets('C03 cancelling Create retains My Reports search and filter', (
     tester,
   ) async {
+    // Searching saves the term. Set up storage here, so this test doesn't
+    // depend on an earlier one in this file having done it.
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    await AppCacheService.instance.initialize();
     final reports = ReportCrudService.instance;
     final previousReports = reports.reports.value;
     addTearDown(() => reports.reports.value = previousReports);
