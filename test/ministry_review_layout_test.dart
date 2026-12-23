@@ -56,6 +56,7 @@ void main() {
                   'performance' => MinistryMunicipalPerformanceScreen(
                     reports: data.reports,
                     areas: data.assemblies(asOf: reviewNow),
+                    asOf: reviewNow,
                   ),
                   'detail' => MinistryMunicipalityDetailScreen(
                     area: reviewMunicipality,
@@ -68,7 +69,7 @@ void main() {
             await tester.pumpAndSettle();
             expect(tester.takeException(), isNull);
             final marker = switch (screen) {
-              'performance' => 'None resolved yet',
+              'performance' => 'Avg response',
               'detail' => reviewMunicipality.name,
               'insights' => 'Infrastructure',
               'reports' => 'All 7',

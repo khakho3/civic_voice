@@ -39,16 +39,12 @@ void main() {
           final first = find.byType(CivicFilterChip).first;
           expect(tester.getSize(first).height, greaterThanOrEqualTo(48));
           if (entry.key == 'Analytics') {
-            await tester.tap(find.widgetWithText(CivicFilterChip, 'All time'));
+            final chip = find.widgetWithText(CivicFilterChip, 'All time');
+            await tester.ensureVisible(chip);
             await tester.pumpAndSettle();
-            expect(
-              tester
-                  .widget<CivicFilterChip>(
-                    find.widgetWithText(CivicFilterChip, 'All time'),
-                  )
-                  .selected,
-              isTrue,
-            );
+            await tester.tap(chip);
+            await tester.pumpAndSettle();
+            expect(tester.widget<CivicFilterChip>(chip).selected, isTrue);
           } else {
             await tester.tap(first);
             await tester.pumpAndSettle();

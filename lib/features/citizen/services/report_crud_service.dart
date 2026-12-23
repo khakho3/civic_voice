@@ -244,7 +244,11 @@ class ReportCrudService implements ReportsRepository {
       try {
         exif = await Exif.fromPath(path);
         final coordinates = await exif.getLatLong();
-        if (coordinates == null) continue;
+        // 0, 0 is a blanked location, not a place: try the next photo.
+        if (coordinates == null ||
+            (coordinates.latitude == 0 && coordinates.longitude == 0)) {
+          continue;
+        }
         return _PhotoExifData(
           latitude: coordinates.latitude,
           longitude: coordinates.longitude,

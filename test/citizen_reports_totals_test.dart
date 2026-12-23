@@ -73,6 +73,9 @@ void main() {
   });
 
   testWidgets('rows keep the progress bar and the reference', (tester) async {
+    tester.view.physicalSize = const Size(1440, 1200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
     await tester.pumpWidget(
       MaterialApp(theme: AppTheme.light, home: const CitizenReportsScreen()),
     );

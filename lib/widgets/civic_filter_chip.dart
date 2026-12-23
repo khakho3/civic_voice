@@ -38,7 +38,7 @@ class CivicFilterChip extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         if (leading != null) ...[leading!, const SizedBox(width: 4)],
-        Text(label),
+        Flexible(child: Text(label, overflow: TextOverflow.ellipsis)),
         if (trailing != null) ...[const SizedBox(width: 4), trailing!],
       ],
     );

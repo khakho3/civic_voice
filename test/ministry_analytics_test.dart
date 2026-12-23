@@ -10,7 +10,6 @@ import 'package:civic_voice/features/municipal/models/incoming_report.dart';
 import 'package:civic_voice/models/region.dart';
 import 'package:civic_voice/models/report_status.dart';
 import 'package:civic_voice/widgets/ranked_bar.dart';
-import 'package:civic_voice/widgets/simple_bar_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -256,12 +255,12 @@ void main() {
         await tester.scrollUntilVisible(
           find.text(title),
           200,
-          scrollable: find
-              .ancestor(
-                of: find.byType(SimpleBarChart, skipOffstage: false),
-                matching: find.byType(Scrollable),
-              )
-              .first,
+          scrollable: find.byWidgetPredicate(
+            (widget) =>
+                widget is Scrollable &&
+                widget.controller?.debugLabel == null &&
+                widget.physics is AlwaysScrollableScrollPhysics,
+          ),
         );
         expect(find.text(title), findsOneWidget);
         expect(tester.takeException(), isNull);
