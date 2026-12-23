@@ -832,7 +832,6 @@ class _RoutingSaved extends StatelessWidget {
     final officers = saved.municipalOfficers;
     return CompactAlertCard(
       tone: CompactTone.success,
-      icon: AppIcons.success,
       title: 'Routing area saved',
       message: [
         _savedRouting(saved.report),

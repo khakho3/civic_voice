@@ -20,6 +20,7 @@ import 'evidence_image_viewer.dart';
 import 'journey_history.dart';
 import 'report_location_map_screen.dart';
 import 'report_rows.dart';
+import 'motion_feedback.dart';
 import 'status_badge.dart';
 import 'wide_split_layout.dart';
 
@@ -976,7 +977,7 @@ class ReportNotSavedCard extends StatelessWidget {
 class ReportDone extends StatelessWidget {
   const ReportDone({
     super.key,
-    this.icon = AppIcons.sent,
+    this.icon,
     this.failed = false,
     required this.title,
     this.message,
@@ -985,7 +986,9 @@ class ReportDone extends StatelessWidget {
     required this.actions,
   });
 
-  final IconData icon;
+  /// Only for an end that isn't a success: sent back, or failed. Without one
+  /// the page shows the [SuccessCheck].
+  final IconData? icon;
   final bool failed;
   final String title;
   final String? message;
@@ -1018,19 +1021,23 @@ class ReportDone extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Center(
-                  child: Container(
-                    width: 88,
-                    height: 88,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: paleGold(context),
-                    ),
-                    child: Icon(
-                      icon,
-                      size: 40,
-                      color: failed ? semantic.errorText : semantic.successText,
-                    ),
-                  ),
+                  child: icon == null
+                      ? const SuccessCheck.large()
+                      : Container(
+                          width: 88,
+                          height: 88,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: paleGold(context),
+                          ),
+                          child: Icon(
+                            icon,
+                            size: 40,
+                            color: failed
+                                ? semantic.errorText
+                                : semantic.successText,
+                          ),
+                        ),
                 ),
                 const SizedBox(height: AppSpacing.md),
                 Semantics(

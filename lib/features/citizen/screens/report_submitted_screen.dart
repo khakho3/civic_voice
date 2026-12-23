@@ -5,6 +5,7 @@ import '../../../core/widgets/press_scale.dart';
 import '../../../widgets/pending_coverage_notice.dart';
 import '../../../widgets/role_sidebar.dart';
 import '../widgets/civic_app_chrome.dart';
+import '../../../widgets/motion_feedback.dart';
 import 'citizen_tab_routes.dart';
 import 'report_tracking_screen.dart';
 
@@ -60,21 +61,22 @@ class ReportSubmittedScreen extends StatelessWidget {
     final message = Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Container(
-          width: 88,
-          height: 88,
-          decoration: BoxDecoration(
-            color: confirmed
-                ? semantic.actionFill.withValues(alpha: 0.24)
-                : theme.colorScheme.surfaceContainerLow,
-            shape: BoxShape.circle,
+        if (confirmed)
+          const SuccessCheck.large()
+        else
+          Container(
+            width: 88,
+            height: 88,
+            decoration: BoxDecoration(
+              color: theme.colorScheme.surfaceContainerLow,
+              shape: BoxShape.circle,
+            ),
+            child: Icon(
+              AppIcons.info,
+              color: semantic.actionText,
+              size: AppIconSize.xl,
+            ),
           ),
-          child: Icon(
-            confirmed ? AppIcons.sent : AppIcons.info,
-            color: confirmed ? semantic.successText : semantic.actionText,
-            size: AppIconSize.xl,
-          ),
-        ),
         const SizedBox(height: AppSpacing.md),
         Semantics(
           header: true,

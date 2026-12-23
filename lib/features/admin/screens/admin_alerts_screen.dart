@@ -689,11 +689,7 @@ class _AdminAlertReviewState extends State<AdminAlertReview> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (_saved != null) ...[
-          CompactAlertCard(
-            tone: CompactTone.success,
-            icon: AppIcons.success,
-            title: _saved!,
-          ),
+          CompactAlertCard(tone: CompactTone.success, title: _saved!),
           const SizedBox(height: AppSpacing.md),
         ],
         CompactCard(

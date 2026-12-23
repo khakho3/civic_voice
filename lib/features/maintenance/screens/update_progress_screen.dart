@@ -20,6 +20,7 @@ import '../widgets/returned_work_notice.dart';
 import '../models/maintenance_task.dart';
 import '../services/maintenance_task_directory.dart';
 import '../../../widgets/app_message.dart';
+import '../../../widgets/motion_feedback.dart';
 
 /// MNT-004 — Update Task Progress.
 ///
@@ -866,7 +867,7 @@ class _SavedBanner extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(AppIcons.success, color: semantic.success),
+          const SuccessCheck(),
           const SizedBox(width: AppSpacing.sm),
           Expanded(
             child: Column(

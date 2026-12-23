@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../core/theme/app_theme.dart';
 import '../core/widgets/press_scale.dart';
 import 'info_button.dart';
+import 'motion_feedback.dart';
 
 /// Meaning of a [CompactTag] or a row's dot. Always shown with a word, so
 /// colour is never the only signal.
@@ -1017,7 +1018,14 @@ class CompactAlertCard extends StatelessWidget {
               children: [
                 Row(
                   children: [
-                    Icon(icon, size: AppIconSize.md, color: tone.ink(context)),
+                    if (tone == CompactTone.success)
+                      const SuccessCheck()
+                    else
+                      Icon(
+                        icon,
+                        size: AppIconSize.md,
+                        color: tone.ink(context),
+                      ),
                     const SizedBox(width: AppSpacing.sm),
                     Expanded(
                       child: Text(title, style: theme.textTheme.labelLarge),
