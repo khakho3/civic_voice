@@ -26,6 +26,7 @@ import '../services/admin_session.dart';
 import '../services/admin_user_directory.dart';
 import '../widgets/admin_scaffold.dart';
 import '../widgets/admin_card_grid.dart';
+import '../../../widgets/app_message.dart';
 
 enum AdminMaintenanceTeamsViewState {
   loading,
@@ -411,9 +412,7 @@ class _AdminMaintenanceTeamFormScreenState
     } catch (error) {
       if (!mounted) return;
       setState(() => _saving = false);
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(error.toString())));
+      showAppMessage(context, error.toString(), tone: AppMessageTone.error);
       return;
     }
     await _closeRoute();
@@ -566,7 +565,10 @@ class _AdminMaintenanceTeamFormScreenState
                             Expanded(
                               child: PressScale(
                                 child: FilledButton(
-                                  onPressed: _saving ? null : _save,
+                                  // Editing: greyed until something changes.
+                                  onPressed: _saving || (_editing && !_dirty)
+                                      ? null
+                                      : _save,
                                   child: BusyLabel(
                                     busy: _saving,
                                     busyLabel: 'Saving team',
@@ -1071,8 +1073,10 @@ class _TeamDetailsBody extends StatelessWidget {
                             .deleteTeamOnServer(team);
                       } catch (error) {
                         if (!context.mounted) return;
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(content: Text(error.toString())),
+                        showAppMessage(
+                          context,
+                          error.toString(),
+                          tone: AppMessageTone.error,
                         );
                         return;
                       }
@@ -1141,9 +1145,7 @@ class _TeamDetailsBody extends StatelessWidget {
       await MaintenanceTeamDirectory.instance.updateTeamOnServer(updated);
     } catch (error) {
       if (!context.mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(error.toString())));
+      showAppMessage(context, error.toString(), tone: AppMessageTone.error);
     }
   }
 }

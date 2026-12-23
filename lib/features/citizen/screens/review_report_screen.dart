@@ -26,6 +26,7 @@ import 'citizen_tab_routes.dart';
 import '../services/report_submission_store.dart';
 import '../../../services/maintenance_status_service.dart';
 import '../widgets/reports_paused_notice.dart';
+import '../../../widgets/app_message.dart';
 
 typedef ReportSubmitter =
     Future<CivicReport> Function(
@@ -195,20 +196,16 @@ class _ReviewReportScreenState extends State<ReviewReportScreen> {
     } on ApiException catch (error) {
       await _checkPending();
       if (!mounted || !_sameSession) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(error.message)));
+      showAppMessage(context, error.message, tone: AppMessageTone.error);
     } catch (error) {
       await _checkPending();
       if (!mounted || !_sameSession) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            error is FormatException
-                ? error.message
-                : 'Submission not confirmed. Check the same submission again.',
-          ),
-        ),
+      showAppMessage(
+        context,
+        error is FormatException
+            ? error.message
+            : 'Submission not confirmed. Check the same submission again.',
+        tone: AppMessageTone.error,
       );
     } finally {
       if (mounted) {

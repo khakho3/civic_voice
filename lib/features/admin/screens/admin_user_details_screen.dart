@@ -22,6 +22,7 @@ import '../services/admin_user_directory.dart';
 import '../widgets/admin_scaffold.dart';
 import '../widgets/region_assembly_picker.dart';
 import '../../../services/screen_privacy_service.dart';
+import '../../../widgets/app_message.dart';
 
 /// ADM-003 — User Details.
 ///
@@ -143,9 +144,11 @@ class _AdminUserDetailsScreenState extends State<AdminUserDetailsScreen>
     if (!confirmed || !mounted) return;
     final generation = directory.sessionGeneration;
     setState(() => _sendingLink = true);
+    var sent = false;
     String message;
     try {
       await directory.sendPasswordLink(user);
+      sent = true;
       message =
           'New link sent to ${user.name}. Any earlier link no longer works.';
     } catch (error) {
@@ -155,13 +158,30 @@ class _AdminUserDetailsScreenState extends State<AdminUserDetailsScreen>
     }
     if (!mounted || !directory.isSessionGenerationCurrent(generation)) return;
     setState(() => _sendingLink = false);
-    ScaffoldMessenger.of(
+    showAppMessage(
       context,
-    ).showSnackBar(SnackBar(content: Text(message)));
+      message,
+      tone: sent ? AppMessageTone.success : AppMessageTone.error,
+    );
   }
 
   bool get _dirty =>
       (_role, _status, _tier, _region, _assembly) != _access(_user);
+
+  /// Drops the assembly when the chosen access has none, and brings the saved
+  /// one back when the choice returns to the saved role and tier. Without
+  /// that, undoing a role change would still count as an edit.
+  void _syncScope() {
+    if (!AdminUserItem.roleRequiresAssembly(_role, _tier)) {
+      _region = null;
+      _assembly = null;
+    } else if (_region == null &&
+        _role == _user.role &&
+        _tier == _user.adminTier) {
+      _region = _user.region;
+      _assembly = _user.assembly;
+    }
+  }
 
   bool get _canReload =>
       _user.apiId != null && AdminUserDirectory.instance.canRefresh;
@@ -335,8 +355,10 @@ class _AdminUserDetailsScreenState extends State<AdminUserDetailsScreen>
     widget.onSaveChanges?.call(saved);
     final returnToUsers = widget.onNavigateToUsers;
     if (returnToUsers != null && !widget.embedded) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Changes to ${saved.name} were saved.')),
+      showAppMessage(
+        context,
+        'Changes to ${saved.name} were saved.',
+        tone: AppMessageTone.success,
       );
       returnToUsers();
       return;
@@ -384,14 +406,13 @@ class _AdminUserDetailsScreenState extends State<AdminUserDetailsScreen>
           _role = role;
           _showSuccess = false;
           if (role == AppRole.systemAdministrator) {
-            _tier ??= AdminTier.admin;
+            _tier ??=
+                (role == _user.role ? _user.adminTier : null) ??
+                AdminTier.admin;
           } else {
             _tier = null;
           }
-          if (!AdminUserItem.roleRequiresAssembly(role, _tier)) {
-            _region = null;
-            _assembly = null;
-          }
+          _syncScope();
         }),
         onStatusChanged: (status) => setState(() {
           _status = status;
@@ -400,10 +421,7 @@ class _AdminUserDetailsScreenState extends State<AdminUserDetailsScreen>
         onTierChanged: (tier) => setState(() {
           _tier = tier;
           _showSuccess = false;
-          if (!AdminUserItem.roleRequiresAssembly(_role, tier)) {
-            _region = null;
-            _assembly = null;
-          }
+          _syncScope();
         }),
         onRegionChanged: (region) => setState(() {
           _region = region;
@@ -415,7 +433,7 @@ class _AdminUserDetailsScreenState extends State<AdminUserDetailsScreen>
         }),
         onBack: _handleCancel,
         onCancel: _handleCancel,
-        onSave: _save,
+        onSave: _dirty ? _save : null,
         saving: _saving,
         reloading: _reloading,
         feedback: _feedback,
@@ -546,7 +564,9 @@ class _DetailsForm extends StatelessWidget {
   final String? feedback;
   final Future<void> Function()? onReload;
   final bool ownAccount;
-  final VoidCallback onSave;
+
+  /// Null until something differs from the saved account.
+  final VoidCallback? onSave;
 
   /// Null hides the Set-password link section.
   final VoidCallback? onSendLink;
