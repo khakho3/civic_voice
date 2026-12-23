@@ -17,9 +17,11 @@ import '../../../widgets/focused_search.dart';
 import '../../../widgets/list_detail_layout.dart';
 import '../../../widgets/search_filter_list.dart';
 import '../../../widgets/wide_split_layout.dart';
+import '../models/admin_alert_deletion.dart';
 import '../models/admin_audit.dart';
 import '../models/admin_overview.dart';
 import '../widgets/admin_scaffold.dart';
+import '../widgets/alert_deletion_card.dart';
 import '../services/admin_overview_directory.dart';
 import '../services/admin_resource.dart';
 import '../services/admin_session.dart';
@@ -465,6 +467,8 @@ typedef AlertReviewSave =
       String note,
     );
 
+typedef AlertDeletionSend = Future<Map<String, dynamic>> Function(String token);
+
 /// One alert: what happened, the follow-up form and what was recorded before.
 class AdminAlertReview extends StatefulWidget {
   const AdminAlertReview({
@@ -473,6 +477,7 @@ class AdminAlertReview extends StatefulWidget {
     this.resource,
     this.resourceFactory,
     this.save,
+    this.delete,
     this.drafts,
     this.busy,
     this.onSaved,
@@ -483,6 +488,7 @@ class AdminAlertReview extends StatefulWidget {
   final AdminResource<AdminAlertDetail>? resource;
   final AlertDetailFactory? resourceFactory;
   final AlertReviewSave? save;
+  final AlertDeletionSend? delete;
 
   /// Notes kept while the person looks at another alert in the same list.
   final Map<String, String>? drafts;
@@ -646,7 +652,17 @@ class _AdminAlertReviewState extends State<AdminAlertReview> {
           onOpenEvent: () => _openEvent(detail.alert),
         ),
       ],
-      secondary: [_form(context, detail.alert)],
+      secondary: [
+        if (detail.deletion case final deletion?) ...[
+          _deletion(detail.alert, deletion),
+          const SizedBox(height: AppSpacing.md),
+        ],
+        _form(
+          context,
+          detail.alert,
+          resolves: detail.deletion?.unfinished != true,
+        ),
+      ],
       primaryAfter: [_History(detail: detail)],
     );
   }
@@ -663,13 +679,47 @@ class _AdminAlertReviewState extends State<AdminAlertReview> {
     ),
   );
 
-  Widget _form(BuildContext context, AdminAlert alert) {
+  Widget _deletion(AdminAlert alert, AdminAlertDeletion deletion) =>
+      AlertDeletionCard(
+        deletion: deletion,
+        enabled:
+            !_source.loading &&
+            !_source.writing &&
+            !_source.uncertain &&
+            !_confirming,
+        delete: () async {
+          final token = await _source.credential();
+          if (token == null) throw StateError('Sign in required');
+          return await (widget.delete?.call(token) ??
+              ApiClient.instance.deleteAccountFromAlert(
+                alert.id,
+                idToken: token,
+              ));
+        },
+        reload: _source.load,
+        onBusy: (busy) {
+          widget.busy?.value = busy;
+          setState(() => _confirming = busy);
+        },
+        onDeleted: () {
+          widget.onSaved?.call();
+          unawaited(AdminOverviewDirectory.instance.load());
+        },
+      );
+
+  /// [resolves] is false while only finishing the deletion can close it.
+  Widget _form(
+    BuildContext context,
+    AdminAlert alert, {
+    required bool resolves,
+  }) {
     final theme = Theme.of(context);
     final locked = _source.loading || _source.writing || _confirming;
     final actions = [
       if (alert.state == 'OPEN') ('Acknowledge', 'ACKNOWLEDGE', 'ACKNOWLEDGED'),
       if (alert.state != 'OPEN') ('Reopen', 'REOPEN', 'OPEN'),
-      if (alert.state != 'RESOLVED') ('Resolve', 'RESOLVE', 'RESOLVED'),
+      if (alert.state != 'RESOLVED' && resolves)
+        ('Resolve', 'RESOLVE', 'RESOLVED'),
     ];
     // Replaces the editor: nothing can be saved until this is read again. The
     // note comes back with it.

@@ -1063,6 +1063,14 @@ class ApiClient {
     'note': note,
   }, idToken: idToken);
 
+  /// Finishes a failed account deletion from its alert (Super Admin only).
+  Future<Map<String, dynamic>> deleteAccountFromAlert(
+    String id, {
+    required String idToken,
+  }) => _post('/api/admin/alerts/${Uri.encodeComponent(id)}/deletion', {
+    'confirm': 'DELETE',
+  }, idToken: idToken);
+
   Future<List<Map<String, dynamic>>> listAdminActivity({
     required String idToken,
     String? search,
