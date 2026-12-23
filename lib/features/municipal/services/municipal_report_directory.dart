@@ -180,6 +180,7 @@ class MunicipalReportDirectory {
           verificationRevision: r.verificationRevision + 1,
           verificationChecklist: checklist,
           verifiedAt: complete ? DateTime.now() : null,
+          verificationSavedAt: DateTime.now(),
         ),
       );
       return complete;
@@ -210,6 +211,10 @@ class MunicipalReportDirectory {
         verificationRevision: savedRevision,
         verificationChecklist: checklist,
         verifiedAt: verifiedAt,
+        verificationSavedAt: DateTime.tryParse(
+          saved['savedAt'] as String? ?? '',
+        ),
+        verificationSavedBy: saved['savedBy'] as String?,
       ),
     );
     return verifiedAt != null;

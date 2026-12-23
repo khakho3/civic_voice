@@ -5,18 +5,15 @@ import 'package:civic_voice/features/ministry/screens/ministry_report_insights_s
 import 'package:civic_voice/widgets/civic_filter_chip.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'ministry_widget_test.dart'
-    show
-        ministryAnalyticsFixture,
-        ministryMunicipalPerformanceFixture,
-        ministryReportInsightsFixture;
+import 'ministry_review_fixtures.dart';
+import 'ministry_widget_test.dart' show ministryReportInsightsFixture;
 
 void main() {
   final screens = <String, Widget Function()>{
     'Analytics': () =>
-        MinistryAnalyticsScreen(data: ministryAnalyticsFixture()),
+        MinistryAnalyticsScreen(reports: reviewDirectory().reports),
     'Performance': () => MinistryMunicipalPerformanceScreen(
-      data: ministryMunicipalPerformanceFixture(),
+      areas: reviewDirectory().assemblies(),
     ),
     'Insights': () =>
         MinistryReportInsightsScreen(data: ministryReportInsightsFixture()),
@@ -42,16 +39,12 @@ void main() {
           final first = find.byType(CivicFilterChip).first;
           expect(tester.getSize(first).height, greaterThanOrEqualTo(48));
           if (entry.key == 'Analytics') {
-            await tester.tap(find.widgetWithText(CivicFilterChip, 'Status'));
+            final chip = find.widgetWithText(CivicFilterChip, 'All time');
+            await tester.ensureVisible(chip);
             await tester.pumpAndSettle();
-            expect(
-              tester
-                  .widget<CivicFilterChip>(
-                    find.widgetWithText(CivicFilterChip, 'Status'),
-                  )
-                  .selected,
-              isTrue,
-            );
+            await tester.tap(chip);
+            await tester.pumpAndSettle();
+            expect(tester.widget<CivicFilterChip>(chip).selected, isTrue);
           } else {
             await tester.tap(first);
             await tester.pumpAndSettle();

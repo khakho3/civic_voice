@@ -62,10 +62,14 @@ class DetailHeader extends StatelessWidget {
                   child: Material(
                     color: Colors.transparent,
                     shape: const CircleBorder(),
-                    child: InkWell(
-                      customBorder: const CircleBorder(),
-                      onTap: onBack,
-                      child: Icon(leadingIcon, size: AppIconSize.md),
+                    child: Semantics(
+                      button: true,
+                      label: leadingIcon == AppIcons.close ? 'Close' : 'Back',
+                      child: InkWell(
+                        customBorder: const CircleBorder(),
+                        onTap: onBack,
+                        child: Icon(leadingIcon, size: AppIconSize.md),
+                      ),
                     ),
                   ),
                 ),

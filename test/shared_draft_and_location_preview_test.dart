@@ -1,5 +1,4 @@
 import 'package:civic_voice/features/municipal/models/incoming_report.dart';
-import 'package:civic_voice/features/municipal/models/report_progress_data.dart';
 import 'package:civic_voice/features/municipal/models/resolved_report.dart';
 import 'package:civic_voice/core/theme/app_theme.dart';
 import 'package:civic_voice/core/theme/app_map_style.dart';
@@ -32,10 +31,9 @@ void main() {
       'latitude': 5.65,
       'longitude': -0.27,
     });
-    final active = ReportProgressData.fromReport(report);
     final closed = ResolvedReportItem.fromReport(report);
-    expect(active.latitude, 5.65);
-    expect(active.longitude, -0.27);
+    expect(report.latitude, 5.65);
+    expect(report.longitude, -0.27);
     expect(closed.latitude, 5.65);
     expect(closed.longitude, -0.27);
     final missing = IncomingReportItem.fromApi({
@@ -43,7 +41,7 @@ void main() {
       'status': 'RESOLVED',
     });
     expect(ResolvedReportItem.fromReport(missing).latitude, isNull);
-    expect(ReportProgressData.fromReport(missing).longitude, isNull);
+    expect(missing.longitude, isNull);
   });
   setUp(() async {
     SharedPreferences.setMockInitialValues({});

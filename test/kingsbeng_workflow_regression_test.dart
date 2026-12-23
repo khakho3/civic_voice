@@ -1,3 +1,4 @@
+import 'package:civic_voice/utils/report_steps.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -11,7 +12,6 @@ import 'package:civic_voice/features/maintenance/screens/task_completed_screen.d
 import 'package:civic_voice/features/maintenance/screens/update_progress_screen.dart';
 import 'package:civic_voice/features/maintenance/services/maintenance_task_directory.dart';
 import 'package:civic_voice/features/municipal/models/incoming_report.dart';
-import 'package:civic_voice/features/municipal/models/report_progress_data.dart';
 import 'package:civic_voice/features/municipal/screens/municipal_active_reports_screen.dart';
 import 'package:civic_voice/features/municipal/screens/municipal_report_progress_screen.dart';
 import 'package:civic_voice/features/municipal/services/municipal_report_directory.dart';
@@ -74,12 +74,14 @@ void main() {
       expect(ReportStatus.pendingApproval.isClosed, isFalse);
       expect(ReportStatus.pendingApproval.progressPercent, 90);
       expect(task.completionSubmittedAt, DateTime.utc(2026, 10, 11, 12));
-      final progress = ReportProgressData.fromReport(
-        IncomingReportItem.fromApi(fixture('PENDING_APPROVAL')),
+      final report = IncomingReportItem.fromApi(fixture('PENDING_APPROVAL'));
+      expect(report.progressPercent, 100);
+      final steps = reportSteps(
+        status: report.status,
+        times: report.stageTimes,
       );
-      expect(progress.completionPercent, 100);
-      expect(progress.timeline.last.label, 'Submitted for Approval');
-      expect(progress.timeline.where((step) => step.isCurrent), hasLength(1));
+      expect(steps.where((step) => step.current), hasLength(1));
+      expect(steps.last.reached, isFalse);
     },
   );
 
@@ -235,24 +237,24 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Approve & Close'));
+    await tester.tap(find.text('Approve & close'));
     await tester.pumpAndSettle();
-    expect(find.text('Approve and close?'), findsOneWidget);
+    expect(find.text('Approve this work?'), findsOneWidget);
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
     expect(
       MunicipalReportDirectory.instance.reports.value.single.status,
       ReportStatus.pendingApproval,
     );
-    await tester.tap(find.text('Approve & Close'));
+    await tester.tap(find.text('Approve & close'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Approve & Close').last);
+    await tester.tap(find.text('Approve & close').last);
     await tester.pumpAndSettle();
     expect(
       MunicipalReportDirectory.instance.reports.value.single.status,
       ReportStatus.resolved,
     );
-    expect(find.text('Report Resolved Successfully'), findsOneWidget);
+    expect(find.text('Report resolved'), findsOneWidget);
     expect(find.byIcon(AppIcons.more), findsNothing);
   });
 
@@ -273,10 +275,10 @@ void main() {
     );
     await tester.pumpAndSettle();
     final button = tester.widget<FilledButton>(
-      find.widgetWithText(FilledButton, 'Approve & Close'),
+      find.widgetWithText(FilledButton, 'Approve & close'),
     );
     expect(button.onPressed, isNull);
-    expect(find.text('Send Back'), findsOneWidget);
+    expect(find.text('Send back'), findsOneWidget);
   });
 
   testWidgets(
@@ -292,19 +294,25 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Send Back'));
+      await tester.tap(find.text('Send back'));
       await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(FilledButton, 'Send Back'));
-      await tester.pumpAndSettle();
-      expect(find.text('Explain what needs to be corrected.'), findsOneWidget);
+      expect(
+        tester
+            .widget<FilledButton>(
+              find.widgetWithText(FilledButton, 'Send back'),
+            )
+            .onPressed,
+        isNull,
+      );
       expect(
         MunicipalReportDirectory.instance.reports.value.single.status,
         ReportStatus.pendingApproval,
       );
       await tester.enterText(find.byType(TextField), 'Fill the remaining gap.');
-      await tester.tap(find.widgetWithText(FilledButton, 'Send Back'));
+      await tester.pump();
+      await tester.tap(find.widgetWithText(FilledButton, 'Send back'));
       await tester.pumpAndSettle();
-      expect(find.text('Completion sent back'), findsOneWidget);
+      expect(find.text('Sent back to Current team'), findsOneWidget);
       expect(
         MunicipalReportDirectory.instance.reports.value.single.sendBackReason,
         'Fill the remaining gap.',
@@ -325,14 +333,15 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Send Back'));
+      await tester.tap(find.text('Send back'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField), 'Fill the remaining gap.');
       // A concurrent decision invalidates the pending record while the sheet is open.
       directory.reports.value = [
         IncomingReportItem.fromApi(fixture('IN_PROGRESS')),
       ];
-      await tester.tap(find.widgetWithText(FilledButton, 'Send Back'));
+      await tester.pump();
+      await tester.tap(find.widgetWithText(FilledButton, 'Send back'));
       await tester.pumpAndSettle();
       expect(
         find.textContaining('The change could not be confirmed'),
@@ -341,13 +350,13 @@ void main() {
       directory.reports.value = [
         IncomingReportItem.fromApi(fixture('PENDING_APPROVAL')),
       ];
-      await tester.tap(find.text('Refresh report'));
+      await tester.tap(find.text('Reload report'));
       await tester.pumpAndSettle();
       expect(
         find.textContaining('The change could not be confirmed'),
         findsNothing,
       );
-      await tester.tap(find.text('Send Back'));
+      await tester.tap(find.text('Send back'));
       await tester.pumpAndSettle();
       expect(find.text('Fill the remaining gap.'), findsOneWidget);
       await tester.tap(find.text('Cancel'));
@@ -398,8 +407,8 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Update Progress'), findsNothing);
-      expect(find.text('Submitted for approval'), findsOneWidget);
+      expect(find.text('Update progress'), findsNothing);
+      expect(find.text('Sent for approval'), findsOneWidget);
       await tester.pumpWidget(
         MaterialApp(
           theme: AppTheme.dark,
@@ -441,7 +450,11 @@ void main() {
                 status: ReportStatus.pendingApproval,
               ),
               TaskDetailsScreen(task: task),
-              TaskCompletedScreen(task: task, onNavigateToDashboard: () {}),
+              TaskCompletedScreen(
+                task: task,
+                onViewTask: () {},
+                onBackToTasks: () {},
+              ),
             ]) {
               await tester.pumpWidget(
                 MaterialApp(

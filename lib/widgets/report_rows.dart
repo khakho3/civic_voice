@@ -9,6 +9,7 @@ import '../services/app_haptics.dart';
 import 'app_state_message.dart';
 import 'civic_filter_chip.dart';
 import 'compact_records.dart';
+import 'contact_actions.dart';
 import 'evidence_image_viewer.dart';
 import 'focused_search.dart';
 import 'list_detail_layout.dart';
@@ -29,6 +30,9 @@ class ReportRowData {
     this.when,
     this.photo,
     this.overdue = false,
+    this.icon = AppIcons.report,
+    this.progress,
+    this.reference,
   });
 
   ReportRowData.of(
@@ -48,6 +52,7 @@ class ReportRowData {
          when: when,
          photo: photo,
          overdue: overdue,
+         icon: status.icon,
        );
 
   final String id;
@@ -63,8 +68,15 @@ class ReportRowData {
   final String? photo;
   final bool overdue;
 
-  /// Real references are 18 characters, so they stay on the report itself.
-  /// Search finds them.
+  /// The stage, drawn when there is no photo.
+  final IconData icon;
+
+  /// How far the report has come, in percent, and its number: a second line
+  /// on My Reports only. On the other lists the reference stays on the report
+  /// itself, and search finds it.
+  final int? progress;
+  final String? reference;
+
   String get line => [?place, ?when].join(' · ');
 }
 
@@ -126,86 +138,122 @@ class ReportRow extends StatelessWidget {
           child: Padding(
             padding: const EdgeInsets.all(AppSpacing.sm + AppSpacing.xs),
             child: LayoutBuilder(
-              builder: (context, constraints) => Row(
-                children: [
-                  _ReportTile(photo: row.photo),
-                  const SizedBox(width: AppSpacing.sm + AppSpacing.xs),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          row.title,
-                          maxLines: large ? 3 : 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.labelLarge,
-                        ),
-                        if (large) ...[
-                          if (row.place != null)
-                            Text(row.place!, maxLines: 2, style: muted),
-                          ?when,
-                          const SizedBox(height: AppSpacing.xs),
-                          status,
-                        ] else if (row.line.isNotEmpty)
-                          // The place gives way first, so the time stays
-                          // readable on a narrow phone.
-                          CustomMultiChildLayout(
-                            delegate: _PlaceAndTime(
-                              height:
-                                  MediaQuery.textScalerOf(
-                                    context,
-                                  ).scale(muted?.fontSize ?? 12) *
-                                  (muted?.height ?? 1.5),
-                              minPlace: AppSpacing.xl,
-                            ),
-                            children: [
-                              if (row.place != null)
-                                LayoutId(
-                                  id: _PlaceAndTimeSlot.place,
-                                  child: Text(
-                                    row.place!,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: muted,
-                                  ),
-                                ),
-                              if (row.place != null && when != null)
-                                LayoutId(
-                                  id: _PlaceAndTimeSlot.dot,
-                                  child: Text(
-                                    '·',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.clip,
-                                    textAlign: TextAlign.center,
-                                    style: muted,
-                                  ),
-                                ),
-                              if (when != null)
-                                LayoutId(
-                                  id: _PlaceAndTimeSlot.when,
-                                  child: when,
-                                ),
-                            ],
+              builder: (context, constraints) => _withProgress(
+                context,
+                Row(
+                  children: [
+                    _ReportTile(photo: row.photo, icon: row.icon),
+                    const SizedBox(width: AppSpacing.sm + AppSpacing.xs),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            row.title,
+                            maxLines: large ? 3 : 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.labelLarge,
                           ),
-                      ],
-                    ),
-                  ),
-                  if (!large) ...[
-                    const SizedBox(width: AppSpacing.sm),
-                    // A long status wraps before it pushes the title out.
-                    ConstrainedBox(
-                      constraints: BoxConstraints(
-                        maxWidth: constraints.maxWidth * 0.45,
+                          if (large) ...[
+                            if (row.place != null)
+                              Text(row.place!, maxLines: 2, style: muted),
+                            ?when,
+                            const SizedBox(height: AppSpacing.xs),
+                            status,
+                          ] else if (row.line.isNotEmpty)
+                            // The place gives way first, so the time stays
+                            // readable on a narrow phone.
+                            CustomMultiChildLayout(
+                              delegate: _PlaceAndTime(
+                                height:
+                                    MediaQuery.textScalerOf(
+                                      context,
+                                    ).scale(muted?.fontSize ?? 12) *
+                                    (muted?.height ?? 1.5),
+                                minPlace: AppSpacing.xl,
+                              ),
+                              children: [
+                                if (row.place != null)
+                                  LayoutId(
+                                    id: _PlaceAndTimeSlot.place,
+                                    child: Text(
+                                      row.place!,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: muted,
+                                    ),
+                                  ),
+                                if (row.place != null && when != null)
+                                  LayoutId(
+                                    id: _PlaceAndTimeSlot.dot,
+                                    child: Text(
+                                      '·',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.clip,
+                                      textAlign: TextAlign.center,
+                                      style: muted,
+                                    ),
+                                  ),
+                                if (when != null)
+                                  LayoutId(
+                                    id: _PlaceAndTimeSlot.when,
+                                    child: when,
+                                  ),
+                              ],
+                            ),
+                        ],
                       ),
-                      child: status,
                     ),
+                    if (!large) ...[
+                      const SizedBox(width: AppSpacing.sm),
+                      // A long status wraps before it pushes the title out.
+                      ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxWidth: constraints.maxWidth * 0.45,
+                        ),
+                        child: status,
+                      ),
+                    ],
                   ],
-                ],
+                ),
               ),
             ),
           ),
         ),
       ),
+    );
+  }
+
+  Widget _withProgress(BuildContext context, Widget child) {
+    if (row.progress == null && row.reference == null) return child;
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        child,
+        if (row.progress != null) ...[
+          const SizedBox(height: AppSpacing.sm + AppSpacing.xs),
+          LinearProgressIndicator(
+            value: row.progress! / 100,
+            minHeight: 5,
+            borderRadius: AppRadius.allXs,
+            color: AppColors.primary,
+            backgroundColor: theme.colorScheme.outlineVariant.withValues(
+              alpha: 0.32,
+            ),
+            semanticsLabel: '${row.statusLabel} progress',
+          ),
+        ],
+        if (row.reference != null) ...[
+          const SizedBox(height: AppSpacing.sm),
+          Text(
+            row.reference!,
+            style: theme.textTheme.labelSmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ],
+      ],
     );
   }
 }
@@ -264,7 +312,8 @@ class _PlaceAndTime extends MultiChildLayoutDelegate {
       height != oldDelegate.height || minPlace != oldDelegate.minPlace;
 }
 
-Color _paleGold(BuildContext context) {
+/// The quiet gold behind initials, sample photos and notices.
+Color paleGold(BuildContext context) {
   final scheme = Theme.of(context).colorScheme;
   return Color.alphaBlend(
     scheme.primary.withValues(alpha: 0.18),
@@ -272,10 +321,11 @@ Color _paleGold(BuildContext context) {
   );
 }
 
-/// The first photo, or the report icon on pale gold.
+/// The first photo, or the icon of the report's stage on pale gold.
 class _ReportTile extends StatelessWidget {
-  const _ReportTile({this.photo});
+  const _ReportTile({required this.icon, this.photo});
 
+  final IconData icon;
   final String? photo;
 
   static const double _size = 44;
@@ -284,13 +334,9 @@ class _ReportTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final semantic = AppSemanticColors.of(context);
     final empty = ColoredBox(
-      color: _paleGold(context),
+      color: paleGold(context),
       child: Center(
-        child: Icon(
-          AppIcons.report,
-          size: AppIconSize.md,
-          color: semantic.actionText,
-        ),
+        child: Icon(icon, size: AppIconSize.md, color: semantic.actionText),
       ),
     );
     return ExcludeSemantics(
@@ -377,6 +423,7 @@ class ReportBrowser<T> extends StatefulWidget {
     required this.chrome,
     this.onRefresh,
     this.extra = const [],
+    this.summary,
     this.notice,
     this.footer,
     this.enabled = true,
@@ -413,6 +460,9 @@ class ReportBrowser<T> extends StatefulWidget {
 
   /// More chips after the filters, such as sorting or a region.
   final List<Widget> extra;
+
+  /// Above the search, such as totals.
+  final Widget? summary;
   final Widget? notice;
   final Widget? footer;
   final bool enabled;
@@ -496,6 +546,7 @@ class _ReportBrowserState<T> extends State<ReportBrowser<T>> {
           onQueryChanged: widget.onQueryChanged,
           enabled: widget.enabled,
           compact: compact,
+          intro: widget.summary,
           results: (term) => [
             for (final row in widget.rows(term))
               FocusedSearchResult(
@@ -868,10 +919,18 @@ class PanePhotos extends StatelessWidget {
 
 /// A person with their initials (Figma 58:820).
 class PanePerson extends StatelessWidget {
-  const PanePerson({super.key, required this.name, this.lines = const []});
+  const PanePerson({
+    super.key,
+    required this.name,
+    this.lines = const [],
+    this.phone,
+  });
 
   final String name;
   final List<String?> lines;
+
+  /// Adds message and call buttons when there is a number.
+  final String? phone;
 
   @override
   Widget build(BuildContext context) {
@@ -888,7 +947,7 @@ class PanePerson extends StatelessWidget {
         ExcludeSemantics(
           child: CircleAvatar(
             radius: 22,
-            backgroundColor: _paleGold(context),
+            backgroundColor: paleGold(context),
             child: Text(
               initials,
               textScaler: TextScaler.noScaling,
@@ -914,6 +973,7 @@ class PanePerson extends StatelessWidget {
             ],
           ),
         ),
+        ContactActions(name: name, phone: phone),
       ],
     );
   }

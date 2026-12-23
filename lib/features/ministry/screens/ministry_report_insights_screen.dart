@@ -368,8 +368,7 @@ class _MinistryReportInsightsScreenState
                                     badgeColor: AppColors.error,
                                     title: 'Unauthorized Access',
                                     message:
-                                        'This read-only ministry report insights '
-                                        'screen requires supervisor permissions.',
+                                        'You need a Ministry account to see this.',
                                   ),
                                 ),
                             },

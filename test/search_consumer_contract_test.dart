@@ -20,7 +20,6 @@ import 'package:civic_voice/features/ministry/models/ministry_reports_data.dart'
 import 'package:civic_voice/features/ministry/screens/ministry_reports_screen.dart';
 import 'package:civic_voice/features/municipal/models/incoming_report.dart';
 import 'package:civic_voice/features/municipal/screens/municipal_active_reports_screen.dart';
-import 'package:civic_voice/features/municipal/screens/municipal_assign_team_screen.dart';
 import 'package:civic_voice/features/municipal/screens/municipal_inbox_screen.dart';
 import 'package:civic_voice/features/municipal/screens/municipal_resolved_reports_screen.dart';
 import 'package:civic_voice/features/municipal/services/municipal_report_directory.dart';
@@ -181,7 +180,6 @@ void main() {
     'Municipal inbox': () => const MunicipalInboxScreen(),
     'Municipal active': () => const MunicipalActiveReportsScreen(),
     'Municipal closed': () => const MunicipalResolvedReportsScreen(),
-    'Municipal assign team': () => const MunicipalAssignTeamScreen(),
     'Admin users': () => const AdminUserManagementScreen(),
     'Admin teams': () => const AdminMaintenanceTeamsScreen(),
     'Admin activity': () => AdminSystemActivityScreen(
@@ -258,7 +256,9 @@ void main() {
               .last;
           final list = find.byWidget(vertical.widget);
           final gesture = await tester.startGesture(tester.getCenter(list));
-          for (var frame = 0; frame < 16; frame++) {
+          // Far enough to fold the tallest header (My Reports, with its
+          // totals and wrapped chips) and still scroll the list.
+          for (var frame = 0; frame < 24; frame++) {
             await gesture.moveBy(const Offset(0, -24));
             await tester.pump(const Duration(milliseconds: 16));
           }

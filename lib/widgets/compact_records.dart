@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../core/theme/app_theme.dart';
 import '../core/widgets/press_scale.dart';
 import 'info_button.dart';
+import 'motion_feedback.dart';
 
 /// Meaning of a [CompactTag] or a row's dot. Always shown with a word, so
 /// colour is never the only signal.
@@ -154,6 +155,7 @@ class CompactRecordRow extends StatelessWidget {
     super.key,
     required this.title,
     required this.onTap,
+    this.icon,
     this.tone,
     this.bar = false,
     this.eyebrow,
@@ -166,6 +168,9 @@ class CompactRecordRow extends StatelessWidget {
 
   final String title;
   final VoidCallback? onTap;
+
+  /// Before the title, for a list of pages rather than records.
+  final IconData? icon;
   final CompactTone? tone;
 
   /// Draws [tone] as a bar down the row's edge instead of a dot (Figma 7:74).
@@ -263,18 +268,34 @@ class CompactRecordRow extends StatelessWidget {
                           children: [
                             if (eyebrow != null)
                               _line(eyebrow!, muted, time, muted),
-                            _line(
-                              title,
-                              theme.textTheme.labelLarge,
-                              eyebrow == null ? time : null,
-                              muted,
-                              // Large text leaves too little of a name on
-                              // one line beside the time.
-                              maxLines:
-                                  MediaQuery.textScalerOf(context).scale(1) >
-                                      1.3
-                                  ? 3
-                                  : 1,
+                            Row(
+                              children: [
+                                if (icon != null) ...[
+                                  Icon(
+                                    icon,
+                                    size: AppIconSize.sm,
+                                    color: theme.colorScheme.onSurfaceVariant,
+                                  ),
+                                  const SizedBox(width: AppSpacing.sm),
+                                ],
+                                Expanded(
+                                  child: _line(
+                                    title,
+                                    theme.textTheme.labelLarge,
+                                    eyebrow == null ? time : null,
+                                    muted,
+                                    // Large text leaves too little of a name on
+                                    // one line beside the time.
+                                    maxLines:
+                                        MediaQuery.textScalerOf(
+                                              context,
+                                            ).scale(1) >
+                                            1.3
+                                        ? 3
+                                        : 1,
+                                  ),
+                                ),
+                              ],
                             ),
                             if (meta?.isNotEmpty ?? false)
                               Row(
@@ -1017,7 +1038,14 @@ class CompactAlertCard extends StatelessWidget {
               children: [
                 Row(
                   children: [
-                    Icon(icon, size: AppIconSize.md, color: tone.ink(context)),
+                    if (tone == CompactTone.success)
+                      const SuccessCheck()
+                    else
+                      Icon(
+                        icon,
+                        size: AppIconSize.md,
+                        color: tone.ink(context),
+                      ),
                     const SizedBox(width: AppSpacing.sm),
                     Expanded(
                       child: Text(title, style: theme.textTheme.labelLarge),

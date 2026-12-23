@@ -86,7 +86,7 @@ void main() {
     'no-team task link skips report reads, then Retry verifies assignment',
     (tester) async {
       await show(tester);
-      expect(find.text('No team assigned'), findsOneWidget);
+      expect(find.text('No team yet'), findsOneWidget);
       expect(fetches, 0);
       team = 'TEAM-A';
       await tester.tap(find.text('Retry'));
@@ -98,7 +98,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Private crew task'), findsNothing);
       expect(find.byType(TextField), findsNothing);
-      expect(find.text('No team assigned'), findsOneWidget);
+      expect(find.text('No team yet'), findsOneWidget);
     },
   );
 
@@ -109,12 +109,12 @@ void main() {
           throw ApiException(statusCode: 503, message: 'Fixture offline');
       await show(tester);
       expect(find.text('Unable to load task'), findsOneWidget);
-      expect(find.text('No team assigned'), findsNothing);
+      expect(find.text('No team yet'), findsNothing);
       read = () async => member(null);
       await tester.tap(find.text('Retry'));
       await tester.pumpAndSettle();
       expect(find.text('Unable to load task'), findsNothing);
-      expect(find.text('No team assigned'), findsOneWidget);
+      expect(find.text('No team yet'), findsOneWidget);
     },
   );
 

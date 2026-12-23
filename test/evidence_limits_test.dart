@@ -103,6 +103,23 @@ void main() {
       );
       await tester.pump();
       expect(find.text('2 of 3 added.'), findsOneWidget);
+
+      FilledButton next() => tester.widget<FilledButton>(
+        find.ancestor(
+          of: find.text('Continue'),
+          matching: find.byWidgetPredicate((w) => w is FilledButton),
+        ),
+      );
+      expect(next().onPressed, isNotNull);
+      MaintenanceStatusService.instance.evidenceLimits.value =
+          const EvidenceLimits(
+            minReportPhotos: 1,
+            maxReportPhotos: 1,
+            maxPhotoSizeMb: 1,
+          );
+      await tester.pump();
+      expect(find.text('2 of 1 added. Remove 1 to continue.'), findsOneWidget);
+      expect(next().onPressed, isNull);
     });
   });
 

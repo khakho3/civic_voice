@@ -4,9 +4,9 @@ import 'package:flutter/material.dart';
 import '../core/theme/app_theme.dart';
 import '../utils/report_deadline.dart';
 import 'civic_bottom_sheet.dart';
+import 'compact_records.dart';
 import 'deadline_field.dart';
 import 'deadline_tag.dart';
-import 'glass_card.dart';
 import 'info_title.dart';
 
 /// The deadline on a report's progress and task pages. Only the reviewing
@@ -39,14 +39,14 @@ class ReportDeadlineCard extends StatelessWidget {
         ],
       ],
     );
-    if (onChange == null) return GlassCard(child: copy);
+    if (onChange == null) return CompactCard(child: copy);
     final button = PressScale(
       child: OutlinedButton(
         onPressed: onChange,
         child: Text(dueAt == null ? 'Set deadline' : 'Change'),
       ),
     );
-    return GlassCard(
+    return CompactCard(
       child: LayoutBuilder(
         builder: (context, constraints) {
           final body = MediaQuery.textScalerOf(context).scale(AppFontSize.body);

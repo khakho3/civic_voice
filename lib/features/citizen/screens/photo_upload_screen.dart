@@ -12,6 +12,8 @@ import '../../../services/maintenance_status_service.dart';
 import '../../../widgets/evidence_image_viewer.dart';
 import '../../../widgets/info_button.dart';
 import '../models/report_draft.dart';
+import '../../../utils/report_steps.dart';
+import '../services/gallery_photo_location.dart';
 import '../widgets/create_report_frame.dart';
 import '../widgets/reports_paused_notice.dart';
 import '../../../widgets/app_message.dart';
@@ -104,17 +106,18 @@ class _PhotoUploadScreenState extends State<PhotoUploadScreen> {
     return [?photo];
   });
 
-  Future<void> _pickFromGallery() => _pick(_PhotoProblem.gallery, () {
+  Future<void> _pickFromGallery() => _pick(_PhotoProblem.gallery, () async {
+    await GalleryPhotoLocation.prepare();
+    if (!mounted) return const [];
     final remaining = _maxPhotos - _photos.length;
     if (remaining == 1) {
       // The multi-image picker refuses a limit of one.
-      return _picker
-          .pickImage(
-            source: ImageSource.gallery,
-            imageQuality: 82,
-            maxWidth: 1600,
-          )
-          .then((photo) => [?photo]);
+      final photo = await _picker.pickImage(
+        source: ImageSource.gallery,
+        imageQuality: 82,
+        maxWidth: 1600,
+      );
+      return [?photo];
     }
     return _picker.pickMultiImage(
       imageQuality: 82,
@@ -145,7 +148,9 @@ class _PhotoUploadScreenState extends State<PhotoUploadScreen> {
   }
 
   void _add(List<XFile> photos, {required bool fromCamera}) {
-    final kept = photos.take(_maxPhotos - _photos.length).toList();
+    final room = _maxPhotos - _photos.length;
+    if (room <= 0) return;
+    final kept = photos.take(room).toList();
     if (kept.isEmpty) return;
     setState(() {
       _photos.addAll(kept);
@@ -206,15 +211,6 @@ class _PhotoUploadScreenState extends State<PhotoUploadScreen> {
     widget.onContinue?.call(List.of(_photos), List.of(_photoIsFromCamera));
   }
 
-  String get _range =>
-      _minPhotos == _maxPhotos ? '$_maxPhotos' : '$_minPhotos to $_maxPhotos';
-
-  String get _count {
-    final missing = _minPhotos - _photos.length;
-    final added = '${_photos.length} of $_maxPhotos added.';
-    return missing > 0 ? '$added $missing more needed.' : added;
-  }
-
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: Listenable.merge([
@@ -227,13 +223,15 @@ class _PhotoUploadScreenState extends State<PhotoUploadScreen> {
   Widget _step(BuildContext context) {
     final theme = Theme.of(context);
     final intake = MaintenanceStatusService.instance.intake.value;
-    final enough = _photos.length >= _minPhotos;
+    // A Super Admin can lower the maximum while a draft is open.
+    final enough = _photos.length >= _minPhotos && _photos.length <= _maxPhotos;
     final problem = _problem;
     return CreateReportFrame(
       step: ReportDraftStep.photos,
       heading: 'Add photos',
       line:
-          'Add $_range clear photos. Avoid faces, plates and private details.',
+          'Add ${photoRange(_minPhotos, _maxPhotos)} clear photos. '
+          'Avoid faces, plates and private details.',
       info: InfoButton(
         title: 'Good photos',
         message: 'Show the whole issue and a nearby landmark.',
@@ -327,7 +325,7 @@ class _PhotoUploadScreenState extends State<PhotoUploadScreen> {
         Semantics(
           liveRegion: true,
           child: Text(
-            _count,
+            photoCountNote(_photos.length, _minPhotos, _maxPhotos),
             style: theme.textTheme.bodySmall?.copyWith(
               color: theme.colorScheme.onSurfaceVariant,
             ),

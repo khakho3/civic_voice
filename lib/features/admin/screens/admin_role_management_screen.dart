@@ -8,7 +8,6 @@ import '../../../core/widgets/press_scale.dart';
 import '../../../services/api_client.dart';
 import '../../../widgets/app_state_message.dart';
 import '../../../widgets/compact_records.dart';
-import '../../../widgets/list_detail_layout.dart';
 import '../../../widgets/record_page.dart';
 import '../../../widgets/role_sidebar.dart';
 import '../models/admin_role_management_data.dart';
@@ -29,9 +28,9 @@ AdminRoles parseAdminRoles(Map<String, dynamic> data) => (
   powers: AssemblyAdminPower.listFrom(data),
 );
 
-/// ADM-004 Role Management (Figma 68:217): what each admin level may do, in
-/// the server's own words, and the switches for every Assembly Admin. The
-/// levels are fixed; one account's level is changed on its own page.
+/// ADM-004 Role Management: the two admin levels, one comparison of what each
+/// may do in the server's own words, and the switches for every Assembly
+/// Admin. The levels are fixed; one account's level is changed on its own page.
 class AdminRoleManagementScreen extends StatefulWidget {
   const AdminRoleManagementScreen({
     super.key,
@@ -74,9 +73,6 @@ class _AdminRoleManagementScreenState extends State<AdminRoleManagementScreen> {
         fetch: (token) => ApiClient.instance.getAdminRoles(idToken: token),
         parse: parseAdminRoles,
       );
-
-  /// The level open beside the list on wide screens.
-  String _selected = 'superAdmin';
 
   /// The switches after a change here, until the page is read again.
   List<AssemblyAdminPower>? _saved;
@@ -154,12 +150,7 @@ class _AdminRoleManagementScreenState extends State<AdminRoleManagementScreen> {
               ),
             );
     }
-    return LayoutBuilder(
-      builder: (context, constraints) =>
-          constraints.maxWidth >= ListDetailLayout.breakpoint
-          ? _split(context, data)
-          : _stacked(context, data),
-    );
+    return _page(context, data);
   }
 
   Widget _state(Widget message) => Padding(
@@ -210,13 +201,6 @@ class _AdminRoleManagementScreenState extends State<AdminRoleManagementScreen> {
     ],
   );
 
-  Widget get _activity => PressScale(
-    child: OutlinedButton(
-      onPressed: widget.onNavigateToActivity,
-      child: const Text('View activity'),
-    ),
-  );
-
   Widget? _powers(AdminRoles data) {
     final powers = _saved ?? data.powers;
     if (powers == null || powers.isEmpty) return null;
@@ -227,80 +211,176 @@ class _AdminRoleManagementScreenState extends State<AdminRoleManagementScreen> {
     );
   }
 
-  RecordPage _record(
-    AdminLevel level, {
-    List<Widget> actions = const [],
-    List<Widget> side = const [],
-    bool stacked = false,
-  }) => RecordPage(
-    stacked: stacked,
-    title: level.label,
-    actions: actions,
-    summary: level.description,
-    facts: [
-      for (final (label, value) in level.permissions) CompactFact(label, value),
-    ],
-    side: side,
-  );
-
-  Widget _stacked(BuildContext context, AdminRoles data) => _scroll(context, [
+  Widget _page(BuildContext context, AdminRoles data) => _scroll(context, [
     _intro(context),
     const SizedBox(height: AppSpacing.sm),
-    for (final level in data.levels) ...[
-      _record(level, stacked: true),
-      const SizedBox(height: AppSpacing.md),
-    ],
-    if (_powers(data) case final card?) ...[
-      card,
-      const SizedBox(height: AppSpacing.md),
-    ],
-    _activity,
-    const SizedBox(height: AppSpacing.sm),
-    PressScale(
-      child: FilledButton(
-        onPressed: widget.onNavigateToUsers,
-        child: const Text('Manage user access'),
-      ),
+    LayoutBuilder(
+      builder: (context, constraints) {
+        final levels = [for (final level in data.levels) _LevelCard(level)];
+        final comparison = _PermissionComparison(data.levels);
+        final rest = [
+          ?_powers(data),
+          PressScale(
+            child: OutlinedButton(
+              onPressed: widget.onNavigateToActivity,
+              child: const Text('View activity'),
+            ),
+          ),
+          PressScale(
+            child: FilledButton(
+              onPressed: widget.onNavigateToUsers,
+              child: const Text('Manage user access'),
+            ),
+          ),
+        ];
+        Widget column(List<Widget> children) => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: AppSpacing.md,
+          children: children,
+        );
+        if (constraints.maxWidth < _splitWidth) {
+          return column([...levels, comparison, ...rest]);
+        }
+        return Row(
+          key: const ValueKey('admin-roles-split'),
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: AppSpacing.lg,
+          children: [
+            Expanded(flex: 2, child: column([...levels, ...rest])),
+            Expanded(flex: 3, child: comparison),
+          ],
+        );
+      },
     ),
   ]);
 
-  Widget _split(BuildContext context, AdminRoles data) {
-    final open = data.levels.firstWhere((level) => level.id == _selected);
-    final powers = _powers(data);
-    return ListDetailLayout(
-      key: const ValueKey('admin-roles-split'),
-      topInset: AdminScaffold.contentPadding(context).top,
-      list: _scroll(context, [
-        _intro(context),
-        const SizedBox(height: AppSpacing.sm),
-        CompactGroup(
-          children: [
-            for (final level in data.levels)
-              CompactRecordRow(
-                title: level.label,
-                meta: level.scope,
-                selected: level.id == _selected,
-                onTap: () => setState(() => _selected = level.id),
-              ),
-          ],
+  static const double _splitWidth = 880;
+}
+
+/// One level: who it is, where it reaches and what it is for.
+class _LevelCard extends StatelessWidget {
+  const _LevelCard(this.level);
+
+  final AdminLevel level;
+
+  @override
+  Widget build(BuildContext context) {
+    final quiet = Theme.of(context).textTheme.bodyMedium?.copyWith(
+      color: Theme.of(context).colorScheme.onSurfaceVariant,
+    );
+    return RecordCard(
+      title: level.label,
+      children: [
+        Text(level.scope, style: quiet),
+        const SizedBox(height: AppSpacing.xs),
+        Text(level.description, style: quiet),
+      ],
+    );
+  }
+}
+
+/// What each level may do, side by side. On a phone each permission is its own
+/// block with both answers named, because narrow columns broke words.
+class _PermissionComparison extends StatelessWidget {
+  const _PermissionComparison(this.levels);
+
+  final List<AdminLevel> levels;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final strong = theme.textTheme.bodyMedium?.copyWith(
+      fontWeight: AppFontWeight.semiBold,
+    );
+    final quiet = theme.textTheme.bodyMedium?.copyWith(
+      color: theme.colorScheme.onSurfaceVariant,
+    );
+    final names = [for (final (name, _) in levels.first.permissions) name];
+    final line = BorderSide(color: AppSemanticColors.of(context).glassBorder);
+    Widget cell(String text, TextStyle? style, {bool answer = true}) => Padding(
+      padding: const EdgeInsets.all(AppSpacing.sm),
+      child: Text(
+        text,
+        style: style,
+        textAlign: answer ? TextAlign.center : TextAlign.start,
+      ),
+    );
+    return RecordCard(
+      title: 'Permission comparison',
+      children: [
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final room = MediaQuery.textScalerOf(context).scale(560);
+            if (constraints.maxWidth >= room) {
+              return Table(
+                columnWidths: const {
+                  0: FlexColumnWidth(2),
+                  1: FlexColumnWidth(),
+                  2: FlexColumnWidth(),
+                },
+                defaultVerticalAlignment: TableCellVerticalAlignment.middle,
+                children: [
+                  TableRow(
+                    decoration: BoxDecoration(
+                      color: theme.colorScheme.surfaceContainerHighest,
+                    ),
+                    children: [
+                      cell('Capability', strong, answer: false),
+                      for (final level in levels) cell(level.label, strong),
+                    ],
+                  ),
+                  for (final (index, name) in names.indexed)
+                    TableRow(
+                      decoration: BoxDecoration(border: Border(top: line)),
+                      children: [
+                        cell(name, strong, answer: false),
+                        for (final level in levels)
+                          cell(level.permissions[index].$2, quiet),
+                      ],
+                    ),
+                ],
+              );
+            }
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final (index, name) in names.indexed)
+                  DecoratedBox(
+                    decoration: BoxDecoration(border: Border(top: line)),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        vertical: AppSpacing.sm,
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        spacing: AppSpacing.xs,
+                        children: [
+                          Text(name, style: strong),
+                          for (final level in levels)
+                            Text.rich(
+                              TextSpan(
+                                text: '${level.label}: ',
+                                style: quiet?.copyWith(
+                                  color: theme.colorScheme.onSurface,
+                                  fontWeight: AppFontWeight.medium,
+                                ),
+                                children: [
+                                  TextSpan(
+                                    text: level.permissions[index].$2,
+                                    style: quiet,
+                                  ),
+                                ],
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
+            );
+          },
         ),
-        const SizedBox(height: AppSpacing.md),
-        _activity,
-      ]),
-      detail: _scroll(context, [
-        _record(
-          open,
-          actions: [
-            PressScale(
-              child: OutlinedButton(
-                onPressed: widget.onNavigateToUsers,
-                child: const Text('Manage user access'),
-              ),
-            ),
-          ],
-          side: [if (open.id == 'admin') ?powers],
-        ),
-      ]),
+      ],
     );
   }
 }

@@ -160,16 +160,21 @@ void main() {
         'ab',
       );
       await tester.pump();
-      tester
-          .widget<ButtonStyleButton>(
-            find.ancestor(
-              of: find.text('Save changes'),
-              matching: find.bySubtype<ButtonStyleButton>(),
-            ),
-          )
-          .onPressed!();
-      await tester.pump();
-      expect(find.text('Use a title of 3 to 120 characters.'), findsOneWidget);
+      expect(
+        tester
+            .widget<ButtonStyleButton>(
+              find.ancestor(
+                of: find.text('Save changes'),
+                matching: find.bySubtype<ButtonStyleButton>(),
+              ),
+            )
+            .onPressed,
+        isNull,
+      );
+      expect(
+        find.text('Use 3 to 120 characters for the title.'),
+        findsOneWidget,
+      );
 
       await tester.pumpWidget(
         MaterialApp(
@@ -209,7 +214,7 @@ void main() {
         ),
       );
       expect(find.text('Sent back to the team'), findsOneWidget);
-      expect(find.text('Reason: The outlet is still blocked.'), findsOneWidget);
+      expect(find.text('The outlet is still blocked.'), findsOneWidget);
 
       await tester.pumpWidget(
         MaterialApp(

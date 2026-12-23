@@ -60,19 +60,15 @@ void main() {
         directory.tasks.value = [mockMaintenanceTasks().first];
         await tester.pumpWidget(host(const DashboardScreen()));
         await tester.pumpAndSettle();
-        expect(find.text('No team assigned'), findsOneWidget);
+        expect(find.text('No team yet'), findsOneWidget);
         expect(find.text('Broken Street Light at Main Ave'), findsNothing);
-        await tester.scrollUntilVisible(
-          find.text('Weekly Completion'),
-          300,
-          scrollable: find.byType(Scrollable).first,
-        );
-        expect(find.text('Weekly Completion'), findsOneWidget);
+        // No team, so no rows of zeros under the notice.
+        expect(find.text('Weekly Completion'), findsNothing);
         expect(tester.takeException(), isNull);
 
         await tester.pumpWidget(host(const AssignedTasksScreen()));
         await tester.pumpAndSettle();
-        expect(find.text('No team assigned'), findsOneWidget);
+        expect(find.text('No team yet'), findsOneWidget);
         expect(find.text('Unable to load tasks'), findsNothing);
         expect(find.text('No assigned tasks'), findsNothing);
         await tester.ensureVisible(find.text('Retry'));
@@ -96,11 +92,11 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('No team assigned'), findsOneWidget);
+    expect(find.text('No team yet'), findsOneWidget);
     await tester.tap(find.text('Retry'));
     await tester.pumpAndSettle();
     expect(reads, 1);
-    expect(find.text('No team assigned'), findsNothing);
+    expect(find.text('No team yet'), findsNothing);
     expect(find.text('Broken Street Light at Main Ave'), findsOneWidget);
   });
 
@@ -122,7 +118,7 @@ void main() {
     expect(find.text('Unable to load tasks'), findsOneWidget);
     await tester.tap(find.text('Retry'));
     await tester.pumpAndSettle();
-    expect(find.text('No team assigned'), findsOneWidget);
+    expect(find.text('No team yet'), findsOneWidget);
   });
 
   testWidgets('mounted task detail drops former-team data on removal', (
@@ -142,7 +138,7 @@ void main() {
     directory.tasks.value = [];
     await tester.pumpAndSettle();
     expect(find.byType(TaskDetailsScreen), findsNothing);
-    expect(find.text('No team assigned'), findsOneWidget);
+    expect(find.text('No team yet'), findsOneWidget);
     expect(find.text(task.title), findsNothing);
   });
 
@@ -173,11 +169,11 @@ void main() {
         CivicVoiceApp(initialRoute: '$route?taskId=former-team-task'),
       );
       await tester.pumpAndSettle();
-      expect(find.text('No team assigned'), findsOneWidget);
+      expect(find.text('No team yet'), findsOneWidget);
       await tester.tap(find.byIcon(AppIcons.back));
       await tester.pumpAndSettle();
       expect(find.byType(AssignedTasksScreen), findsOneWidget);
-      expect(find.text('No team assigned'), findsOneWidget);
+      expect(find.text('No team yet'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   }

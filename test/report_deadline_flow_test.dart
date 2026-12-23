@@ -40,6 +40,7 @@ Map<String, dynamic> _json(
       'assignedTeamName': 'Roads Team A',
       'assignedAt': _due(-2).toIso8601String(),
     },
+    'verifiedAt': _due(-3).toIso8601String(),
     'reviewedByCurrentUser': mine,
     'resolutionNotes': 'Fixed.',
     'photoUrls': <String>[],
@@ -104,6 +105,9 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  Future<void> pickTeam(WidgetTester tester) =>
+      tap(tester, find.byKey(const ValueKey('assign-team-T1')));
+
   bool enabled(WidgetTester tester, String label) =>
       tester
           .widget<ButtonStyleButton>(
@@ -124,16 +128,17 @@ void main() {
   ) async {
     useReport(_json('UNDER_REVIEW'));
     await show(tester, const MunicipalAssignTeamScreen(referenceId: 'CV-1'));
+    await pickTeam(tester);
     expect(find.text('Deadline (optional)'), findsOneWidget);
     await tap(tester, find.text('In 3 days'));
     final when = formatDeadline(_due(3));
     expect(find.text('Due $when'), findsOneWidget);
-    await tap(tester, find.widgetWithText(FilledButton, 'Assign Team'));
+    await tap(tester, find.widgetWithText(FilledButton, 'Assign Roads Team A'));
     expect(find.textContaining('Due $when.'), findsOneWidget);
-    await tester.tap(find.text('Assign Team').last);
+    await tester.tap(find.text('Assign'));
     await tester.pumpAndSettle();
     expect(
-      find.text('Roads Team A is now assigned to this report. Due $when.'),
+      find.text('Roads Team A has this report now. Due $when.'),
       findsOneWidget,
     );
     expect(saved()!.dueAt, _due(3));
@@ -144,12 +149,13 @@ void main() {
   ) async {
     useReport(_json('UNDER_REVIEW'));
     await show(tester, const MunicipalAssignTeamScreen(referenceId: 'CV-1'));
+    await pickTeam(tester);
     await tap(tester, find.text('Pick a date'));
     // The day picker opens at once.
     expect(find.byType(DatePickerDialog), findsOneWidget);
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
-    expect(enabled(tester, 'Assign Team'), isFalse);
+    expect(enabled(tester, 'Assign Roads Team A'), isFalse);
     await tap(tester, find.byKey(const ValueKey('deadline-day')));
     await tester.tap(find.text('OK'));
     await tester.pumpAndSettle();
@@ -158,7 +164,7 @@ void main() {
       find.text('Due ${formatDeadline(deadlineOnDay(first))}'),
       findsOneWidget,
     );
-    expect(enabled(tester, 'Assign Team'), isTrue);
+    expect(enabled(tester, 'Assign Roads Team A'), isTrue);
   });
 
   testWidgets('an API without deadlines gets a form without them', (
@@ -166,8 +172,9 @@ void main() {
   ) async {
     useReport(_json('UNDER_REVIEW', deadlines: false));
     await show(tester, const MunicipalAssignTeamScreen(referenceId: 'CV-1'));
+    await pickTeam(tester);
     expect(find.text('Deadline (optional)'), findsNothing);
-    expect(enabled(tester, 'Assign Team'), isTrue);
+    expect(enabled(tester, 'Assign Roads Team A'), isTrue);
 
     useReport(_json('IN_PROGRESS', deadlines: false));
     await show(
@@ -229,12 +236,12 @@ void main() {
     // Waiting for the officer is not the team being late.
     expect(find.textContaining('overdue'), findsNothing);
     expect(find.text('Change'), findsNothing);
-    await tap(tester, find.text('Send Back'));
+    await tap(tester, find.text('Send back'));
     expect(find.text('Keep current'), findsOneWidget);
     expect(find.textContaining('goes back as overdue.'), findsOneWidget);
     await tester.enterText(find.byType(TextField), 'Still dark.');
     await tap(tester, find.text('Tomorrow'));
-    await tap(tester, find.widgetWithText(FilledButton, 'Send Back'));
+    await tap(tester, find.widgetWithText(FilledButton, 'Send back'));
     expect(saved()!.dueAt, _due(1));
   });
 
@@ -246,11 +253,11 @@ void main() {
       tester,
       const MunicipalReportProgressScreen(referenceId: 'CV-1'),
     );
-    await tap(tester, find.text('Send Back'));
+    await tap(tester, find.text('Send back'));
     expect(find.text('Stays ${formatDeadline(_due(4))}'), findsOneWidget);
     await tester.enterText(find.byType(TextField), 'Still dark.');
-    await tap(tester, find.widgetWithText(FilledButton, 'Send Back'));
-    expect(find.text('Completion sent back'), findsOneWidget);
+    await tap(tester, find.widgetWithText(FilledButton, 'Send back'));
+    expect(find.text('Sent back to Roads Team A'), findsOneWidget);
     expect(saved()!.dueAt, _due(4));
   });
 

@@ -7,11 +7,10 @@ import 'package:civic_voice/features/municipal/screens/municipal_inbox_screen.da
 import 'package:civic_voice/features/municipal/screens/municipal_report_progress_screen.dart';
 import 'package:civic_voice/features/municipal/screens/municipal_resolved_reports_screen.dart';
 import 'package:civic_voice/features/municipal/services/municipal_report_directory.dart';
-import 'package:civic_voice/features/municipal/widgets/municipal_detail_header.dart';
 import 'package:civic_voice/models/report_status.dart';
 import 'package:civic_voice/widgets/glass_card.dart';
+import 'package:civic_voice/widgets/report_detail.dart';
 import 'package:civic_voice/widgets/report_rows.dart';
-import 'package:civic_voice/widgets/status_badge.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -325,7 +324,7 @@ void main() {
     ]) {
       for (final (width, scale) in [(448.0, 1.0), (320.0, 2.0)]) {
         testWidgets(
-          'Progress header shows the complete intrinsic status $status $width/$scale dark=$dark',
+          'Progress page shows the complete intrinsic status $status $width/$scale dark=$dark',
           (tester) async {
             final report = fixture(status);
             MunicipalReportDirectory.instance.reports.value = [report];
@@ -342,35 +341,12 @@ void main() {
               dark,
               TextDirection.ltr,
             );
-            final header = find.byType(MunicipalDetailHeader);
-            final badge = find.descendant(
-              of: header,
-              matching: find.byType(ReportStatusBadge),
-            );
             final text = find.descendant(
-              of: badge,
+              of: find.byType(ReportHead),
               matching: find.text(status.label),
             );
             final paragraph = tester.renderObject<RenderParagraph>(text);
             expect(paragraph.didExceedMaxLines, isFalse);
-            expect(
-              tester.getSize(badge).width,
-              lessThanOrEqualTo(
-                paragraph.getMaxIntrinsicWidth(double.infinity) +
-                    21 +
-                    TintedBadge.dotWidth,
-              ),
-            );
-            final firstCard = find.byType(GlassCard).first;
-            expect(
-              tester.getRect(firstCard).top,
-              greaterThanOrEqualTo(tester.getRect(header).bottom),
-            );
-            await tester.tap(find.byTooltip('Show menu'));
-            await tester.pumpAndSettle();
-            expect(find.text('Share Summary'), findsOneWidget);
-            await tester.tapAt(const Offset(0, 1000));
-            await tester.pumpAndSettle();
             await tester.tap(find.byIcon(AppIcons.back));
             expect(backs, 1);
             expect(tester.takeException(), isNull);

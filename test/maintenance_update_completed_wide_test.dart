@@ -41,30 +41,32 @@ void main() {
     );
   });
 
-  testWidgets('wide Task Completed puts notes beside the summary', (
-    tester,
-  ) async {
-    await pumpAt(
-      tester,
-      1440,
-      TaskCompletedScreen(task: task('RESOLVED'), onNavigateToDashboard: () {}),
-    );
-    expect(find.byKey(const ValueKey('maintenance-completed-split')), findsOne);
-    final summary = tester.getTopLeft(find.text('Task Summary'));
-    final notes = tester.getTopLeft(find.text('Completion Notes'));
-    expect(notes.dx, greaterThan(summary.dx + 400));
-    expect(tester.takeException(), isNull);
-  });
-
-  testWidgets('phone Task Completed keeps one column', (tester) async {
-    await pumpAt(
-      tester,
-      428,
-      TaskCompletedScreen(task: task('RESOLVED'), onNavigateToDashboard: () {}),
-    );
-    expect(
-      find.byKey(const ValueKey('maintenance-completed-split')),
-      findsNothing,
-    );
-  });
+  for (final (status, title) in [
+    ('PENDING_APPROVAL', 'Sent for approval'),
+    ('RESOLVED', 'Task completed'),
+    // Never reads as finished before it was sent.
+    ('IN_PROGRESS', 'Not finished yet'),
+  ]) {
+    for (final width in [320.0, 1440.0]) {
+      testWidgets('$status work ends on "$title" at $width', (tester) async {
+        var tasks = 0;
+        var details = 0;
+        await pumpAt(
+          tester,
+          width,
+          TaskCompletedScreen(
+            task: task(status),
+            onViewTask: () => details++,
+            onBackToTasks: () => tasks++,
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text(title), findsOneWidget);
+        await tester.tap(find.text('View task'));
+        await tester.tap(find.text('Back to my tasks'));
+        expect((details, tasks), (1, 1));
+        expect(tester.takeException(), isNull);
+      });
+    }
+  }
 }

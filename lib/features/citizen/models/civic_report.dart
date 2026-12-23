@@ -31,6 +31,12 @@ class CivicReport {
     this.completionSubmittedAt,
     this.approvedAt,
     this.sendBackReason,
+    this.sendBackCount = 0,
+    this.lastCompletionPhotoCount,
+    this.progressPercent,
+    this.resolutionNotes,
+    this.resolutionPhotoUrls = const <String>[],
+    this.updatedAt,
     this.duplicateOfId,
     this.combinedInto,
   });
@@ -67,6 +73,19 @@ class CivicReport {
   final DateTime? completionSubmittedAt;
   final DateTime? approvedAt;
   final String? sendBackReason;
+  final int sendBackCount;
+
+  /// How many of the last [resolutionPhotoUrls] came with the newest
+  /// completion. Null for one sent before the API recorded it.
+  final int? lastCompletionPhotoCount;
+
+  /// How much of the work the team has recorded, 0 to 100.
+  final int? progressPercent;
+
+  /// What the team sent in when it finished.
+  final String? resolutionNotes;
+  final List<String> resolutionPhotoUrls;
+  final DateTime? updatedAt;
 
   /// Set when an officer combined this report into the original it repeats
   /// (API #20). It is closed as a duplicate but never shown as rejected.
@@ -132,6 +151,15 @@ class CivicReport {
       ),
       approvedAt: DateTime.tryParse(map['approvedAt'] as String? ?? ''),
       sendBackReason: map['sendBackReason'] as String?,
+      sendBackCount: (map['sendBackCount'] as num?)?.toInt() ?? 0,
+      lastCompletionPhotoCount: (map['lastCompletionPhotoCount'] as num?)
+          ?.toInt(),
+      progressPercent: (map['progressPercent'] as num?)?.toInt(),
+      resolutionNotes: map['resolutionNotes'] as String?,
+      resolutionPhotoUrls:
+          (map['resolutionPhotoUrls'] as List<Object?>?)?.cast<String>() ??
+          const <String>[],
+      updatedAt: DateTime.tryParse(map['updatedAt'] as String? ?? ''),
       hasMunicipalCoverage: map['hasMunicipalCoverage'] as bool?,
       duplicateOfId: map['duplicateOfId'] as String?,
       combinedInto: CombinedOriginal.fromApi(map['combinedInto']),
@@ -165,6 +193,12 @@ class CivicReport {
       'completionSubmittedAt': completionSubmittedAt?.toIso8601String(),
       'approvedAt': approvedAt?.toIso8601String(),
       'sendBackReason': sendBackReason,
+      'sendBackCount': sendBackCount,
+      'lastCompletionPhotoCount': lastCompletionPhotoCount,
+      'progressPercent': progressPercent,
+      'resolutionNotes': resolutionNotes,
+      'resolutionPhotoUrls': resolutionPhotoUrls,
+      'updatedAt': updatedAt?.toIso8601String(),
       'hasMunicipalCoverage': hasMunicipalCoverage,
       'duplicateOfId': duplicateOfId,
       'combinedInto': combinedInto?.toMap(),
@@ -218,6 +252,12 @@ class CivicReport {
       completionSubmittedAt: completionSubmittedAt,
       approvedAt: approvedAt,
       sendBackReason: sendBackReason,
+      sendBackCount: sendBackCount,
+      lastCompletionPhotoCount: lastCompletionPhotoCount,
+      progressPercent: progressPercent,
+      resolutionNotes: resolutionNotes,
+      resolutionPhotoUrls: resolutionPhotoUrls,
+      updatedAt: updatedAt,
       hasMunicipalCoverage: hasMunicipalCoverage ?? this.hasMunicipalCoverage,
       duplicateOfId: duplicateOfId,
       combinedInto: combinedInto,
@@ -232,12 +272,17 @@ class CombinedOriginal {
     required this.referenceNumber,
     required this.status,
     this.progressPercent,
+    this.history = const [],
   });
 
   final String id;
   final String referenceNumber;
   final ReportStatus status;
   final int? progressPercent;
+
+  /// The original's steps as the API sent them. The reporter can't open the
+  /// original itself, so this is the only place they come from.
+  final List<Object?> history;
 
   static CombinedOriginal? fromApi(Object? raw) {
     if (raw is! Map) return null;
@@ -265,6 +310,7 @@ class CombinedOriginal {
       progressPercent: progress is int && progress >= 0 && progress <= 100
           ? progress
           : null,
+      history: raw['history'] is List ? raw['history'] as List : const [],
     );
   }
 
@@ -273,6 +319,7 @@ class CombinedOriginal {
     'publicReference': referenceNumber,
     'status': status.apiValue,
     'progressPercent': progressPercent,
+    'history': history,
   };
 }
 
