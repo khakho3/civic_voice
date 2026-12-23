@@ -282,7 +282,7 @@ class _Header extends StatelessWidget {
                     MunicipalReportDirectory.instance.reports,
                     NotificationDirectory.instance.readIds,
                   ]),
-                  builder: (context, _) => UnreadDotBadge(
+                  builder: (context, _) => UnreadDotBadge.button(
                     show: NotificationDirectory.instance.hasUnread(
                       NotificationDirectory.instance.forMinistry(),
                     ),
@@ -428,6 +428,8 @@ class _NavItem extends StatelessWidget {
               tab.label,
               style: textTheme.labelMedium?.copyWith(
                 color: foreground,
+                // "Municipalities" has to fit a quarter of a phone.
+                letterSpacing: 0,
                 fontWeight: isSelected
                     ? AppFontWeight.semiBold
                     : AppFontWeight.medium,

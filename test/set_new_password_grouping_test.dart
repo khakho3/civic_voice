@@ -55,22 +55,17 @@ void main() {
               findsNothing,
             );
             if (firstLogin) {
+              // Said once, above the fields.
               expect(
                 find.descendant(
                   of: card,
-                  matching: find.text('Temporary Password Used'),
-                ),
-                findsOneWidget,
-              );
-              expect(
-                find.descendant(
-                  of: card,
-                  matching: find.text('This step cannot be skipped.'),
+                  matching: find.textContaining('temporary password'),
                 ),
                 findsOneWidget,
               );
               expect(find.byTooltip('Go back'), findsNothing);
             }
+            expect(find.text('Use at least 8 characters.'), findsOneWidget);
             const password = 'FixturePassword#12';
             await tester.enterText(find.byType(TextFormField).first, password);
             final show = find.byTooltip('Show password').first;

@@ -108,11 +108,10 @@ void main() {
         tester.getTopLeft(find.text('Severe Pothole on Main St.')).dy,
         lessThan(tester.getTopLeft(find.text('Citizen information')).dy),
       );
-      // The main action is last.
-      expect(
-        tester.getCenter(find.text('Verify report')).dx,
-        greaterThan(tester.getCenter(find.text('Reject')).dx),
-      );
+      // One way on: rejecting is chosen on the checklist, never here first.
+      expect(find.text('Continue verification'), findsOneWidget);
+      expect(find.textContaining('Reject'), findsNothing);
+      expect(find.byIcon(AppIcons.statusUnderReview), findsWidgets);
     });
 
     testWidgets('a wide page puts the evidence beside the details', (
@@ -185,7 +184,7 @@ void main() {
         const MunicipalReportReviewScreen(referenceId: 'CV-1'),
       );
       expect(find.text('Start review'), findsOneWidget);
-      expect(find.text('Verify report'), findsNothing);
+      expect(find.text('Continue verification'), findsNothing);
     });
 
     testWidgets("another officer's review is read only and says whose it is", (
@@ -208,7 +207,7 @@ void main() {
         find.text('Ama Mensah is reviewing this report. You can view it.'),
         findsOneWidget,
       );
-      for (final action in ['Start review', 'Reject', 'Verify report']) {
+      for (final action in ['Start review', 'Continue verification']) {
         expect(find.text(action), findsNothing, reason: action);
       }
     });
@@ -323,9 +322,9 @@ void main() {
       tester,
     ) async {
       await show(tester, const MunicipalAssignTeamScreen());
-      expect(find.text('Lead: Kofi Boateng · 1 active task'), findsOneWidget);
-      expect(find.text('No lead set · no active tasks'), findsOneWidget);
-      expect(find.text('No lead set · 3 active tasks'), findsOneWidget);
+      expect(find.text('Lead: Kofi Boateng · Available'), findsOneWidget);
+      expect(find.text('No lead set · Available'), findsOneWidget);
+      expect(find.text('No lead set · Busy · 3 open jobs'), findsOneWidget);
       expect(find.text('Unit Delta'), findsOneWidget);
       expect(pressOf(tester, 'Assign team'), isNull);
 

@@ -5,6 +5,7 @@ import '../core/theme/app_colors.dart';
 import '../core/theme/app_spacing.dart';
 import '../features/admin/models/admin_system_activity_data.dart';
 import '../utils/time_ago.dart';
+import 'info_button.dart';
 
 const _roles = {
   'ADMIN': 'Admin',
@@ -24,6 +25,7 @@ class RecentActivityCard extends StatelessWidget {
     super.key,
     required this.events,
     this.note,
+    this.noteInfo,
     this.onSeeAll,
     this.now,
     this.limit = 5,
@@ -31,6 +33,9 @@ class RecentActivityCard extends StatelessWidget {
 
   final List<ActivityItem> events;
   final String? note;
+
+  /// Longer explanation of [note], behind the shared info icon beside it.
+  final String? noteInfo;
   final VoidCallback? onSeeAll;
   final DateTime? now;
   final int limit;
@@ -63,7 +68,15 @@ class RecentActivityCard extends StatelessWidget {
         ),
         if (note != null) ...[
           const SizedBox(height: AppSpacing.xs),
-          Text(note!, style: muted),
+          if (noteInfo == null)
+            Text(note!, style: muted)
+          else
+            Row(
+              children: [
+                Flexible(child: Text(note!, style: muted)),
+                InfoButton(title: 'Audit collection', message: noteInfo!),
+              ],
+            ),
         ],
         if (rows.isEmpty && note == null) ...[
           const SizedBox(height: AppSpacing.xs),

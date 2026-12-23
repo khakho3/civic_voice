@@ -256,7 +256,9 @@ void main() {
               .last;
           final list = find.byWidget(vertical.widget);
           final gesture = await tester.startGesture(tester.getCenter(list));
-          for (var frame = 0; frame < 16; frame++) {
+          // Far enough to fold the tallest header (My Reports, with its
+          // totals and wrapped chips) and still scroll the list.
+          for (var frame = 0; frame < 24; frame++) {
             await gesture.moveBy(const Offset(0, -24));
             await tester.pump(const Duration(milliseconds: 16));
           }

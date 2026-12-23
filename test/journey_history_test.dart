@@ -1,5 +1,8 @@
 import 'package:civic_voice/core/theme/app_theme.dart';
+import 'package:civic_voice/models/report_status.dart';
+import 'package:civic_voice/utils/report_steps.dart';
 import 'package:civic_voice/widgets/journey_history.dart';
+import 'package:civic_voice/widgets/report_detail.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -129,4 +132,82 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  for (final (width, scale) in [(320.0, 2.0), (390.0, 1.0)]) {
+    testWidgets('Progress gives stages their icon and updates a dot, newest '
+        'three only, at $width/$scale', (tester) async {
+      tester.view.physicalSize = Size(width, 3000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      JourneyStep update(int hour, String kind, {int? percent, String? note}) =>
+          JourneyStep(
+            kind: kind,
+            at: DateTime.utc(2026, 12, 1, hour),
+            progressPercent: percent,
+            note: note,
+          );
+      ReportHistoryCard.debugLoader = (_) async => [
+        update(1, 'WORK_STARTED'),
+        update(2, 'STAGE', percent: 25),
+        update(3, 'WORK_NOTE', note: 'Waiting for asphalt.'),
+        update(4, 'FIELD_ISSUE', note: 'Truck is late.'),
+        update(5, 'STAGE', percent: 50),
+      ];
+      addTearDown(() => ReportHistoryCard.debugLoader = null);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(
+              context,
+            ).copyWith(textScaler: TextScaler.linear(scale)),
+            child: child!,
+          ),
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: ReportJourney(
+                historyId: 'r1',
+                steps: reportSteps(
+                  status: ReportStatus.inProgress,
+                  note: 'Waiting for asphalt.',
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      for (final icon in [
+        AppIcons.statusSubmitted,
+        AppIcons.statusUnderReview,
+        AppIcons.statusAssigned,
+        AppIcons.statusInProgress,
+        AppIcons.statusPendingApproval,
+        AppIcons.statusResolved,
+      ]) {
+        expect(find.byIcon(icon), findsOneWidget);
+      }
+      expect(find.byIcon(AppIcons.sent), findsNothing);
+      expect(find.byKey(const ValueKey('journey-sub-dot')), findsNWidgets(3));
+      expect(find.text('1 earlier in Full history'), findsOneWidget);
+      expect(find.text('Work 25% done'), findsNothing);
+      // The note is on its own update, not repeated under the stage.
+      expect(find.text('Waiting for asphalt.'), findsOneWidget);
+      final stage = tester.getTopLeft(find.text('In Progress')).dy;
+      final last = tester.getTopLeft(find.text('Work 50% done')).dy;
+      expect(last, greaterThan(stage));
+      expect(
+        tester.getTopLeft(find.text('Awaiting Confirmation')).dy,
+        greaterThan(last),
+      );
+      final sizes = [
+        for (final status in [ReportStatus.inProgress, ReportStatus.assigned])
+          tester
+              .getSize(find.byKey(ValueKey('report-step-${status.name}')))
+              .width,
+      ];
+      expect(sizes[0], greaterThan(sizes[1]));
+    });
+  }
 }

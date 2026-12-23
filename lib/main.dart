@@ -172,7 +172,12 @@ Future<void> main() async {
     await AppCacheService.instance.markOnboardingComplete();
   }
   binding.deferFirstFrame();
-  runApp(CivicVoiceApp.startup(releaseLaunchFrame: binding.allowFirstFrame));
+  runApp(
+    CivicVoiceApp.startup(
+      releaseLaunchFrame: binding.allowFirstFrame,
+      firstFrame: binding.waitUntilFirstFrameRasterized,
+    ),
+  );
 }
 
 bool _pushListenersConfigured = false;
@@ -677,6 +682,7 @@ bool _firebaseHasUser() =>
 class CivicVoiceApp extends StatefulWidget {
   const CivicVoiceApp({super.key, this.initialRoute, this.passwordSessions})
     : _releaseLaunchFrame = null,
+      _firstFrame = null,
       _restoreSession = _restorePersistedSession,
       _configureNotifications = _configurePushNotifications,
       _startupBudget = _defaultStartupBudget,
@@ -685,6 +691,7 @@ class CivicVoiceApp extends StatefulWidget {
   const CivicVoiceApp.startup({
     super.key,
     required VoidCallback this._releaseLaunchFrame,
+    this._firstFrame,
     this._restoreSession = _restorePersistedSession,
     this._configureNotifications = _configurePushNotifications,
     this._startupBudget = _defaultStartupBudget,
@@ -699,6 +706,9 @@ class CivicVoiceApp extends StatefulWidget {
   final String? initialRoute;
   final PasswordSessionService? passwordSessions;
   final VoidCallback? _releaseLaunchFrame;
+
+  /// When the first frame is on the screen; the opening animation waits.
+  final Future<void>? _firstFrame;
   final Future<void> Function(bool Function()) _restoreSession;
   final Future<void> Function() _configureNotifications;
   final Duration _startupBudget;
@@ -1049,6 +1059,7 @@ class _CivicVoiceAppState extends State<CivicVoiceApp>
             themeAnimationCurve: AppMotionCurve.emphasized,
             builder: (context, child) => LaunchReveal(
               enabled: _playLaunchReveal,
+              firstFrame: widget._firstFrame,
               child: MaintenanceGate(
                 isSuperAdmin: () => MockAuthService().isSuperAdmin,
                 roleChanges: MockAuthService().changes,
@@ -2902,6 +2913,8 @@ void _openMinistryTab(BuildContext context, MinistryTab tab) => _replaceWith(
 
 Widget _ministryAnalytics(BuildContext context) => _withMinistryRecords(
   (directory, state, refresh) => MinistryAnalyticsScreen(
+    onOpenInsights: () =>
+        Navigator.of(context).pushNamed(AppRoutes.ministryReportInsights),
     state: state,
     reports: directory.hasLiveSnapshot ? directory.reports : const [],
     onRefresh: refresh,

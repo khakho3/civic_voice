@@ -155,6 +155,7 @@ class CompactRecordRow extends StatelessWidget {
     super.key,
     required this.title,
     required this.onTap,
+    this.icon,
     this.tone,
     this.bar = false,
     this.eyebrow,
@@ -167,6 +168,9 @@ class CompactRecordRow extends StatelessWidget {
 
   final String title;
   final VoidCallback? onTap;
+
+  /// Before the title, for a list of pages rather than records.
+  final IconData? icon;
   final CompactTone? tone;
 
   /// Draws [tone] as a bar down the row's edge instead of a dot (Figma 7:74).
@@ -264,18 +268,34 @@ class CompactRecordRow extends StatelessWidget {
                           children: [
                             if (eyebrow != null)
                               _line(eyebrow!, muted, time, muted),
-                            _line(
-                              title,
-                              theme.textTheme.labelLarge,
-                              eyebrow == null ? time : null,
-                              muted,
-                              // Large text leaves too little of a name on
-                              // one line beside the time.
-                              maxLines:
-                                  MediaQuery.textScalerOf(context).scale(1) >
-                                      1.3
-                                  ? 3
-                                  : 1,
+                            Row(
+                              children: [
+                                if (icon != null) ...[
+                                  Icon(
+                                    icon,
+                                    size: AppIconSize.sm,
+                                    color: theme.colorScheme.onSurfaceVariant,
+                                  ),
+                                  const SizedBox(width: AppSpacing.sm),
+                                ],
+                                Expanded(
+                                  child: _line(
+                                    title,
+                                    theme.textTheme.labelLarge,
+                                    eyebrow == null ? time : null,
+                                    muted,
+                                    // Large text leaves too little of a name on
+                                    // one line beside the time.
+                                    maxLines:
+                                        MediaQuery.textScalerOf(
+                                              context,
+                                            ).scale(1) >
+                                            1.3
+                                        ? 3
+                                        : 1,
+                                  ),
+                                ),
+                              ],
                             ),
                             if (meta?.isNotEmpty ?? false)
                               Row(

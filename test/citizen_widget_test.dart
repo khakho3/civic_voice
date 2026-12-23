@@ -24,7 +24,6 @@ import 'package:civic_voice/main.dart' as app;
 import 'package:civic_voice/services/app_cache_service.dart';
 import 'package:civic_voice/utils/time_greeting.dart';
 import 'package:civic_voice/widgets/evidence_image_viewer.dart';
-import 'package:civic_voice/widgets/glass_dialog_backdrop.dart';
 import 'package:civic_voice/widgets/profile_edit_button.dart';
 import 'package:civic_voice/widgets/profile_header_card.dart';
 import 'package:civic_voice/widgets/role_sidebar.dart';
@@ -563,6 +562,10 @@ void main() {
   testWidgets('C03 cancelling Create retains My Reports search and filter', (
     tester,
   ) async {
+    // Searching saves the term. Set up storage here, so this test doesn't
+    // depend on an earlier one in this file having done it.
+    SharedPreferences.setMockInitialValues(<String, Object>{});
+    await AppCacheService.instance.initialize();
     final reports = ReportCrudService.instance;
     final previousReports = reports.reports.value;
     addTearDown(() => reports.reports.value = previousReports);
@@ -591,7 +594,12 @@ void main() {
     await tester.enterText(find.byType(TextField), 'streetlight');
     await tester.testTextInput.receiveAction(TextInputAction.search);
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(ChoiceChip, 'Active 1'));
+    await tester.tap(
+      find.descendant(
+        of: find.byKey(const ValueKey('citizen-reports-totals')),
+        matching: find.text('Active'),
+      ),
+    );
     await tester.pumpAndSettle();
 
     await tester.tap(find.byTooltip('Create report'));
@@ -602,11 +610,12 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('streetlight'), findsOneWidget);
+    // Still filtered: tapping Active again would show every stage.
     expect(
       tester
-          .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Active 1'))
+          .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'All'))
           .selected,
-      isTrue,
+      isFalse,
     );
   });
 
@@ -644,18 +653,28 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.widgetWithText(ChoiceChip, 'Active 2'));
+    await tester.tap(
+      find.descendant(
+        of: find.byKey(const ValueKey('citizen-reports-totals')),
+        matching: find.text('Active'),
+      ),
+    );
     await tester.pumpAndSettle();
     expect(find.text('Waiting pothole'), findsOneWidget);
     expect(find.text('Finished drain'), findsOneWidget);
 
-    await tester.tap(find.widgetWithText(ChoiceChip, 'Resolved 0'));
+    await tester.tap(
+      find.descendant(
+        of: find.byKey(const ValueKey('citizen-reports-totals')),
+        matching: find.text('Resolved'),
+      ),
+    );
     await tester.pumpAndSettle();
     expect(find.text('Waiting pothole'), findsNothing);
     expect(find.text('No matching reports'), findsOneWidget);
   });
 
-  testWidgets('Nearby Issues opens as an accessible native bottom sheet', (
+  testWidgets('Nearby Reports opens as an accessible native bottom sheet', (
     tester,
   ) async {
     final reports = ReportCrudService.instance;
@@ -694,7 +713,7 @@ void main() {
     expect(dashboardScrollable, findsOneWidget);
     // Near you sits above the quick actions for citizens with reports.
     await tester.scrollUntilVisible(
-      find.text('Nearby Issues'),
+      find.text('Nearby Reports'),
       200,
       scrollable: find
           .descendant(
@@ -706,7 +725,7 @@ void main() {
     );
     await tester.drag(dashboardScrollable, const Offset(0, -200));
     await tester.pumpAndSettle();
-    final nearbyIssues = find.text('Nearby Issues').first;
+    final nearbyIssues = find.text('Nearby Reports').first;
     final nearbyIssuesAction = find.ancestor(
       of: nearbyIssues,
       matching: find.byType(GestureDetector),
@@ -718,7 +737,7 @@ void main() {
     final sheet = find.byType(BottomSheet);
     expect(sheet, findsOneWidget);
     expect(
-      find.descendant(of: sheet, matching: find.text('Nearby Issues')),
+      find.descendant(of: sheet, matching: find.text('Nearby Reports')),
       findsOneWidget,
     );
     expect(
@@ -731,7 +750,7 @@ void main() {
       expect(
         find.descendant(
           of: sheet,
-          matching: find.bySemanticsLabel(RegExp('Nearby Issues')),
+          matching: find.bySemanticsLabel(RegExp('Nearby Reports')),
         ),
         findsWidgets,
       );
@@ -740,7 +759,7 @@ void main() {
     }
   });
 
-  testWidgets('Nearby Issues keeps native back dismissal', (tester) async {
+  testWidgets('Nearby Reports keeps native back dismissal', (tester) async {
     await tester.pumpWidget(
       MaterialApp(
         theme: AppTheme.light,
@@ -755,7 +774,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    final nearbyIssues = find.text('Nearby Issues').first;
+    final nearbyIssues = find.text('Nearby Reports').first;
     final dashboardScrollable = find.byWidgetPredicate(
       (widget) =>
           widget is Scrollable &&
@@ -1131,13 +1150,17 @@ void main() {
 
     expect(
       find.text(
-        'Shows one nearby report you can help confirm when you open the dashboard. Your location is not tracked in the background.\n\n'
-        'Checking for an existing report when you file one always happens, and uses the pin you place for the issue, not your location.',
+        'Shows open reports near you on Home, so you can confirm them. Your location is read when Home opens and when you check, never in the background.',
       ),
       findsOneWidget,
     );
-    expect(find.byType(GlassDialogBackdrop), findsOneWidget);
-    expect(find.text('Close'), findsOneWidget);
+    expect(
+      find.text(
+        'When you send a report, we always check for the same issue near its pin. That uses the pin, not your location.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.byTooltip('Close'), findsOneWidget);
   });
 
   testWidgets(

@@ -6,6 +6,7 @@ import 'package:civic_voice/services/app_cache_service.dart';
 import 'package:civic_voice/features/citizen/services/report_crud_service.dart';
 import 'package:civic_voice/features/citizen/services/report_submission_store.dart';
 import 'package:civic_voice/models/region.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -40,8 +41,27 @@ void main() {
             .path,
       );
     }
+    // The first photo's place was blanked by the phone, the second one's not.
+    const exif = MethodChannel('native_exif');
+    var opened = 0;
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(exif, (call) async {
+      if (call.method == 'initPath') return opened++;
+      if (call.method != 'getAttributes') return null;
+      final blank = (call.arguments as Map)['id'] == 0;
+      return {
+        'GPSLatitude': blank ? 0.0 : 5.61,
+        'GPSLatitudeRef': 'N',
+        'GPSLongitude': blank ? 0.0 : 0.21,
+        'GPSLongitudeRef': 'W',
+      };
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(exif, null));
     server.listen((request) async {
       final body = await utf8.decoder.bind(request).join();
+      expect(body, contains('name="photoExifLatitude"\r\n\r\n5.61'));
+      expect(body, contains('name="photoExifLongitude"\r\n\r\n-0.21'));
       expect(body, isNot(contains('name="region"')));
       expect(body, isNot(contains('name="assembly"')));
       expect(body, contains('name="latitude"\r\n\r\n5.6'));

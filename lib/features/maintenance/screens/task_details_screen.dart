@@ -94,7 +94,7 @@ class TaskDetailsScreen extends StatelessWidget {
         ),
         ReportJourney(
           steps: reportSteps(
-            status: _reportStatus(task.status),
+            status: task.status.reportStatus,
             times: {
               ReportStatus.submitted: task.createdAt,
               ReportStatus.underReview: task.reviewedAt,
@@ -215,11 +215,3 @@ class TaskDetailsScreen extends StatelessWidget {
     }
   }
 }
-
-ReportStatus _reportStatus(MaintenanceTaskStatus status) => switch (status) {
-  MaintenanceTaskStatus.assigned => ReportStatus.assigned,
-  MaintenanceTaskStatus.inProgress => ReportStatus.inProgress,
-  MaintenanceTaskStatus.pendingApproval => ReportStatus.pendingApproval,
-  MaintenanceTaskStatus.completed => ReportStatus.resolved,
-  MaintenanceTaskStatus.failed => ReportStatus.rejected,
-};

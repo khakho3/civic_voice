@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
@@ -8,6 +9,7 @@ import '../core/theme/app_theme.dart';
 import '../core/widgets/press_scale.dart';
 import '../features/municipal/models/incoming_report.dart';
 import '../models/report_status.dart';
+import '../utils/civic_date.dart';
 import '../utils/report_confidence.dart';
 import '../utils/report_steps.dart';
 import '../utils/report_text.dart';
@@ -405,24 +407,96 @@ class ReportJourney extends StatelessWidget {
   final String? historyId;
   final Object? reloadKey;
 
+  /// Older updates are in the full history.
+  static const int shownUpdates = 3;
+
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      PaneCard(
-        icon: AppIcons.eta,
-        title: 'Progress',
-        children: [
-          if (percent != null) ReportPercent(percent!, label: 'Work done'),
-          for (final step in steps) _StepRow(step),
-          if (updatedAt != null)
-            PaneFacts(['Updated ${civicMomentWord(updatedAt!)}']),
-        ],
-      ),
-      if (historyId != null)
-        ReportHistoryCard(reportId: historyId!, reloadKey: reloadKey),
-    ],
+  Widget build(BuildContext context) => ReportHistory(
+    reportId: historyId,
+    reloadKey: reloadKey,
+    builder: (history) => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        PaneCard(
+          icon: AppIcons.eta,
+          title: 'Progress',
+          children: [
+            if (percent != null) ReportPercent(percent!, label: 'Work done'),
+            Column(children: _rows(context, history)),
+            if (updatedAt != null)
+              PaneFacts(['Updated ${civicMomentWord(updatedAt!)}']),
+          ],
+        ),
+        JourneyHistoryCard(steps: history),
+      ],
+    ),
   );
+
+  /// Every stage with its own icon. What happened while the work was on goes
+  /// under In Progress: percentages, notes, problems and work sent back.
+  List<Widget> _rows(BuildContext context, List<JourneyStep> history) {
+    final colors = Theme.of(context).colorScheme;
+    final semantic = AppSemanticColors.of(context);
+    final updates = [
+      for (final step in history)
+        if (step.isWorkUpdate) step,
+    ];
+    final earlier = math.max(0, updates.length - shownUpdates);
+    return [
+      for (final (index, step) in steps.indexed)
+        ...() {
+          final under = step.status == ReportStatus.inProgress
+              ? updates
+              : const <JourneyStep>[];
+          final last = index == steps.length - 1;
+          return [
+            MergeSemantics(
+              child: JourneyRow.stage(
+                markerKey: ValueKey('report-step-${step.status.name}'),
+                icon: step.status.icon,
+                ink: step.reached
+                    ? semantic.foregroundFor(step.status.color)
+                    : colors.onSurfaceVariant,
+                current: step.current,
+                last: last && under.isEmpty,
+                child: _StepText(
+                  title: step.label,
+                  time: step.time,
+                  strong: step.reached,
+                  note: updates.any((update) => update.note == step.note)
+                      ? null
+                      : step.note,
+                ),
+              ),
+            ),
+            if (under.isNotEmpty) ...[
+              if (earlier > 0)
+                JourneyRow.plain(
+                  last: false,
+                  child: Text(
+                    '$earlier earlier in Full history',
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: colors.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              for (final update in under.skip(earlier))
+                MergeSemantics(
+                  child: JourneyRow.update(
+                    ink: update.dotColor(semantic, colors),
+                    last: last && update == under.last,
+                    child: _StepText(
+                      title: update.title,
+                      time: formatCivicMoment(update.at),
+                      note: update.note,
+                    ),
+                  ),
+                ),
+            ],
+          ];
+        }(),
+    ];
+  }
 }
 
 /// A bar with its number beside it.
@@ -451,71 +525,44 @@ class ReportPercent extends StatelessWidget {
   );
 }
 
-class _StepRow extends StatelessWidget {
-  const _StepRow(this.step);
+class _StepText extends StatelessWidget {
+  const _StepText({
+    required this.title,
+    required this.time,
+    this.note,
+    this.strong,
+  });
 
-  final ReportStep step;
+  final String title;
+  final String time;
+  final String? note;
 
-  static const double _mark = 24;
+  /// True for a stage the report has reached, false for one still to come.
+  /// Null for an update inside a stage.
+  final bool? strong;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final semantic = AppSemanticColors.of(context);
-    final rejected = step.status == ReportStatus.rejected;
-    return MergeSemantics(
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            width: _mark,
-            height: _mark,
-            margin: const EdgeInsets.only(top: AppSpacing.xs),
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: rejected
-                  ? semantic.errorText
-                  : step.reached
-                  ? semantic.successText
-                  : semantic.iconBadgeSurface,
-              border: step.reached
-                  ? null
-                  : Border.all(color: semantic.glassBorder),
+    final muted = theme.textTheme.bodySmall?.copyWith(
+      color: theme.colorScheme.onSurfaceVariant,
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          title,
+          style: switch (strong) {
+            true => theme.textTheme.labelLarge,
+            false => muted,
+            null => theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.onSurface,
             ),
-            child: step.reached
-                ? Icon(
-                    rejected ? AppIcons.close : AppIcons.sent,
-                    size: 14,
-                    color: theme.colorScheme.surface,
-                  )
-                : null,
-          ),
-          const SizedBox(width: AppSpacing.sm + AppSpacing.xs),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  step.label,
-                  style: step.reached
-                      ? theme.textTheme.labelLarge
-                      : theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
-                ),
-                Text(
-                  step.time,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-                if (step.note != null)
-                  Text(step.note!, style: theme.textTheme.bodySmall),
-              ],
-            ),
-          ),
-        ],
-      ),
+          },
+        ),
+        Text(time, style: muted),
+        if (note != null) Text(note!, style: theme.textTheme.bodySmall),
+      ],
     );
   }
 }
@@ -699,7 +746,7 @@ class ReportPlaceCard extends StatelessWidget {
   final double? longitude;
   final String? detail;
 
-  /// Adds "Directions" beside "Open in map".
+  /// For the crew: "Directions" and "Open in map" instead of "View location".
   final VoidCallback? onDirections;
 
   /// Replaces the usual full-screen map.
@@ -709,20 +756,15 @@ class ReportPlaceCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final where = recordedText(place);
     final mapped = ReportLocationMapScreen.valid(latitude, longitude);
-    final open = PressScale(
-      child: OutlinedButton(
-        onPressed: !mapped
-            ? null
-            : onOpenMap ??
-                  () => ReportLocationMapScreen.open(
-                    context,
-                    latitude: latitude,
-                    longitude: longitude,
-                    label: where ?? 'Report pin',
-                  ),
-        child: const Text('Open in map', textAlign: TextAlign.center),
-      ),
-    );
+    final open = !mapped
+        ? null
+        : onOpenMap ??
+              () => ReportLocationMapScreen.open(
+                context,
+                latitude: latitude,
+                longitude: longitude,
+                label: where ?? 'Report pin',
+              );
     return PaneCard(
       icon: AppIcons.location,
       title: 'Location',
@@ -745,17 +787,36 @@ class ReportPlaceCard extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: AppSpacing.sm + AppSpacing.xs),
-              Expanded(child: open),
+              Expanded(
+                child: PressScale(
+                  child: OutlinedButton(
+                    onPressed: open,
+                    child: const Text(
+                      'Open in map',
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                ),
+              ),
             ],
           )
         else if (mapped)
-          open,
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: PressScale(
+              child: TextButton(
+                style: TextButton.styleFrom(padding: EdgeInsets.zero),
+                onPressed: open,
+                child: const Text('View location'),
+              ),
+            ),
+          ),
       ],
     );
   }
 }
 
-/// A picture of the pin, not a map to move: "Open in map" is for that.
+/// A picture of the pin, not a map to move: the button under it opens that.
 class _MapPreview extends StatelessWidget {
   const _MapPreview({required this.latitude, required this.longitude});
 

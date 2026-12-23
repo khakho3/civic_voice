@@ -2974,6 +2974,7 @@ void main() {
       expect(find.text('Account Details'), findsOneWidget);
       expect(find.text('Access'), findsOneWidget);
       expect(find.text('Full Name'), findsOneWidget);
+      expect(find.byTooltip('About Account Details'), findsOneWidget);
       expect(find.text('Phone Number'), findsOneWidget);
       expect(find.byType(AppDropdownField<AppRole>), findsOneWidget);
 
@@ -3837,7 +3838,14 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('2 teams · 1 without a lead'), findsOneWidget);
+    final totals = find.byKey(const ValueKey('admin-team-totals'));
+    for (final label in ['Teams', 'Crew members', 'Without a lead']) {
+      expect(
+        find.descendant(of: totals, matching: find.text(label)),
+        findsOneWidget,
+      );
+    }
+    expect(find.bySemanticsLabel('No members yet, 1'), findsOneWidget);
     expect(find.text('2 members'), findsOneWidget);
     expect(find.text('No members'), findsOneWidget);
 
@@ -3848,7 +3856,6 @@ void main() {
     await tester.testTextInput.receiveAction(TextInputAction.search);
     await tester.pumpAndSettle();
     await tester.pumpAndSettle();
-    expect(find.text('1 team'), findsOneWidget);
     expect(find.text('Tema Drains'), findsNothing);
   });
 
@@ -3888,7 +3895,8 @@ void main() {
       find.byKey(const ValueKey('admin-team-pane-TEAM-0002')),
       findsOneWidget,
     );
-    expect(find.text('No members yet'), findsOneWidget);
+    // Once in the totals, once in the team.
+    expect(find.text('No members yet'), findsNWidgets(2));
     expect(tester.takeException(), isNull);
   });
 

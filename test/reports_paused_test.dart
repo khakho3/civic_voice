@@ -310,7 +310,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('New reports are paused'), findsNothing);
     // Let the passing message go.
-    await tester.pump(const Duration(seconds: 5));
+    await tester.pump(const Duration(seconds: 9));
     await tester.pumpAndSettle();
     await _tapCheck(tester, 'Continue');
     expect(find.byType(ReviewReportScreen), findsOneWidget);
