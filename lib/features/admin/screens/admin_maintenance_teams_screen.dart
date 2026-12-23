@@ -29,6 +29,7 @@ import '../services/admin_maintenance_team_directory.dart';
 import '../services/admin_session.dart';
 import '../services/admin_user_directory.dart';
 import '../widgets/admin_scaffold.dart';
+import '../../../widgets/app_message.dart';
 
 enum AdminMaintenanceTeamsViewState {
   loading,
@@ -998,9 +999,8 @@ String _teamError(Object error) =>
     ? error.message
     : 'The change could not be confirmed. Refresh before trying again.';
 
-void _showTeamError(BuildContext context, Object error) => ScaffoldMessenger.of(
-  context,
-).showSnackBar(SnackBar(content: Text(_teamError(error))));
+void _showTeamError(BuildContext context, Object error) =>
+    showAppMessage(context, _teamError(error), tone: AppMessageTone.error);
 
 class _TeamsChrome extends StatelessWidget {
   const _TeamsChrome({

@@ -374,7 +374,7 @@ abstract final class AppLightTheme {
     // bright gold ink (12.08:1), not the light-surface action text (2.42:1).
     snackBarTheme: SnackBarThemeData(
       backgroundColor: AppColorsLight.surfaceInverse,
-      contentTextStyle: _textTheme.bodyMedium?.copyWith(
+      contentTextStyle: _textTheme.bodySmall?.copyWith(
         color: AppColorsLight.textInverse,
       ),
       actionTextColor: AppColors.primaryDark,

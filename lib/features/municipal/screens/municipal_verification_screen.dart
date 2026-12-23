@@ -16,6 +16,7 @@ import '../../../widgets/status_badge.dart';
 import '../widgets/municipal_detail_header.dart';
 import '../widgets/officer_contact_row.dart';
 import 'package:civic_voice/core/widgets/press_scale.dart';
+import '../../../widgets/app_message.dart';
 
 /// MUN-004 — Verify / Reject Report.
 ///
@@ -210,12 +211,10 @@ class _MunicipalVerificationScreenState
     if (_submitting || _state != MunicipalVerificationViewState.loaded) return;
     final reason = _reasonController.text.trim();
     if (reason.isEmpty || _selectedQuickReason == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Choose a rejection category and add a reason before rejecting this report.',
-          ),
-        ),
+      showAppMessage(
+        context,
+        'Choose a rejection category and add a reason before rejecting this report.',
+        tone: AppMessageTone.warning,
       );
       return;
     }
@@ -918,35 +917,39 @@ class _ActionBar extends StatelessWidget {
         children: [
           SizedBox(
             width: double.infinity,
-            child: PressScale(child: FilledButton.icon(
-              // Verify only enables once every checklist item is confirmed
-              // — the checklist exists to be completed before verifying.
-              onPressed: canVerify ? onVerify : null,
-              icon: const Icon(AppIcons.verify, size: AppIconSize.sm + 2),
-              label: BusyLabel(
-                busy: busy,
-                busyLabel: 'Verify Report',
-                child: const Text('Verify Report'),
+            child: PressScale(
+              child: FilledButton.icon(
+                // Verify only enables once every checklist item is confirmed
+                // — the checklist exists to be completed before verifying.
+                onPressed: canVerify ? onVerify : null,
+                icon: const Icon(AppIcons.verify, size: AppIconSize.sm + 2),
+                label: BusyLabel(
+                  busy: busy,
+                  busyLabel: 'Verify Report',
+                  child: const Text('Verify Report'),
+                ),
               ),
-            )),
+            ),
           ),
           const SizedBox(height: AppSpacing.sm),
           SizedBox(
             width: double.infinity,
-            child: PressScale(child: OutlinedButton.icon(
-              // Rejecting doesn't require the checklist — always available
-              // while the form is enabled.
-              onPressed: canReject ? onReject : null,
-              style: OutlinedButton.styleFrom(
-                foregroundColor: AppColors.error,
-                side: const BorderSide(color: AppColors.error),
+            child: PressScale(
+              child: OutlinedButton.icon(
+                // Rejecting doesn't require the checklist — always available
+                // while the form is enabled.
+                onPressed: canReject ? onReject : null,
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: AppColors.error,
+                  side: const BorderSide(color: AppColors.error),
+                ),
+                icon: const Icon(
+                  AppIcons.statusRejected,
+                  size: AppIconSize.sm + 2,
+                ),
+                label: const Text('Reject Report'),
               ),
-              icon: const Icon(
-                AppIcons.statusRejected,
-                size: AppIconSize.sm + 2,
-              ),
-              label: const Text('Reject Report'),
-            )),
+            ),
           ),
         ],
       ),

@@ -4,6 +4,7 @@ import 'package:firebase_core/firebase_core.dart';
 
 import '../../../models/report_status.dart';
 import '../../../services/api_client.dart';
+import '../../../utils/report_deadline.dart';
 import '../models/incoming_report.dart';
 import '../models/verification_data.dart';
 import '../../../services/report_rows.dart';
@@ -129,7 +130,12 @@ class MunicipalReportDirectory {
     await _updateOnServer(referenceId, const {'status': 'RESOLVED'});
   }
 
-  Future<void> sendBackCompletion(String referenceId, String reason) async {
+  /// [dueAt] sets a new deadline; without one the current deadline stays.
+  Future<void> sendBackCompletion(
+    String referenceId,
+    String reason, {
+    DateTime? dueAt,
+  }) async {
     if (byReferenceId(referenceId)?.status != ReportStatus.pendingApproval) {
       throw StateError('This completion is no longer pending');
     }
@@ -142,8 +148,13 @@ class MunicipalReportDirectory {
     await _updateOnServer(referenceId, {
       'status': 'IN_PROGRESS',
       'sendBackReason': clean,
+      if (dueAt != null) 'dueAt': dueAt.toUtc().toIso8601String(),
     });
   }
+
+  /// Sets, changes or (null) removes the deadline of a job the team has.
+  Future<void> setDeadline(String referenceId, DateTime? dueAt) =>
+      _updateOnServer(referenceId, {'dueAt': dueAt?.toUtc().toIso8601String()});
 
   /// Saves the checklist with the API's revision guard and returns whether
   /// the server recorded the report as verified (the first four checks).
@@ -236,16 +247,18 @@ class MunicipalReportDirectory {
   Future<void> assignTeamOnServer(
     String referenceId,
     String teamId,
-    String teamName,
-  ) => _updateOnServer(referenceId, {
+    String teamName, {
+    DateTime? dueAt,
+  }) => _updateOnServer(referenceId, {
     'status': 'ASSIGNED',
     'assignedTeamId': teamId,
     'assignedTeamName': teamName,
+    if (dueAt != null) 'dueAt': dueAt.toUtc().toIso8601String(),
   });
 
   Future<void> _updateOnServer(
     String referenceId,
-    Map<String, String> fields,
+    Map<String, String?> fields,
   ) async {
     final revision = _sessionRevision;
     final current = byReferenceId(referenceId);
@@ -279,6 +292,15 @@ class MunicipalReportDirectory {
             ),
           );
       }
+      if (fields.containsKey('dueAt')) {
+        final dueAt = DateTime.tryParse(fields['dueAt'] ?? '');
+        _update(
+          referenceId,
+          (r) => r.copyWith(
+            deadline: ReportDeadline(dueAt: dueAt, overdueAt: dueAt),
+          ),
+        );
+      }
       return;
     }
     final token = await FirebaseAuth.instance.currentUser?.getIdToken();
@@ -292,5 +314,12 @@ class MunicipalReportDirectory {
     ++_refreshRevision;
     final updated = IncomingReportItem.fromApi(response);
     _update(referenceId, (_) => updated);
+    if (fields.containsKey('dueAt') &&
+        updated.deadline?.dueAt != DateTime.tryParse(fields['dueAt'] ?? '')) {
+      throw const ApiException(
+        statusCode: 502,
+        message: 'The deadline was not confirmed. Reload the report.',
+      );
+    }
   }
 }

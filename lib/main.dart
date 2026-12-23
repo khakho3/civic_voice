@@ -137,6 +137,7 @@ import 'widgets/glass_dialog_backdrop.dart';
 import 'widgets/in_app_notification_banner.dart';
 import 'widgets/app_update_gate.dart';
 import 'widgets/announcement_banner.dart';
+import 'widgets/app_message.dart';
 
 /// The store page to update from, when this platform has one.
 Uri? _appStoreUrl;
@@ -1909,10 +1910,10 @@ class _RegistrationOtpRouteState extends State<_RegistrationOtpRoute> {
           Navigator.of(
             context,
           ).pushNamedAndRemoveUntil(AppRoutes.login, (_) => false);
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Your account was created. Sign in to continue.'),
-            ),
+          showAppMessage(
+            context,
+            'Your account was created. Sign in to continue.',
+            tone: AppMessageTone.success,
           );
         }
         return true;
@@ -1921,9 +1922,7 @@ class _RegistrationOtpRouteState extends State<_RegistrationOtpRoute> {
       if (error.statusCode == 409) {
         if (context.mounted) {
           Navigator.of(context).pop();
-          ScaffoldMessenger.of(
-            context,
-          ).showSnackBar(SnackBar(content: Text(error.message)));
+          showAppMessage(context, error.message, tone: AppMessageTone.error);
         }
         return true;
       }
@@ -2169,12 +2168,10 @@ Widget _forcedPasswordReset(
           Navigator.of(
             context,
           ).pushNamedAndRemoveUntil(AppRoutes.login, (_) => false);
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text(
-                'Your password was changed. Sign in with the new password.',
-              ),
-            ),
+          showAppMessage(
+            context,
+            'Your password was changed. Sign in with the new password.',
+            tone: AppMessageTone.success,
           );
         }
         return true;
@@ -2257,16 +2254,14 @@ Future<void> _continueAsGuest(BuildContext context) async {
     }, onFailure: clearFailedAuthTransition);
   } catch (error) {
     if (!context.mounted || transition?.isLatest == false) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          error is AuthTransitionBusy
-              ? 'A session change is in progress. Please wait.'
-              : error is ApiException && error.code == 'SIGNUPS_PAUSED'
-              ? error.message
-              : 'Could not continue as guest. Please try again.',
-        ),
-      ),
+    showAppMessage(
+      context,
+      error is AuthTransitionBusy
+          ? 'A session change is in progress. Please wait.'
+          : error is ApiException && error.code == 'SIGNUPS_PAUSED'
+          ? error.message
+          : 'Could not continue as guest. Please try again.',
+      tone: AppMessageTone.error,
     );
   }
 }

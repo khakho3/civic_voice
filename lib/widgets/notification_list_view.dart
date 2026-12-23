@@ -11,6 +11,7 @@ import 'app_state_message.dart';
 import 'civic_filter_chip.dart';
 import 'confirm_dialog.dart';
 import 'notification_card.dart';
+import 'app_message.dart';
 
 /// Shared notification list content for every module's notification
 /// screen (Admin, Municipal, Maintenance, Ministry, and Citizen Alerts).
@@ -241,8 +242,10 @@ class _NotificationListViewState extends State<NotificationListView>
                   NotificationDirectory.instance.clearAll([
                     notifications[index].id,
                   ]);
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Notification deleted')),
+                  showAppMessage(
+                    context,
+                    'Notification deleted',
+                    tone: AppMessageTone.success,
                   );
                 },
                 child: _NotificationCard(
@@ -425,12 +428,10 @@ class _NotificationDeviceSettingsState extends State<NotificationDeviceSettings>
       await _refresh();
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-              'Notification settings could not be opened. Please try again.',
-            ),
-          ),
+        showAppMessage(
+          context,
+          'Notification settings could not be opened. Please try again.',
+          tone: AppMessageTone.error,
         );
       }
     } finally {

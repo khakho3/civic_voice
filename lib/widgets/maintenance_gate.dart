@@ -8,6 +8,7 @@ import '../core/theme/app_icons.dart';
 import '../core/theme/app_spacing.dart';
 import '../services/maintenance_status_service.dart';
 import 'app_state_message.dart';
+import 'app_message.dart';
 
 /// Sits above the app's navigator. While maintenance mode is on, everyone
 /// but a Super Admin sees the maintenance page; a Super Admin keeps using
@@ -182,8 +183,10 @@ class _SupportContact extends StatelessWidget {
       launched = false;
     }
     if (!launched && context.mounted) {
-      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-        SnackBar(content: Text('Could not open ${uri.scheme} on this device.')),
+      showAppMessage(
+        context,
+        'Could not open ${uri.scheme} on this device.',
+        tone: AppMessageTone.error,
       );
     }
   }

@@ -2774,6 +2774,7 @@ void main() {
       await tester.pumpAndSettle();
 
       await tester.enterText(find.byType(TextField).first, '');
+      await tester.pump();
       await tester.tap(find.text('Save changes'));
       await tester.pumpAndSettle();
 
@@ -2801,6 +2802,7 @@ void main() {
       await tester.pumpAndSettle();
 
       await tester.enterText(find.byType(TextField).first, 'Updated Name');
+      await tester.pump();
       await tester.tap(find.text('Save changes'));
       await tester.pumpAndSettle();
 
@@ -2833,6 +2835,7 @@ void main() {
       await tester.tap(find.byTooltip('Edit profile'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField).first, 'Updated Name');
+      await tester.pump();
       await tester.tap(find.text('Save changes'));
       await tester.pumpAndSettle();
 

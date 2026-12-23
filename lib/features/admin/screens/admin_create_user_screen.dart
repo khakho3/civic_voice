@@ -20,6 +20,7 @@ import '../services/admin_user_directory.dart';
 import '../widgets/admin_scaffold.dart';
 import '../widgets/region_assembly_picker.dart';
 import 'package:civic_voice/core/widgets/press_scale.dart';
+import '../../../widgets/app_message.dart';
 
 typedef AdminCreateUserRequest =
     Future<Map<String, dynamic>> Function({
@@ -220,9 +221,7 @@ class _AdminCreateUserScreenState extends State<AdminCreateUserScreen> {
       }
       if (!mounted) return;
       setState(() => _isSubmitting = false);
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(error.message)));
+      showAppMessage(context, error.message, tone: AppMessageTone.error);
       return;
     } catch (_) {
       if (!directory.isSessionGenerationCurrent(sessionGeneration)) {
@@ -231,8 +230,10 @@ class _AdminCreateUserScreenState extends State<AdminCreateUserScreen> {
       }
       if (!mounted) return;
       setState(() => _isSubmitting = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not create account. Try again.')),
+      showAppMessage(
+        context,
+        'Could not create account. Try again.',
+        tone: AppMessageTone.error,
       );
       return;
     }
@@ -241,14 +242,14 @@ class _AdminCreateUserScreenState extends State<AdminCreateUserScreen> {
 
     widget.onUserCreated?.call(created);
     if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            creationWarning ??
-                'Account created. A link to set their password was sent to '
-                    '$phone by SMS.',
-          ),
-        ),
+      showAppMessage(
+        context,
+        creationWarning ??
+            'Account created. A link to set their password was sent to '
+                '$phone by SMS.',
+        tone: creationWarning == null
+            ? AppMessageTone.success
+            : AppMessageTone.warning,
       );
     }
     widget.onNavigateToUsers?.call();
@@ -475,23 +476,27 @@ class _AdminCreateUserScreenState extends State<AdminCreateUserScreen> {
               Row(
                 children: [
                   Expanded(
-                    child: PressScale(child: OutlinedButton(
-                      onPressed: _isSubmitting ? null : _handleCancel,
-                      child: const Text('Cancel'),
-                    )),
+                    child: PressScale(
+                      child: OutlinedButton(
+                        onPressed: _isSubmitting ? null : _handleCancel,
+                        child: const Text('Cancel'),
+                      ),
+                    ),
                   ),
                   const SizedBox(width: AppSpacing.sm),
                   Expanded(
-                    child: PressScale(child: FilledButton(
-                      onPressed: (creationDisabled || _isSubmitting)
-                          ? null
-                          : _submit,
-                      child: BusyLabel(
-                        busy: _isSubmitting,
-                        busyLabel: 'Creating user',
-                        child: const Text('Create User'),
+                    child: PressScale(
+                      child: FilledButton(
+                        onPressed: (creationDisabled || _isSubmitting)
+                            ? null
+                            : _submit,
+                        child: BusyLabel(
+                          busy: _isSubmitting,
+                          busyLabel: 'Creating user',
+                          child: const Text('Create User'),
+                        ),
                       ),
-                    )),
+                    ),
                   ),
                 ],
               ),

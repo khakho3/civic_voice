@@ -577,15 +577,17 @@ class _JobWarnings extends StatelessWidget {
                       ),
                     ),
                   const SizedBox(height: AppSpacing.xs),
-                  PressScale(child: TextButton(
-                    key: const ValueKey('admin-overview-job-warnings-open'),
-                    onPressed: onOpenAlerts,
-                    style: TextButton.styleFrom(
-                      padding: EdgeInsets.zero,
-                      foregroundColor: semantic.actionText,
+                  PressScale(
+                    child: TextButton(
+                      key: const ValueKey('admin-overview-job-warnings-open'),
+                      onPressed: onOpenAlerts,
+                      style: TextButton.styleFrom(
+                        padding: EdgeInsets.zero,
+                        foregroundColor: semantic.actionText,
+                      ),
+                      child: const Text('Open Alerts'),
                     ),
-                    child: const Text('Open Alerts'),
-                  )),
+                  ),
                 ],
               ),
             ),

@@ -402,6 +402,10 @@ class _SubmittedReportActionsState extends State<_SubmittedReportActions> {
   bool _busy = false;
   String? _error;
 
+  bool get _dirty =>
+      _title.text.trim() != widget.report.title.trim() ||
+      _description.text.trim() != widget.report.description.trim();
+
   @override
   void dispose() {
     _title.dispose();
@@ -493,12 +497,14 @@ class _SubmittedReportActionsState extends State<_SubmittedReportActions> {
             TextField(
               key: const ValueKey('citizen-edit-title'),
               controller: _title,
+              onChanged: (_) => setState(() {}),
               maxLength: 120,
               decoration: const InputDecoration(labelText: 'Title'),
             ),
             TextField(
               key: const ValueKey('citizen-edit-description'),
               controller: _description,
+              onChanged: (_) => setState(() {}),
               maxLength: 2000,
               minLines: 3,
               maxLines: 6,
@@ -521,7 +527,7 @@ class _SubmittedReportActionsState extends State<_SubmittedReportActions> {
                 ? [
                     PressScale(
                       child: FilledButton(
-                        onPressed: _busy ? null : _save,
+                        onPressed: _busy || !_dirty ? null : _save,
                         child: Text(_busy ? 'Saving…' : 'Save changes'),
                       ),
                     ),

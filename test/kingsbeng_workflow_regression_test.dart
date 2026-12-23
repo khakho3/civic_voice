@@ -294,7 +294,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Send Back'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Return to Team'));
+      await tester.tap(find.widgetWithText(FilledButton, 'Send Back'));
       await tester.pumpAndSettle();
       expect(find.text('Explain what needs to be corrected.'), findsOneWidget);
       expect(
@@ -302,7 +302,7 @@ void main() {
         ReportStatus.pendingApproval,
       );
       await tester.enterText(find.byType(TextField), 'Fill the remaining gap.');
-      await tester.tap(find.text('Return to Team'));
+      await tester.tap(find.widgetWithText(FilledButton, 'Send Back'));
       await tester.pumpAndSettle();
       expect(find.text('Completion sent back'), findsOneWidget);
       expect(
@@ -332,7 +332,7 @@ void main() {
       directory.reports.value = [
         IncomingReportItem.fromApi(fixture('IN_PROGRESS')),
       ];
-      await tester.tap(find.text('Return to Team'));
+      await tester.tap(find.widgetWithText(FilledButton, 'Send Back'));
       await tester.pumpAndSettle();
       expect(
         find.textContaining('The change could not be confirmed'),

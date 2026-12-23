@@ -8,7 +8,7 @@ import '../../../widgets/profile_info_button.dart';
 import '../models/team_performance.dart';
 
 const _about =
-    'Teams with the most overdue work come first. Overdue means assigned more than $teamOverdueAfterDays days ago and not finished. Average time to resolve runs from assignment to your approval. Sent back counts reports whose completion was returned for rework.';
+    'Teams with the most overdue work come first. Overdue means past the deadline you set, or $teamOverdueAfterDays days after assignment when there is none. Average time to resolve runs from assignment to your approval. Sent back counts reports whose completion was returned for rework.';
 
 /// Municipal home: how each maintenance team is doing in this assembly, the
 /// slowest three first, with See all for the rest in a sheet. Same figures
@@ -83,10 +83,12 @@ class TeamPerformanceCard extends StatelessWidget {
                   ),
                 ),
                 if (rows.length > limit)
-                  PressScale(child: TextButton(
-                    onPressed: () => _seeAll(context),
-                    child: const Text('See all'),
-                  )),
+                  PressScale(
+                    child: TextButton(
+                      onPressed: () => _seeAll(context),
+                      child: const Text('See all'),
+                    ),
+                  ),
               ],
             ),
             const SizedBox(height: AppSpacing.xs),

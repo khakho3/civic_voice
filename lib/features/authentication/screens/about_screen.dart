@@ -9,6 +9,7 @@ import '../../../widgets/profile_action_row.dart';
 import '../../../widgets/profile_section.dart';
 import 'about_team_screen.dart';
 import 'registration_screen.dart' show openPrivacyNotice, privacyNoticeUrl;
+import '../../../widgets/app_message.dart';
 
 /// Support email when the Super Admin's Support email setting is empty.
 /// Override with --dart-define=SUPPORT_EMAIL_FALLBACK=...
@@ -56,8 +57,10 @@ class _AboutScreenState extends State<AboutScreen> {
       launched = false;
     }
     if (!launched && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not open this link.')),
+      showAppMessage(
+        context,
+        'Could not open this link.',
+        tone: AppMessageTone.error,
       );
     }
   }
@@ -73,8 +76,10 @@ class _AboutScreenState extends State<AboutScreen> {
       launched = false;
     }
     if (!launched && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not open this link.')),
+      showAppMessage(
+        context,
+        'Could not open this link.',
+        tone: AppMessageTone.error,
       );
     }
   }

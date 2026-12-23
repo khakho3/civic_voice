@@ -40,6 +40,7 @@ void main() {
     await tester.tap(find.text('Edit'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'Entered name');
+    await tester.pump();
   }
 
   testWidgets(
@@ -76,7 +77,20 @@ void main() {
     },
   );
 
-  testWidgets('an unchanged editor saves and closes normally', (tester) async {
+  testWidgets('Save changes is greyed out while the name is unchanged', (
+    tester,
+  ) async {
+    await open(tester, (_) async => true);
+    VoidCallback? save() => tester
+        .widget<FilledButton>(find.widgetWithText(FilledButton, 'Save changes'))
+        .onPressed;
+    expect(save(), isNotNull);
+    await tester.enterText(find.byType(TextField), 'Fixture A');
+    await tester.pump();
+    expect(save(), isNull);
+  });
+
+  testWidgets('a changed editor saves and closes normally', (tester) async {
     String? saved;
     await open(tester, (name) async {
       saved = name;

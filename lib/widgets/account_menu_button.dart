@@ -4,6 +4,7 @@ import '../services/session_actions.dart' as session;
 import '../services/notification_inbox_directory.dart' show currentInboxOwner;
 import 'confirm_dialog.dart';
 import 'kebab_menu_button.dart';
+import 'app_message.dart';
 
 Future<void> _confirmLogout(
   BuildContext context,
@@ -22,10 +23,10 @@ Future<void> _confirmLogout(
       await endSession(context);
     } catch (_) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Could not finish signing out. Please try again.'),
-          ),
+        showAppMessage(
+          context,
+          'Could not finish signing out. Please try again.',
+          tone: AppMessageTone.error,
         );
       }
     }

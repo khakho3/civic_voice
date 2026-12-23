@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/theme/app_theme.dart';
+import '../../../widgets/app_message.dart';
 
 /// Compact "which officer is handling this" row — a name plus real Call/
 /// Message actions, reused across the report-detail screens (Report
@@ -50,8 +51,10 @@ class OfficerContactRow extends StatelessWidget {
       launched = false;
     }
     if (!launched && context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not open ${uri.scheme} on this device.')),
+      showAppMessage(
+        context,
+        'Could not open ${uri.scheme} on this device.',
+        tone: AppMessageTone.error,
       );
     }
   }

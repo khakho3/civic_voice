@@ -1051,6 +1051,7 @@ void main() {
     );
 
     await tester.enterText(find.byType(TextField), '');
+    await tester.pump();
     await tester.tap(find.text('Save changes'));
     await tester.pumpAndSettle();
 
@@ -1090,6 +1091,7 @@ void main() {
       await tester.tap(find.byType(ProfileEditButton));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField), 'Ama Owusu');
+      await tester.pump();
       // No signed-in Firebase session exists under test, so the real save
       // path fails exactly as an unreachable API would.
       await tester.tap(find.text('Save changes'));

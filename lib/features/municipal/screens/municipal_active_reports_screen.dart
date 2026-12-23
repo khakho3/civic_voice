@@ -1,6 +1,7 @@
 import 'package:civic_voice/core/widgets/press_scale.dart';
 import 'package:flutter/material.dart';
 
+import '../../../widgets/deadline_tag.dart';
 import '../../../widgets/civic_bottom_sheet.dart';
 
 import '../../../core/theme/app_theme.dart';
@@ -10,6 +11,7 @@ import '../models/active_report.dart';
 import '../models/incoming_report.dart';
 import '../services/municipal_report_directory.dart';
 import '../../../utils/civic_date.dart';
+import '../../../utils/report_deadline.dart';
 import '../../../utils/report_text.dart';
 import '../../../widgets/civic_filter_chip.dart';
 import '../../../widgets/report_rows.dart';
@@ -125,7 +127,7 @@ class _MunicipalActiveReportsScreenState
   }
 
   bool _inFilter(IncomingReportItem report, ActiveReportFilter filter) =>
-      filter.status == null || report.status == filter.status;
+      filter.matches(report.status, report.deadline);
 
   List<IncomingReportItem> _found(String query) {
     final term = query.trim().toLowerCase();
@@ -278,11 +280,12 @@ class _MunicipalActiveReportsScreenState
     onQueryChanged: (value) => setState(() => _query = value),
     filters: [
       for (final filter in ActiveReportFilter.values)
-        ReportFilter(
-          filter,
-          filter.label,
-          _data.where((report) => _inFilter(report, filter)).length,
-        ),
+        if (!filter.needsDeadlines || _data.any((r) => r.deadline != null))
+          ReportFilter(
+            filter,
+            filter.label,
+            _data.where((report) => _inFilter(report, filter)).length,
+          ),
     ],
     filter: _filter,
     onFilterChanged: (value) => setState(() => _filter = value),
@@ -300,9 +303,12 @@ class _MunicipalActiveReportsScreenState
         municipalRow(
           report,
           place: recordedText(report.teamName),
-          when: report.updatedAt == null
-              ? report.updatedLabel
-              : formatCivicWhen(report.updatedAt!),
+          when:
+              report.deadline?.label()?.text ??
+              (report.updatedAt == null
+                  ? report.updatedLabel
+                  : formatCivicWhen(report.updatedAt!)),
+          overdue: report.deadline?.overdue ?? false,
         ),
     ],
     noMatches: 'No matching active reports',
@@ -344,6 +350,7 @@ class _ActiveDetail extends StatelessWidget {
     final team = recordedText(report.teamName);
     final lead = recordedText(report.maintenanceContactName);
     final progress = report.progressPercent;
+    final dueAt = report.deadline?.dueAt;
     final updated = report.updatedAt == null
         ? recordedText(report.updatedLabel)
         : '${civicDayWord(report.updatedAt!)} ${formatCivicClock(report.updatedAt!)}';
@@ -411,7 +418,14 @@ class _ActiveDetail extends StatelessWidget {
                     ),
                   ],
                 ),
-              if (updated != null) PaneFacts(['Updated $updated']),
+              if (report.deadline?.overdue ?? false)
+                DeadlineTag(deadline: report.deadline),
+              if (dueAt != null || updated != null)
+                PaneFacts([
+                  if (dueAt != null) 'Due ${formatDeadline(dueAt)}',
+                  if (updated != null)
+                    '${dueAt == null ? 'Updated' : 'updated'} $updated',
+                ]),
             ],
           ),
       ],

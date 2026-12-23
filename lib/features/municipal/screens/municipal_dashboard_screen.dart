@@ -496,7 +496,12 @@ class _RecentReportsSection extends StatelessWidget {
               child: Text('Recent Reports', style: textTheme.titleMedium),
             ),
             const SizedBox(width: AppSpacing.xs),
-            PressScale(child: TextButton(onPressed: onViewAll, child: const Text('View all'))),
+            PressScale(
+              child: TextButton(
+                onPressed: onViewAll,
+                child: const Text('View all'),
+              ),
+            ),
           ],
         ),
         const SizedBox(height: AppSpacing.sm),

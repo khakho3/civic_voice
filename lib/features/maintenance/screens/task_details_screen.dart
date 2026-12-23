@@ -20,6 +20,8 @@ import '../models/maintenance_task.dart';
 import '../widgets/returned_work_notice.dart';
 import '../services/maintenance_task_directory.dart';
 import '../widgets/maintenance_task_access.dart';
+import '../../../widgets/app_message.dart';
+import '../../../widgets/report_deadline_card.dart';
 
 /// MNT-003 — Maintenance Team Task Details.
 ///
@@ -151,6 +153,10 @@ class _TaskDetailsContent extends StatelessWidget {
             const SizedBox(height: AppSpacing.lg),
           ];
           final primary = <Widget>[
+            if (task.deadline?.label() != null) ...[
+              ReportDeadlineCard(deadline: task.deadline!),
+              const SizedBox(height: AppSpacing.lg),
+            ],
             Text('Problem Description', style: textTheme.titleSmall),
             const SizedBox(height: AppSpacing.sm),
             GlassCard(
@@ -615,10 +621,10 @@ class _ProblemLocationMapState extends State<_ProblemLocationMap> {
       launched = false;
     }
     if (!launched && context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Could not open a maps app on this device.'),
-        ),
+      showAppMessage(
+        context,
+        'Could not open a maps app on this device.',
+        tone: AppMessageTone.error,
       );
     }
   }

@@ -13,6 +13,7 @@ import 'package:civic_voice/features/authentication/widgets/auth_presentation.da
 import 'package:civic_voice/features/authentication/services/sms_code_listener.dart';
 import 'package:civic_voice/widgets/busy_indicator.dart';
 import '../../../services/screen_privacy_service.dart';
+import '../../../widgets/app_message.dart';
 
 enum OtpPurpose { registration, forgotPassword, changePassword }
 
@@ -361,12 +362,10 @@ class _UssdFallbackNoticeState extends State<_UssdFallbackNotice> {
       launched = false;
     }
     if (!launched && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Could not open the dialler. Dial *920*331# from your phone.',
-          ),
-        ),
+      showAppMessage(
+        context,
+        'Could not open the dialler. Dial *920*331# from your phone.',
+        tone: AppMessageTone.error,
       );
     }
   }

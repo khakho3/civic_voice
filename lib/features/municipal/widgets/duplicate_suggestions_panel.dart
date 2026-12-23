@@ -268,16 +268,20 @@ class _DuplicateSuggestionsPanelState extends State<DuplicateSuggestionsPanel> {
                         runSpacing: AppSpacing.xs,
                         alignment: WrapAlignment.end,
                         children: [
-                          PressScale(child: TextButton(
-                            style: _dense,
-                            onPressed: _busy ? null : () => _dismiss(item),
-                            child: const Text('Different issue'),
-                          )),
-                          PressScale(child: FilledButton(
-                            style: _dense,
-                            onPressed: _busy ? null : () => _combine(item),
-                            child: const Text('Same issue: combine'),
-                          )),
+                          PressScale(
+                            child: TextButton(
+                              style: _dense,
+                              onPressed: _busy ? null : () => _dismiss(item),
+                              child: const Text('Different issue'),
+                            ),
+                          ),
+                          PressScale(
+                            child: FilledButton(
+                              style: _dense,
+                              onPressed: _busy ? null : () => _combine(item),
+                              child: const Text('Same issue: combine'),
+                            ),
+                          ),
                         ],
                       ),
                     ],

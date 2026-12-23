@@ -3,8 +3,10 @@ import 'package:flutter/material.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/ghana_refresh_indicator.dart';
 import '../../../core/widgets/press_scale.dart';
+import '../../../utils/report_deadline.dart';
 import '../../../utils/report_text.dart';
 import '../../../widgets/app_state_message.dart';
+import '../../../widgets/deadline_tag.dart';
 import '../../../widgets/report_location_map_screen.dart';
 import '../../../widgets/report_rows.dart';
 import '../models/maintenance_task.dart';
@@ -52,7 +54,7 @@ class _AssignedTasksScreenState extends State<AssignedTasksScreen> {
   late AppScreenState _state = widget.initialState;
   bool _manualRefresh = false;
   String _query = '';
-  MaintenanceTaskStatus? _statusFilter;
+  _TaskFilter _filter = _TaskFilter.all;
 
   @override
   Widget build(BuildContext context) {
@@ -184,31 +186,26 @@ class _AssignedTasksScreenState extends State<AssignedTasksScreen> {
     EdgeInsets chrome,
     bool enabled,
   ) {
-    final browser = ReportBrowser<MaintenanceTaskStatus?>(
+    final browser = ReportBrowser<_TaskFilter>(
       screenKey: 'maintenance-tasks',
       searchLabel: 'Search my tasks',
       query: _query,
       onQueryChanged: (value) => setState(() => _query = value),
       filters: [
-        ReportFilter(null, 'All', tasks.length),
-        for (final (status, label) in const [
-          (MaintenanceTaskStatus.assigned, 'New'),
-          (MaintenanceTaskStatus.inProgress, 'Active'),
-          (MaintenanceTaskStatus.pendingApproval, 'Awaiting Confirmation'),
-          (MaintenanceTaskStatus.completed, 'Completed'),
-        ])
-          ReportFilter(
-            status,
-            label,
-            tasks.where((task) => task.status == status).length,
-          ),
+        for (final filter in _TaskFilter.values)
+          if (!filter.needsDeadlines ||
+              tasks.any((task) => task.deadline != null))
+            ReportFilter(
+              filter,
+              filter.label,
+              tasks.where(filter.matches).length,
+            ),
       ],
-      filter: _statusFilter,
-      onFilterChanged: (value) => setState(() => _statusFilter = value),
+      filter: _filter,
+      onFilterChanged: (value) => setState(() => _filter = value),
       rows: (query) => [
         for (final task in tasks)
-          if ((_statusFilter == null || task.status == _statusFilter) &&
-              task.matches(query))
+          if (_filter.matches(task) && task.matches(query))
             ReportRowData(
               id: task.id,
               title: task.title,
@@ -217,12 +214,13 @@ class _AssignedTasksScreenState extends State<AssignedTasksScreen> {
               photo: task.reportPhotoUrls.firstOrNull,
               place: recordedText(task.locationLabel),
               when: _taskWhen(task),
+              overdue: task.deadline?.overdue ?? false,
             ),
       ],
       noMatches: 'No matching tasks',
       onClear: () => setState(() {
         _query = '';
-        _statusFilter = null;
+        _filter = _TaskFilter.all;
       }),
       onOpen: widget.onOpenTaskDetails,
       rowKey: 'maintenance-task-card-',
@@ -241,13 +239,45 @@ class _AssignedTasksScreenState extends State<AssignedTasksScreen> {
   }
 }
 
+enum _TaskFilter {
+  all('All'),
+  dueThisWeek('Due this week'),
+  overdue('Overdue'),
+  assigned('New', MaintenanceTaskStatus.assigned),
+  inProgress('Active', MaintenanceTaskStatus.inProgress),
+  pendingApproval(
+    'Awaiting Confirmation',
+    MaintenanceTaskStatus.pendingApproval,
+  ),
+  completed('Completed', MaintenanceTaskStatus.completed);
+
+  const _TaskFilter(this.label, [this.status]);
+
+  final String label;
+  final MaintenanceTaskStatus? status;
+
+  /// Shown only when the API sends deadlines.
+  bool get needsDeadlines => this == dueThisWeek || this == overdue;
+
+  bool matches(MaintenanceTask task) => switch (this) {
+    all => true,
+    dueThisWeek => task.deadline?.isDueThisWeek() ?? false,
+    overdue => task.deadline?.overdue ?? false,
+    _ => task.status == status,
+  };
+}
+
 bool _isReturned(MaintenanceTask task) =>
     task.status == MaintenanceTaskStatus.inProgress &&
     (task.sendBackReason ?? '').isNotEmpty;
 
 /// The one thing a crew needs next to the place.
 String? _taskWhen(MaintenanceTask task) {
-  if (_isReturned(task)) return 'sent back';
+  final deadline = task.deadline?.label();
+  if (_isReturned(task)) {
+    return deadline != null && deadline.overdue ? deadline.text : 'sent back';
+  }
+  if (deadline != null) return deadline.text;
   if (task.status == MaintenanceTaskStatus.completed &&
       task.approvedAt != null) {
     return 'done ${civicDayWord(task.approvedAt!)}';
@@ -278,7 +308,14 @@ class _TaskPane extends StatelessWidget {
     final done = task.status == MaintenanceTaskStatus.completed;
     final returned = _isReturned(task);
     final address = recordedText(task.locationLabel);
-    final when = returned ? null : _taskWhen(task);
+    final overdue = task.deadline?.overdue ?? false;
+    final dueAt = task.deadline?.dueAt;
+    // The tag says it when it is late, the date says it when it isn't.
+    final when = dueAt != null
+        ? 'due ${formatDeadline(dueAt)}'
+        : returned || overdue
+        ? null
+        : _taskWhen(task);
     final mapped = ReportLocationMapScreen.valid(task.latitude, task.longitude);
     return ReportPane(
       padding: padding,
@@ -317,11 +354,13 @@ class _TaskPane extends StatelessWidget {
           title: 'Location',
           children: [
             PaneLead(address ?? 'No address was recorded. Use the map.'),
-            PaneFacts([
-              // Real tasks have no distance, only a hint to open the map.
-              if (task.apiId == null) '${task.distanceLabel} away',
-              if (when != null) sentenceStart(when),
-            ]),
+            if (overdue) DeadlineTag(deadline: task.deadline),
+            if (task.apiId == null || when != null)
+              PaneFacts([
+                // Real tasks have no distance, only a hint to open the map.
+                if (task.apiId == null) '${task.distanceLabel} away',
+                if (when != null) sentenceStart(when),
+              ]),
           ],
         ),
         if (waiting)

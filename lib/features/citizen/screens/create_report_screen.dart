@@ -27,6 +27,7 @@ import 'location_picker_screen.dart';
 import 'photo_upload_screen.dart';
 import 'report_tracking_screen.dart';
 import 'review_report_screen.dart';
+import '../../../widgets/app_message.dart';
 
 /// Create Report: Photo, Place, Details, Review on one page (Figma's four
 /// steps). Every step works on one saved draft, so leaving, restarting the
@@ -267,9 +268,8 @@ class _CreateReportScreenState extends State<CreateReportScreen>
     setState(() {});
   }
 
-  void _say(String message) => ScaffoldMessenger.of(
-    context,
-  ).showSnackBar(SnackBar(content: Text(message)));
+  void _say(String message) =>
+      showAppMessage(context, message, tone: AppMessageTone.warning);
 
   void _leave() {
     final navigator = Navigator.of(context);

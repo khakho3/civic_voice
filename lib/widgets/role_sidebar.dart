@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../core/theme/app_theme.dart';
 import '../core/widgets/press_scale.dart';
 import '../services/app_haptics.dart';
+import 'app_message.dart';
 import 'count_badge.dart';
 
 /// One destination in a [RoleSidebar].
@@ -79,7 +80,7 @@ class RoleSidebar extends StatelessWidget {
     final extended = MediaQuery.sizeOf(context).width >= extendedBreakpoint;
     final semantic = AppSemanticColors.of(context);
     final action = this.action;
-    return Material(
+    final bar = Material(
       color: Theme.of(context).colorScheme.surface,
       shape: Border(right: BorderSide(color: semantic.glassBorder)),
       child: SafeArea(
@@ -124,6 +125,7 @@ class RoleSidebar extends StatelessWidget {
         ),
       ),
     );
+    return AppMessageClearance.sidebar(child: bar);
   }
 }
 

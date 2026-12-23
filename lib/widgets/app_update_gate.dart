@@ -9,6 +9,7 @@ import '../core/theme/app_spacing.dart';
 import '../services/app_version.dart';
 import '../services/maintenance_status_service.dart';
 import 'app_state_message.dart';
+import 'app_message.dart';
 
 /// Sits inside [MaintenanceGate]. When a Super Admin has set a minimum app
 /// version newer than this install, everyone sees an update page: the API
@@ -66,8 +67,10 @@ class _AppUpdateGateState extends State<AppUpdateGate> {
         (u) => launchUrl(u, mode: LaunchMode.externalApplication);
     final opened = await open(url).catchError((_) => false);
     if (!opened && mounted) {
-      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-        const SnackBar(content: Text('The store could not be opened.')),
+      showAppMessage(
+        context,
+        'The store could not be opened.',
+        tone: AppMessageTone.error,
       );
     }
   }

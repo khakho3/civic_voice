@@ -21,6 +21,9 @@ import '../widgets/officer_contact_row.dart';
 import '../../../widgets/app_state_message.dart';
 import '../../../widgets/status_badge.dart';
 import 'package:civic_voice/core/widgets/press_scale.dart';
+import '../../../widgets/app_message.dart';
+import '../../../utils/report_deadline.dart';
+import '../../../widgets/deadline_field.dart';
 
 /// MUN-005 — Assign Maintenance Team.
 ///
@@ -88,6 +91,13 @@ class _MunicipalAssignTeamScreenState extends State<MunicipalAssignTeamScreen> {
   // screen manages) rather than a separate Municipal-only mock list, so
   // assigning here is a real action against a real team.
   String? _selectedTeamId;
+  DeadlinePick _deadline = DeadlinePick.none;
+
+  /// Whether the API knows deadlines; an older one ignores them.
+  bool _hasDeadlines = false;
+
+  /// Kept for the success message.
+  DateTime? _assignedDueAt;
   bool _assigning = false;
   bool _confirming = false;
 
@@ -106,6 +116,7 @@ class _MunicipalAssignTeamScreenState extends State<MunicipalAssignTeamScreen> {
     _data = report?.apiId == null
         ? AssignTeamData.mock()
         : AssignTeamData.fromReport(report!);
+    _hasDeadlines = report?.deadline != null;
     _searchController.addListener(() => setState(() {}));
     final teams = MaintenanceTeamDirectory.instance.teams.value;
     if (teams.isNotEmpty) _selectedTeamId = teams.first.teamId;
@@ -156,15 +167,18 @@ class _MunicipalAssignTeamScreenState extends State<MunicipalAssignTeamScreen> {
         _confirming ||
         team == null ||
         _state != MunicipalAssignTeamViewState.loaded ||
-        team.availability == TeamAvailability.offDuty) {
+        team.availability == TeamAvailability.offDuty ||
+        !_deadline.ready()) {
       return;
     }
+    final dueAt = _hasDeadlines ? _deadline.dueAt() : null;
     _confirming = true;
     final confirmed = await showConfirmDialog(
       context,
       title: 'Assign this report?',
       message:
-          'Assign ${widget.referenceId} to ${team.name}? This report can no longer be rejected after assignment.',
+          'Assign ${widget.referenceId} to ${team.name}? This report can no longer be rejected after assignment.'
+          '${dueAt == null ? '' : ' Due ${formatDeadline(dueAt)}.'}',
       confirmLabel: 'Assign Team',
     );
     _confirming = false;
@@ -175,10 +189,12 @@ class _MunicipalAssignTeamScreenState extends State<MunicipalAssignTeamScreen> {
         widget.referenceId,
         team.teamId,
         team.name,
+        dueAt: dueAt,
       );
       if (mounted) {
         setState(() {
           _assigning = false;
+          _assignedDueAt = dueAt;
           _state = MunicipalAssignTeamViewState.assigned;
         });
       }
@@ -244,12 +260,10 @@ class _MunicipalAssignTeamScreenState extends State<MunicipalAssignTeamScreen> {
     } catch (_) {
       if (!mounted) return;
       setState(() => _state = MunicipalAssignTeamViewState.empty);
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Could not refresh teams. Check your connection and try again.',
-          ),
-        ),
+      showAppMessage(
+        context,
+        'Could not refresh teams. Check your connection and try again.',
+        tone: AppMessageTone.error,
       );
     }
   }
@@ -266,7 +280,15 @@ class _MunicipalAssignTeamScreenState extends State<MunicipalAssignTeamScreen> {
     final canAssign =
         interactive &&
         selected != null &&
-        selected.availability != TeamAvailability.offDuty;
+        selected.availability != TeamAvailability.offDuty &&
+        _deadline.ready();
+    final deadline = !_hasDeadlines
+        ? null
+        : DeadlineField(
+            value: _deadline,
+            enabled: interactive,
+            onChanged: (value) => setState(() => _deadline = value),
+          );
     // widget.status is fixed at whatever it was when this screen opened, so
     // without this the header would keep showing the pre-assignment status
     // (e.g. "Under Review") even after a team's actually been assigned.
@@ -291,6 +313,7 @@ class _MunicipalAssignTeamScreenState extends State<MunicipalAssignTeamScreen> {
                         const GhanaLoadingIndicator(),
                       MunicipalAssignTeamViewState.loaded => _AssignBody(
                         data: _data,
+                        deadline: deadline,
                         teams: _visibleTeams,
                         filter: _filter,
                         onFilterChanged: (filter) =>
@@ -302,6 +325,7 @@ class _MunicipalAssignTeamScreenState extends State<MunicipalAssignTeamScreen> {
                       ),
                       MunicipalAssignTeamViewState.offline => _AssignBody(
                         data: _data,
+                        deadline: deadline,
                         teams: _visibleTeams,
                         filter: _filter,
                         onFilterChanged: (filter) =>
@@ -313,6 +337,7 @@ class _MunicipalAssignTeamScreenState extends State<MunicipalAssignTeamScreen> {
                       ),
                       MunicipalAssignTeamViewState.disabled => _AssignBody(
                         data: _data,
+                        deadline: deadline,
                         teams: _visibleTeams,
                         filter: _filter,
                         onFilterChanged: null,
@@ -342,11 +367,10 @@ class _MunicipalAssignTeamScreenState extends State<MunicipalAssignTeamScreen> {
                               icon: AppIcons.success,
                               badgeColor: AppColors.success,
                               title: 'Team Assigned',
-                              message: selected == null
-                                  ? 'The maintenance team is now assigned '
-                                        'to this report.'
-                                  : '${selected.name} is now assigned to '
-                                        'this report.',
+                              message:
+                                  '${selected?.name ?? 'The maintenance team'} '
+                                  'is now assigned to this report.'
+                                  '${_assignedDueAt == null ? '' : ' Due ${formatDeadline(_assignedDueAt!)}.'}',
                               primaryActionLabel: 'Return to Dashboard',
                               onPrimaryAction: widget.onNavigateToDashboard,
                             ),
@@ -478,6 +502,7 @@ class _AssignBody extends StatelessWidget {
     required this.selected,
     required this.onSelect,
     required this.enabled,
+    this.deadline,
     this.disabledCaption,
   });
 
@@ -489,6 +514,7 @@ class _AssignBody extends StatelessWidget {
   final MaintenanceTeam? selected;
   final ValueChanged<MaintenanceTeam> onSelect;
   final bool enabled;
+  final Widget? deadline;
   final String? disabledCaption;
 
   @override
@@ -550,6 +576,10 @@ class _AssignBody extends StatelessWidget {
               ),
               child: Text(disabledCaption!, style: textTheme.bodySmall),
             ),
+            const SizedBox(height: AppSpacing.lg),
+          ],
+          if (deadline != null) ...[
+            GlassCard(child: deadline!),
             const SizedBox(height: AppSpacing.lg),
           ],
           if (teams.isEmpty)
@@ -800,15 +830,17 @@ class _ActionBar extends StatelessWidget {
       ),
       child: SizedBox(
         width: double.infinity,
-        child: PressScale(child: FilledButton.icon(
-          onPressed: enabled ? onAssign : null,
-          icon: const Icon(AppIcons.statusAssigned, size: AppIconSize.sm + 2),
-          label: BusyLabel(
-            busy: busy,
-            busyLabel: 'Assign Team',
-            child: const Text('Assign Team'),
+        child: PressScale(
+          child: FilledButton.icon(
+            onPressed: enabled ? onAssign : null,
+            icon: const Icon(AppIcons.statusAssigned, size: AppIconSize.sm + 2),
+            label: BusyLabel(
+              busy: busy,
+              busyLabel: 'Assign Team',
+              child: const Text('Assign Team'),
+            ),
           ),
-        )),
+        ),
       ),
     );
   }
