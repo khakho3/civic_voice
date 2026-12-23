@@ -296,7 +296,7 @@ class _PermissionBanner extends StatelessWidget {
       badgeColor: AppColors.warning,
       title: 'Device Notifications Are Off',
       message:
-          'Updates still appear here. Turn on device notifications to get them when CivicVoice is closed.',
+          'Turn them on to get updates when CivicVoice is closed.',
       primaryActionLabel: settingsRequired ? 'Settings' : 'Enable',
       onPrimaryAction: onPressed,
       bordered: true,

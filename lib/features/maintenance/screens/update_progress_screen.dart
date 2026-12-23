@@ -20,6 +20,7 @@ import '../widgets/returned_work_notice.dart';
 import '../models/maintenance_task.dart';
 import '../services/maintenance_task_directory.dart';
 import '../../../widgets/app_message.dart';
+import '../../../widgets/info_title.dart';
 
 /// MNT-004 — Update Task Progress.
 ///
@@ -606,16 +607,27 @@ class _UpdateProgressForm extends StatelessWidget {
             : () => onStatusChanged!(MaintenanceTaskStatus.failed),
       ),
       const SizedBox(height: AppSpacing.lg),
-      Text(
-        selectedStatus == MaintenanceTaskStatus.failed
-            ? 'Field Issue Note (required)'
-            : selectedStatus == MaintenanceTaskStatus.completed
-            ? 'Completion Notes (required)'
-            : 'Work Notes',
-        style: textTheme.titleSmall,
-      ),
-      const SizedBox(height: AppSpacing.sm),
+      if (selectedStatus == MaintenanceTaskStatus.failed)
+        InfoTitle(
+          title: 'Field Issue Note (required)',
+          infoTitle: 'Field issue',
+          message:
+              'Your municipal officer sees this note. The task stays with your '
+              'team, In Progress.',
+          style: textTheme.titleSmall,
+        )
+      else ...[
+        Text(
+          selectedStatus == MaintenanceTaskStatus.completed
+              ? 'Completion Notes (required)'
+              : 'Work Notes',
+          style: textTheme.titleSmall,
+        ),
+        const SizedBox(height: AppSpacing.sm),
+      ],
       TextField(
+        // The heading above changes with the status; the field stays the same.
+        key: const ValueKey('update-progress-notes'),
         controller: notesController,
         focusNode: notesFocus,
         onChanged: onNotesChanged,
@@ -651,8 +663,13 @@ class _UpdateProgressForm extends StatelessWidget {
       ],
       if (selectedStatus == MaintenanceTaskStatus.completed) ...[
         const SizedBox(height: AppSpacing.lg),
-        Text('Completion Photo Evidence', style: textTheme.titleSmall),
-        const SizedBox(height: AppSpacing.xs),
+        InfoTitle(
+          title: 'Completion Photo Evidence',
+          message:
+              'A municipal officer checks these photos and your notes before '
+              'the report closes.',
+          style: textTheme.titleSmall,
+        ),
         ...[
           Text(
             '$evidencePhotoCount of $requiredEvidencePhotos photos attached',
@@ -877,12 +894,6 @@ class _SavedBanner extends StatelessWidget {
                   style: Theme.of(
                     context,
                   ).textTheme.titleSmall?.copyWith(color: semantic.successText),
-                ),
-                Text(
-                  'Your status update and work notes were saved to this assigned task.',
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  ),
                 ),
               ],
             ),

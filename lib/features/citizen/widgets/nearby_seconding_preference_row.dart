@@ -2,12 +2,11 @@ import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../../../services/app_cache_service.dart';
-import '../../../widgets/glass_dialog_backdrop.dart';
+import '../../../widgets/info_button.dart';
 import '../../../widgets/profile_preference_row.dart';
-import 'package:civic_voice/core/widgets/press_scale.dart';
 
 /// Citizen-only Nearby Reports preference (P03): leading location icon,
-/// switch, and an information dialog. It only controls whether the
+/// switch, and the shared info button. It only controls whether the
 /// dashboard offers one nearby report to confirm — no background location
 /// tracking is promised or performed.
 class NearbySecondingPreferenceRow extends StatefulWidget {
@@ -27,28 +26,6 @@ class _NearbySecondingPreferenceRowState
     await AppCacheService.instance.setNearbySecondingEnabled(value);
   }
 
-  Future<void> _showHelp() async {
-    await showDialog<void>(
-      context: context,
-      animationStyle: AppMotion.dialogAnimation(context),
-      builder: (context) => GlassDialogBackdrop(
-        child: AlertDialog(
-          title: const Text('Nearby Reports'),
-          content: const Text(
-            'Shows one nearby report you can help confirm when you open the dashboard. Your location is not tracked in the background.\n\n'
-            'Checking for an existing report when you file one always happens, and uses the pin you place for the issue, not your location.',
-          ),
-          actions: [
-            PressScale(child: TextButton(
-              onPressed: () => Navigator.of(context).pop(),
-              child: const Text('Close'),
-            )),
-          ],
-        ),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     return ProfileSwitchRow(
@@ -56,12 +33,16 @@ class _NearbySecondingPreferenceRowState
       label: 'Nearby Reports',
       value: _enabled,
       onChanged: _setEnabled,
-      labelTrailing: IconButton(
-        onPressed: _showHelp,
-        tooltip: 'About Nearby Reports',
-        iconSize: AppIconSize.md,
-        color: Theme.of(context).colorScheme.onSurfaceVariant,
-        icon: const Icon(AppIcons.info),
+      labelTrailing: const InfoButton(
+        title: 'Nearby Reports',
+        message:
+            'Shows open reports near you on Home, so you can confirm them. '
+            'Your location is read when Home opens and when you check, never '
+            'in the background.',
+        items: [
+          'When you send a report, we always check for the same issue near its '
+              'pin. That uses the pin, not your location.',
+        ],
       ),
     );
   }
