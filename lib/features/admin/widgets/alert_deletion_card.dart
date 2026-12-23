@@ -27,9 +27,9 @@ const _data = (
   button: 'Delete account',
   title: 'Delete this account?',
   deleted:
-      'Name, contact details, sign-in, reporting standing, notifications and confirmations of other reports.',
+      'Name, contact details, sign-in, reporting standing, notifications, confirmations of other reports, and where their reports were sent from.',
   kept:
-      'Reports and their photos, without the name. Past entries in System Activity.',
+      'Reports with their photos, and past System Activity entries. Both without the name.',
   done: 'Account deleted.',
   failed: 'The account data is still there. The alert stays open.',
 );
