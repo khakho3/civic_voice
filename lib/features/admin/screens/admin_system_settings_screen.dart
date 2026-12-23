@@ -11,14 +11,17 @@ import '../../../core/widgets/ghana_refresh_indicator.dart';
 import '../../../widgets/app_dropdown_field.dart';
 import '../../../widgets/app_state_message.dart';
 import '../../../widgets/coming_soon_badge.dart';
+import '../../../widgets/compact_records.dart';
+import '../../../widgets/list_detail_layout.dart';
+import '../../../widgets/role_sidebar.dart';
 import '../../../widgets/confirm_dialog.dart';
 import '../../../widgets/profile_info_button.dart';
 import '../models/admin_system_settings_data.dart';
 import '../services/admin_system_settings_directory.dart';
 import '../widgets/admin_scaffold.dart';
 
-/// Content width at which Security & Access moves beside the other sections.
-const double adminSettingsSplitWidth = 880;
+/// Content width at which the open section sits beside the section list.
+const double adminSettingsSplitWidth = ListDetailLayout.breakpoint;
 
 /// ADM-007 — System Settings.
 ///
@@ -835,7 +838,7 @@ class _MinAppVersionFieldState extends State<_MinAppVersionField> {
         enabled: widget.enabled,
         keyboardType: const TextInputType.numberWithOptions(decimal: true),
         decoration: InputDecoration(
-          labelText: 'Oldest app version allowed',
+          labelText: 'Oldest phone app version allowed',
           hintText: '1.4.0',
           helperText: 'Leave empty for no minimum',
           helperMaxLines: 2,
@@ -850,7 +853,7 @@ class _MinAppVersionFieldState extends State<_MinAppVersionField> {
   }
 }
 
-class _SettingsForm extends StatelessWidget {
+class _SettingsForm extends StatefulWidget {
   const _SettingsForm({
     required this.original,
     required this.draft,
@@ -870,8 +873,25 @@ class _SettingsForm extends StatelessWidget {
   final VoidCallback onSave;
 
   @override
+  State<_SettingsForm> createState() => _SettingsFormState();
+}
+
+class _SettingsFormState extends State<_SettingsForm> {
+  /// The section open beside the list on wide screens. Unsaved changes stay
+  /// in the shared draft when another one is opened.
+  String? _open;
+
+  @override
   Widget build(BuildContext context) {
-    final chromeInset = AdminScaffold.contentPadding(context);
+    final _SettingsForm(
+      :original,
+      :draft,
+      :saveState,
+      :showStaleSettings,
+      :onUpdate,
+      :onReset,
+      :onSave,
+    ) = widget;
     final dirty = draft != original;
     final isSaving = saveState == SystemSettingsSaveState.saving;
     final invalidWindow =
@@ -938,49 +958,20 @@ class _SettingsForm extends StatelessWidget {
                 'Restricts platform access during approved maintenance.',
             trailing: const Switch(value: false, onChanged: null),
           ),
-        if (draft.announcementSupported)
-          _SettingsDisclosure(
-            id: 'announcement',
-            label: 'Announcement',
-            summary: _preview(draft.announcementMessage, 'No announcement'),
-            info: const ProfileInfoButton(
-              title: 'Announcement',
-              message:
-                  'A short message for everyone using CivicVoice, like planned water works or a new feature. It shows as a banner on the web and in the phone app, and each person can close it. A new or changed announcement shows again. Phone notifications go to every account and cannot be taken back. Clear the text to remove it.',
-            ),
-            children: [
-              _MaintenanceMessageField(
-                fieldKey: const ValueKey('announcement-message-field'),
-                label: 'Announcement for everyone',
-                hint: 'Leave empty for no announcement',
-                maxLength: SystemSettingsData.announcementMessageMax,
-                value: draft.announcementMessage,
-                enabled: !isSaving,
-                onChanged: (v) =>
-                    onUpdate((d) => d.copyWith(announcementMessage: v)),
-              ),
-              if (draft.announcementChangedFrom(original) &&
-                  draft.announcementMessage.trim().isNotEmpty)
-                _SystemPreferenceRow(
-                  label: 'Also send as a phone notification',
-                  description: 'Goes to every account and its inbox.',
-                  trailing: Switch(
-                    key: const ValueKey('announcement-push-switch'),
-                    value: draft.sendAnnouncementPush,
-                    onChanged: isSaving
-                        ? null
-                        : (v) => onUpdate(
-                            (d) => d.copyWith(sendAnnouncementPush: v),
-                          ),
-                  ),
-                ),
-            ],
-          ),
         if (draft.reportsPausedSupported) ...[
           _SystemPreferenceRow(
             label: 'Pause new reports',
-            description:
-                'Stops new reports for a while. Tracking and confirming an existing issue still work.',
+            description: 'Stops new reports until you turn it off.',
+            badge: const ProfileInfoButton(
+              title: 'Pause new reports',
+              message:
+                  'A lighter step than maintenance mode, for a data fix or a flood of spam.',
+              items: [
+                'Everyone can still sign in and track their reports.',
+                'Citizens see a notice on the report form and cannot submit.',
+                'Turn it off to take reports again.',
+              ],
+            ),
             trailing: Switch(
               key: const ValueKey('reports-paused-switch'),
               value: draft.reportsPaused,
@@ -1008,33 +999,55 @@ class _SettingsForm extends StatelessWidget {
               ],
             ),
         ],
+        if (draft.announcementSupported)
+          _SettingsDisclosure(
+            id: 'announcement',
+            label: 'Announcement',
+            summary: _preview(draft.announcementMessage, 'No announcement'),
+            info: const ProfileInfoButton(
+              title: 'Announcement',
+              message:
+                  'A short message for everyone using CivicVoice, like planned water works or a new feature.',
+              items: [
+                'It shows as a banner on the web and in the phone app.',
+                'Each person can close it. A new or changed announcement shows again.',
+                'Phone notifications go to every account and cannot be taken back.',
+                'Clear the text to remove the announcement.',
+              ],
+            ),
+            children: [
+              _MaintenanceMessageField(
+                fieldKey: const ValueKey('announcement-message-field'),
+                label: 'Announcement for everyone',
+                hint: 'Leave empty for no announcement',
+                maxLength: SystemSettingsData.announcementMessageMax,
+                value: draft.announcementMessage,
+                enabled: !isSaving,
+                onChanged: (v) =>
+                    onUpdate((d) => d.copyWith(announcementMessage: v)),
+              ),
+              if (draft.announcementChangedFrom(original) &&
+                  draft.announcementMessage.trim().isNotEmpty)
+                _SystemPreferenceRow(
+                  label: 'Also send as a phone notification',
+                  trailing: Switch(
+                    key: const ValueKey('announcement-push-switch'),
+                    value: draft.sendAnnouncementPush,
+                    onChanged: isSaving
+                        ? null
+                        : (v) => onUpdate(
+                            (d) => d.copyWith(sendAnnouncementPush: v),
+                          ),
+                  ),
+                ),
+            ],
+          ),
       ],
     );
     final security = _SystemPreferencesSection(
       title: 'Security & access',
       icon: AppIcons.shield,
       children: [
-        _SystemPreferenceRow(
-          label: 'Session timeout',
-          description: 'Signs people out after this long with no activity.',
-          trailing: _InlineDropdown(
-            value: draft.sessionTimeout,
-            options: kSessionTimeoutOptions,
-            onChanged: isSaving
-                ? null
-                : (v) => onUpdate((d) => d.copyWith(sessionTimeout: v)),
-          ),
-        ),
-        _SystemPreferenceRow(
-          label: 'Audit logging',
-          description: 'Keeps a record of what admins change.',
-          trailing: Switch(
-            value: draft.auditLogging,
-            onChanged: isSaving
-                ? null
-                : (v) => onUpdate((d) => d.copyWith(auditLogging: v)),
-          ),
-        ),
         _SystemPreferenceRow(
           label: 'Allow new account creation',
           description: 'Turn off to stop admins creating staff accounts.',
@@ -1068,6 +1081,27 @@ class _SettingsForm extends StatelessWidget {
                   : (v) => onUpdate((d) => d.copyWith(signupsPaused: v)),
             ),
           ),
+        _SystemPreferenceRow(
+          label: 'Session timeout',
+          description: 'Signs people out after this long with no activity.',
+          trailing: _InlineDropdown(
+            value: draft.sessionTimeout,
+            options: kSessionTimeoutOptions,
+            onChanged: isSaving
+                ? null
+                : (v) => onUpdate((d) => d.copyWith(sessionTimeout: v)),
+          ),
+        ),
+        _SystemPreferenceRow(
+          label: 'Audit logging',
+          description: 'Keeps a record of what admins change.',
+          trailing: Switch(
+            value: draft.auditLogging,
+            onChanged: isSaving
+                ? null
+                : (v) => onUpdate((d) => d.copyWith(auditLogging: v)),
+          ),
+        ),
         if (draft.minAppVersionSupported)
           _SettingsDisclosure(
             id: 'min-app-version',
@@ -1078,7 +1112,12 @@ class _SettingsForm extends StatelessWidget {
             info: const ProfileInfoButton(
               title: 'Minimum app version',
               message:
-                  'Phones running an older CivicVoice app are asked to update before they can sign in or send reports. Drafts stay on the phone. The web is never blocked. Leave it empty for no minimum.',
+                  'Use it after a breaking change or a security fix in the phone app.',
+              items: [
+                'Anyone on an older phone app sees an update screen and cannot keep using it until they update.',
+                'The web app is never blocked.',
+                'Leave it empty for no minimum.',
+              ],
             ),
             forceOpen: minAppVersionError(draft.minAppVersion) != null,
             children: [
@@ -1250,73 +1289,207 @@ class _SettingsForm extends StatelessWidget {
     ];
 
     final showActions = dirty || isSaving;
-    final scroll = SingleChildScrollView(
-      padding: EdgeInsets.fromLTRB(
-        AppSpacing.md,
-        chromeInset.top + AppSpacing.md,
-        AppSpacing.md,
-        showActions ? AppSpacing.lg : chromeInset.bottom + AppSpacing.xl,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          switch (saveState) {
-            SystemSettingsSaveState.saved => const Padding(
-              padding: EdgeInsets.only(bottom: AppSpacing.sm),
-              child: _Banner(
-                icon: AppIcons.success,
-                color: AppColors.statusResolved,
-                title: 'Configuration saved',
-                message: 'System settings were updated successfully.',
-              ),
-            ),
-            SystemSettingsSaveState.failed => const Padding(
-              padding: EdgeInsets.only(bottom: AppSpacing.sm),
-              child: _Banner(
-                icon: AppIcons.warning,
-                color: AppColors.error,
-                title: 'Update Failed',
-                message:
-                    'The save could not be confirmed. Reload settings before trying again.',
-              ),
-            ),
-            _ => const SizedBox.shrink(),
-          },
-          if (showStaleSettings)
-            const Padding(
-              padding: EdgeInsets.only(bottom: AppSpacing.sm),
-              child: _SettingsStaleNotice(),
-            ),
-          LayoutBuilder(
-            builder: (context, constraints) {
-              if (constraints.maxWidth >= adminSettingsSplitWidth) {
-                return _SettingsSplit(
-                  key: const ValueKey('admin-settings-split'),
-                  sections: sections,
-                );
-              }
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  for (var i = 0; i < sections.length; i++) ...[
-                    if (i > 0) const SizedBox(height: AppSpacing.lg),
-                    sections[i].section,
-                  ],
-                ],
-              );
-            },
+    final notices = [
+      ...switch (saveState) {
+        SystemSettingsSaveState.saved => const [
+          _Banner(
+            icon: AppIcons.success,
+            color: AppColors.statusResolved,
+            title: 'Configuration saved',
           ),
+          SizedBox(height: AppSpacing.md),
         ],
+        SystemSettingsSaveState.failed => const [
+          _Banner(
+            icon: AppIcons.warning,
+            color: AppColors.error,
+            title: 'Update Failed',
+            message:
+                'The save could not be confirmed. Reload saved settings before trying again.',
+          ),
+          SizedBox(height: AppSpacing.md),
+        ],
+        _ => const <Widget>[],
+      },
+      if (showStaleSettings) ...const [
+        _SettingsStaleNotice(),
+        SizedBox(height: AppSpacing.md),
+      ],
+    ];
+    final reset = PressScale(
+      child: OutlinedButton(
+        onPressed: isSaving ? null : onReset,
+        child: const Text('Reset Changes'),
       ),
     );
-    // The save bar stays in view above the bottom nav while there are
-    // unsaved changes. The scroll view keeps its place in the tree so open
-    // rows and typed text survive the first change.
+    final save = PressScale(
+      child: FilledButton(
+        onPressed: isSaving || invalidWindow || invalidVersion ? null : onSave,
+        child: BusyLabel(
+          busy: isSaving,
+          busyLabel: 'Saving settings',
+          child: const Text('Save Changes'),
+        ),
+      ),
+    );
+    return LayoutBuilder(
+      builder: (context, constraints) =>
+          constraints.maxWidth >= adminSettingsSplitWidth
+          ? _split(
+              context,
+              sections,
+              notices,
+              showActions ? [reset, save] : const [],
+            )
+          : _stacked(
+              context,
+              sections,
+              notices,
+              showActions ? [reset, save] : const [],
+            ),
+    );
+  }
+
+  /// The section list beside the open section, as a form (Figma 68:651).
+  Widget _split(
+    BuildContext context,
+    List<_SettingsSectionEntry> sections,
+    List<Widget> notices,
+    List<Widget> actions,
+  ) {
+    final inset = AdminScaffold.contentPadding(context);
+    final padding = EdgeInsets.fromLTRB(
+      AppSpacing.md,
+      inset.top + WideContent.topOf(context),
+      AppSpacing.md,
+      inset.bottom + AppSpacing.xl,
+    );
+    final open = sections.firstWhere(
+      (section) => section.id == _open,
+      orElse: () => sections.first,
+    );
+    List<CompactTag> tags(_SettingsSectionEntry entry) => [
+      if (entry.changed)
+        CompactTag(
+          key: ValueKey('settings-unsaved-${entry.id}'),
+          'Unsaved',
+          tone: CompactTone.warning,
+        ),
+    ];
+    return ListDetailLayout(
+      key: const ValueKey('admin-settings-split'),
+      topInset: inset.top,
+      list: SingleChildScrollView(
+        padding: padding,
+        child: CompactGroup(
+          key: const ValueKey('settings-section-list'),
+          children: [
+            for (final section in sections)
+              CompactRecordRow(
+                key: ValueKey('settings-section-${section.id}'),
+                title: section.title,
+                meta: section.summary,
+                tags: tags(section),
+                selected: section.id == open.id,
+                onTap: () => setState(() => _open = section.id),
+              ),
+          ],
+        ),
+      ),
+      detail: SingleChildScrollView(
+        key: ValueKey('settings-open-${open.id}'),
+        padding: padding,
+        child: Align(
+          alignment: Alignment.topLeft,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 720),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (open.changed)
+                  const Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: Padding(
+                      padding: EdgeInsets.only(bottom: AppSpacing.sm),
+                      child: CompactTag('Unsaved', tone: CompactTone.warning),
+                    ),
+                  ),
+                Semantics(
+                  header: true,
+                  child: Text(
+                    open.title,
+                    style: Theme.of(context).textTheme.headlineSmall,
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.md),
+                ...notices,
+                // Keeps open rows and typed text while a tag or a notice
+                // comes and goes above it.
+                KeyedSubtree(
+                  key: const ValueKey('settings-open-section'),
+                  child: _SystemPreferencesSection(
+                    title: open.title,
+                    icon: open.icon,
+                    showTitle: false,
+                    children: open.section.children,
+                  ),
+                ),
+                if (actions.isNotEmpty) ...[
+                  const SizedBox(height: AppSpacing.md),
+                  Wrap(
+                    key: const ValueKey('settings-actions'),
+                    alignment: WrapAlignment.end,
+                    spacing: AppSpacing.sm,
+                    runSpacing: AppSpacing.sm,
+                    children: actions,
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _stacked(
+    BuildContext context,
+    List<_SettingsSectionEntry> sections,
+    List<Widget> notices,
+    List<Widget> actions,
+  ) {
+    final inset = AdminScaffold.contentPadding(context);
     final scheme = Theme.of(context).colorScheme;
+    // The save bar stays in view above the bottom nav while there are unsaved
+    // changes. The scroll view keeps its place in the tree so open rows and
+    // typed text survive the first change.
     return Column(
       children: [
-        Expanded(child: scroll),
-        if (showActions)
+        Expanded(
+          child: SingleChildScrollView(
+            padding: EdgeInsets.fromLTRB(
+              AppSpacing.md,
+              inset.top + AppSpacing.md,
+              AppSpacing.md,
+              actions.isEmpty ? inset.bottom + AppSpacing.xl : AppSpacing.lg,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                ...notices,
+                for (final (index, section) in sections.indexed)
+                  Padding(
+                    key: ValueKey('settings-stacked-${section.id}'),
+                    padding: EdgeInsets.only(
+                      top: index == 0 ? 0 : AppSpacing.lg,
+                    ),
+                    child: section.section,
+                  ),
+              ],
+            ),
+          ),
+        ),
+        if (actions.isNotEmpty)
           DecoratedBox(
             key: const ValueKey('settings-actions'),
             decoration: BoxDecoration(
@@ -1328,33 +1501,13 @@ class _SettingsForm extends StatelessWidget {
                 AppSpacing.md,
                 AppSpacing.sm,
                 AppSpacing.md,
-                chromeInset.bottom + AppSpacing.sm,
+                inset.bottom + AppSpacing.sm,
               ),
               child: Row(
                 children: [
-                  Expanded(
-                    child: PressScale(
-                      child: OutlinedButton(
-                        onPressed: isSaving ? null : onReset,
-                        child: const Text('Reset Changes'),
-                      ),
-                    ),
-                  ),
+                  Expanded(child: actions.first),
                   const SizedBox(width: AppSpacing.sm),
-                  Expanded(
-                    child: PressScale(
-                      child: FilledButton(
-                        onPressed: isSaving || invalidWindow || invalidVersion
-                            ? null
-                            : onSave,
-                        child: BusyLabel(
-                          busy: isSaving,
-                          busyLabel: 'Saving settings',
-                          child: const Text('Save Changes'),
-                        ),
-                      ),
-                    ),
-                  ),
+                  Expanded(child: actions.last),
                 ],
               ),
             ),
@@ -1554,169 +1707,7 @@ class _SettingsSectionEntry {
   final IconData icon;
   final String summary;
   final bool changed;
-  final Widget section;
-}
-
-/// Wide windows: the section list beside the open section, as in the other
-/// Admin list + detail screens. Unsaved changes stay in the shared draft
-/// when switching sections.
-class _SettingsSplit extends StatefulWidget {
-  const _SettingsSplit({super.key, required this.sections});
-
-  final List<_SettingsSectionEntry> sections;
-
-  @override
-  State<_SettingsSplit> createState() => _SettingsSplitState();
-}
-
-class _SettingsSplitState extends State<_SettingsSplit> {
-  String? _selected;
-
-  @override
-  Widget build(BuildContext context) {
-    final sections = widget.sections;
-    final open = sections.firstWhere(
-      (s) => s.id == _selected,
-      orElse: () => sections.first,
-    );
-    final theme = Theme.of(context);
-    final semantic = AppSemanticColors.of(context);
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        SizedBox(
-          width: 320,
-          child: Material(
-            key: const ValueKey('settings-section-list'),
-            color: theme.colorScheme.surface,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(16),
-              side: BorderSide(color: semantic.glassBorder),
-            ),
-            clipBehavior: Clip.antiAlias,
-            child: Padding(
-              padding: const EdgeInsets.all(AppSpacing.xs),
-              child: Column(
-                children: [
-                  for (final section in sections)
-                    _SettingsSectionTile(
-                      entry: section,
-                      selected: section.id == open.id,
-                      onTap: () => setState(() => _selected = section.id),
-                    ),
-                ],
-              ),
-            ),
-          ),
-        ),
-        const SizedBox(width: AppSpacing.lg),
-        Expanded(
-          child: Align(
-            alignment: Alignment.topLeft,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 720),
-              child: KeyedSubtree(
-                key: ValueKey('settings-open-${open.id}'),
-                child: open.section,
-              ),
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _SettingsSectionTile extends StatelessWidget {
-  const _SettingsSectionTile({
-    required this.entry,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final _SettingsSectionEntry entry;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final semantic = AppSemanticColors.of(context);
-    final primary = theme.colorScheme.primary;
-    return Semantics(
-      selected: selected,
-      button: true,
-      child: Material(
-        color: selected ? primary.withValues(alpha: 0.08) : Colors.transparent,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
-          side: BorderSide(
-            color: selected
-                ? primary.withValues(alpha: 0.45)
-                : Colors.transparent,
-          ),
-        ),
-        child: InkWell(
-          key: ValueKey('settings-section-${entry.id}'),
-          borderRadius: BorderRadius.circular(12),
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.all(AppSpacing.sm),
-            child: Row(
-              children: [
-                Container(
-                  width: 32,
-                  height: 32,
-                  decoration: BoxDecoration(
-                    color: primary.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: Icon(entry.icon, size: 16, color: semantic.actionText),
-                ),
-                const SizedBox(width: AppSpacing.sm),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(entry.title, style: theme.textTheme.titleSmall),
-                      Text(
-                        entry.summary,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                if (entry.changed)
-                  Padding(
-                    padding: const EdgeInsets.only(left: AppSpacing.xs),
-                    child: Semantics(
-                      label: 'Unsaved changes',
-                      child: Container(
-                        key: ValueKey('settings-unsaved-${entry.id}'),
-                        width: 8,
-                        height: 8,
-                        decoration: const BoxDecoration(
-                          color: AppColors.warning,
-                          shape: BoxShape.circle,
-                        ),
-                      ),
-                    ),
-                  ),
-                const SizedBox(width: AppSpacing.xs),
-                Icon(
-                  AppIcons.chevronRight,
-                  size: 16,
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
+  final _SystemPreferencesSection section;
 }
 
 class _UnavailableSystemSettings extends StatelessWidget {
@@ -1738,8 +1729,7 @@ class _UnavailableSystemSettings extends StatelessWidget {
         icon: AppIcons.offline,
         badgeColor: AppColors.error,
         title: 'System settings unavailable',
-        message:
-            'Settings are unavailable until an authorized server snapshot is supplied.',
+        message: 'Check your connection and try again.',
         primaryActionLabel: onRetry == null ? null : 'Retry',
         onPrimaryAction: retry == null ? null : () => retry(),
         primaryActionColor: AppColors.error,
@@ -1756,7 +1746,7 @@ class _SettingsStaleNotice extends StatelessWidget {
   Widget build(BuildContext context) => Semantics(
     label: 'Settings may be stale',
     child: Text(
-      'The latest settings could not be refreshed. Showing the last confirmed server snapshot.',
+      'Could not refresh. These settings may be out of date.',
       style: Theme.of(context).textTheme.bodySmall?.copyWith(
         color: Theme.of(context).colorScheme.onSurfaceVariant,
       ),
@@ -1769,24 +1759,37 @@ class _SystemPreferencesSection extends StatelessWidget {
     required this.title,
     required this.icon,
     required this.children,
+    this.showTitle = true,
   });
   final String title;
   final IconData icon;
   final List<Widget> children;
+
+  /// False beside the section list, where the page already says it.
+  final bool showTitle;
   @override
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      Row(
-        children: [
-          Icon(icon, size: 16, color: AppSemanticColors.of(context).actionText),
-          const SizedBox(width: AppSpacing.xs),
-          Expanded(
-            child: Text(title, style: Theme.of(context).textTheme.titleMedium),
-          ),
-        ],
-      ),
-      const SizedBox(height: AppSpacing.sm),
+      if (showTitle) ...[
+        Row(
+          children: [
+            Icon(
+              icon,
+              size: 16,
+              color: AppSemanticColors.of(context).actionText,
+            ),
+            const SizedBox(width: AppSpacing.xs),
+            Expanded(
+              child: Text(
+                title,
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: AppSpacing.sm),
+      ],
       Material(
         key: ValueKey('settings-card-$title'),
         color: Theme.of(context).colorScheme.surface,
@@ -1824,16 +1827,30 @@ class _SystemPreferenceRow extends StatelessWidget {
   Widget _labels(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      // The badge (usually the info button) stays beside the label, so large
-      // text wraps the words instead of leaving the badge alone on a line.
-      Row(
-        children: [
-          Flexible(
-            child: Text(label, style: Theme.of(context).textTheme.bodyLarge),
-          ),
-          if (badge != null) ...[const SizedBox(width: AppSpacing.xs), badge!],
-        ],
-      ),
+      // The info button stays beside the label, so large text wraps the words
+      // instead of leaving it alone on a line. A word badge moves under.
+      if (badge is ComingSoonBadge)
+        Wrap(
+          spacing: AppSpacing.xs,
+          runSpacing: AppSpacing.xs,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Text(label, style: Theme.of(context).textTheme.bodyLarge),
+            badge!,
+          ],
+        )
+      else
+        Row(
+          children: [
+            Flexible(
+              child: Text(label, style: Theme.of(context).textTheme.bodyLarge),
+            ),
+            if (badge != null) ...[
+              const SizedBox(width: AppSpacing.xs),
+              badge!,
+            ],
+          ],
+        ),
       if (description != null) ...[
         const SizedBox(height: 2),
         Text(
@@ -1887,13 +1904,13 @@ class _Banner extends StatelessWidget {
     required this.icon,
     required this.color,
     required this.title,
-    required this.message,
+    this.message,
   });
 
   final IconData icon;
   final Color color;
   final String title;
-  final String message;
+  final String? message;
 
   @override
   Widget build(BuildContext context) {
@@ -1919,7 +1936,7 @@ class _Banner extends StatelessWidget {
                   title,
                   style: textTheme.titleSmall?.copyWith(color: color),
                 ),
-                Text(message, style: textTheme.bodySmall),
+                if (message != null) Text(message!, style: textTheme.bodySmall),
               ],
             ),
           ),

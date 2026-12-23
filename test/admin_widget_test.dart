@@ -2452,12 +2452,7 @@ void main() {
       await tester.pump();
 
       expect(find.text('System settings unavailable'), findsOneWidget);
-      expect(
-        find.text(
-          'Settings are unavailable until an authorized server snapshot is supplied.',
-        ),
-        findsOneWidget,
-      );
+      expect(find.text('Check your connection and try again.'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
@@ -2633,7 +2628,7 @@ void main() {
     expect(find.text('Update Failed'), findsOneWidget);
     expect(
       find.text(
-        'The save could not be confirmed. Reload settings before trying again.',
+        'The save could not be confirmed. Reload saved settings before trying again.',
       ),
       findsOneWidget,
     );
@@ -2922,9 +2917,7 @@ void main() {
       directory.state.value = AdminSystemSettingsDirectoryState.failed;
       await tester.pump();
       expect(
-        find.text(
-          'The latest settings could not be refreshed. Showing the last confirmed server snapshot.',
-        ),
+        find.text('Could not refresh. These settings may be out of date.'),
         findsOneWidget,
       );
     },

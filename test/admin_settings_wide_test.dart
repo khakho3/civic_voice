@@ -54,13 +54,14 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('settings-section-access')));
     await tester.pump();
     expect(find.text('Audit logging'), findsOneWidget);
-    // Audit logging is the first switch in Security & access.
+    // Account creation is the first switch in Security & access.
     await tester.tap(find.byType(Switch).first);
     await tester.pump();
     expect(
       find.byKey(const ValueKey('settings-unsaved-access')),
       findsOneWidget,
     );
+    expect(find.text('Unsaved'), findsNWidgets(2));
     expect(find.text('Save Changes'), findsOneWidget);
 
     await tester.tap(
