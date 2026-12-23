@@ -97,6 +97,21 @@ void main() {
     expect(find.text('Filter activity'), findsOneWidget);
   }
 
+  testWidgets('collection off is said once and the history stays', (
+    tester,
+  ) async {
+    await openList(tester);
+    expect(find.text('Audit collection is off'), findsOneWidget);
+    expect(find.byKey(const ValueKey('audit-event-event-one')), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    await openList(
+      tester,
+      page: (_) => auditPageFixture()..['collectionEnabled'] = true,
+    );
+    expect(find.text('Audit collection is off'), findsNothing);
+    expect(find.byKey(const ValueKey('audit-event-event-one')), findsOneWidget);
+  });
+
   testWidgets('time choices send millisecond cutoffs and refresh rolls them', (
     tester,
   ) async {
@@ -399,9 +414,7 @@ void main() {
       AppRole.systemAdministrator,
       adminTier: AdminTier.superAdmin,
     );
-    addTearDown(
-      auth.clearUser,
-    );
+    addTearDown(auth.clearUser);
     var fail = true;
     AdminSystemActivityDirectory health() =>
         AdminSystemActivityDirectory.forTesting(

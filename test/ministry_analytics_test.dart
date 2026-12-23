@@ -5,7 +5,9 @@ import 'package:civic_voice/features/ministry/screens/ministry_analytics_screen.
 import 'package:civic_voice/features/ministry/screens/ministry_municipal_performance_screen.dart';
 import 'package:civic_voice/features/ministry/screens/ministry_municipality_detail_screen.dart';
 import 'package:civic_voice/features/ministry/services/ministry_analytics.dart';
+import 'package:civic_voice/features/ministry/widgets/ministry_scaffold.dart';
 import 'package:civic_voice/features/ministry/widgets/ministry_tab_page.dart';
+import 'package:civic_voice/features/ministry/widgets/region_picker_chip.dart';
 import 'package:civic_voice/features/municipal/models/incoming_report.dart';
 import 'package:civic_voice/models/region.dart';
 import 'package:civic_voice/models/report_status.dart';
@@ -483,4 +485,100 @@ void main() {
     );
     expect(find.text('Try again'), findsNothing);
   });
+
+  testWidgets('closing the region list keeps the region, All regions clears', (
+    tester,
+  ) async {
+    await show(
+      tester,
+      MinistryMunicipalPerformanceScreen(
+        asOf: _now,
+        areas: [
+          _area('Accra assembly', quick: 1),
+          _area('Volta assembly', quick: 1, region: Region.volta),
+        ],
+      ),
+    );
+    final chip = find.byType(RegionPickerChip);
+    Finder inSheet(String label) => find.descendant(
+      of: find.byType(BottomSheet),
+      matching: find.text(label),
+    );
+    await tester.tap(chip);
+    await tester.pumpAndSettle();
+    await tester.tap(inSheet(Region.volta.label));
+    await tester.pumpAndSettle();
+    expect(find.text('Volta assembly'), findsOneWidget);
+    expect(find.text('Accra assembly'), findsNothing);
+
+    await tester.tap(chip);
+    await tester.pumpAndSettle();
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('Accra assembly'), findsNothing);
+
+    await tester.tap(chip);
+    await tester.pumpAndSettle();
+    await tester.tap(inSheet('All regions'));
+    await tester.pumpAndSettle();
+    expect(find.text('Accra assembly'), findsOneWidget);
+  });
+
+  for (final analytics in [true, false]) {
+    Widget screen({
+      MinistryPageState state = MinistryPageState.loaded,
+      Future<void> Function()? onRefresh,
+      ValueChanged<MinistryTab>? onTab,
+      VoidCallback? onProfile,
+    }) => analytics
+        ? MinistryAnalyticsScreen(
+            state: state,
+            onRefresh: onRefresh,
+            onTabSelected: onTab,
+            onProfileTap: onProfile,
+          )
+        : MinistryMunicipalPerformanceScreen(
+            state: state,
+            onRefresh: onRefresh,
+            onTabSelected: onTab,
+            onProfileTap: onProfile,
+          );
+    final name = analytics ? 'Analytics' : 'Municipalities';
+
+    testWidgets('$name leads to the other tabs and the profile', (
+      tester,
+    ) async {
+      MinistryTab? tab;
+      var profile = false;
+      await show(
+        tester,
+        screen(onTab: (value) => tab = value, onProfile: () => profile = true),
+      );
+      await tester.tap(find.text('Home'));
+      await tester.pumpAndSettle();
+      expect(tab, MinistryTab.dashboard);
+      await tester.tap(find.byTooltip('Account options'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(PopupMenuItem<String>, 'Profile'));
+      await tester.pumpAndSettle();
+      expect(profile, isTrue);
+    });
+
+    testWidgets('$name offline says so, and Try again tries again', (
+      tester,
+    ) async {
+      var tries = 0;
+      await show(
+        tester,
+        screen(
+          state: MinistryPageState.offline,
+          onRefresh: () async => tries++,
+        ),
+      );
+      expect(find.text("You're offline"), findsOneWidget);
+      await tester.tap(find.text('Try again'));
+      await tester.pumpAndSettle();
+      expect(tries, 1);
+    });
+  }
 }
