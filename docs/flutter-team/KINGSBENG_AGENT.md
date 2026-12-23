@@ -103,7 +103,7 @@ branches are not this assignment's starting points or PR target.
    local Firebase files, secrets or machine configuration into Git.
 6. Before any phone build/install, obtain the approved isolated DEV setup and
    verify package, Dart/native Firebase, effective API URL, signing and Maps
-   identity together. DEV is `com.example.civic_voice.dev`, `Civic Voice DEV`,
+   identity together. DEV is `com.franzafun.civicvoice.dev`, `Civic Voice DEV`,
    Firebase `civic-voice-dev-11d98`, with the verified local DEV API/database.
    This is not permission to change tracked production configuration. Preserve
    installed app data and the production app. Do not assume Francis's LAN IP

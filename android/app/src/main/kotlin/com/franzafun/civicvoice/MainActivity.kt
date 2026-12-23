@@ -1,4 +1,4 @@
-package com.example.civic_voice
+package com.franzafun.civicvoice
 
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.embedding.android.FlutterFragment

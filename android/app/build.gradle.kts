@@ -37,7 +37,7 @@ fun googleMapsApiKeyFromLocalProperties(): String? {
 }
 
 android {
-    namespace = "com.example.civic_voice"
+    namespace = "com.franzafun.civicvoice"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
@@ -47,8 +47,9 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "com.example.civic_voice"
+        // Permanent once the first build is uploaded to Google Play. Firebase,
+        // the Maps key restriction and the SMS hash are all tied to it.
+        applicationId = "com.franzafun.civicvoice"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
