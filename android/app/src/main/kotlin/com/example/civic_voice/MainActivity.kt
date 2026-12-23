@@ -1,6 +1,7 @@
 package com.example.civic_voice
 
 import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.embedding.android.FlutterFragment
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.plugin.common.MethodChannel
 import android.content.Intent
@@ -18,6 +19,22 @@ class MainActivity : FlutterFragmentActivity() {
     // with App Lock on, keep the Recents preview blank.
     private var appLockEnabled = false
     private var secure = false
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        // Android 12+ plays its own exit animation (about 350 ms) over the
+        // app, which hides the opening animation in launch_reveal.dart. Take
+        // the system splash away at once: the app starts on the same mark.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            splashScreen.setOnExitAnimationListener { splash ->
+                splash.remove()
+                // remove() resets the status bar style Flutter has set.
+                supportFragmentManager.fragments
+                    .filterIsInstance<FlutterFragment>()
+                    .forEach { it.updateSystemUiOverlays() }
+            }
+        }
+    }
 
     private fun applySecureFlag() {
         if (secure) {
