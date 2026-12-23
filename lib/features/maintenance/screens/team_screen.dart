@@ -7,6 +7,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../services/api_client.dart';
 import '../widgets/maintenance_scaffold.dart';
 import '../widgets/team_status_card.dart';
+import '../../../widgets/compact_records.dart';
 import '../../../widgets/stat_cell.dart';
 
 /// One person on the crew's own team (API #17).
@@ -210,7 +211,7 @@ class _TeamScreenState extends State<TeamScreen> {
     } else {
       final lead = team.status.isLead;
       final intro = lead
-          ? "You can always update this team's reports. Switch members on to let them update reports too."
+          ? null
           : team.status.canUpdate
           ? "Your team lead has let you update this team's reports."
           : "Only your team lead and the members they choose can update this team's reports.";
@@ -248,14 +249,27 @@ class _TeamScreenState extends State<TeamScreen> {
             ),
           ),
           const SizedBox(height: AppSpacing.lg),
-          Text('Members', style: theme.textTheme.titleMedium),
-          const SizedBox(height: AppSpacing.xs),
-          Text(
-            intro,
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: colors.onSurfaceVariant,
-            ),
+          Row(
+            children: [
+              Text('Members', style: theme.textTheme.titleMedium),
+              if (lead)
+                const CompactInfo(
+                  title: 'Members',
+                  message:
+                      "You can always update this team's reports. Switch "
+                      'members on to let them update reports too.',
+                ),
+            ],
           ),
+          if (intro != null) ...[
+            const SizedBox(height: AppSpacing.xs),
+            Text(
+              intro,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: colors.onSurfaceVariant,
+              ),
+            ),
+          ],
           const SizedBox(height: AppSpacing.sm),
           for (final member in team.members)
             ListTile(

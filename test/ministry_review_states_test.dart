@@ -5,7 +5,13 @@ import 'package:civic_voice/features/ministry/screens/ministry_dashboard_screen.
 import 'package:civic_voice/features/ministry/screens/ministry_analytics_screen.dart';
 import 'package:civic_voice/features/ministry/screens/ministry_municipal_performance_screen.dart';
 import 'package:civic_voice/features/ministry/screens/ministry_reports_screen.dart';
+import 'package:civic_voice/features/ministry/widgets/ministry_tab_page.dart';
 import 'package:civic_voice/features/ministry/screens/ministry_report_insights_screen.dart';
+
+/// Empty is what loaded records with nothing in them look like.
+MinistryPageState pageState(String name) => name == 'empty'
+    ? MinistryPageState.loaded
+    : MinistryPageState.values.byName(name);
 
 void main() {
   for (final screen in [
@@ -38,12 +44,9 @@ void main() {
                 'dashboard' => MinistryDashboardScreen(
                   initialState: MinistryDashboardViewState.values.byName(state),
                 ),
-                'analytics' => MinistryAnalyticsScreen(
-                  initialState: MinistryAnalyticsViewState.values.byName(state),
-                ),
+                'analytics' => MinistryAnalyticsScreen(state: pageState(state)),
                 'performance' => MinistryMunicipalPerformanceScreen(
-                  initialState: MinistryMunicipalPerformanceViewState.values
-                      .byName(state),
+                  state: pageState(state),
                 ),
                 'reports' => MinistryReportsScreen(
                   initialState: MinistryReportsViewState.values.byName(state),
@@ -74,15 +77,15 @@ void main() {
                   : state == 'error'
                   ? switch (screen) {
                       'dashboard' => 'Unable to Load Dashboard',
-                      'analytics' => 'Unable to Load Analytics',
-                      'performance' => 'Unable to Load Performance',
+                      'analytics' => "Couldn't load analytics",
+                      'performance' => "Couldn't load municipalities",
                       'reports' => 'Unable to Load Reports',
                       _ => 'Unable to Load Insights',
                     }
                   : switch (screen) {
                       'dashboard' => 'Welcome to the national dashboard',
-                      'analytics' => 'No Analytics Available',
-                      'performance' => 'No Performance Data',
+                      'analytics' => 'No reports yet',
+                      'performance' => 'No reports yet',
                       'reports' => 'No Reports',
                       _ => 'No Insights',
                     };

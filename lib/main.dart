@@ -70,7 +70,6 @@ import 'features/citizen/screens/report_submitted_screen.dart';
 import 'features/citizen/screens/report_tracking_screen.dart';
 import 'features/citizen/services/profile_crud_service.dart';
 import 'features/citizen/services/notification_permission_service.dart';
-import 'features/ministry/models/municipal_performance_data.dart';
 import 'features/ministry/screens/ministry_analytics_screen.dart';
 import 'features/ministry/screens/ministry_dashboard_screen.dart';
 import 'features/ministry/screens/ministry_municipal_performance_screen.dart';
@@ -81,6 +80,8 @@ import 'features/ministry/screens/ministry_report_insights_screen.dart';
 import 'features/ministry/screens/ministry_reports_screen.dart';
 import 'features/ministry/services/ministry_data_directory.dart';
 import 'features/ministry/services/ministry_session.dart';
+import 'features/ministry/widgets/ministry_scaffold.dart';
+import 'features/ministry/widgets/ministry_tab_page.dart';
 import 'features/maintenance/screens/assigned_tasks_screen.dart'
     as maintenance_tasks;
 import 'features/maintenance/screens/dashboard_screen.dart'
@@ -1207,9 +1208,7 @@ class _CivicVoiceAppState extends State<CivicVoiceApp>
               AppRoutes.ministryMunicipalityDetail: (context) =>
                   _ministryMunicipalityDetail(
                     context,
-                    _regionalLeaderFromSettings(
-                      ModalRoute.of(context)?.settings,
-                    ),
+                    ModalRoute.of(context)?.settings,
                   ),
               AppRoutes.ministryProfile: _ministryProfile,
               AppRoutes.ministryNotifications: _ministryNotifications,
@@ -1325,10 +1324,8 @@ class _CivicVoiceAppState extends State<CivicVoiceApp>
               if (uri?.path == AppRoutes.ministryMunicipalityDetail) {
                 return MaterialPageRoute<void>(
                   settings: settings,
-                  builder: (context) => _ministryMunicipalityDetail(
-                    context,
-                    _regionalLeaderFromSettings(settings),
-                  ),
+                  builder: (context) =>
+                      _ministryMunicipalityDetail(context, settings),
                 );
               }
               if (uri?.path == AppRoutes.citizenReportTracking) {
@@ -2340,29 +2337,14 @@ AdminUserItem? _adminUserFromSettings(RouteSettings? settings) {
 
 void _pushMinistryMunicipalityDetail(
   BuildContext context,
-  RegionalLeaderItem municipality,
-) {
-  final route = Uri(
+  Region region,
+  String name,
+) => Navigator.of(context).pushNamed(
+  Uri(
     path: AppRoutes.ministryMunicipalityDetail,
-    queryParameters: {'name': municipality.name},
-  ).toString();
-  Navigator.of(context).pushNamed(route, arguments: municipality);
-}
-
-RegionalLeaderItem? _regionalLeaderFromSettings(RouteSettings? settings) {
-  final argument = settings?.arguments;
-  if (argument is RegionalLeaderItem) return argument;
-
-  final leaders = MinistryDataDirectory.instance.performance.regionalLeaders;
-  final uri = Uri.tryParse(settings?.name ?? '');
-  final name = uri?.queryParameters['name'];
-  if (name != null) {
-    for (final leader in leaders) {
-      if (leader.name == name) return leader;
-    }
-  }
-  return leaders.isEmpty ? null : leaders.first;
-}
+    queryParameters: {'region': region.name, 'name': name},
+  ).toString(),
+);
 
 void _pushAdminMaintenanceTeamDetails(
   BuildContext context,
@@ -2867,13 +2849,25 @@ Widget _ministryDashboard(BuildContext context) {
         onNotificationsTap: () =>
             Navigator.of(context).pushNamed(AppRoutes.ministryNotifications),
         onOpenMunicipality: (municipality) =>
-            _pushMinistryMunicipalityDetail(context, municipality),
+            _pushMinistryMunicipalityDetail(
+              context,
+              municipality.region,
+              municipality.name,
+            ),
       ),
     ),
   );
 }
 
-Widget _ministryAnalytics(BuildContext context) {
+/// Rebuilds with the national records, whatever part of them changed.
+Widget _withMinistryRecords(
+  Widget Function(
+    MinistryDataDirectory directory,
+    MinistryPageState state,
+    Future<void> Function()? refresh,
+  )
+  builder,
+) {
   final directory = MinistryDataDirectory.instance;
   return AnimatedBuilder(
     animation: Listenable.merge([
@@ -2881,87 +2875,85 @@ Widget _ministryAnalytics(BuildContext context) {
       directory.state,
       directory.revision,
     ]),
-    builder: (context, _) => MinistryAnalyticsScreen(
-      initialState: switch (directory.state.value) {
-        MinistryDataDirectoryState.loading =>
-          MinistryAnalyticsViewState.loading,
+    builder: (context, _) => builder(
+      directory,
+      switch (directory.state.value) {
+        MinistryDataDirectoryState.loading => MinistryPageState.loading,
         MinistryDataDirectoryState.loaded when directory.hasLiveSnapshot =>
-          MinistryAnalyticsViewState.loaded,
-        _ => MinistryAnalyticsViewState.error,
+          MinistryPageState.loaded,
+        _ => MinistryPageState.error,
       },
-      data: directory.hasLiveSnapshot ? directory.analytics : null,
-      dataForRange: directory.hasLiveSnapshot ? directory.analyticsFor : null,
-      onRefresh:
-          Firebase.apps.isEmpty || FirebaseAuth.instance.currentUser == null
+      Firebase.apps.isEmpty || FirebaseAuth.instance.currentUser == null
           ? null
           : directory.refresh,
-      onNavigateToDashboard: () =>
-          _replaceWith(context, AppRoutes.ministryDashboard),
-      onNavigateToMunicipalities: () =>
-          _replaceWith(context, AppRoutes.ministryMunicipalPerformance),
-      onNavigateToReports: () =>
-          _replaceWith(context, AppRoutes.ministryReports),
-      onProfileTap: () =>
-          Navigator.of(context).pushNamed(AppRoutes.ministryProfile),
-      onNotificationsTap: () =>
-          Navigator.of(context).pushNamed(AppRoutes.ministryNotifications),
-      onViewReportInsights: () =>
-          Navigator.of(context).pushNamed(AppRoutes.ministryReportInsights),
     ),
   );
 }
 
-Widget _ministryMunicipalPerformance(BuildContext context) {
-  final directory = MinistryDataDirectory.instance;
-  return AnimatedBuilder(
-    animation: Listenable.merge([
-      MunicipalReportDirectory.instance.reports,
-      directory.state,
-      directory.revision,
-    ]),
-    builder: (context, _) => MinistryMunicipalPerformanceScreen(
-      initialState: switch (directory.state.value) {
-        MinistryDataDirectoryState.loading =>
-          MinistryMunicipalPerformanceViewState.loading,
-        MinistryDataDirectoryState.loaded when directory.hasLiveSnapshot =>
-          MinistryMunicipalPerformanceViewState.loaded,
-        _ => MinistryMunicipalPerformanceViewState.error,
-      },
-      data: directory.hasLiveSnapshot ? directory.performance : null,
-      onRefresh:
-          Firebase.apps.isEmpty || FirebaseAuth.instance.currentUser == null
-          ? null
-          : directory.refresh,
-      onNavigateToDashboard: () =>
-          _replaceWith(context, AppRoutes.ministryDashboard),
-      onNavigateToAnalytics: () =>
-          _replaceWith(context, AppRoutes.ministryAnalytics),
-      onNavigateToReports: () =>
-          _replaceWith(context, AppRoutes.ministryReports),
-      onProfileTap: () =>
-          Navigator.of(context).pushNamed(AppRoutes.ministryProfile),
-      onNotificationsTap: () =>
-          Navigator.of(context).pushNamed(AppRoutes.ministryNotifications),
-      onOpenMunicipality: (municipality) =>
-          _pushMinistryMunicipalityDetail(context, municipality),
-    ),
-  );
-}
+void _openMinistryTab(BuildContext context, MinistryTab tab) => _replaceWith(
+  context,
+  switch (tab) {
+    MinistryTab.dashboard => AppRoutes.ministryDashboard,
+    MinistryTab.analytics => AppRoutes.ministryAnalytics,
+    MinistryTab.municipalities => AppRoutes.ministryMunicipalPerformance,
+    MinistryTab.reports => AppRoutes.ministryReports,
+  },
+);
+
+Widget _ministryAnalytics(BuildContext context) => _withMinistryRecords(
+  (directory, state, refresh) => MinistryAnalyticsScreen(
+    state: state,
+    reports: directory.hasLiveSnapshot ? directory.reports : const [],
+    onRefresh: refresh,
+    onTabSelected: (tab) => _openMinistryTab(context, tab),
+    onProfileTap: () =>
+        Navigator.of(context).pushNamed(AppRoutes.ministryProfile),
+    onNotificationsTap: () =>
+        Navigator.of(context).pushNamed(AppRoutes.ministryNotifications),
+  ),
+);
+
+Widget _ministryMunicipalPerformance(BuildContext context) =>
+    _withMinistryRecords(
+      (directory, state, refresh) => MinistryMunicipalPerformanceScreen(
+        state: state,
+        reports: directory.hasLiveSnapshot ? directory.reports : const [],
+        areas: directory.hasLiveSnapshot ? directory.assemblies() : const [],
+        onRefresh: refresh,
+        onTabSelected: (tab) => _openMinistryTab(context, tab),
+        onProfileTap: () =>
+            Navigator.of(context).pushNamed(AppRoutes.ministryProfile),
+        onNotificationsTap: () =>
+            Navigator.of(context).pushNamed(AppRoutes.ministryNotifications),
+        onOpenAssembly: (area) =>
+            _pushMinistryMunicipalityDetail(context, area.region, area.name),
+      ),
+    );
 
 Widget _ministryMunicipalityDetail(
   BuildContext context,
-  RegionalLeaderItem? municipality,
+  RouteSettings? settings,
 ) {
-  if (municipality == null) {
-    return _missingRouteRecord(
-      context,
-      title: 'Municipality not found',
-      returnRoute: AppRoutes.ministryMunicipalPerformance,
-    );
-  }
-  return MinistryMunicipalityDetailScreen(
-    municipality: municipality,
-    onBack: () => Navigator.of(context).maybePop(),
+  final query = Uri.tryParse(settings?.name ?? '')?.queryParameters ?? const {};
+  return _withMinistryRecords(
+    (directory, state, refresh) => MinistryMunicipalityDetailScreen(
+      state: state,
+      area: directory.hasLiveSnapshot
+          ? directory
+                .assemblies()
+                .where(
+                  (area) =>
+                      area.name == query['name'] &&
+                      area.region.name == query['region'],
+                )
+                .firstOrNull
+          : null,
+      onBack: () =>
+          _popOrReplaceWith(context, AppRoutes.ministryMunicipalPerformance),
+      onRetry: refresh == null ? null : () => refresh().ignore(),
+      onSeeAll: () =>
+          _replaceWith(context, AppRoutes.ministryMunicipalPerformance),
+    ),
   );
 }
 

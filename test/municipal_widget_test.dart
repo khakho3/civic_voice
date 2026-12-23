@@ -7,8 +7,6 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:civic_voice/main.dart' as app;
 import 'package:civic_voice/core/theme/app_theme.dart';
-import 'package:civic_voice/features/admin/models/admin_maintenance_team_data.dart';
-import 'package:civic_voice/features/admin/services/admin_maintenance_team_directory.dart';
 import 'package:civic_voice/features/municipal/models/incoming_report.dart';
 import 'package:civic_voice/features/municipal/models/resolved_report.dart';
 import 'package:civic_voice/features/municipal/services/municipal_report_directory.dart';
@@ -23,8 +21,6 @@ import 'package:civic_voice/features/municipal/screens/municipal_report_review_s
 import 'package:civic_voice/features/municipal/screens/municipal_resolution_details_screen.dart';
 import 'package:civic_voice/features/municipal/screens/municipal_resolved_reports_screen.dart';
 import 'package:civic_voice/features/municipal/screens/municipal_verification_screen.dart';
-import 'package:civic_voice/models/ghana_assemblies_data.dart';
-import 'package:civic_voice/models/region.dart';
 import 'package:civic_voice/utils/time_greeting.dart';
 import 'package:civic_voice/services/notification_directory.dart';
 import 'package:civic_voice/widgets/collapsible_list_header.dart';

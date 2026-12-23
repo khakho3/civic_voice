@@ -104,7 +104,14 @@ class _MinistryReportsScreenState extends State<MinistryReportsScreen> {
   }
 
   Future<void> _pickRegion() async {
-    final selection = await pickRegion(context, current: _region);
+    final selection = await pickRegion(
+      context,
+      current: _region,
+      regions: regionsIn(
+        (_data?.reports ?? const []).map((report) => report.region),
+        current: _region,
+      ),
+    );
     if (!mounted || selection == null) return;
     setState(() => _region = selection.region);
   }
@@ -213,7 +220,7 @@ class _MinistryReportsScreenState extends State<MinistryReportsScreen> {
       onFilterChanged: (value) => setState(() => _filter = value),
       extra: [
         RegionPickerChip(
-          label: _region?.label ?? 'All Regions',
+          label: _region?.label ?? 'All regions',
           active: _region != null,
           onTap: _pickRegion,
         ),

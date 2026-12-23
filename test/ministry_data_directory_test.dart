@@ -76,7 +76,7 @@ void main() {
 
       expect(reports.value.single.referenceId, 'CV-newer');
       expect(
-        directory.performance.regionalLeaders.single.officerName,
+        directory.assemblies().single.officers.single.name,
         'Newer officer',
       );
       expect(directory.state.value, MinistryDataDirectoryState.loaded);
@@ -202,8 +202,12 @@ void main() {
       String? officerAtReportPublication;
       reports.addListener(() {
         if (reports.value.isNotEmpty) {
-          officerAtReportPublication =
-              directory.performance.regionalLeaders.single.officerName;
+          officerAtReportPublication = directory
+              .assemblies()
+              .single
+              .officers
+              .single
+              .name;
         }
       });
 
@@ -219,7 +223,7 @@ void main() {
       await refresh;
       expect(reports.value.single.referenceId, 'CV-atomic');
       expect(
-        directory.performance.regionalLeaders.single.officerName,
+        directory.assemblies().single.officers.single.name,
         'Atomic officer',
       );
       expect(officerAtReportPublication, 'Atomic officer');
@@ -325,8 +329,9 @@ void _timingTests() {
       contactsFetch: (_) async => const [],
     );
 
-    final stats = directory.performance.stats;
-    expect(stats.slaMetPercent, 50);
-    expect(stats.avgResponseLabel, '4h');
+    final area = directory.assemblies().single;
+    expect(area.quickRate, 50);
+    expect(area.firstReviewHours, 4);
+    expect(directory.regionalLeaders.single.responseTimeLabel, '4h');
   });
 }

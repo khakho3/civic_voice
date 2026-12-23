@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../core/theme/app_theme.dart';
+import 'compact_records.dart';
 import 'glass_card.dart';
 
 /// The one chart style's card: title with the icon top right, a one-line
@@ -13,6 +14,7 @@ class ChartCard extends StatelessWidget {
     required this.child,
     this.takeaway,
     this.icon,
+    this.info,
     this.range,
     this.total,
   });
@@ -20,6 +22,9 @@ class ChartCard extends StatelessWidget {
   final String title;
   final String? takeaway;
   final IconData? icon;
+
+  /// Explains the chart behind an info button beside the title.
+  final String? info;
   final String? range;
   final String? total;
   final Widget child;
@@ -42,6 +47,7 @@ class ChartCard extends StatelessWidget {
                   child: Text(title, style: theme.textTheme.titleMedium),
                 ),
               ),
+              if (info != null) CompactInfo(title: title, message: info!),
               if (icon != null) ...[
                 const SizedBox(width: AppSpacing.sm),
                 Icon(

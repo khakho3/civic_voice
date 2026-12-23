@@ -35,12 +35,12 @@ enum MinistryTab {
   analytics(
     label: 'Analytics',
     icon: AppIcons.analytics,
-    headerTitle: 'Analytics Dashboard',
+    headerTitle: 'Analytics',
   ),
   municipalities(
     label: 'Municipalities',
     icon: AppIcons.municipality,
-    headerTitle: 'Municipal Performance',
+    headerTitle: 'Municipalities',
   ),
   reports(
     label: 'Reports',

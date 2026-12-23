@@ -49,12 +49,16 @@ void main() {
                 ),
                 home: switch (screen) {
                   'dashboard' => MinistryDashboardScreen(data: data.dashboard),
-                  'analytics' => MinistryAnalyticsScreen(data: data.analytics),
-                  'performance' => MinistryMunicipalPerformanceScreen(
-                    data: data.performance,
+                  'analytics' => MinistryAnalyticsScreen(
+                    reports: data.reports,
+                    asOf: reviewNow,
                   ),
-                  'detail' => const MinistryMunicipalityDetailScreen(
-                    municipality: reviewMunicipality,
+                  'performance' => MinistryMunicipalPerformanceScreen(
+                    reports: data.reports,
+                    areas: data.assemblies(asOf: reviewNow),
+                  ),
+                  'detail' => MinistryMunicipalityDetailScreen(
+                    area: reviewMunicipality,
                   ),
                   'reports' => MinistryReportsScreen(data: data.reportOverview),
                   _ => MinistryReportInsightsScreen(data: data.insights),
@@ -64,10 +68,11 @@ void main() {
             await tester.pumpAndSettle();
             expect(tester.takeException(), isNull);
             final marker = switch (screen) {
-              'performance' => '14%',
+              'performance' => 'None resolved yet',
               'detail' => reviewMunicipality.name,
               'insights' => 'Infrastructure',
               'reports' => 'All 7',
+              'analytics' => 'Reports by day',
               _ => '7',
             };
             expect(
@@ -97,12 +102,11 @@ void main() {
               expect(tester.takeException(), isNull);
             }
             final record = switch (screen) {
-              'dashboard' ||
-              'performance' => data.performance.regionalLeaders.first.name,
-              'detail' => reviewMunicipality.officerName,
+              'dashboard' || 'performance' => data.regionalLeaders.first.name,
+              'detail' => reviewMunicipality.officers.single.name,
               'reports' => data.reportOverview.reports.first.title,
               'insights' => '5 reports are in the open backlog',
-              _ => data.analytics.trendInsight,
+              _ => 'Reports by category',
             };
             position.jumpTo(position.minScrollExtent);
             await tester.pumpAndSettle();

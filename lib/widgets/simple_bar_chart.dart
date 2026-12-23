@@ -34,7 +34,8 @@ class SimpleBarChart extends StatelessWidget {
   final List<int> values;
   final List<String>? labels;
 
-  /// Column drawn in full primary. Defaults to the latest (last) column.
+  /// Column drawn in full primary. Defaults to the latest (last) column; -1
+  /// is none.
   final int? highlightIndex;
 
   /// Shows the highlighted column's value above it. Off by default because

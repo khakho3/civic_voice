@@ -3,7 +3,6 @@ import 'dart:math' as math;
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart' show Color;
 
 import '../../../core/theme/app_theme.dart';
 import '../../../models/ghana_assemblies_data.dart';
@@ -11,12 +10,12 @@ import '../../../models/region.dart';
 import '../../../services/api_client.dart';
 import '../../municipal/models/incoming_report.dart';
 import '../../municipal/services/municipal_report_directory.dart';
-import '../models/ministry_analytics_data.dart';
 import '../models/ministry_dashboard_data.dart';
 import '../models/ministry_report_insights_data.dart';
 import '../models/ministry_reports_data.dart';
 import '../models/municipal_performance_data.dart';
 import '../../../services/report_rows.dart';
+import 'ministry_analytics.dart';
 
 /// National, read-only Ministry projection built from the same live reports
 /// the operational modules update. This prevents dashboard, analytics,
@@ -208,7 +207,7 @@ class MinistryDataDirectory {
       ),
       reportStatistics: _dashboardReportStatistics(),
       insights: QuickInsights(statusCounts: statusCounts),
-      topMunicipalities: performance.regionalLeaders.take(3).toList(),
+      topMunicipalities: regionalLeaders.take(3).toList(),
     );
   }
 
@@ -230,208 +229,45 @@ class MinistryDataDirectory {
     ],
   );
 
-  MunicipalPerformanceData get performance {
-    final groups = _assemblyGroups();
-    final leaders = <RegionalLeaderItem>[];
-    for (final entry in groups.entries) {
-      final items = entry.value;
-      final first = items.first;
-      final region = first.region!;
-      final assembly = first.assembly!;
-      final resolved = items
-          .where((r) => r.status == ReportStatus.resolved)
-          .length;
-      final contacts = _contacts[_key(region, assembly)] ?? const [];
-      final primary = contacts.isEmpty ? null : contacts.first;
-      leaders.add(
+  /// Home's list, by share of reports resolved.
+  List<RegionalLeaderItem> get regionalLeaders {
+    final leaders = [
+      for (final items in _assemblyGroups().values)
         RegionalLeaderItem(
-          name: _assemblyLabel(region, assembly),
-          region: region,
-          resolvedPercent: _percent(resolved, items.length),
-          responseTimeLabel: _averageResponse(items),
-          officerName: primary?.name ?? 'No officer assigned',
-          officerPhone: primary?.phone ?? '',
-          officers: contacts,
-        ),
-      );
-    }
-    // Contacts must remain reachable even before their assembly receives its
-    // first report.
-    for (final entry in _contacts.entries) {
-      final parts = entry.key.split('|');
-      final region = _regionFromName(parts.first);
-      final assembly = parts.length > 1 ? parts[1] : null;
-      if (region == null || assembly == null || groups.containsKey(entry.key)) {
-        continue;
-      }
-      final primary = entry.value.first;
-      leaders.add(
-        RegionalLeaderItem(
-          name: _assemblyLabel(region, assembly),
-          region: region,
-          resolvedPercent: 0,
-          responseTimeLabel: 'No reports',
-          officerName: primary.name,
-          officerPhone: primary.phone,
-          officers: entry.value,
-        ),
-      );
-    }
-    leaders.sort((a, b) => b.resolvedPercent.compareTo(a.resolvedPercent));
-    final resolved = _countStatus(ReportStatus.resolved);
-    final completed = reports
-        .where(
-          (r) =>
-              r.status == ReportStatus.resolved &&
-              r.createdAt != null &&
-              r.approvedAt != null &&
-              !r.approvedAt!.isBefore(r.createdAt!),
-        )
-        .toList();
-    // Same rule as the web Ministry view: the 48-hour window runs from
-    // submission to the officer's approval, not to the last edit.
-    final withinSla = completed
-        .where(
-          (r) =>
-              r.approvedAt!.difference(r.createdAt!) <=
-              const Duration(hours: 48),
-        )
-        .length;
-    return MunicipalPerformanceData(
-      stats: MunicipalPerformanceStats(
-        avgResponseLabel: _averageResponse(reports),
-        resolutionPercent: _percent(resolved, reports.length),
-        slaMetPercent: _percent(withinSla, completed.length),
-        backlogLabel: '${reports.length - resolved}',
-      ),
-      regionalLeaders: leaders,
-      responseTrend: _dailyVolumes(7, resolvedOnly: false),
-      resolutionTrend: _dailyVolumes(7, resolvedOnly: true),
-      hasReportData: reports.isNotEmpty,
-      trendCaption: 'Last 7 days · live national reports',
-    );
-  }
-
-  MinistryAnalyticsData get analytics =>
-      analyticsFor(AnalyticsDateRange.allTime);
-
-  MinistryAnalyticsData analyticsFor(AnalyticsDateRange range) {
-    final now = DateTime.now().toUtc();
-    final start = switch (range) {
-      AnalyticsDateRange.allTime => null,
-      AnalyticsDateRange.last7Days => DateTime.utc(
-        now.year,
-        now.month,
-        now.day - 6,
-      ),
-      AnalyticsDateRange.last30Days => DateTime.utc(
-        now.year,
-        now.month,
-        now.day - 29,
-      ),
-      AnalyticsDateRange.last90Days => DateTime.utc(
-        now.year,
-        now.month,
-        now.day - 89,
-      ),
-      AnalyticsDateRange.thisYear => DateTime.utc(now.year),
-    };
-    final source = start == null
-        ? reports
-        : reports.where((report) {
-            final date = report.createdAt;
-            return date != null && !date.isBefore(start) && !date.isAfter(now);
-          }).toList();
-    return _buildAnalytics(source, range, now);
-  }
-
-  MinistryAnalyticsData _buildAnalytics(
-    List<IncomingReportItem> source,
-    AnalyticsDateRange range,
-    DateTime now,
-  ) {
-    final total = source.length;
-    int count(ReportStatus status) =>
-        source.where((r) => r.status == status).length;
-    final statusCounts = <ReportStatus, int>{
-      for (final status in ReportStatus.values) status: count(status),
-    };
-    final resolved = count(ReportStatus.resolved);
-    final categoryGroups = <String, List<IncomingReportItem>>{};
-    for (final report in source) {
-      categoryGroups.putIfAbsent(report.category.label, () => []).add(report);
-    }
-    final categoryBreakdown =
-        categoryGroups.entries
-            .map(
-              (entry) => AnalyticsBreakdownItem(
-                label: entry.key,
-                percent: _percent(
-                  entry.value
-                      .where((r) => r.status == ReportStatus.resolved)
-                      .length,
-                  entry.value.length,
-                ),
-                color: _colorForIndex(
-                  categoryGroups.keys.toList().indexOf(entry.key),
-                ),
-              ),
-            )
-            .toList()
-          ..sort((a, b) => b.percent.compareTo(a.percent));
-    final municipalityGroups = _assemblyGroupsFor(source);
-    final municipalityBreakdown = municipalityGroups.values.map((items) {
-      final first = items.first;
-      final rate = _percent(
-        items.where((r) => r.status == ReportStatus.resolved).length,
-        items.length,
-      );
-      return AnalyticsBreakdownItem(
-        label: _assemblyLabel(first.region, first.assembly),
-        percent: rate,
-        color: rate >= 85
-            ? AppColors.statusResolved
-            : rate >= 75
-            ? AppColors.statusInProgress
-            : AppColors.warning,
-      );
-    }).toList()..sort((a, b) => b.percent.compareTo(a.percent));
-    final statusItems = ReportStatus.values.map((status) {
-      final statusCount = count(status);
-      return AnalyticsBreakdownItem(
-        label: status.label,
-        percent: _percent(statusCount, total),
-        color: status.color,
-      );
-    }).toList();
-    final trend = _analyticsTrend(source, range, now);
-    return MinistryAnalyticsData(
-      dateRangeLabel: range.label,
-      totalReports: total,
-      resolutionRate: _percent(resolved, total).toDouble(),
-      trendValues: trend.values,
-      trendStartLabel: trend.startLabel,
-      trendMidLabel: trend.midLabel,
-      trendEndLabel: trend.endLabel,
-      trendBucketLabels: trend.bucketLabels,
-      breakdownsByDimension: {
-        AnalyticsDimension.category: categoryBreakdown,
-        AnalyticsDimension.status: statusItems,
-        AnalyticsDimension.municipality: municipalityBreakdown,
-      },
-      statusCounts: statusCounts,
-      statusDistribution: [
-        for (final status in ReportStatus.values)
-          StatusSlice(
-            label: status.label,
-            percent: _percent(statusCounts[status]!, total),
-            color: status.color,
+          name: _assemblyLabel(items.first.region, items.first.assembly),
+          region: items.first.region!,
+          resolvedPercent: _percent(
+            items.where((r) => r.status == ReportStatus.resolved).length,
+            items.length,
           ),
-      ],
-      trendInsight: total == 0
-          ? 'No national report activity is available yet.'
-          : '$resolved of $total reports are resolved nationally. Performance updates automatically as municipalities and maintenance teams work reports.',
-    );
+          responseTimeLabel: _averageResponse(items),
+        ),
+    ];
+    return leaders
+      ..sort((a, b) => b.resolvedPercent.compareTo(a.resolvedPercent));
+  }
+
+  /// Every assembly with a report or an officer. Contacts must be reachable
+  /// even before their assembly receives its first report.
+  List<AssemblyArea> assemblies({DateTime? asOf}) {
+    final now = asOf ?? DateTime.now();
+    final groups = _assemblyGroups();
+    final areas = <AssemblyArea>[];
+    for (final key in {...groups.keys, ..._contacts.keys}) {
+      final split = key.indexOf('|');
+      final region = _regionFromName(key.substring(0, split));
+      if (region == null) continue;
+      areas.add(
+        assemblyArea(
+          region: region,
+          name: _assemblyLabel(region, key.substring(split + 1)),
+          reports: groups[key] ?? const [],
+          officers: _contacts[key] ?? const [],
+          asOf: now,
+        ),
+      );
+    }
+    return areas;
   }
 
   MinistryReportInsightsData get insights => _buildInsights(reports);
@@ -528,14 +364,9 @@ class MinistryDataDirectory {
     );
   }
 
-  Map<String, List<IncomingReportItem>> _assemblyGroups() =>
-      _assemblyGroupsFor(reports);
-
-  Map<String, List<IncomingReportItem>> _assemblyGroupsFor(
-    Iterable<IncomingReportItem> source,
-  ) {
+  Map<String, List<IncomingReportItem>> _assemblyGroups() {
     final groups = <String, List<IncomingReportItem>>{};
-    for (final report in source) {
+    for (final report in reports) {
       if (report.region == null || report.assembly == null) continue;
       groups
           .putIfAbsent(_key(report.region!, report.assembly!), () => [])
@@ -585,143 +416,6 @@ class MinistryDataDirectory {
     );
   }
 
-  List<int> _dailyVolumes(int days, {required bool resolvedOnly}) {
-    return _dailyVolumesFor(reports, days, resolvedOnly: resolvedOnly);
-  }
-
-  List<int> _dailyVolumesFor(
-    Iterable<IncomingReportItem> source,
-    int days, {
-    required bool resolvedOnly,
-  }) {
-    final today = DateTime.now();
-    final counts = List<int>.filled(days, 0);
-    for (final report in source) {
-      if (resolvedOnly && report.status != ReportStatus.resolved) continue;
-      final date = resolvedOnly ? report.approvedAt : report.createdAt;
-      if (date == null) continue;
-      final distance = DateTime(
-        today.year,
-        today.month,
-        today.day,
-      ).difference(DateTime(date.year, date.month, date.day)).inDays;
-      if (distance >= 0 && distance < days) counts[days - 1 - distance]++;
-    }
-    return _normalize(counts);
-  }
-
-  _AnalyticsTrend _analyticsTrend(
-    Iterable<IncomingReportItem> source,
-    AnalyticsDateRange range,
-    DateTime now,
-  ) {
-    return switch (range) {
-      AnalyticsDateRange.last7Days => _periodTrend(
-        source,
-        now,
-        days: 7,
-        bucketDays: 1,
-      ),
-      AnalyticsDateRange.last30Days => _periodTrend(
-        source,
-        now,
-        days: 30,
-        bucketDays: 5,
-      ),
-      AnalyticsDateRange.last90Days => _periodTrend(
-        source,
-        now,
-        days: 90,
-        bucketDays: 15,
-      ),
-      AnalyticsDateRange.thisYear => _monthlyTrend(source, now, allTime: false),
-      AnalyticsDateRange.allTime => _monthlyTrend(source, now, allTime: true),
-    };
-  }
-
-  _AnalyticsTrend _periodTrend(
-    Iterable<IncomingReportItem> source,
-    DateTime now, {
-    required int days,
-    required int bucketDays,
-  }) {
-    final today = DateTime.utc(now.year, now.month, now.day);
-    final bucketCount = (days / bucketDays).ceil();
-    final counts = List<int>.filled(bucketCount, 0);
-    for (final report in source) {
-      final date = report.createdAt?.toUtc();
-      if (date == null) continue;
-      final distance = today
-          .difference(DateTime.utc(date.year, date.month, date.day))
-          .inDays;
-      if (distance < 0 || distance >= days) continue;
-      counts[bucketCount - 1 - (distance ~/ bucketDays)]++;
-    }
-    return _AnalyticsTrend(
-      values: _normalize(counts),
-      startLabel: _daysAgoLabel(days - 1),
-      midLabel: _daysAgoLabel((days - 1) ~/ 2),
-      endLabel: 'Today',
-    );
-  }
-
-  _AnalyticsTrend _monthlyTrend(
-    Iterable<IncomingReportItem> source,
-    DateTime now, {
-    required bool allTime,
-  }) {
-    final thisMonth = now.year * 12 + now.month - 1;
-    final months = <int>[];
-    for (final report in source) {
-      final date = report.createdAt?.toUtc();
-      if (date == null ||
-          date.isAfter(now) ||
-          (!allTime && date.year != now.year)) {
-        continue;
-      }
-      months.add(date.year * 12 + date.month - 1);
-    }
-    final firstMonth = allTime
-        ? months.fold(thisMonth, math.min)
-        : now.year * 12;
-    final span = thisMonth - firstMonth + 1;
-    final monthsPerBar = (span / 12).ceil();
-    final bucketCount = (span / monthsPerBar).ceil();
-    final counts = List<int>.filled(bucketCount, 0);
-    for (final month in months) {
-      counts[(month - firstMonth) ~/ monthsPerBar]++;
-    }
-    final labels = [
-      for (var index = 0; index < bucketCount; index++)
-        _analyticsMonthLabel(
-          firstMonth + index * monthsPerBar,
-          math.min(thisMonth, firstMonth + (index + 1) * monthsPerBar - 1),
-          allTime: allTime,
-        ),
-    ];
-    return _AnalyticsTrend(
-      values: _normalize(counts),
-      startLabel: labels.first,
-      midLabel: labels[(labels.length - 1) ~/ 2],
-      endLabel: labels.last,
-      bucketLabels: labels,
-    );
-  }
-
-  String _analyticsMonthLabel(int start, int end, {required bool allTime}) {
-    final first = _monthLabel(start % 12 + 1);
-    if (!allTime) return first;
-    final startYear = start ~/ 12;
-    if (start == end) return '$first\n$startYear';
-    final last = _monthLabel(end % 12 + 1);
-    final endYear = end ~/ 12;
-    return startYear == endYear
-        ? '$first–$last\n$startYear'
-        : '$first $startYear–\n$last $endYear';
-  }
-
-  String _daysAgoLabel(int days) => days == 0 ? 'Today' : '$days days ago';
-
   String _monthLabel(int month) => const [
     'Jan',
     'Feb',
@@ -736,12 +430,6 @@ class MinistryDataDirectory {
     'Nov',
     'Dec',
   ][month - 1];
-
-  List<int> _normalize(List<int> values) {
-    final maximum = values.fold<int>(0, math.max);
-    if (maximum == 0) return List<int>.filled(values.length, 0);
-    return values.map((value) => ((value / maximum) * 100).round()).toList();
-  }
 
   String _averageResponse(Iterable<IncomingReportItem> items) {
     final hours = <int>[];
@@ -777,30 +465,4 @@ class MinistryDataDirectory {
     }
     return null;
   }
-
-  static const _colors = [
-    AppColors.primary,
-    AppColors.statusInProgress,
-    AppColors.warning,
-    AppColors.statusResolved,
-    AppColors.statusAssigned,
-    AppColors.statusRejected,
-  ];
-  Color _colorForIndex(int index) => _colors[index % _colors.length];
-}
-
-class _AnalyticsTrend {
-  const _AnalyticsTrend({
-    required this.values,
-    required this.startLabel,
-    required this.midLabel,
-    required this.endLabel,
-    this.bucketLabels = const [],
-  });
-
-  final List<int> values;
-  final String startLabel;
-  final String midLabel;
-  final String endLabel;
-  final List<String> bucketLabels;
 }

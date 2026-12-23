@@ -15,10 +15,8 @@ import 'package:civic_voice/features/maintenance/screens/task_details_screen.dar
 import 'package:civic_voice/features/maintenance/services/maintenance_session.dart';
 import 'package:civic_voice/features/maintenance/services/maintenance_task_directory.dart';
 import 'package:civic_voice/main.dart' as app;
-import 'package:civic_voice/models/report_status.dart';
 import 'package:civic_voice/utils/time_greeting.dart';
 import 'package:civic_voice/widgets/glass_bar.dart';
-import 'package:civic_voice/widgets/glass_card.dart';
 
 class _FakeImagePickerPlatform extends ImagePickerPlatform {
   int _counter = 0;

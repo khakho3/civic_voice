@@ -11,7 +11,6 @@ import 'package:civic_voice/models/report_status.dart';
 import 'package:civic_voice/widgets/glass_card.dart';
 import 'package:civic_voice/widgets/report_detail.dart';
 import 'package:civic_voice/widgets/report_rows.dart';
-import 'package:civic_voice/widgets/status_badge.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';

@@ -13,7 +13,6 @@ import 'package:civic_voice/models/ghana_assemblies_data.dart';
 import 'package:civic_voice/models/region.dart';
 import 'package:civic_voice/models/report_status.dart';
 import 'package:civic_voice/models/team_availability.dart';
-import 'package:civic_voice/utils/report_confidence.dart';
 import 'package:civic_voice/widgets/journey_history.dart';
 import 'package:civic_voice/services/app_cache_service.dart';
 import 'package:flutter/material.dart';
