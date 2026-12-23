@@ -17,6 +17,7 @@ void main() {
       'Under Review',
       'Assigned',
       'In Progress',
+      'Awaiting Confirmation',
       'Resolved',
     ]);
     expect(steps.map((step) => step.time), [
@@ -25,30 +26,17 @@ void main() {
       'Time not recorded',
       'Time not recorded',
       'Not yet',
+      'Not yet',
     ]);
     expect(steps[3].note, 'Clearing it.');
     expect(steps.where((step) => step.current).single, steps[3]);
   });
 
-  test('the approval step shows only once work was sent in', () {
-    List<ReportStatus> stages(
-      ReportStatus status, [
-      Map<ReportStatus, DateTime?> times = const {},
-    ]) => [
-      for (final step in reportSteps(status: status, times: times)) step.status,
-    ];
-    expect(
-      stages(ReportStatus.pendingApproval),
-      contains(ReportStatus.pendingApproval),
-    );
-    expect(
-      stages(ReportStatus.resolved),
-      isNot(contains(ReportStatus.pendingApproval)),
-    );
-    expect(
-      stages(ReportStatus.resolved, {ReportStatus.pendingApproval: now}),
-      contains(ReportStatus.pendingApproval),
-    );
+  test('all six stages always show, whatever was recorded', () {
+    for (final status in ReportStatus.values) {
+      if (status == ReportStatus.rejected) continue;
+      expect(reportSteps(status: status), hasLength(6), reason: status.label);
+    }
   });
 
   test('a rejected report ends there', () {

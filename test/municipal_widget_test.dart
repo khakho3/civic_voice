@@ -164,7 +164,7 @@ void main() {
 
       expect(find.text('Citizen information'), findsOneWidget);
 
-      await tester.tap(find.text('Verify report'));
+      await tester.tap(find.text('Continue verification'));
       await advanceRoute();
 
       expect(find.text('Checklist'), findsOneWidget);

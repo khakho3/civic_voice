@@ -10,7 +10,6 @@ import '../models/incoming_report.dart';
 import '../services/municipal_report_directory.dart';
 import '../widgets/duplicate_suggestions_panel.dart';
 import '../widgets/municipal_record.dart';
-import '../widgets/reject_report_sheet.dart';
 
 enum MunicipalReportReviewViewState {
   loading,
@@ -19,11 +18,11 @@ enum MunicipalReportReviewViewState {
   offline,
   error,
   permissionDenied,
-  rejected,
 }
 
-/// A report before a team has it (Figma 46:3). The officer starts the review,
-/// then rejects it here or goes on to the checks.
+/// A report before a team has it (Figma 46:3). One button at a time: "Start
+/// review", then "Continue verification". Rejecting it or passing it on is
+/// chosen once, on the checklist.
 class MunicipalReportReviewScreen extends StatefulWidget {
   const MunicipalReportReviewScreen({
     super.key,
@@ -55,7 +54,6 @@ class _MunicipalReportReviewScreenState
   late MunicipalReportReviewViewState _state = widget.initialState;
   bool _busy = false;
   String? _error;
-  RejectDecision? _decision;
 
   @override
   String get referenceId => widget.referenceId;
@@ -84,33 +82,6 @@ class _MunicipalReportReviewScreenState
       _busy = false;
       _error = failure;
     });
-  }
-
-  Future<void> _reject() async {
-    final decision = await showRejectReportSheet(context, initial: _decision);
-    if (!mounted || decision == null || _busy) return;
-    setState(() {
-      _decision = decision;
-      _busy = true;
-    });
-    try {
-      await MunicipalReportDirectory.instance.rejectOnServer(
-        referenceId,
-        decision.reason,
-        decision.category,
-      );
-      if (!mounted) return;
-      setState(() {
-        _busy = false;
-        _state = MunicipalReportReviewViewState.rejected;
-      });
-    } catch (error) {
-      if (!mounted) return;
-      setState(() {
-        _busy = false;
-        _error = refusedMessage(error) ?? ReportNotSavedCard.unconfirmed;
-      });
-    }
   }
 
   Future<void> _reload() async {
@@ -152,14 +123,7 @@ class _MunicipalReportReviewScreenState
     }
     return [
       ReportAction(
-        'Reject',
-        style: ReportActionStyle.destructive,
-        busy: _busy,
-        busyLabel: 'Rejecting report',
-        onPressed: enabled ? _reject : null,
-      ),
-      ReportAction(
-        'Verify report',
+        'Continue verification',
         onPressed: enabled ? () => widget.onOpenVerification?.call() : null,
       ),
     ];
@@ -187,10 +151,6 @@ class _MunicipalReportReviewScreenState
         ),
         MunicipalReportReviewViewState.permissionDenied =>
           ReportStateView.denied(onLeave: widget.onBackToInbox),
-        MunicipalReportReviewViewState.rejected => ReportRejected(
-          referenceId: referenceId,
-          onLeave: widget.onBackToInbox,
-        ),
         _ => null,
       },
       main: [

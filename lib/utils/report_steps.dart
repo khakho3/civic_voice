@@ -31,9 +31,8 @@ const _stages = [
 
 /// The stages of a report, the same for every role and on the web
 /// (`src/utils/reportSteps.js`). A stage that has passed without a recorded
-/// time says so, and nothing after the current stage is made up. The
-/// completion check is left out until the team sends its work in, and a
-/// rejected report ends there.
+/// time says so, and nothing after the current stage is made up. A rejected
+/// report shows the stages it went through and ends there.
 List<ReportStep> reportSteps({
   required ReportStatus status,
   Map<ReportStatus, DateTime?> times = const {},
@@ -47,12 +46,7 @@ List<ReportStep> reportSteps({
           ..._stages.where((stage) => times[stage] != null),
           ReportStatus.rejected,
         ]
-      : _stages.where(
-          (stage) =>
-              stage != ReportStatus.pendingApproval ||
-              status == stage ||
-              (status == ReportStatus.resolved && times[stage] != null),
-        );
+      : _stages;
   return [
     for (final stage in shown)
       () {
