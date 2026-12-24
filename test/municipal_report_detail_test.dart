@@ -128,6 +128,22 @@ void main() {
       expect((evidence.dy - details.dy).abs(), lessThan(4));
     });
 
+    testWidgets('a report just combined offers the undo', (tester) async {
+      // What the list sends right after a combine: no `combinedInto` yet.
+      seed({
+        'status': 'REJECTED',
+        'duplicateOfId': 'record-2',
+        'combinedAt': DateTime.now().toUtc().toIso8601String(),
+      });
+      await show(
+        tester,
+        const MunicipalReportReviewScreen(referenceId: 'CV-1'),
+      );
+      expect(find.textContaining('Combined with another report'), findsOne);
+      expect(find.text('Undo combine'), findsOneWidget);
+      expect(find.text('Start review'), findsNothing);
+    });
+
     testWidgets('a guest has no buttons to call or message them', (
       tester,
     ) async {

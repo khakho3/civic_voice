@@ -111,6 +111,8 @@ class IncomingReportItem {
     this.verificationSavedBy,
     this.progressNotes,
     this.combinedInto,
+    this.duplicateOfId,
+    this.combinedAt,
   });
 
   /// Internal database identifier used for API calls. [referenceId] remains
@@ -187,6 +189,10 @@ class IncomingReportItem {
 
   /// The reference of the report this one was combined with.
   final String? combinedInto;
+
+  /// Set as soon as it is combined. Lists carry this but not [combinedInto].
+  final String? duplicateOfId;
+  final DateTime? combinedAt;
 
   final String? maintenanceFailureNotes;
   final DateTime? maintenanceFailedAt;
@@ -305,6 +311,8 @@ class IncomingReportItem {
       combinedInto:
           (json['combinedInto'] as Map<String, dynamic>?)?['publicReference']
               as String?,
+      duplicateOfId: json['duplicateOfId'] as String?,
+      combinedAt: DateTime.tryParse(json['combinedAt'] as String? ?? ''),
     );
   }
 
@@ -392,6 +400,8 @@ class IncomingReportItem {
       verificationSavedBy: verificationSavedBy ?? this.verificationSavedBy,
       progressNotes: progressNotes,
       combinedInto: combinedInto,
+      duplicateOfId: duplicateOfId,
+      combinedAt: combinedAt,
     );
   }
 

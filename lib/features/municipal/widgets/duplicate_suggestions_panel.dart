@@ -7,6 +7,8 @@ import '../../../core/theme/app_spacing.dart';
 import '../../../models/report_status.dart';
 import '../../../services/api_client.dart';
 import '../../../widgets/confirm_dialog.dart';
+import '../../../widgets/report_detail.dart';
+import '../../../widgets/report_location_map_screen.dart';
 
 /// One possible original for the report under review (API #20).
 class DuplicateSuggestion {
@@ -18,6 +20,8 @@ class DuplicateSuggestion {
     required this.distanceMeters,
     this.daysApart,
     this.resolvedAt,
+    this.latitude,
+    this.longitude,
   });
 
   final String id, reference, title;
@@ -25,6 +29,7 @@ class DuplicateSuggestion {
   final int distanceMeters;
   final int? daysApart;
   final DateTime? resolvedAt;
+  final double? latitude, longitude;
 
   static DuplicateSuggestion? fromApi(Map<String, dynamic> raw) {
     final id = raw['id'], reference = raw['publicReference'];
@@ -56,8 +61,13 @@ class DuplicateSuggestion {
       resolvedAt: resolved is String
           ? DateTime.tryParse(resolved)?.toLocal()
           : null,
+      latitude: _number(raw['latitude']),
+      longitude: _number(raw['longitude']),
     );
   }
+
+  static double? _number(Object? value) =>
+      value is num ? value.toDouble() : null;
 
   String get meta {
     final parts = [reference, '$distanceMeters m apart'];
@@ -68,11 +78,7 @@ class DuplicateSuggestion {
       );
     }
     final fixed = resolvedAt;
-    parts.add(
-      fixed != null
-          ? 'Fixed on ${fixed.day} ${_months[fixed.month - 1]}'
-          : status.label,
-    );
+    parts.add(fixed != null ? 'Fixed on ${_shortDate(fixed)}' : status.label);
     return parts.join(' · ');
   }
 }
@@ -91,6 +97,8 @@ const _months = [
   'Nov',
   'Dec',
 ];
+
+String _shortDate(DateTime date) => '${date.day} ${_months[date.month - 1]}';
 
 typedef DuplicateLoader =
     Future<List<Map<String, dynamic>>> Function(String id);
@@ -136,6 +144,9 @@ class _DuplicateSuggestionsPanelState extends State<DuplicateSuggestionsPanel> {
   List<DuplicateSuggestion> _items = const [];
   bool _busy = false;
   String? _error;
+
+  /// The one whose map is open.
+  String? _map;
 
   @override
   void initState() {
@@ -255,13 +266,13 @@ class _DuplicateSuggestionsPanelState extends State<DuplicateSuggestionsPanel> {
                       item.meta,
                       style: theme.textTheme.bodySmall?.copyWith(color: muted),
                     ),
-                    if (widget.canAct) ...[
-                      const SizedBox(height: AppSpacing.sm),
-                      Wrap(
-                        spacing: AppSpacing.sm,
-                        runSpacing: AppSpacing.xs,
-                        alignment: WrapAlignment.end,
-                        children: [
+                    const SizedBox(height: AppSpacing.sm),
+                    Wrap(
+                      spacing: AppSpacing.sm,
+                      runSpacing: AppSpacing.xs,
+                      alignment: WrapAlignment.end,
+                      children: [
+                        if (widget.canAct)
                           PressScale(
                             child: TextButton(
                               style: _dense,
@@ -269,6 +280,21 @@ class _DuplicateSuggestionsPanelState extends State<DuplicateSuggestionsPanel> {
                               child: const Text('Different issue'),
                             ),
                           ),
+                        PressScale(
+                          child: TextButton(
+                            style: _dense,
+                            onPressed: _busy
+                                ? null
+                                : () => setState(
+                                    () =>
+                                        _map = _map == item.id ? null : item.id,
+                                  ),
+                            child: Text(
+                              _map == item.id ? 'Hide map' : 'View on map',
+                            ),
+                          ),
+                        ),
+                        if (widget.canAct)
                           PressScale(
                             child: FilledButton(
                               style: _dense,
@@ -276,8 +302,29 @@ class _DuplicateSuggestionsPanelState extends State<DuplicateSuggestionsPanel> {
                               child: const Text('Same issue: combine'),
                             ),
                           ),
-                        ],
-                      ),
+                      ],
+                    ),
+                    if (_map == item.id) ...[
+                      const SizedBox(height: AppSpacing.sm),
+                      if (ReportLocationMapScreen.valid(
+                        item.latitude,
+                        item.longitude,
+                      ))
+                        Semantics(
+                          image: true,
+                          label: 'Map preview of ${item.title}',
+                          child: ReportMapPreview(
+                            latitude: item.latitude!,
+                            longitude: item.longitude!,
+                          ),
+                        )
+                      else
+                        Text(
+                          'No map location was captured for this report.',
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: muted,
+                          ),
+                        ),
                     ],
                   ],
                 ),
@@ -296,5 +343,154 @@ class _DuplicateSuggestionsPanelState extends State<DuplicateSuggestionsPanel> {
       ],
     );
     return widget.wrap?.call(body) ?? body;
+  }
+}
+
+/// "Combined with CV-xxxx", with an officer's undo for 7 days.
+class CombinedNotice extends StatefulWidget {
+  const CombinedNotice({
+    super.key,
+    required this.reportId,
+    this.reference,
+    this.combinedAt,
+    this.onUndone,
+    this.loadReference,
+    this.undo,
+  });
+
+  final String reportId;
+
+  /// The report it was combined into. Lists don't carry it, so it is looked
+  /// up when missing.
+  final String? reference;
+  final DateTime? combinedAt;
+  final Future<void> Function()? onUndone;
+  final Future<String?> Function(String id)? loadReference;
+  final Future<void> Function(String id)? undo;
+
+  @override
+  State<CombinedNotice> createState() => _CombinedNoticeState();
+}
+
+class _CombinedNoticeState extends State<CombinedNotice> {
+  static const _undoFor = Duration(days: 7);
+
+  late String? _reference = widget.reference;
+  bool _busy = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    if (_reference == null) _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final reference =
+          await (widget.loadReference ??
+              (id) async {
+                final report = await ApiClient.instance.getReport(
+                  id,
+                  idToken: await _token(),
+                );
+                final original = report['combinedInto'];
+                return original is Map
+                    ? original['publicReference'] as String?
+                    : null;
+              })(widget.reportId);
+      if (mounted) setState(() => _reference = reference);
+    } catch (_) {
+      // The notice still says it was combined, and can still be undone.
+    }
+  }
+
+  Future<void> _undo() async {
+    if (_busy) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    String? failure;
+    try {
+      await (widget.undo ??
+          (id) async => ApiClient.instance.undoCombine(
+            id,
+            idToken: await _token(),
+          ))(widget.reportId);
+    } on ApiException catch (error) {
+      failure = error.message;
+    } catch (_) {
+      failure = 'The combine could not be undone.';
+    }
+    if (failure == null) await widget.onUndone?.call();
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _error = failure;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final at = widget.combinedAt?.toLocal();
+    final canUndo = at != null && DateTime.now().difference(at) <= _undoFor;
+    final style = theme.textTheme.bodyMedium;
+    return Semantics(
+      container: true,
+      liveRegion: true,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: AppRadius.allMd,
+          color: theme.colorScheme.primary.withValues(alpha: .1),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.md,
+            vertical: AppSpacing.sm,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text.rich(
+                TextSpan(
+                  children: [
+                    TextSpan(
+                      text: 'Combined with ${_reference ?? 'another report'}',
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                    TextSpan(
+                      text:
+                          '${at == null ? '' : ' on ${_shortDate(at)}'}. '
+                          'Its reporter follows that report.',
+                    ),
+                  ],
+                ),
+                style: style,
+              ),
+              if (canUndo)
+                PressScale(
+                  child: TextButton(
+                    style: TextButton.styleFrom(
+                      padding: EdgeInsets.zero,
+                      minimumSize: const Size(0, 40),
+                    ),
+                    onPressed: _busy ? null : _undo,
+                    child: Text(_busy ? 'Undoing…' : 'Undo combine'),
+                  ),
+                ),
+              if (_error != null)
+                Text(
+                  _error!,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.error,
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }

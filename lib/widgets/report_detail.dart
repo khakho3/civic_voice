@@ -771,7 +771,8 @@ class ReportPlaceCard extends StatelessWidget {
       children: [
         PaneLead(where ?? 'No address was recorded.'),
         if (detail != null) PaneFacts([detail]),
-        if (mapped) _MapPreview(latitude: latitude!, longitude: longitude!),
+        if (mapped)
+          ReportMapPreview(latitude: latitude!, longitude: longitude!),
         if (onDirections != null)
           Row(
             children: [
@@ -817,8 +818,12 @@ class ReportPlaceCard extends StatelessWidget {
 }
 
 /// A picture of the pin, not a map to move: the button under it opens that.
-class _MapPreview extends StatelessWidget {
-  const _MapPreview({required this.latitude, required this.longitude});
+class ReportMapPreview extends StatelessWidget {
+  const ReportMapPreview({
+    super.key,
+    required this.latitude,
+    required this.longitude,
+  });
 
   final double latitude;
   final double longitude;
