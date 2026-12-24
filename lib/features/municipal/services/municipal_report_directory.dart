@@ -42,14 +42,17 @@ class MunicipalReportDirectory {
     changedReferences.clear();
   }
 
-  Future<void> refresh() async {
-    if (Firebase.apps.isEmpty) return;
+  /// [quiet] keeps what is on screen, without a loader or an error.
+  Future<void> refresh({bool quiet = false}) async {
+    if (Firebase.apps.isEmpty || (quiet && loading.value)) return;
     final revision = _sessionRevision, refresh = ++_refreshRevision;
     final identity = FirebaseAuth.instance.currentUser;
     final token = await FirebaseAuth.instance.currentUser?.getIdToken();
     if (token == null) throw StateError('A signed-in officer is required');
-    loading.value = true;
-    error.value = null;
+    if (!quiet) {
+      loading.value = true;
+      error.value = null;
+    }
     try {
       final response = await ApiClient.instance.listReports(idToken: token);
       if (revision != _sessionRevision ||
@@ -58,9 +61,12 @@ class MunicipalReportDirectory {
         return;
       }
       reports.value = parseReportRows(response, IncomingReportItem.fromApi);
+      error.value = null;
       hasLiveSnapshot = true;
     } catch (exception) {
-      if (revision == _sessionRevision && refresh == _refreshRevision) {
+      if (!quiet &&
+          revision == _sessionRevision &&
+          refresh == _refreshRevision) {
         error.value = exception.toString();
       }
       rethrow;
@@ -260,6 +266,10 @@ class MunicipalReportDirectory {
     'assignedTeamName': teamName,
     if (dueAt != null) 'dueAt': dueAt.toUtc().toIso8601String(),
   });
+
+  /// Takes the job back from its team, for review again.
+  Future<void> takeBackOnServer(String referenceId) =>
+      _updateOnServer(referenceId, const {'status': 'UNDER_REVIEW'});
 
   Future<void> _updateOnServer(
     String referenceId,

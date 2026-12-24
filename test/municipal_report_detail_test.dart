@@ -412,6 +412,39 @@ void main() {
       expect(find.text('Finish the checklist first'), findsOneWidget);
       expect(find.text('Unit Alpha'), findsNothing);
     });
+
+    testWidgets('a job moves to another team, without the one that has it', (
+      tester,
+    ) async {
+      seed({
+        'status': 'IN_PROGRESS',
+        'reviewedByCurrentUser': true,
+        'assignedTeamId': 'old',
+        'assignedTeamName': 'Unit Bravo',
+        'overdue': false,
+        'dueAt': '2026-12-30T17:00:00.000Z',
+      });
+      await show(tester, const MunicipalAssignTeamScreen(referenceId: 'CV-1'));
+      expect(find.text('Change team'), findsWidgets);
+      expect(find.text('Unit Bravo has it now.'), findsOneWidget);
+      expect(find.text('Unit Bravo'), findsNothing);
+      expect(find.text("Unit Bravo's deadline is removed."), findsOneWidget);
+      await tester.tap(find.text('Unit Alpha'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Move to Unit Alpha'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text(
+          'Unit Bravo is told to stop and its progress is cleared. '
+          'Unit Alpha starts fresh.',
+        ),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Move'));
+      await tester.pumpAndSettle();
+      expect(find.text('Team changed'), findsOneWidget);
+      expect(find.text('Back to active reports'), findsOneWidget);
+    });
   });
 
   group('Progress', () {
@@ -432,6 +465,39 @@ void main() {
       expect(find.text('Clearing the north side.'), findsOneWidget);
       expect(find.text('Approve & close'), findsNothing);
       expect(find.text('Send back'), findsNothing);
+      // Another officer assigned it.
+      expect(find.text('Take back'), findsNothing);
+      expect(find.text('Change team'), findsNothing);
+    });
+
+    testWidgets('the officer who assigned it can take it back or move it', (
+      tester,
+    ) async {
+      seed({
+        'status': 'IN_PROGRESS',
+        'reviewedByCurrentUser': true,
+        'assignedTeamName': 'Unit Bravo',
+      });
+      final opened = <String>[];
+      await show(
+        tester,
+        MunicipalReportProgressScreen(
+          referenceId: 'CV-1',
+          onChangeTeam: () => opened.add('teams'),
+          onOpenReview: () => opened.add('review'),
+        ),
+      );
+      await tester.tap(find.text('Change team'));
+      expect(opened, ['teams']);
+      await tester.tap(find.text('Take back'));
+      await tester.pumpAndSettle();
+      expect(find.text('Take this report back?'), findsOneWidget);
+      await tester.tap(find.text('Take back').last);
+      await tester.pumpAndSettle();
+      expect(opened, ['teams', 'review']);
+      expect(directory.reports.value.single.status, ReportStatus.underReview);
+      // Anyone still on this page is sent to the review.
+      expect(find.text('This report is back in review'), findsOneWidget);
     });
 
     testWidgets('finished work without a note or photos can only go back', (

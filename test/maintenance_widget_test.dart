@@ -156,12 +156,12 @@ void main() {
       await tester.pumpAndSettle();
 
       // 5 mock tasks: 1 in progress, 2 assigned, 2 already completed.
-      expect(find.text('Assigned Tasks'), findsOneWidget);
-      expect(find.text('3'), findsWidgets); // Assigned Tasks stat card.
+      expect(find.text('Open Tasks'), findsOneWidget);
+      expect(find.text('3'), findsWidgets); // Open Tasks stat card.
       expect(find.text('Active Work'), findsOneWidget);
       expect(find.text('Completed'), findsOneWidget);
-      expect(find.text('Needs Rework'), findsOneWidget);
-      // Needs Rework: none failed. (Today's column in the weekly chart can
+      expect(find.text('Awaiting Confirmation'), findsOneWidget);
+      // Awaiting Confirmation: none sent in. (Today's column in the weekly chart can
       // also read 0, so leave the chart out of the count.)
       final zerosInChart = find
           .descendant(

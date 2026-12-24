@@ -36,6 +36,8 @@ class MunicipalReportProgressScreen extends StatefulWidget {
     this.initialState = MunicipalReportProgressViewState.loaded,
     this.onBack,
     this.onOpenClosed,
+    this.onChangeTeam,
+    this.onOpenReview,
   });
 
   final String referenceId;
@@ -47,6 +49,12 @@ class MunicipalReportProgressScreen extends StatefulWidget {
 
   /// Opens the closed report, when it closed while this page was open.
   final VoidCallback? onOpenClosed;
+
+  /// Opens the teams, to move the job to another one.
+  final VoidCallback? onChangeTeam;
+
+  /// Opens the review page, once the report is back in review.
+  final VoidCallback? onOpenReview;
 
   @override
   State<MunicipalReportProgressScreen> createState() =>
@@ -81,14 +89,18 @@ class _MunicipalReportProgressScreenState
       (report.resolutionNotes?.trim().isNotEmpty ?? false) &&
       report.resolutionPhotoUrls.isNotEmpty;
 
-  /// The API lets only the reviewing officer change it, while the team has
-  /// the job.
+  /// The API lets only the reviewing officer change the team or the deadline,
+  /// and only while the team has the job.
+  bool get _canMove =>
+      (report.reviewedByCurrentUser || !live) &&
+      (report.status == ReportStatus.assigned ||
+          report.status == ReportStatus.inProgress);
+
   bool get _canChangeDeadline =>
       _usable &&
       report.deadline != null &&
       report.reviewedByCurrentUser &&
-      (report.status == ReportStatus.assigned ||
-          report.status == ReportStatus.inProgress);
+      _canMove;
 
   /// One question at a time, however fast someone taps.
   Future<T?> _ask<T>(Future<T?> Function() question) async {
@@ -188,6 +200,26 @@ class _MunicipalReportProgressScreenState
     );
   }
 
+  Future<void> _takeBack() async {
+    final team = report.teamName ?? 'The team';
+    final sure = await _ask(
+      () => showConfirmDialog(
+        context,
+        title: 'Take this report back?',
+        message:
+            '$team is told to stop and its progress is cleared. The report '
+            'returns to review, where you can assign it again or reject it.',
+        confirmLabel: 'Take back',
+      ),
+    );
+    if (!mounted || sure != true) return;
+    await _write(
+      _Saving.takeBack,
+      () => MunicipalReportDirectory.instance.takeBackOnServer(referenceId),
+      () => widget.onOpenReview?.call(),
+    );
+  }
+
   Future<void> _reload() async {
     try {
       await MunicipalReportDirectory.instance.refresh();
@@ -269,6 +301,19 @@ class _MunicipalReportProgressScreenState
           ],
         );
       default:
+        // Taken back, here or on another device.
+        if (live &&
+            _saving == _Saving.nothing &&
+            (report.status == ReportStatus.submitted ||
+                report.status == ReportStatus.underReview)) {
+          return ReportStateView(
+            icon: AppIcons.statusUnderReview,
+            title: 'This report is back in review',
+            message: 'No team has it now.',
+            actionLabel: 'Open the report',
+            onAction: widget.onOpenReview,
+          );
+        }
         return !report.status.isClosed
             ? null
             : ReportDone(
@@ -333,6 +378,20 @@ class _MunicipalReportProgressScreenState
             team: report.teamName,
             person: report.maintenanceContactName,
             phone: report.maintenanceContactPhone,
+            actions: !_canMove
+                ? const []
+                : [
+                    for (final (label, action) in [
+                      ('Take back', _takeBack),
+                      ('Change team', widget.onChangeTeam),
+                    ])
+                      PressScale(
+                        child: OutlinedButton(
+                          onPressed: _usable ? action : null,
+                          child: Text(label),
+                        ),
+                      ),
+                  ],
           ),
         if (report.deadline != null)
           ReportDeadlineCard(
@@ -400,7 +459,7 @@ class _MunicipalReportProgressScreenState
   }
 }
 
-enum _Saving { nothing, approval, sendBack, deadline }
+enum _Saving { nothing, approval, sendBack, deadline, takeBack }
 
 typedef _SendBackDecision = ({String reason, DeadlinePick deadline});
 

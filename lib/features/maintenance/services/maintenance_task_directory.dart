@@ -116,14 +116,17 @@ class MaintenanceTaskDirectory {
     _observedScope = null;
   }
 
-  Future<void> refresh() async {
-    if (!_live()) return;
+  /// [quiet] keeps what is on screen, without a loader or an error.
+  Future<void> refresh({bool quiet = false}) async {
+    if (!_live() || (quiet && loading.value)) return;
     _observeScope();
     final revision = _sessionRevision, refresh = ++_refreshRevision;
     final owner = _owner();
     int? readScope;
-    loading.value = true;
-    error.value = null;
+    if (!quiet) {
+      loading.value = true;
+      error.value = null;
+    }
     try {
       await _session.refresh();
       if (revision != _sessionRevision ||
@@ -148,6 +151,7 @@ class MaintenanceTaskDirectory {
         response,
         MaintenanceTask.fromApi,
       ).where(canReadTask).toList();
+      error.value = null;
       hasLiveSnapshot = true;
     } catch (exception) {
       if (revision == _sessionRevision &&
@@ -159,7 +163,7 @@ class MaintenanceTaskDirectory {
           tasks.value = const [];
           hasLiveSnapshot = false;
         }
-        error.value = exception.toString();
+        if (!quiet) error.value = exception.toString();
       }
       rethrow;
     } finally {

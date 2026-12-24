@@ -59,7 +59,9 @@ void main() {
 
   test('the recorded count decides which photos are the newest', () {
     final photos = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
-    expect(splitCompletionPhotos(photos, 0, 5).current, photos);
+    // A second team's photos, never sent back.
+    expect(splitCompletionPhotos(photos, 0, 5).earlier, ['a', 'b', 'c']);
+    expect(splitCompletionPhotos(photos, 0).current, photos);
     expect(splitCompletionPhotos(photos, 1, 5).current, [
       'd',
       'e',

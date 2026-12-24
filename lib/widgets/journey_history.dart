@@ -13,6 +13,7 @@ class JourneyStep {
     required this.at,
     this.progressPercent,
     this.note,
+    this.reference,
     this.teamName,
     this.actorRole,
   });
@@ -21,6 +22,9 @@ class JourneyStep {
   final DateTime at;
   final int? progressPercent;
   final String? note;
+
+  /// The report this one was combined with.
+  final String? reference;
   final String? teamName;
   final String? actorRole;
 
@@ -37,6 +41,11 @@ class JourneyStep {
     'SENT_BACK',
     'RESOLVED',
     'REJECTED',
+    'TEAM_CHANGED',
+    'TAKEN_BACK',
+    'COMBINED_INTO',
+    'COMBINED_FROM',
+    'COMBINE_UNDONE',
     'STATUS',
   };
 
@@ -60,7 +69,10 @@ class JourneyStep {
           progressPercent: item['progressPercent'] is int
               ? item['progressPercent'] as int
               : null,
-          note: text(item['note']),
+          // A combine's note is the other report's number, which its title
+          // says.
+          note: kind == 'COMBINED_INTO' ? null : text(item['note']),
+          reference: kind == 'COMBINED_INTO' ? text(item['note']) : null,
           teamName: text(item['teamName']),
           actorRole: text(item['actorRole']),
         ),
@@ -84,21 +96,50 @@ class JourneyStep {
           : 'Work $progressPercent% done',
     'WORK_NOTE' => 'Work note',
     'FIELD_ISSUE' => 'Problem on site',
-    'COMPLETION_SUBMITTED' => 'Work finished, awaiting approval',
+    'COMPLETION_SUBMITTED' => 'Work finished, awaiting confirmation',
     'SENT_BACK' => 'Sent back to the team',
     'RESOLVED' => 'Resolved',
     'REJECTED' => 'Not accepted',
+    'TEAM_CHANGED' =>
+      teamName == null ? 'Moved to another team' : 'Moved to $teamName',
+    'TAKEN_BACK' =>
+      teamName == null ? 'Taken back for review' : 'Taken back from $teamName',
+    'COMBINED_INTO' =>
+      reference == null
+          ? 'Combined with another report'
+          : 'Combined with $reference',
+    'COMBINED_FROM' => 'Another report was combined with this one',
+    'COMBINE_UNDONE' => 'No longer combined',
     _ => 'Status updated',
   };
 
-  /// Updates inside a stage (progress, notes, a problem on site) don't move
-  /// the report on, so they show as a small dot; every other step is a stage
+  /// Updates inside a stage (progress, notes, a problem on site, another
+  /// report joining) don't move the report on, so they show as a small dot; every other step is a stage
   /// change and gets its own icon (Franz, Dec 20).
   bool get isStage =>
-      kind != 'STAGE' && kind != 'WORK_NOTE' && kind != 'FIELD_ISSUE';
+      kind != 'STAGE' &&
+      kind != 'WORK_NOTE' &&
+      kind != 'FIELD_ISSUE' &&
+      kind != 'COMBINED_FROM';
 
-  /// What happened while the work was on, shown under In Progress.
-  bool get isWorkUpdate => !isStage || kind == 'SENT_BACK';
+  /// What happened while the work was on, shown under In Progress. Work an
+  /// earlier team did belongs to the history, not to the team that has the
+  /// job now.
+  static List<JourneyStep> workUpdates(List<JourneyStep> steps) => [
+    for (final step in steps.skip(
+      steps.lastIndexWhere(
+            (step) => step.kind == 'TEAM_CHANGED' || step.kind == 'TAKEN_BACK',
+          ) +
+          1,
+    ))
+      if (const {
+        'STAGE',
+        'WORK_NOTE',
+        'FIELD_ISSUE',
+        'SENT_BACK',
+      }.contains(step.kind))
+        step,
+  ];
 
   /// Index of the latest stage change, the report's current stage, which is
   /// drawn larger. -1 when there is none.
@@ -112,8 +153,11 @@ class JourneyStep {
   IconData get icon => switch (kind) {
     'SUBMITTED' => AppIcons.statusSubmitted,
     'ROUTED' => AppIcons.municipality,
-    'REVIEW_STARTED' => AppIcons.statusUnderReview,
-    'ASSIGNED' => AppIcons.statusAssigned,
+    'REVIEW_STARTED' ||
+    'TAKEN_BACK' ||
+    'COMBINE_UNDONE' => AppIcons.statusUnderReview,
+    'COMBINED_INTO' => AppIcons.report,
+    'ASSIGNED' || 'TEAM_CHANGED' => AppIcons.statusAssigned,
     'WORK_STARTED' => AppIcons.statusInProgress,
     'COMPLETION_SUBMITTED' => AppIcons.statusPendingApproval,
     'SENT_BACK' => AppIcons.statusSentBack,
@@ -125,8 +169,10 @@ class JourneyStep {
   /// Ink for the stage icon, matching the status badges.
   Color ink(AppSemanticColors c, ColorScheme scheme) => switch (kind) {
     'SUBMITTED' || 'ROUTED' => c.statusSubmittedText,
-    'REVIEW_STARTED' => c.statusUnderReviewText,
-    'ASSIGNED' => c.statusAssignedText,
+    'REVIEW_STARTED' ||
+    'TAKEN_BACK' ||
+    'COMBINE_UNDONE' => c.statusUnderReviewText,
+    'ASSIGNED' || 'TEAM_CHANGED' => c.statusAssignedText,
     'WORK_STARTED' => c.statusInProgressText,
     'COMPLETION_SUBMITTED' => c.statusPendingApprovalText,
     'SENT_BACK' => c.warningText,

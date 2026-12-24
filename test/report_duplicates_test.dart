@@ -94,6 +94,21 @@ void main() {
     response.complete([candidate()]);
     await expectLater(result, throwsA(isA<ApiException>()));
   });
+  test('sends how exact the pin is, when the phone said', () async {
+    final sent = <Map<String, dynamic>>[];
+    final subject = ReportDuplicatesService(
+      account: () => 'alice',
+      token: () async => 'token',
+      request: (_, issue) async {
+        sent.add(issue);
+        return [];
+      },
+    );
+    await subject.suggest(draft, accuracy: 12.5);
+    await subject.suggest(draft);
+    expect(sent.first['accuracy'], 12.5);
+    expect(sent.last.containsKey('accuracy'), isFalse);
+  });
   for (final mutation in <String, Object?>{
     'canSecond': 'yes',
     'latitude': double.nan,

@@ -66,7 +66,14 @@ class ReportCrudService implements ReportsRepository {
   final ValueNotifier<ReportsLoad> load = ValueNotifier(ReportsLoad.idle);
   int _loads = 0;
 
-  Future<void> refresh() async {
+  /// [quiet] keeps what is on screen, without a loader or an error.
+  Future<void> refresh({bool quiet = false}) async {
+    if (quiet) {
+      if (load.value == ReportsLoad.loading) return;
+      await _fetchReports(quiet: true);
+      if (load.value == ReportsLoad.failed) load.value = ReportsLoad.idle;
+      return;
+    }
     final attempt = ++_loads;
     load.value = ReportsLoad.loading;
     try {
@@ -78,12 +85,15 @@ class ReportCrudService implements ReportsRepository {
     }
   }
 
-  Future<void> _fetchReports() async {
+  Future<void> _fetchReports({bool quiet = false}) async {
     final identity = _account(), generation = _sessionGeneration;
     final token = await _token();
     if (identity != _account() || generation != _sessionGeneration) return;
+    final before = reports.value;
     final raw = await ApiClient.instance.listReports(idToken: token);
     if (identity != _account() || generation != _sessionGeneration) return;
+    // A report sent or deleted meanwhile is newer than this list.
+    if (quiet && !identical(before, reports.value)) return;
     _publishReports(parseReportRows(raw, _fromApi));
   }
 
@@ -185,6 +195,8 @@ class ReportCrudService implements ReportsRepository {
                 'category': draft.category.trim().isEmpty
                     ? 'General'
                     : draft.category.trim(),
+                // Nobody picked it, so the API decides by its own rules.
+                if (!draft.categoryChosen) 'categoryDetected': 'true',
                 'location': draft.location.trim().isEmpty
                     ? 'Current GPS location'
                     : draft.location.trim(),

@@ -31,8 +31,8 @@ enum MunicipalAssignTeamViewState {
   disabled,
 }
 
-/// Who gets the job (Figma 58:772). Assigning ends the officer's chance to
-/// reject the report, so it asks first.
+/// Who gets the job (Figma 58:772). The team is told at once, so it asks
+/// first. For a job a team already has, it moves the job to another one.
 class MunicipalAssignTeamScreen extends StatefulWidget {
   const MunicipalAssignTeamScreen({
     super.key,
@@ -40,7 +40,7 @@ class MunicipalAssignTeamScreen extends StatefulWidget {
     this.status = ReportStatus.underReview,
     this.initialState = MunicipalAssignTeamViewState.loaded,
     this.onBack,
-    this.onBackToInbox,
+    this.onBackToList,
     this.onBackToReport,
   });
 
@@ -48,9 +48,11 @@ class MunicipalAssignTeamScreen extends StatefulWidget {
   final ReportStatus status;
   final MunicipalAssignTeamViewState initialState;
 
-  /// To the checklist.
+  /// To the checklist, or to the job when its team is being changed.
   final VoidCallback? onBack;
-  final VoidCallback? onBackToInbox;
+
+  /// To Incoming Reports, or Active Reports when the team was changed.
+  final VoidCallback? onBackToList;
   final VoidCallback? onBackToReport;
 
   @override
@@ -69,6 +71,12 @@ class _MunicipalAssignTeamScreenState extends State<MunicipalAssignTeamScreen>
   bool _confirming = false;
   String? _error;
 
+  /// Whether a team had the job when this opened, and which. Kept, so the page
+  /// that says it is done tells what was done.
+  late final bool _changing;
+  late final String? _oldTeamId, _oldTeam;
+  String get _oldName => _oldTeam ?? 'The team';
+
   /// Kept for the page that says it is done.
   ({MaintenanceTeam team, DateTime? dueAt})? _done;
 
@@ -83,6 +91,9 @@ class _MunicipalAssignTeamScreenState extends State<MunicipalAssignTeamScreen>
   @override
   void initState() {
     super.initState();
+    _changing = _teamHasJob;
+    _oldTeamId = report.assignedTeamId;
+    _oldTeam = report.teamName;
     _directory.teams.addListener(_teamsChanged);
   }
 
@@ -91,6 +102,10 @@ class _MunicipalAssignTeamScreenState extends State<MunicipalAssignTeamScreen>
     _directory.teams.removeListener(_teamsChanged);
     super.dispose();
   }
+
+  bool get _teamHasJob =>
+      report.status == ReportStatus.assigned ||
+      report.status == ReportStatus.inProgress;
 
   void _teamsChanged() {
     if (!mounted) return;
@@ -113,9 +128,11 @@ class _MunicipalAssignTeamScreenState extends State<MunicipalAssignTeamScreen>
     return _directory.teams.value
         .where(
           (team) =>
-              wanted.isEmpty ||
-              team.name.toLowerCase().contains(wanted) ||
-              (team.leadName?.toLowerCase().contains(wanted) ?? false),
+              !(_changing &&
+                  (team.teamId == _oldTeamId || team.name == _oldTeam)) &&
+              (wanted.isEmpty ||
+                  team.name.toLowerCase().contains(wanted) ||
+                  (team.leadName?.toLowerCase().contains(wanted) ?? false)),
         )
         .toList();
   }
@@ -145,11 +162,12 @@ class _MunicipalAssignTeamScreenState extends State<MunicipalAssignTeamScreen>
     _confirming = true;
     final confirmed = await showConfirmDialog(
       context,
-      title: 'Assign ${team.name}?',
-      message:
-          'They are told about $referenceId, and it can no longer be rejected.'
-          '${_due(dueAt)}',
-      confirmLabel: 'Assign',
+      title: _changing ? 'Move to ${team.name}?' : 'Assign ${team.name}?',
+      message: _changing
+          ? '$_oldName is told to stop and its progress is cleared. '
+                '${team.name} starts fresh.${_due(dueAt)}'
+          : 'They are told about $referenceId now.${_due(dueAt)}',
+      confirmLabel: _changing ? 'Move' : 'Assign',
     );
     _confirming = false;
     if (!mounted || !confirmed) return;
@@ -202,15 +220,15 @@ class _MunicipalAssignTeamScreenState extends State<MunicipalAssignTeamScreen>
       case MunicipalAssignTeamViewState.assigned:
         final done = _done;
         return ReportDone(
-          title: 'Team assigned',
+          title: _changing ? 'Team changed' : 'Team assigned',
           message:
               '${done?.team.name ?? 'The team'} has this report now.'
               '${_due(done?.dueAt)}',
           reference: 'Report $referenceId',
           actions: [
             ReportAction(
-              'Back to incoming reports',
-              onPressed: widget.onBackToInbox,
+              _changing ? 'Back to active reports' : 'Back to incoming reports',
+              onPressed: widget.onBackToList,
             ),
           ],
           children: [
@@ -237,19 +255,18 @@ class _MunicipalAssignTeamScreenState extends State<MunicipalAssignTeamScreen>
         break;
     }
     if (live) {
-      if (report.status != ReportStatus.underReview ||
+      if ((report.status != ReportStatus.underReview && !_teamHasJob) ||
           !report.reviewedByCurrentUser) {
         return ReportStateView(
           icon: AppIcons.permissionDenied,
           title: "You can't assign this report",
           message:
-              'Only the officer reviewing it can, while it is under '
-              'review.',
+              'Only the officer reviewing it can, before the work is sent in.',
           actionLabel: 'Back to the report',
           onAction: widget.onBackToReport,
         );
       }
-      if (report.verifiedAt == null) {
+      if (!_teamHasJob && report.verifiedAt == null) {
         return ReportStateView(
           icon: AppIcons.team,
           title: 'Finish the checklist first',
@@ -284,7 +301,7 @@ class _MunicipalAssignTeamScreenState extends State<MunicipalAssignTeamScreen>
         )
         .toList();
     return ReportPage(
-      title: 'Assign a team',
+      title: _changing ? 'Change team' : 'Assign a team',
       onBack: widget.onBack,
       state: _view,
       main: [
@@ -305,12 +322,16 @@ class _MunicipalAssignTeamScreenState extends State<MunicipalAssignTeamScreen>
             report.category.label,
             recordedText(report.locationLabel),
           ],
+          description: _changing ? '$_oldName has it now.' : null,
         ),
         if (_hasDeadlines)
           CompactCard(
             child: DeadlineField(
               value: _deadline,
               enabled: _usable,
+              note: _changing && report.deadline?.dueAt != null
+                  ? "$_oldName's deadline is removed."
+                  : null,
               onChanged: (value) => setState(() => _deadline = value),
             ),
           ),
@@ -385,9 +406,15 @@ class _MunicipalAssignTeamScreenState extends State<MunicipalAssignTeamScreen>
       ],
       actions: [
         ReportAction(
-          selected == null ? 'Assign team' : 'Assign ${selected.name}',
+          _changing
+              ? selected == null
+                    ? 'Change team'
+                    : 'Move to ${selected.name}'
+              : selected == null
+              ? 'Assign team'
+              : 'Assign ${selected.name}',
           busy: _assigning,
-          busyLabel: 'Assigning',
+          busyLabel: _changing ? 'Changing team' : 'Assigning',
           onPressed: selected != null && _usable && _deadline.ready()
               ? _assign
               : null,

@@ -14,13 +14,17 @@ Future<List<String>> _pump(
   bool dark = false,
   double width = 390,
   double textScale = 1,
+  int unrouted = 0,
 }) async {
   tester.view.physicalSize = Size(width, 2400);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   final opened = <String>[];
   final source = AdminResource<AdminOverview>(
-    fetch: (_) async => overviewFixture(),
+    fetch: (_) async => {
+      ...overviewFixture(),
+      'reportsWithoutDistrict': unrouted,
+    },
     parse: AdminOverview.parse,
     owner: () => 'fixture-admin',
     credential: () async => 'fixture',
@@ -49,6 +53,7 @@ Future<List<String>> _pump(
         onSettings: () => opened.add('settings'),
         onProfile: () {},
         onNotifications: () {},
+        onRouting: () => opened.add('routing'),
       ),
     ),
   );
@@ -59,6 +64,18 @@ Future<List<String>> _pump(
 }
 
 void main() {
+  testWidgets('reports without a district are shown to a Super Admin only', (
+    tester,
+  ) async {
+    await _pump(tester, superAdmin: false, unrouted: 2);
+    expect(find.text('2 reports have no district'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+    final opened = await _pump(tester, superAdmin: true, unrouted: 2);
+    expect(find.text('2 reports have no district'), findsOneWidget);
+    await tester.tap(find.text('Open Report Routing'));
+    expect(opened, ['routing']);
+  });
+
   for (final dark in [false, true]) {
     testWidgets('Super Admin home: three quick actions dark=$dark', (
       tester,

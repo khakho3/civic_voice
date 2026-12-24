@@ -197,10 +197,10 @@ void main() {
     bool picked(String label) => tester
         .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, label))
         .selected;
-    expect(picked('Infrastructure'), isTrue);
-    await tester.enterText(find.byType(TextField).first, 'Garbage dump');
-    await tester.pumpAndSettle();
     expect(picked('Sanitation'), isTrue);
+    await tester.enterText(find.byType(TextField).first, 'Pothole');
+    await tester.pumpAndSettle();
+    expect(picked('Infrastructure'), isTrue);
     await tap(tester, find.text('Safety'));
     await tester.enterText(find.byType(TextField).first, 'Garbage and refuse');
     await tester.pumpAndSettle();

@@ -189,10 +189,11 @@ class _DashboardContent extends StatelessWidget {
             builder: (context, constraints) {
               final wide = constraints.maxWidth >= maintenanceHomeSplitWidth;
               final statCards = <Widget>[
+                // The same four, by the same count, as the web.
                 DashboardStatCard(
                   icon: AppIcons.task,
-                  label: 'Assigned Tasks',
-                  value: '${data.assignedCount}',
+                  label: 'Open Tasks',
+                  value: '${data.openCount}',
                   accentColor: colorScheme.primary,
                 ),
                 DashboardStatCard(
@@ -202,16 +203,16 @@ class _DashboardContent extends StatelessWidget {
                   accentColor: semantic.statusInProgress,
                 ),
                 DashboardStatCard(
+                  icon: AppIcons.task,
+                  label: 'Awaiting Confirmation',
+                  value: '${data.awaitingCount}',
+                  accentColor: colorScheme.primary,
+                ),
+                DashboardStatCard(
                   icon: AppIcons.statusResolved,
                   label: 'Completed',
                   value: '${data.completedCount}',
                   accentColor: semantic.success,
-                ),
-                DashboardStatCard(
-                  icon: AppIcons.statusRejected,
-                  label: 'Needs Rework',
-                  value: '${data.failedCount}',
-                  accentColor: semantic.error,
                 ),
               ];
               final scheduled = Column(
@@ -623,18 +624,18 @@ class _PermissionView extends StatelessWidget {
 
 class _MaintenanceDashboardData {
   const _MaintenanceDashboardData({
-    required this.assignedCount,
+    required this.openCount,
     required this.activeCount,
     required this.completedCount,
-    required this.failedCount,
+    required this.awaitingCount,
     required this.weeklyCompletionCounts,
     required this.scheduledTasks,
   });
 
-  final int assignedCount;
+  final int openCount;
   final int activeCount;
   final int completedCount;
-  final int failedCount;
+  final int awaitingCount;
   final List<int> weeklyCompletionCounts;
   final List<MaintenanceTask> scheduledTasks;
 
@@ -642,41 +643,22 @@ class _MaintenanceDashboardData {
       weeklyCompletionCounts.fold<int>(0, (total, count) => total + count);
 
   factory _MaintenanceDashboardData.fromTasks(List<MaintenanceTask> tasks) {
-    final scheduledTasks = tasks
-        .where(
-          (task) =>
-              task.status != MaintenanceTaskStatus.completed &&
-              task.status != MaintenanceTaskStatus.failed,
-        )
-        .take(3)
+    int count(MaintenanceTaskStatus status) =>
+        tasks.where((task) => task.status == status).length;
+    final open = tasks
+        .where((task) => task.status != MaintenanceTaskStatus.completed)
         .toList(growable: false);
 
     return _MaintenanceDashboardData(
-      assignedCount: tasks
-          .where(
-            (task) =>
-                task.status != MaintenanceTaskStatus.completed &&
-                task.status != MaintenanceTaskStatus.failed,
-          )
-          .length,
-      activeCount: tasks
-          .where((task) => task.status == MaintenanceTaskStatus.inProgress)
-          .length,
-      completedCount: tasks
-          .where((task) => task.status == MaintenanceTaskStatus.completed)
-          .length,
-      failedCount: tasks
-          .where(
-            (task) =>
-                task.status == MaintenanceTaskStatus.failed ||
-                task.fieldIssueNotes != null,
-          )
-          .length,
+      openCount: open.length,
+      activeCount: count(MaintenanceTaskStatus.inProgress),
+      awaitingCount: count(MaintenanceTaskStatus.pendingApproval),
+      completedCount: count(MaintenanceTaskStatus.completed),
       weeklyCompletionCounts: maintenanceWeeklyCompletionCounts(
         tasks,
         now: DateTime.now(),
       ),
-      scheduledTasks: scheduledTasks,
+      scheduledTasks: open.take(3).toList(growable: false),
     );
   }
 }

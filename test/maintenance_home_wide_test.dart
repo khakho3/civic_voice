@@ -32,8 +32,8 @@ void main() {
   ) async {
     await pumpAt(tester, 1440);
     expect(find.byKey(const ValueKey('maintenance-home-split')), findsOne);
-    final assigned = tester.getTopLeft(find.text('Assigned Tasks'));
-    final rework = tester.getTopLeft(find.text('Needs Rework'));
+    final assigned = tester.getTopLeft(find.text('Open Tasks'));
+    final rework = tester.getTopLeft(find.text('Completed'));
     expect((rework.dy - assigned.dy).abs(), lessThan(4));
     final scheduled = tester.getTopLeft(find.text('Scheduled Work'));
     final chart = tester.getTopLeft(find.text('Weekly Completion'));
@@ -47,8 +47,8 @@ void main() {
   ) async {
     await pumpAt(tester, 390);
     expect(find.byKey(const ValueKey('maintenance-home-split')), findsNothing);
-    final assigned = tester.getTopLeft(find.text('Assigned Tasks'));
-    final rework = tester.getTopLeft(find.text('Needs Rework'));
+    final assigned = tester.getTopLeft(find.text('Open Tasks'));
+    final rework = tester.getTopLeft(find.text('Completed'));
     expect(rework.dy, greaterThan(assigned.dy + 40));
   });
 }

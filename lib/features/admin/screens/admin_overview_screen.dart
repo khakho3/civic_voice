@@ -34,6 +34,7 @@ class AdminOverviewScreen extends StatefulWidget {
     required this.onSettings,
     required this.onProfile,
     required this.onNotifications,
+    this.onRouting,
     this.superAdmin,
   });
   final AdminResource<AdminOverview>? directory;
@@ -47,6 +48,9 @@ class AdminOverviewScreen extends StatefulWidget {
       onSettings,
       onProfile,
       onNotifications;
+
+  /// Opens Report Routing, for reports without a district.
+  final VoidCallback? onRouting;
   final bool? superAdmin;
   @override
   State<AdminOverviewScreen> createState() => _AdminOverviewScreenState();
@@ -303,10 +307,31 @@ class _AdminOverviewScreenState extends State<AdminOverviewScreen>
                       )
                     : SliverList.list(
                         children: [
+                          if (superAdmin &&
+                              data.reportsWithoutDistrict > 0) ...[
+                            _HomeWarning(
+                              name: 'unrouted',
+                              title: data.reportsWithoutDistrict == 1
+                                  ? '1 report has no district'
+                                  : '${data.reportsWithoutDistrict} reports have no district',
+                              messages: [
+                                'No officer can see ${data.reportsWithoutDistrict == 1 ? 'it' : 'them'} until you choose the assembly.',
+                              ],
+                              action: 'Open Report Routing',
+                              onOpen: widget.onRouting,
+                            ),
+                            const SizedBox(height: AppSpacing.lg),
+                          ],
                           if (superAdmin && data.jobWarnings.isNotEmpty) ...[
-                            _JobWarnings(
+                            _HomeWarning(
+                              name: 'job-warnings',
+                              title: data.jobWarnings.length == 1
+                                  ? 'A scheduled job needs a look'
+                                  : '${data.jobWarnings.length} scheduled jobs need a look',
                               messages: data.jobWarnings,
-                              onOpenAlerts: widget.onAlerts,
+                              // Same as web: straight to Alerts.
+                              action: 'Open Alerts',
+                              onOpen: widget.onAlerts,
                             ),
                             const SizedBox(height: AppSpacing.lg),
                           ],
@@ -530,14 +555,22 @@ class _DashboardCard extends StatelessWidget {
   );
 }
 
-/// Scheduled jobs (account deletions first) that have gone quiet or failed.
-class _JobWarnings extends StatelessWidget {
-  const _JobWarnings({required this.messages, required this.onOpenAlerts});
+/// Something a Super Admin has to look at: reports without a district, or
+/// scheduled jobs that have gone quiet or failed.
+class _HomeWarning extends StatelessWidget {
+  const _HomeWarning({
+    required this.name,
+    required this.title,
+    required this.messages,
+    required this.action,
+    required this.onOpen,
+  });
 
+  final String name;
+  final String title;
   final List<String> messages;
-
-  /// Same as web: straight to Alerts from the warning.
-  final VoidCallback onOpenAlerts;
+  final String action;
+  final VoidCallback? onOpen;
 
   @override
   Widget build(BuildContext context) {
@@ -547,7 +580,7 @@ class _JobWarnings extends StatelessWidget {
     return Semantics(
       liveRegion: true,
       child: Container(
-        key: const ValueKey('admin-overview-job-warnings'),
+        key: ValueKey('admin-overview-$name'),
         padding: const EdgeInsets.all(AppSpacing.md),
         decoration: BoxDecoration(
           color: semantic.warningText.withValues(alpha: 0.08),
@@ -565,12 +598,7 @@ class _JobWarnings extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    messages.length == 1
-                        ? 'A scheduled job needs a look'
-                        : '${messages.length} scheduled jobs need a look',
-                    style: textTheme.titleSmall,
-                  ),
+                  Text(title, style: textTheme.titleSmall),
                   for (final message in messages)
                     Padding(
                       padding: const EdgeInsets.only(top: AppSpacing.xs),
@@ -584,13 +612,13 @@ class _JobWarnings extends StatelessWidget {
                   const SizedBox(height: AppSpacing.xs),
                   PressScale(
                     child: TextButton(
-                      key: const ValueKey('admin-overview-job-warnings-open'),
-                      onPressed: onOpenAlerts,
+                      key: ValueKey('admin-overview-$name-open'),
+                      onPressed: onOpen,
                       style: TextButton.styleFrom(
                         padding: EdgeInsets.zero,
                         foregroundColor: semantic.actionText,
                       ),
-                      child: const Text('Open Alerts'),
+                      child: Text(action),
                     ),
                   ),
                 ],

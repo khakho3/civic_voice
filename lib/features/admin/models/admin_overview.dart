@@ -20,6 +20,7 @@ class AdminOverview {
     required this.checkedAt,
     required this.recent,
     this.jobWarnings = const [],
+    this.reportsWithoutDistrict = 0,
     this.activityAllowed = true,
   });
 
@@ -34,6 +35,10 @@ class AdminOverview {
   /// Super Admins only: scheduled jobs that have gone quiet or failed, as
   /// plain sentences from the server ("Account deletions has not run…").
   final List<String> jobWarnings;
+
+  /// Super Admins only: open reports no officer can see until their assembly
+  /// is chosen.
+  final int reportsWithoutDistrict;
   final bool collectionEnabled;
   final DateTime checkedAt;
   final List<ActivityItem> recent;
@@ -86,6 +91,9 @@ class AdminOverview {
       checkedAt: checkedAt,
       recent: List.unmodifiable(recent),
       activityAllowed: raw['activityAllowed'] != false,
+      reportsWithoutDistrict: adminCount(raw['reportsWithoutDistrict'])
+          ? raw['reportsWithoutDistrict']
+          : 0,
       jobWarnings: List.unmodifiable(
         [
           if (raw['scheduledJobWarnings'] is List)
