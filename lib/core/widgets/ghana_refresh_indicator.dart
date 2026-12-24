@@ -364,6 +364,7 @@ class _PullStageState extends State<_PullStage>
           children: [
             if (!c.isIdle && height > 0.5)
               Positioned(
+                key: const ValueKey('ghana-refresh-panel'),
                 top: widget.topOffset,
                 left: 0,
                 right: 0,

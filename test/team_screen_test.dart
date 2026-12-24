@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:civic_voice/core/theme/app_theme.dart';
+import 'package:civic_voice/features/maintenance/screens/dashboard_screen.dart';
 import 'package:civic_voice/features/maintenance/screens/team_screen.dart';
 import 'package:civic_voice/features/maintenance/widgets/team_status_card.dart';
 import 'package:flutter/material.dart';
@@ -101,4 +104,48 @@ void main() {
     );
     expect(find.text('Update Progress'), findsOne);
   });
+
+  for (final home in [true, false]) {
+    testWidgets(
+      '${home ? 'Maintenance Home' : 'Team'} opens once, with the team status',
+      (tester) async {
+        final page = home
+            ? const DashboardScreen()
+            : TeamScreen(
+                loader: () async => CrewTeam.fromApi(teamJson(lead: true)),
+              );
+        final content = find.text(home ? 'Open Tasks' : 'Ama Lead');
+        Future<Completer<CrewTeamStatus?>> open() async {
+          final status = Completer<CrewTeamStatus?>();
+          MaintenanceTeamStatusCard.debugLoader = () => status.future;
+          await tester.pumpWidget(const SizedBox());
+          await tester.pumpWidget(
+            MaterialApp(theme: AppTheme.light, home: page),
+          );
+          await tester.pump(const Duration(milliseconds: 300));
+          expect(content, findsNothing);
+          return status;
+        }
+
+        tester.view.physicalSize = const Size(390, 1400);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        addTearDown(() => MaintenanceTeamStatusCard.debugLoader = null);
+
+        final quick = await open();
+        quick.complete(CrewTeamStatus.fromApi(teamJson(lead: true)));
+        await tester.pumpAndSettle();
+        expect(content, findsOne);
+        expect(find.text('Set Off duty'), findsOne);
+
+        // A slow one doesn't keep the page away, and still arrives.
+        final slow = await open();
+        await tester.pump(const Duration(seconds: 1));
+        expect(content, findsOne);
+        slow.complete(CrewTeamStatus.fromApi(teamJson(lead: true)));
+        await tester.pumpAndSettle();
+        expect(find.text('Set Off duty'), findsOne);
+      },
+    );
+  }
 }

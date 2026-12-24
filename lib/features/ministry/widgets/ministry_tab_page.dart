@@ -117,7 +117,7 @@ class MinistryTabPage extends StatelessWidget {
     EdgeInsets chrome,
     Future<void> Function()? refresh,
   ) {
-    Widget list = LayoutBuilder(
+    final list = LayoutBuilder(
       builder: (context, constraints) {
         final cards = children(
           context,
@@ -137,10 +137,7 @@ class MinistryTabPage extends StatelessWidget {
         );
       },
     );
-    if (refresh != null) {
-      list = GhanaRefreshIndicator(onRefresh: refresh, child: list);
-    }
-    return Padding(
+    final page = Padding(
       padding: EdgeInsets.only(top: chrome.top),
       child: CollapsibleListHeader(
         header: Align(
@@ -159,6 +156,13 @@ class MinistryTabPage extends StatelessWidget {
         ),
         child: list,
       ),
+    );
+    if (refresh == null) return page;
+    // Around the chips as well, so the pull opens right under the bar.
+    return GhanaRefreshIndicator(
+      onRefresh: refresh,
+      topOffset: chrome.top,
+      child: page,
     );
   }
 }
