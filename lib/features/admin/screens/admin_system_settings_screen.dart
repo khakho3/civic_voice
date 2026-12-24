@@ -1240,6 +1240,33 @@ class _SettingsFormState extends State<_SettingsForm> {
         ),
       ],
     );
+    final gideon = _SystemPreferencesSection(
+      title: 'Gideon',
+      children: [
+        _SystemPreferenceRow(
+          label: 'Use Gideon',
+          description: 'Turn off to stop all AI suggestions.',
+          badge: const ProfileInfoButton(
+            title: 'Gideon',
+            message:
+                "CivicVoice's AI helper. It suggests report categories, leaves officers a short note when a report needs a closer look, and writes the Ministry's morning summary.",
+            items: [
+              'It only suggests. People decide.',
+              'Account names, phone numbers, emails and photos are never sent to it.',
+              'It stops for the month at its spending limit.',
+              'When it is off, the automatic category rules do the work.',
+            ],
+          ),
+          trailing: Switch(
+            key: const ValueKey('gideon-switch'),
+            value: draft.gideonEnabled,
+            onChanged: isSaving
+                ? null
+                : (v) => onUpdate((d) => d.copyWith(gideonEnabled: v)),
+          ),
+        ),
+      ],
+    );
     final sections = [
       _SettingsSectionEntry(
         id: 'availability',
@@ -1283,6 +1310,15 @@ class _SettingsFormState extends State<_SettingsForm> {
               original.supportEmail != draft.supportEmail ||
               original.supportPhone != draft.supportPhone,
           section: support,
+        ),
+      if (draft.gideonSupported)
+        _SettingsSectionEntry(
+          id: 'gideon',
+          title: 'Gideon',
+          icon: AppIcons.gideon,
+          summary: draft.gideonEnabled ? 'AI helper on' : 'AI helper off',
+          changed: original.gideonEnabled != draft.gideonEnabled,
+          section: gideon,
         ),
     ];
 

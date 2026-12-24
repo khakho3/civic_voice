@@ -7,6 +7,7 @@ import '../../../widgets/civic_bottom_sheet.dart';
 import '../../../widgets/app_state_message.dart';
 import '../../../widgets/collapsible_list_header.dart';
 import '../../../widgets/detail_header.dart';
+import '../../../widgets/gideon.dart';
 import '../../../widgets/glass_card.dart';
 import '../../../models/report_status.dart';
 import '../models/ministry_report_insights_data.dart';
@@ -62,11 +63,14 @@ class MinistryReportInsightsScreen extends StatefulWidget {
     super.key,
     this.initialState = MinistryReportInsightsViewState.loaded,
     this.onBack,
-    this.onViewFocusSummary,
+    this.showFocus = false,
     this.data,
     this.dataForFilters,
     this.onRefresh,
   });
+
+  /// The route argument that opens the focus summary.
+  static const focusArgument = 'focus';
 
   final MinistryReportInsightsViewState initialState;
 
@@ -74,9 +78,8 @@ class MinistryReportInsightsScreen extends StatefulWidget {
   /// of whether this screen was reached from Analytics or Reports Overview.
   final VoidCallback? onBack;
 
-  /// Retained for source compatibility with the app shell. Focus Summary is
-  /// deliberately unavailable until I06 supplies a grounded implementation.
-  final VoidCallback? onViewFocusSummary;
+  /// Opens the focus summary straight away, from its notification.
+  final bool showFocus;
   final MinistryReportInsightsData? data;
   final MinistryReportInsightsData Function(
     InsightsDateRange dateRange,
@@ -101,6 +104,16 @@ class _MinistryReportInsightsScreenState
   InsightsCategoryFilter _category = InsightsCategoryFilter.all;
   InsightsStatusFilter _status = InsightsStatusFilter.all;
   _InsightsFilter? _openFilter;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.showFocus) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) showGideonFocus(context);
+      });
+    }
+  }
 
   @override
   void didUpdateWidget(covariant MinistryReportInsightsScreen oldWidget) {
@@ -729,18 +742,15 @@ class _StrategicFocusCard extends StatelessWidget {
           ),
           const SizedBox(height: AppSpacing.sm),
           Text(text, style: textTheme.bodyMedium),
-          const SizedBox(height: AppSpacing.xs),
-          Text(
-            'Focus Summary is unavailable until I06 provides a grounded AI insight.',
-            style: textTheme.bodySmall,
-          ),
           const SizedBox(height: AppSpacing.md),
           SizedBox(
             width: double.infinity,
-            child: PressScale(child: FilledButton(
-              onPressed: null,
-              child: const Text('View focus summary'),
-            )),
+            child: PressScale(
+              child: FilledButton(
+                onPressed: () => showGideonFocus(context),
+                child: const Text('View focus summary'),
+              ),
+            ),
           ),
         ],
       ),

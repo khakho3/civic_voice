@@ -40,9 +40,16 @@ Future<InboxNavigation> resolveInboxNotification(
           ).toString(),
         );
       }
-      return const InboxNavigation('/admin/system-activity');
+      // Gideon's spending notice points at Home, where the month's use is.
+      return InboxNavigation(
+        item.destination == '/app/admin'
+            ? '/admin/dashboard'
+            : '/admin/system-activity',
+      );
     case AppRole.ministrySupervisor:
-      return const InboxNavigation('/ministry/reports');
+      return item.destination.startsWith('/app/ministry/report-insights')
+          ? const InboxNavigation('/ministry/report-insights', 'focus')
+          : const InboxNavigation('/ministry/reports');
     case AppRole.citizen:
       if (id == null) return const InboxNavigation('/citizen/reports');
       final reports = citizenReports != null

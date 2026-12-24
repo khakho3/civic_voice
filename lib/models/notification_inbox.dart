@@ -14,8 +14,9 @@ String inboxRole(AppRole role) => switch (role) {
 bool inboxDestination(String path, AppRole role) {
   final pattern = switch (role) {
     AppRole.citizen => r'^/app/reports(?:\?report=[A-Za-z0-9_-]{1,100})?$',
-    AppRole.systemAdministrator => r'^/app/admin/activity$',
-    AppRole.ministrySupervisor => r'^/app/ministry/reports$',
+    AppRole.systemAdministrator => r'^/app/admin(?:/activity)?$',
+    AppRole.ministrySupervisor =>
+      r'^/app/ministry/(?:reports|report-insights\?summary=focus)$',
     AppRole.maintenanceTeam =>
       r'^/app/maintenance/(?:tasks|task-details/[A-Za-z0-9_-]{1,100})$',
     AppRole.municipalOfficer =>

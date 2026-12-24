@@ -66,6 +66,8 @@ class SystemSettingsData {
     this.sendAnnouncementPush = false,
     this.signupsPausedSupported = false,
     this.signupsPaused = false,
+    this.gideonSupported = false,
+    this.gideonEnabled = false,
     this.evidenceLimitsSupported = false,
     this.maxReportPhotos = kMaxReportPhotosCeiling,
     this.maxPhotoSizeMb = kMaxPhotoSizeMbCeiling,
@@ -123,6 +125,10 @@ class SystemSettingsData {
   /// citizen account or start a guest session. Existing accounts keep
   /// working, and staff accounts follow [allowNewAccountCreation].
   final bool signupsPaused;
+
+  /// True when the API's settings response carries `gideonEnabled`.
+  final bool gideonSupported;
+  final bool gideonEnabled;
 
   /// True when the API's settings response carries both photo limits.
   final bool evidenceLimitsSupported;
@@ -256,6 +262,11 @@ class SystemSettingsData {
     if (signupsSupported && signupsPaused is! bool) {
       throw const FormatException('Sign-up pause setting is invalid');
     }
+    final gideonSupported = json.containsKey('gideonEnabled');
+    final gideonEnabled = json['gideonEnabled'];
+    if (gideonSupported && gideonEnabled is! bool) {
+      throw const FormatException('Gideon setting is invalid');
+    }
     final limitsSupported =
         json.containsKey('maxReportPhotos') &&
         json.containsKey('maxPhotoSizeMb');
@@ -315,6 +326,8 @@ class SystemSettingsData {
           : '',
       signupsPausedSupported: signupsSupported,
       signupsPaused: signupsSupported && signupsPaused == true,
+      gideonSupported: gideonSupported,
+      gideonEnabled: gideonSupported && gideonEnabled == true,
       evidenceLimitsSupported: limitsSupported,
       maxReportPhotos: limitsSupported
           ? maxPhotos as int
@@ -352,6 +365,7 @@ class SystemSettingsData {
     String? announcementMessage,
     bool? sendAnnouncementPush,
     bool? signupsPaused,
+    bool? gideonEnabled,
     int? maxReportPhotos,
     int? maxPhotoSizeMb,
     String? supportEmail,
@@ -383,6 +397,8 @@ class SystemSettingsData {
       sendAnnouncementPush: sendAnnouncementPush ?? this.sendAnnouncementPush,
       signupsPausedSupported: signupsPausedSupported,
       signupsPaused: signupsPaused ?? this.signupsPaused,
+      gideonSupported: gideonSupported,
+      gideonEnabled: gideonEnabled ?? this.gideonEnabled,
       evidenceLimitsSupported: evidenceLimitsSupported,
       maxReportPhotos: maxReportPhotos ?? this.maxReportPhotos,
       maxPhotoSizeMb: maxPhotoSizeMb ?? this.maxPhotoSizeMb,
@@ -414,6 +430,8 @@ class SystemSettingsData {
       other.sendAnnouncementPush == sendAnnouncementPush &&
       other.signupsPausedSupported == signupsPausedSupported &&
       other.signupsPaused == signupsPaused &&
+      other.gideonSupported == gideonSupported &&
+      other.gideonEnabled == gideonEnabled &&
       other.evidenceLimitsSupported == evidenceLimitsSupported &&
       other.maxReportPhotos == maxReportPhotos &&
       other.maxPhotoSizeMb == maxPhotoSizeMb &&
@@ -444,6 +462,8 @@ class SystemSettingsData {
     signupsPausedSupported,
     Object.hash(
       signupsPaused,
+      gideonSupported,
+      gideonEnabled,
       evidenceLimitsSupported,
       maxReportPhotos,
       maxPhotoSizeMb,

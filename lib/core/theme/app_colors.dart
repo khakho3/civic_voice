@@ -23,6 +23,7 @@ abstract final class AppColors {
   static const Color primaryPressed = Color(0xFFD7AB00);
   static const Color onPrimary = Color(0xFF241C06);
   static const Color primaryText = Color(0xFF765400);
+
   /// Neutral control outline (inputs, outlined buttons, radios): 4.74:1 on
   /// white and 4.35:1 on [AppColorsLight.secondarySurface], the same grey the
   /// dark theme uses.
@@ -352,10 +353,12 @@ class AppSemanticColors extends ThemeExtension<AppSemanticColors> {
       return actionText;
     }
     // Several status hues share a value with a semantic hue (submitted ==
-    // info, resolved == success, rejected == error, under review ==
-    // warning); each pair also shares its text variant, so first match wins.
+    // info, resolved == success, rejected == error); each pair also shares its
+    // text variant, so first match wins. Under review shares its hue with
+    // warning but not its ink: tags and counts use web's
+    // `--status-under-review-text`. Warnings ask for [warningText] by name.
     if (value == success.toARGB32()) return successText;
-    if (value == warning.toARGB32()) return warningText;
+    if (value == warning.toARGB32()) return statusUnderReviewText;
     if (value == error.toARGB32()) return errorText;
     if (value == info.toARGB32()) return infoText;
     if (value == statusAssigned.toARGB32()) return statusAssignedText;

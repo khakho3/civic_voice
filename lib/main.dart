@@ -3065,8 +3065,9 @@ Widget _ministryReportInsights(BuildContext context) {
           ? null
           : directory.refresh,
       onBack: () => _popOrReplaceWith(context, AppRoutes.ministryDashboard),
-      onViewFocusSummary: () =>
-          _replaceWith(context, AppRoutes.ministryMunicipalPerformance),
+      showFocus:
+          ModalRoute.of(context)?.settings.arguments ==
+          MinistryReportInsightsScreen.focusArgument,
     ),
   );
 }

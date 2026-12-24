@@ -5,6 +5,7 @@ import 'package:image_picker/image_picker.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/press_scale.dart';
 import '../../../models/region.dart';
+import '../../../models/report_category.dart';
 import '../../../services/api_client.dart';
 import '../../../services/app_cache_service.dart';
 import '../../../services/maintenance_status_service.dart';
@@ -14,6 +15,7 @@ import '../services/location_service.dart';
 import '../services/report_crud_service.dart';
 import '../services/report_submission_store.dart';
 import '../widgets/create_report_frame.dart';
+import '../widgets/report_category_row.dart';
 import '../widgets/reports_paused_notice.dart';
 import 'citizen_tab_routes.dart';
 import 'report_submitted_screen.dart';
@@ -34,7 +36,7 @@ class ReviewReportScreen extends StatefulWidget {
     this.reportTitle,
     this.reportDescription,
     this.reportCategory,
-    this.categoryChosen = false,
+    this.categoryOrigin = CategoryOrigin.rules,
     this.reportLocationLabel,
     this.reportCommunity,
     this.reportLatitude,
@@ -48,6 +50,7 @@ class ReviewReportScreen extends StatefulWidget {
     this.recovering = false,
     this.onBack,
     this.onEdit,
+    this.onCategory,
   });
 
   static const String routeName = '/citizen/review-report';
@@ -56,8 +59,7 @@ class ReviewReportScreen extends StatefulWidget {
   final String? reportDescription;
   final String? reportCategory;
 
-  /// Whether the person picked it, or their words did.
-  final bool categoryChosen;
+  final CategoryOrigin categoryOrigin;
   final String? reportLocationLabel;
   final String? reportCommunity;
   final double? reportLatitude;
@@ -76,12 +78,13 @@ class ReviewReportScreen extends StatefulWidget {
   /// One step back inside Create Report. Null on a page of its own.
   final VoidCallback? onBack;
   final ValueChanged<ReportDraftStep>? onEdit;
+  final ValueChanged<ReportCategory>? onCategory;
 
   factory ReviewReportScreen.recover(ReportDraft draft) => ReviewReportScreen(
     reportTitle: draft.title,
     reportDescription: draft.description,
     reportCategory: draft.category,
-    categoryChosen: draft.categoryChosen,
+    categoryOrigin: draft.categoryOrigin,
     reportLocationLabel: draft.location,
     reportCommunity: draft.community,
     reportLatitude: draft.latitude,
@@ -145,7 +148,7 @@ class _ReviewReportScreenState extends State<ReviewReportScreen> {
         title: widget.reportTitle ?? '',
         description: widget.reportDescription ?? '',
         category: widget.reportCategory ?? '',
-        categoryChosen: widget.categoryChosen,
+        categoryOrigin: widget.categoryOrigin,
         location: widget.reportLocationLabel ?? '',
         community: widget.reportCommunity ?? '',
         latitude: widget.reportLatitude,
@@ -315,8 +318,17 @@ class _ReviewReportScreenState extends State<ReviewReportScreen> {
                 icon: AppIcons.category,
                 label: 'Category',
                 value: category.isEmpty ? 'Other' : category,
+                below: CategoryOriginLine(widget.categoryOrigin),
                 step: ReportDraftStep.details,
                 onEdit: edit,
+                action: edit == null || widget.onCategory == null
+                    ? null
+                    : ChangeCategoryButton(
+                        current: ReportCategory.values
+                            .where((value) => value.label == category)
+                            .firstOrNull,
+                        onPick: widget.onCategory,
+                      ),
               ),
               _ReviewRow(
                 icon: AppIcons.task,
@@ -359,6 +371,8 @@ class _ReviewRow extends StatelessWidget {
     required this.onEdit,
     this.more = '',
     this.onOpen,
+    this.below,
+    this.action,
   });
 
   final IconData icon;
@@ -368,6 +382,12 @@ class _ReviewRow extends StatelessWidget {
   final ReportDraftStep step;
   final ValueChanged<ReportDraftStep>? onEdit;
   final VoidCallback? onOpen;
+
+  /// A line of its own under the value.
+  final Widget? below;
+
+  /// Replaces Edit where the change happens in place.
+  final Widget? action;
 
   @override
   Widget build(BuildContext context) {
@@ -413,11 +433,14 @@ class _ReviewRow extends StatelessWidget {
                           color: muted,
                         ),
                       ),
+                    ?below,
                   ],
                 ),
               ),
             ),
-            if (onEdit != null)
+            if (action != null)
+              action!
+            else if (onEdit != null)
               PressScale(
                 child: TextButton(
                   onPressed: () => onEdit(step),

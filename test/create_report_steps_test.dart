@@ -11,6 +11,8 @@ import 'package:civic_voice/features/citizen/services/location_service.dart';
 import 'package:civic_voice/features/citizen/services/places_service.dart';
 import 'package:civic_voice/features/citizen/services/report_duplicates_service.dart';
 import 'package:civic_voice/models/region.dart';
+import 'package:civic_voice/models/report_category.dart';
+import 'package:civic_voice/services/gideon_service.dart';
 import 'package:civic_voice/services/app_cache_service.dart';
 import 'package:civic_voice/services/maintenance_status_service.dart';
 import 'package:flutter/material.dart';
@@ -84,6 +86,7 @@ void main() {
     Size size = const Size(412, 915),
     List<ReportDraft>? checked,
     Future<CivicReport> Function(ReportDraft)? send,
+    CategorySuggester? suggest,
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
@@ -107,6 +110,7 @@ void main() {
               return [];
             },
           ),
+          suggestCategory: suggest,
           submitReport: (draft, {submissionLatitude, submissionLongitude}) =>
               send!(draft),
         ),
@@ -194,24 +198,128 @@ void main() {
     tester,
   ) async {
     await open(tester, draft: full, at: ReportDraftStep.details);
-    bool picked(String label) => tester
-        .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, label))
-        .selected;
-    expect(picked('Sanitation'), isTrue);
+    expect(find.text('Sanitation'), findsOneWidget);
+    expect(find.text('Auto-detected'), findsOneWidget);
     await tester.enterText(find.byType(TextField).first, 'Pothole');
     await tester.pumpAndSettle();
-    expect(picked('Infrastructure'), isTrue);
+    expect(find.text('Infrastructure'), findsOneWidget);
+    await tap(tester, find.text('Change'));
+    expect(find.text('Choose a category'), findsOneWidget);
     await tap(tester, find.text('Safety'));
     await tester.enterText(find.byType(TextField).first, 'Garbage and refuse');
     await tester.pumpAndSettle();
-    expect(picked('Safety'), isTrue);
+    expect(find.text('Safety'), findsOneWidget);
+    expect(find.text('Your choice'), findsOneWidget);
     // The choice is part of the saved draft.
     await tester.pump(const Duration(milliseconds: 400));
     final saved = AppCacheService.instance.reportDraft!;
     expect(ReportDraft.fromMap(saved.toMap()).categoryChosen, isTrue);
     await tester.pumpWidget(const SizedBox());
     await open(tester, at: ReportDraftStep.details);
-    expect(picked('Safety'), isTrue);
+    expect(find.text('Safety'), findsOneWidget);
+  });
+
+  testWidgets('an empty form says the category fills itself in', (
+    tester,
+  ) async {
+    await open(
+      tester,
+      draft: full.copyWith(title: '', category: ''),
+      at: ReportDraftStep.details,
+    );
+    expect(find.text('Fills in as you type'), findsOneWidget);
+  });
+
+  testWidgets('Gideon is asked once for the same words, and the person can '
+      'still change it on the last step', (tester) async {
+    final asked = <String>[];
+    final sent = <ReportDraft>[];
+    Future<ReportCategory?> suggest(String title, String description) async {
+      asked.add(title);
+      return ReportCategory.safety;
+    }
+
+    await open(
+      tester,
+      draft: full,
+      at: ReportDraftStep.details,
+      suggest: suggest,
+      send: (draft) {
+        sent.add(draft);
+        return Completer<CivicReport>().future;
+      },
+    );
+    await tap(tester, find.text('Continue'));
+    expect(find.text('Step 4 of 4'), findsOneWidget);
+    expect(find.text('Safety'), findsOneWidget);
+    expect(find.text('Suggested by Gideon'), findsOneWidget);
+
+    // Back and forward, and after a restart, the answer is already there.
+    await tap(tester, edit('details'));
+    await tap(tester, find.text('Continue'));
+    expect(asked, ['Blocked gutter']);
+    await tester.pumpWidget(const SizedBox());
+    await open(tester, at: ReportDraftStep.details, suggest: suggest);
+    expect(find.text('Suggested by Gideon'), findsOneWidget);
+    await tap(tester, find.text('Continue'));
+    expect(asked, ['Blocked gutter']);
+
+    // New words need a new answer.
+    await tap(tester, edit('details'));
+    await tester.enterText(find.byType(TextField).first, 'Loose cable');
+    await tester.pumpAndSettle();
+    expect(find.text('Auto-detected'), findsOneWidget);
+    await tap(tester, find.text('Continue'));
+    expect(asked, ['Blocked gutter', 'Loose cable']);
+
+    await tap(tester, find.bySemanticsLabel('Change category'));
+    await tap(tester, find.text('Other'));
+    expect(find.text('Your choice'), findsOneWidget);
+    expect(find.text('Step 4 of 4'), findsOneWidget);
+    expect(sent, isEmpty);
+  });
+
+  testWidgets('no answer from Gideon leaves the automatic category', (
+    tester,
+  ) async {
+    final sent = <ReportDraft>[];
+    var asked = 0;
+    await open(
+      tester,
+      draft: full,
+      at: ReportDraftStep.details,
+      suggest: (_, _) async {
+        asked++;
+        return null;
+      },
+      send: (draft) {
+        sent.add(draft);
+        return Completer<CivicReport>().future;
+      },
+    );
+    await tap(tester, find.text('Continue'));
+    expect(find.text('Auto-detected'), findsOneWidget);
+    expect(find.text('Sanitation'), findsOneWidget);
+    await tap(tester, edit('details'));
+    await tap(tester, find.text('Continue'));
+    expect(asked, 1);
+    await tester.ensureVisible(find.text('Send report'));
+    await tester.tap(find.text('Send report'));
+    await tester.pump();
+    expect(sent.single.categoryOrigin, CategoryOrigin.rules);
+  });
+
+  testWidgets('a category the person picked is never sent to Gideon', (
+    tester,
+  ) async {
+    await open(
+      tester,
+      draft: full.copyWith(categoryOrigin: CategoryOrigin.picked),
+      at: ReportDraftStep.details,
+      suggest: (_, _) => throw StateError('asked'),
+    );
+    await tap(tester, find.text('Continue'));
+    expect(find.text('Your choice'), findsOneWidget);
   });
 
   testWidgets('editing photos returns to the last step, place goes through '

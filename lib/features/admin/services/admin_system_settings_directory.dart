@@ -291,6 +291,7 @@ class AdminSystemSettingsDirectory {
           'sendAnnouncementPush': true,
       },
       if (draft.signupsPausedSupported) 'signupsPaused': draft.signupsPaused,
+      if (draft.gideonSupported) 'gideonEnabled': draft.gideonEnabled,
       if (draft.evidenceLimitsSupported) ...{
         'maxReportPhotos': draft.maxReportPhotos,
         'maxPhotoSizeMb': draft.maxPhotoSizeMb,

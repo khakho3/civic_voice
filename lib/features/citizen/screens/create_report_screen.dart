@@ -9,6 +9,7 @@ import '../../../core/widgets/press_scale.dart';
 import '../../../models/region.dart';
 import '../../../models/report_category.dart';
 import '../../../services/api_client.dart';
+import '../../../services/gideon_service.dart';
 import '../../../services/app_cache_service.dart';
 import '../../../services/maintenance_status_service.dart';
 import '../../../widgets/civic_bottom_sheet.dart';
@@ -43,6 +44,7 @@ class CreateReportScreen extends StatefulWidget {
     this.confirmDuplicate,
     this.createPicker,
     this.submitReport,
+    this.suggestCategory,
   });
 
   static const String routeName = '/citizen/create-report';
@@ -59,6 +61,7 @@ class CreateReportScreen extends StatefulWidget {
   /// Test seams. The app uses the phone's own location and the API.
   final LocationPickerController Function(Location? initial)? createPicker;
   final ReportSubmitter? submitReport;
+  final CategorySuggester? suggestCategory;
 
   @override
   State<CreateReportScreen> createState() => _CreateReportScreenState();
@@ -77,6 +80,19 @@ class _CreateReportScreenState extends State<CreateReportScreen>
 
   /// The category the person tapped. Null while it follows their words.
   ReportCategory? _chosenCategory;
+
+  /// The words Gideon was asked about, and its answer for them. No answer
+  /// leaves the automatic rules in charge.
+  String? _gideonWords;
+  ReportCategory? _gideonCategory;
+
+  String get _words => ReportDraft.wordsOf(_title.text, _description.text);
+
+  CategoryOrigin get _categoryOrigin => _chosenCategory != null
+      ? CategoryOrigin.picked
+      : _gideonCategory != null && _gideonWords == _words
+      ? CategoryOrigin.gideon
+      : CategoryOrigin.rules;
 
   LocationPickerController? _pickerOrNull;
   LocationPickerController get _picker => _pickerOrNull ??=
@@ -117,12 +133,37 @@ class _CreateReportScreenState extends State<CreateReportScreen>
   bool get _titleReady =>
       _title.text.trim().length >= ReportTextLimits.minTitle;
 
-  ReportCategory get _category =>
-      _chosenCategory ??
-      ReportCategoryClassifier.classify(
-        title: _title.text,
-        description: _description.text,
-      );
+  ReportCategory get _category => switch (_categoryOrigin) {
+    CategoryOrigin.picked => _chosenCategory!,
+    CategoryOrigin.gideon => _gideonCategory!,
+    CategoryOrigin.rules => ReportCategoryClassifier.classify(
+      title: _title.text,
+      description: _description.text,
+    ),
+  };
+
+  /// Asks once for these words. Never blocks: no answer in time means the
+  /// automatic category stays.
+  Future<void> _askGideon() async {
+    final words = _words;
+    if (_chosenCategory != null || _gideonWords == words) return;
+    final answer =
+        await (widget.suggestCategory ??
+            GideonService.instance.suggestCategory)(
+          _title.text.trim(),
+          _description.text.trim(),
+        );
+    if (!mounted || !_sameSession) return;
+    setState(() {
+      _gideonWords = words;
+      _gideonCategory = answer;
+    });
+  }
+
+  void _pickCategory(ReportCategory value) {
+    _chosenCategory = value;
+    _changed();
+  }
 
   @override
   void initState() {
@@ -135,10 +176,14 @@ class _CreateReportScreenState extends State<CreateReportScreen>
     _description = TextEditingController(text: draft.description);
     _photos = draft.photoPaths.map(XFile.new).toList();
     _photoIsFromCamera = List.of(draft.photoIsFromCamera);
-    if (draft.categoryChosen) {
-      _chosenCategory = ReportCategory.values
-          .where((value) => value.label == draft.category)
-          .firstOrNull;
+    final category = ReportCategory.values
+        .where((value) => value.label == draft.category)
+        .firstOrNull;
+    _gideonWords = draft.gideonWords;
+    if (draft.categoryOrigin == CategoryOrigin.picked) {
+      _chosenCategory = category;
+    } else if (draft.categoryOrigin == CategoryOrigin.gideon) {
+      _gideonCategory = category;
     }
     if (draft.latitude != null && draft.longitude != null) {
       _location = Location(
@@ -252,7 +297,8 @@ class _CreateReportScreenState extends State<CreateReportScreen>
       title: _title.text.trim(),
       description: _description.text.trim(),
       category: _category.label,
-      categoryChosen: _chosenCategory != null,
+      categoryOrigin: _categoryOrigin,
+      gideonWords: _gideonWords,
       location: location?.formattedAddress ?? '',
       community: location == null || location.locality.isNotEmpty
           ? location?.locality ?? ''
@@ -377,6 +423,8 @@ class _CreateReportScreenState extends State<CreateReportScreen>
     setState(() => _checkingDuplicates = true);
     try {
       final revision = _draftRevision;
+      await _askGideon();
+      if (!mounted || !_sameSession) return;
       final draft = _draft();
       await _cache.saveReportDraft(draft);
       // While new reports are paused, the check still runs so a person can
@@ -491,11 +539,11 @@ class _CreateReportScreenState extends State<CreateReportScreen>
           _ => ReportDetailsStep(
             title: _title,
             description: _description,
-            category: _category,
-            onCategory: (value) {
-              _chosenCategory = value;
-              _changed();
-            },
+            category: _chosenCategory == null && _words.trim().isEmpty
+                ? null
+                : _category,
+            categoryOrigin: _categoryOrigin,
+            onCategory: _pickCategory,
             onChanged: _changed,
             showErrors: _showErrors,
             checking: _checkingDuplicates,
@@ -514,7 +562,7 @@ class _CreateReportScreenState extends State<CreateReportScreen>
       reportTitle: draft.title,
       reportDescription: draft.description,
       reportCategory: draft.category,
-      categoryChosen: draft.categoryChosen,
+      categoryOrigin: draft.categoryOrigin,
       reportLocationLabel: draft.location,
       reportCommunity: draft.community,
       reportLatitude: draft.latitude,
@@ -526,6 +574,7 @@ class _CreateReportScreenState extends State<CreateReportScreen>
       submitReport: widget.submitReport,
       onBack: _back,
       onEdit: _edit,
+      onCategory: _pickCategory,
     );
   }
 
