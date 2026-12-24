@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../core/theme/app_theme.dart';
 import '../core/theme/theme_controller.dart';
 import '../services/app_haptics.dart';
+import 'choice_row.dart';
 import 'profile_preference_row.dart';
 
 /// Compact System/Light/Dark menu for every Profile preference group.
@@ -42,7 +43,7 @@ class _ThemePreferenceRowState extends State<ThemePreferenceRow> {
       painter.dispose();
     }
     // Both icons with their gaps, the side padding and the border.
-    const extras = (AppIconSize.sm + AppSpacing.md) * 2 + AppSpacing.md * 2 + 2;
+    const extras = AppIconSize.sm + AppIconSize.md + AppSpacing.md * 4 + 2;
     final widest = math.max(0.0, _rowWidth - AppSpacing.md * 2);
     return math.min(widest, math.max(_minMenuWidth, label + extras));
   }
@@ -77,7 +78,6 @@ class _ThemePreferenceRowState extends State<ThemePreferenceRow> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
-    final selectedInk = AppSemanticColors.of(context).actionText;
     final selectedStyle = theme.textTheme.bodyLarge?.copyWith(
       fontWeight: AppFontWeight.semiBold,
     );
@@ -100,35 +100,18 @@ class _ThemePreferenceRowState extends State<ThemePreferenceRow> {
             for (final option in _options)
               MenuItemButton(
                 onPressed: () => _select(option.mode),
-                style: MenuItemButton.styleFrom(
-                  fixedSize: Size.fromWidth(menuWidth),
-                  minimumSize: const Size(
-                    0,
-                    AppDimensions.controlHeightStandard,
-                  ),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpacing.md,
-                  ),
-                  backgroundColor: option.mode == mode
-                      ? AppMenuTheme.selectedFill
-                      : null,
-                  foregroundColor: option.mode == mode
-                      ? selectedInk
-                      : colorScheme.onSurface,
-                  iconColor: option.mode == mode
-                      ? selectedInk
-                      : colorScheme.onSurfaceVariant,
-                  textStyle: option.mode == mode
-                      ? selectedStyle
-                      : theme.textTheme.bodyLarge,
-                ),
+                style: choiceMenuStyle(context, selected: option.mode == mode)
+                    .copyWith(
+                      fixedSize: WidgetStatePropertyAll(
+                        Size.fromWidth(menuWidth),
+                      ),
+                    ),
                 leadingIcon: Icon(option.icon, size: AppIconSize.sm),
                 trailingIcon: option.mode == mode
                     ? Icon(
-                        AppIcons.success,
-                        size: AppIconSize.sm,
+                        AppIcons.check,
+                        size: AppIconSize.md,
                         semanticLabel: 'Selected',
-                        color: selectedInk,
                       )
                     : null,
                 child: Text(option.label),

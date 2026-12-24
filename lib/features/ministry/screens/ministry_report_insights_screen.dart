@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../widgets/choice_row.dart';
 import '../../../widgets/civic_filter_chip.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/ghana_refresh_indicator.dart';
@@ -170,14 +171,9 @@ class _MinistryReportInsightsScreenState
           mainAxisSize: MainAxisSize.min,
           children: [
             for (final option in InsightsDateRange.values)
-              ListTile(
-                title: Text(option.label),
-                trailing: option == _dateRange
-                    ? Icon(
-                        AppIcons.success,
-                        color: AppSemanticColors.of(context).actionText,
-                      )
-                    : null,
+              ChoiceRow(
+                label: option.label,
+                selected: option == _dateRange,
                 onTap: () => Navigator.of(context).pop(option),
               ),
           ],
@@ -195,14 +191,9 @@ class _MinistryReportInsightsScreenState
           mainAxisSize: MainAxisSize.min,
           children: [
             for (final option in InsightsCategoryFilter.values)
-              ListTile(
-                title: Text(option.label),
-                trailing: option == _category
-                    ? Icon(
-                        AppIcons.success,
-                        color: AppSemanticColors.of(context).actionText,
-                      )
-                    : null,
+              ChoiceRow(
+                label: option.label,
+                selected: option == _category,
                 onTap: () => Navigator.of(context).pop(option),
               ),
           ],
@@ -225,14 +216,9 @@ class _MinistryReportInsightsScreenState
             shrinkWrap: true,
             children: [
               for (final option in InsightsStatusFilter.values)
-                ListTile(
-                  title: Text(option.label),
-                  trailing: option == _status
-                      ? Icon(
-                          AppIcons.success,
-                          color: AppSemanticColors.of(context).actionText,
-                        )
-                      : null,
+                ChoiceRow(
+                  label: option.label,
+                  selected: option == _status,
                   onTap: () => Navigator.of(context).pop(option),
                 ),
             ],

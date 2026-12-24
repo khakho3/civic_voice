@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/press_scale.dart';
 import '../../../models/report_category.dart';
+import '../../../widgets/choice_row.dart';
 import '../../../widgets/civic_bottom_sheet.dart';
 import '../../../widgets/gideon.dart';
 import '../models/report_draft.dart';
@@ -80,25 +81,9 @@ class _CategorySheet extends StatelessWidget {
             ReportCategory.safety,
             ReportCategory.other,
           ])
-            ListTile(
-              contentPadding: const EdgeInsets.symmetric(
-                horizontal: AppSpacing.lg,
-              ),
+            ChoiceRow(
+              label: value.label,
               selected: value == current,
-              selectedColor: Theme.of(context).colorScheme.onSurface,
-              title: Text(
-                value.label,
-                style: text.bodyLarge?.copyWith(
-                  fontWeight: value == current ? AppFontWeight.semiBold : null,
-                ),
-              ),
-              trailing: value == current
-                  ? Icon(
-                      AppIcons.check,
-                      size: AppIconSize.md,
-                      color: AppSemanticColors.of(context).actionText,
-                    )
-                  : null,
               onTap: () => Navigator.of(context).pop(value),
             ),
         ],

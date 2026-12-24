@@ -166,7 +166,7 @@ void main() {
       expect(
         find.descendant(
           of: find.widgetWithText(MenuItemButton, 'Light'),
-          matching: find.byIcon(AppIcons.success),
+          matching: find.byIcon(AppIcons.check),
         ),
         findsOneWidget,
       );

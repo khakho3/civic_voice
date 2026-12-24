@@ -24,8 +24,8 @@ abstract final class AppMenuTheme {
         : const Color(0xFFD4D4D4),
   );
 
-  /// Behind the selected row; its text uses `actionText` and a tick.
-  static final Color selectedFill = AppColors.primary.withValues(alpha: 0.08);
+  /// Behind the chosen row; its text is bold `actionText` with a tick.
+  static final Color selectedFill = AppColors.primary.withValues(alpha: 0.18);
 
   static const double _elevation = 8;
 

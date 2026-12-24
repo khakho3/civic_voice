@@ -1,6 +1,7 @@
 import 'package:civic_voice/core/widgets/press_scale.dart';
 import 'package:flutter/material.dart';
 
+import '../../../widgets/choice_row.dart';
 import '../../../widgets/deadline_tag.dart';
 import '../../../widgets/civic_bottom_sheet.dart';
 
@@ -173,14 +174,9 @@ class _MunicipalActiveReportsScreenState
           mainAxisSize: MainAxisSize.min,
           children: [
             for (final option in ActiveReportSort.values)
-              ListTile(
-                title: Text(option.label),
-                trailing: option == _sort
-                    ? Icon(
-                        AppIcons.success,
-                        color: AppSemanticColors.of(context).actionText,
-                      )
-                    : null,
+              ChoiceRow(
+                label: option.label,
+                selected: option == _sort,
                 onTap: () => Navigator.of(context).pop(option),
               ),
           ],

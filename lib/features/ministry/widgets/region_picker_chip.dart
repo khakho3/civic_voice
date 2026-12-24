@@ -1,3 +1,4 @@
+import '../../../widgets/choice_row.dart';
 import '../../../widgets/civic_filter_chip.dart';
 import 'package:flutter/material.dart';
 
@@ -44,26 +45,16 @@ Future<RegionPickerSelection?> pickRegion(
         child: ListView(
           shrinkWrap: true,
           children: [
-            ListTile(
-              title: const Text('All regions'),
-              trailing: current == null
-                  ? Icon(
-                      AppIcons.success,
-                      color: AppSemanticColors.of(context).actionText,
-                    )
-                  : null,
+            ChoiceRow(
+              label: 'All regions',
+              selected: current == null,
               onTap: () =>
                   Navigator.of(context).pop(const RegionPickerSelection(null)),
             ),
             for (final region in regions)
-              ListTile(
-                title: Text(region.label),
-                trailing: region == current
-                    ? Icon(
-                        AppIcons.success,
-                        color: AppSemanticColors.of(context).actionText,
-                      )
-                    : null,
+              ChoiceRow(
+                label: region.label,
+                selected: region == current,
                 onTap: () =>
                     Navigator.of(context).pop(RegionPickerSelection(region)),
               ),

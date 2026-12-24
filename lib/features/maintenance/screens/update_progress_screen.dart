@@ -1,4 +1,5 @@
 import 'package:civic_voice/core/widgets/press_scale.dart';
+import '../../../widgets/app_dropdown_field.dart';
 import '../../../widgets/validation_attention.dart';
 import 'package:civic_voice/features/maintenance/widgets/team_status_card.dart';
 import '../../../widgets/evidence_image_viewer.dart';
@@ -856,29 +857,17 @@ class _WorkStagePicker extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final saved = current;
-    return DropdownButtonFormField<int?>(
+    final keep = saved == null ? 'Keep as it is' : 'Keep at $saved%';
+    return AppDropdownField<int?>(
       key: const ValueKey('maintenance-work-stage'),
-      initialValue: value,
-      isExpanded: true,
-      dropdownColor: AppMenuTheme.fill(Theme.of(context).brightness),
-      borderRadius: AppComponentRadius.inputField,
-      decoration: const InputDecoration(
-        labelText: 'How far along is the work?',
-      ),
+      label: 'How far along is the work?',
+      hint: keep,
+      value: value,
       items: [
-        DropdownMenuItem<int?>(
-          value: null,
-          child: Text(
-            saved == null ? 'Keep as it is' : 'Keep at $saved%',
-            overflow: TextOverflow.ellipsis,
-          ),
-        ),
+        AppDropdownItem(value: null, label: keep),
         for (final entry in stages.entries)
           if (saved == null || entry.key > saved)
-            DropdownMenuItem<int?>(
-              value: entry.key,
-              child: Text(entry.value, overflow: TextOverflow.ellipsis),
-            ),
+            AppDropdownItem(value: entry.key, label: entry.value),
       ],
       onChanged: onChanged,
     );
