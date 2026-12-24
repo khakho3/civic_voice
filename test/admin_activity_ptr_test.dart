@@ -37,6 +37,8 @@ void main() {
   setUp(() async {
     ApiClient.baseUrl = 'http://127.0.0.1:1';
     SharedPreferences.setMockInitialValues({});
+    // The tab reopens on its last page; each test starts without one.
+    AdminActivityRepository.invalidateSession();
     await AppCacheService.instance.initialize(accountId: 'activity-ptr');
   });
   for (final dark in [false, true]) {

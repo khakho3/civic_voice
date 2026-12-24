@@ -23,6 +23,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'core/widgets/steady_keyboard.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:flutter/services.dart';
 import 'package:permission_handler/permission_handler.dart';
@@ -1075,7 +1076,9 @@ class _CivicVoiceAppState extends State<CivicVoiceApp>
                       isSignedIn: () =>
                           MockAuthService().getCurrentRole() != null,
                       onRetry: _retryConnection,
-                      child: child ?? const SizedBox.shrink(),
+                      child: SteadyKeyboard(
+                        child: child ?? const SizedBox.shrink(),
+                      ),
                     ),
                   ),
                 ),
@@ -1429,15 +1432,19 @@ class _CivicVoiceAppState extends State<CivicVoiceApp>
 /// The bottom-nav tab destinations reachable via [_replaceWith] — kept as
 /// its own small map (reusing the exact same builder functions the main
 /// `routes:` table uses) rather than threading [tabRoute] through that
-/// whole 60+ entry table, since only these 14 are ever reached by a tab
-/// switch rather than a drill-down push.
+/// whole 60+ entry table, since only these are ever reached by a tab
+/// switch rather than a drill-down push. Every bottom-bar tab belongs here;
+/// one that is missing slides in like a page under another page.
 final Map<String, WidgetBuilder> _tabRouteBuilders = {
   AppRoutes.adminDashboard: _adminDashboard,
+  AppRoutes.adminMaintenanceTeams: _adminMaintenanceTeams,
   AppRoutes.adminSystemActivity: _adminSystemActivity,
   AppRoutes.adminSystemSettings: _adminSystemSettings,
   AppRoutes.adminUserManagement: _adminUserManagement,
   AppRoutes.maintenanceAssignedTasks: _maintenanceAssignedTasks,
   AppRoutes.maintenanceDashboard: _maintenanceDashboard,
+  AppRoutes.maintenanceProfile: _maintenanceProfile,
+  AppRoutes.maintenanceTeam: _maintenanceTeam,
   AppRoutes.ministryAnalytics: _ministryAnalytics,
   AppRoutes.ministryDashboard: _ministryDashboard,
   AppRoutes.ministryMunicipalPerformance: _ministryMunicipalPerformance,
@@ -1461,6 +1468,13 @@ void _replaceWith(BuildContext context, String routeName) {
     context,
   ).pushReplacement(tabRoute(context, builder, routeName: routeName));
 }
+
+/// Maintenance Teams is a tab for an assembly Admin, and a page from the
+/// drawer, with a way back, for a Super Admin.
+void _openMaintenanceTeams(BuildContext context) =>
+    AdminSession.instance.isSuperAdmin
+    ? Navigator.of(context).pushNamed(AppRoutes.adminMaintenanceTeams)
+    : _replaceWith(context, AppRoutes.adminMaintenanceTeams);
 
 void _popOrReplaceWith(BuildContext context, String routeName) {
   final navigator = Navigator.of(context);
@@ -2404,7 +2418,7 @@ Widget _adminDashboard(BuildContext context) {
     return AdminOverviewScreen(
       onUsers: () => _replaceWith(context, AppRoutes.adminUserManagement),
       onTeams: () =>
-          Navigator.of(context).pushNamed(AppRoutes.adminMaintenanceTeams),
+          _openMaintenanceTeams(context),
       onActivity: () => _replaceWith(context, AppRoutes.adminSystemActivity),
       onAlerts: () => Navigator.of(context).pushNamed(AppRoutes.adminAlerts),
       onRoles: () =>
@@ -2430,7 +2444,7 @@ Widget _adminDashboard(BuildContext context) {
         onNavigateToActivity: () =>
             _replaceWith(context, AppRoutes.adminSystemActivity),
         onNavigateToMaintenanceTeams: () =>
-            Navigator.of(context).pushNamed(AppRoutes.adminMaintenanceTeams),
+            _openMaintenanceTeams(context),
         onOpenProfile: () =>
             Navigator.of(context).pushNamed(AppRoutes.adminProfile),
         onNotificationsTap: () => _openAdminNotifications(context),
@@ -2457,7 +2471,7 @@ Widget _adminUserManagement(
     onNavigateToActivity: () =>
         _replaceWith(context, AppRoutes.adminSystemActivity),
     onNavigateToMaintenanceTeams: () =>
-        Navigator.of(context).pushNamed(AppRoutes.adminMaintenanceTeams),
+        _openMaintenanceTeams(context),
     onOpenProfile: () =>
         Navigator.of(context).pushNamed(AppRoutes.adminProfile),
     onCreateUser: () =>
@@ -2479,7 +2493,7 @@ Widget _adminCreateUser(BuildContext context) {
     onNavigateToActivity: () =>
         _replaceWith(context, AppRoutes.adminSystemActivity),
     onNavigateToMaintenanceTeams: () =>
-        Navigator.of(context).pushNamed(AppRoutes.adminMaintenanceTeams),
+        _openMaintenanceTeams(context),
     onOpenProfile: () =>
         Navigator.of(context).pushNamed(AppRoutes.adminProfile),
     onNotificationsTap: () => _openAdminNotifications(context),
@@ -2575,7 +2589,7 @@ Widget _adminUserDetailsScreen(
     onNavigateToActivity: () =>
         _replaceWith(context, AppRoutes.adminSystemActivity),
     onNavigateToMaintenanceTeams: () =>
-        Navigator.of(context).pushNamed(AppRoutes.adminMaintenanceTeams),
+        _openMaintenanceTeams(context),
     onOpenProfile: () =>
         Navigator.of(context).pushNamed(AppRoutes.adminProfile),
     onNotificationsTap: () => _openAdminNotifications(context),
@@ -2693,7 +2707,7 @@ Widget _adminRoleManagement(BuildContext context) {
     onNavigateToActivity: () =>
         _replaceWith(context, AppRoutes.adminSystemActivity),
     onNavigateToMaintenanceTeams: () =>
-        Navigator.of(context).pushNamed(AppRoutes.adminMaintenanceTeams),
+        _openMaintenanceTeams(context),
     onOpenProfile: () =>
         Navigator.of(context).pushNamed(AppRoutes.adminProfile),
     onNotificationsTap: () => _openAdminNotifications(context),
@@ -2713,7 +2727,7 @@ Widget _adminSystemActivity(BuildContext context) {
     onNavigateToSettings: () =>
         _replaceWith(context, AppRoutes.adminSystemSettings),
     onNavigateToMaintenanceTeams: () =>
-        Navigator.of(context).pushNamed(AppRoutes.adminMaintenanceTeams),
+        _openMaintenanceTeams(context),
     onOpenProfile: () =>
         Navigator.of(context).pushNamed(AppRoutes.adminProfile),
     onNotificationsTap: () => _openAdminNotifications(context),
@@ -2751,7 +2765,7 @@ Widget _adminSystemSettings(BuildContext context) {
     onNavigateToActivity: () =>
         _replaceWith(context, AppRoutes.adminSystemActivity),
     onNavigateToMaintenanceTeams: () =>
-        Navigator.of(context).pushNamed(AppRoutes.adminMaintenanceTeams),
+        _openMaintenanceTeams(context),
     onOpenProfile: () =>
         Navigator.of(context).pushNamed(AppRoutes.adminProfile),
     onNotificationsTap: () => _openAdminNotifications(context),
@@ -2817,7 +2831,7 @@ Widget _adminProfile(BuildContext context) {
             Navigator.of(context).pushNamed(AppRoutes.changePassword),
         onAbout: () => Navigator.of(context).pushNamed(AppRoutes.about),
         onNavigateToMaintenanceTeams: () =>
-            Navigator.of(context).pushNamed(AppRoutes.adminMaintenanceTeams),
+            _openMaintenanceTeams(context),
         onBack: () => _popOrReplaceWith(context, AppRoutes.adminDashboard),
         onNotificationsTap: () => _openAdminNotifications(context),
         onSignOut: () => signOut(context),
@@ -3480,7 +3494,7 @@ Widget _maintenanceDashboard(BuildContext context) {
       onNavigateToTasks: () =>
           _replaceWith(context, AppRoutes.maintenanceAssignedTasks),
       onNavigateToProfile: () =>
-          Navigator.of(context).pushNamed(AppRoutes.maintenanceProfile),
+          _replaceWith(context, AppRoutes.maintenanceProfile),
       onNavigateToTeam: () => _replaceWith(context, AppRoutes.maintenanceTeam),
       onNotificationsTap: () =>
           Navigator.of(context).pushNamed(AppRoutes.maintenanceNotifications),
@@ -3495,7 +3509,7 @@ Widget _maintenanceAssignedTasks(BuildContext context) {
     onNavigateToDashboard: () =>
         _replaceWith(context, AppRoutes.maintenanceDashboard),
     onNavigateToProfile: () =>
-        Navigator.of(context).pushNamed(AppRoutes.maintenanceProfile),
+        _replaceWith(context, AppRoutes.maintenanceProfile),
     onNavigateToTeam: () => _replaceWith(context, AppRoutes.maintenanceTeam),
     onNotificationsTap: () =>
         Navigator.of(context).pushNamed(AppRoutes.maintenanceNotifications),

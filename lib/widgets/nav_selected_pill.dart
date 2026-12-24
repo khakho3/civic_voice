@@ -8,7 +8,7 @@ import 'app_message.dart';
 /// Web's `--ease-emphasized`, `cubic-bezier(0.2, 0, 0, 1)`: moves at once and
 /// settles gently. Not Flutter's `easeInOutCubicEmphasized`, which waits and
 /// then covers nearly half the distance in one 60 Hz frame.
-const Curve navCurve = Cubic(0.2, 0, 0, 1);
+const Curve navCurve = AppMotionCurve.tab;
 
 /// The selected state for every role's bottom bar, WhatsApp-style: a neutral
 /// pill behind the selected tab's icon that grows out sideways from the
@@ -107,7 +107,12 @@ class _NavPillIconState extends State<NavPillIcon>
 
   @override
   Widget build(BuildContext context) {
-    if (widget.selected) NavPillIcon._select(widget.id);
+    // A page being left can build once more on its way out. Its bar must not
+    // take the pill back: that showed for a frame as a pill on the wrong tab.
+    final here = ModalRoute.isCurrentOf(context) ?? true;
+    if (widget.selected && here) NavPillIcon._select(widget.id);
+    final selected =
+        widget.selected && (here || NavPillIcon._current == widget.id);
     final reduce = AppMotion.reduceMotion(context);
     if (reduce) NavPillIcon._elapsed = NavPillIcon.duration;
     final growing = NavPillIcon._elapsed < NavPillIcon.duration;
@@ -118,9 +123,9 @@ class _NavPillIconState extends State<NavPillIcon>
     final fade = growing
         ? AppMotionCurve.standard.transform(_progress(NavPillIcon.fadeDuration))
         : 1.0;
-    final leaving = !widget.selected && NavPillIcon._previous == widget.id;
-    final double open = widget.selected ? grow : (leaving ? 1 - grow : 0);
-    final double opacity = widget.selected ? fade : (leaving ? 1 - fade : 0);
+    final leaving = !selected && NavPillIcon._previous == widget.id;
+    final double open = selected ? grow : (leaving ? 1 - grow : 0);
+    final double opacity = selected ? fade : (leaving ? 1 - fade : 0);
     final surface = AppSemanticColors.of(context).iconBadgeSurface;
     return Stack(
       alignment: Alignment.center,
@@ -157,7 +162,7 @@ class _NavPillIconState extends State<NavPillIcon>
 }
 
 /// Wraps a role's bottom bar so it stays still when switching tabs: every
-/// tab is its own route, and the shared tab transition fades and scales the
+/// tab is its own route, and the shared tab transition fades and nudges the
 /// whole page in. The bar flies over that transition as a hero with the same
 /// position and size, so it never fades or moves; only the pill changes.
 class StillBottomNav extends StatelessWidget {

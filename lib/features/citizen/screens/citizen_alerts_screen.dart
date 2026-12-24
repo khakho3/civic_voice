@@ -2,6 +2,7 @@ import 'package:firebase_core/firebase_core.dart';
 import '../../../models/app_role.dart';
 import '../../../widgets/notification_inbox_panel.dart';
 import 'package:flutter/material.dart';
+import '../../../core/widgets/steady_keyboard.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../../../services/notification_directory.dart';
@@ -44,7 +45,7 @@ class CitizenAlertsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final keyboardVisible = MediaQuery.viewInsetsOf(context).bottom > 0;
+    final keyboardVisible = SteadyKeyboard.isOpen(context);
 
     final nav = CivicBottomNav(
       selectedIndex: 3,

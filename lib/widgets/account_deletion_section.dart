@@ -1,5 +1,6 @@
 import 'package:civic_voice/core/widgets/press_scale.dart';
 import 'package:flutter/material.dart';
+import '../core/widgets/steady_keyboard.dart';
 
 import '../core/theme/app_theme.dart';
 import 'profile_action_row.dart';
@@ -178,12 +179,13 @@ class _DeleteSheetState extends State<_DeleteSheet> {
     final secondary = textTheme.bodyMedium?.copyWith(
       color: colorScheme.onSurfaceVariant,
     );
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
+    return KeyboardPadding(
+      child: Padding(
+      padding: const EdgeInsets.fromLTRB(
         AppSpacing.md,
         0,
         AppSpacing.md,
-        MediaQuery.viewInsetsOf(context).bottom + AppSpacing.lg,
+        AppSpacing.lg,
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -234,6 +236,6 @@ class _DeleteSheetState extends State<_DeleteSheet> {
           )),
         ],
       ),
-    );
+    ));
   }
 }

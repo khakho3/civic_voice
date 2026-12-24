@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/widgets/steady_keyboard.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/press_scale.dart';
@@ -55,7 +56,7 @@ class _RejectFormState extends State<_RejectForm> {
     final semantic = AppSemanticColors.of(context);
     final reason = _reason.text.trim();
     final category = _category;
-    return SafeArea(
+    return KeyboardPadding(child: SafeArea(
       top: false,
       child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(
@@ -160,6 +161,6 @@ class _RejectFormState extends State<_RejectForm> {
           ],
         ),
       ),
-    );
+    ));
   }
 }

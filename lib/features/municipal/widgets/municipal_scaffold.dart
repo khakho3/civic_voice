@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/widgets/steady_keyboard.dart';
 import '../../../widgets/account_menu_button.dart';
 import '../../../widgets/nav_selected_pill.dart';
 import '../../../widgets/count_badge.dart';
@@ -102,14 +103,14 @@ class MunicipalScaffold extends StatelessWidget {
   /// since an outer wrapper would just shrink the scrollable's box instead
   /// of letting its content actually scroll underneath the chrome.
   static EdgeInsets contentPadding(BuildContext context) {
-    final viewPadding = MediaQuery.paddingOf(context);
-    final viewInsets = MediaQuery.viewInsetsOf(context);
+    final viewPadding = SteadyKeyboard.paddingOf(context);
+    final keyboard = SteadyKeyboard.insetOf(context);
     return EdgeInsets.only(
       top: viewPadding.top + AppDimensions.headerHeight,
       bottom:
           viewPadding.bottom +
-          (viewInsets.bottom > 0
-              ? viewInsets.bottom
+          (keyboard > 0
+              ? keyboard
               : RoleShellLayout.navReserve(context, bottomNavHeight(context))),
     );
   }
@@ -136,7 +137,7 @@ class MunicipalScaffold extends StatelessWidget {
     // scarce vertical space and risks pushing scrollable content into
     // overflow (e.g. an empty/no-results illustration that assumed the
     // nav's ~80px was available).
-    final keyboardVisible = MediaQuery.viewInsetsOf(context).bottom > 0;
+    final keyboardVisible = SteadyKeyboard.isOpen(context);
     return Scaffold(
       // Header/nav are Align-positioned in a Stack, not real Scaffold slots
       // — the default (true) resize shrank the whole Stack a frame behind

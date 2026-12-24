@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/widgets/steady_keyboard.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../../../services/app_haptics.dart';
@@ -136,14 +137,14 @@ class CivicTopBar extends StatelessWidget {
 /// outer wrapper would shrink the scrollable's box instead of letting its
 /// content actually scroll underneath the chrome.
 EdgeInsets civicContentPadding(BuildContext context) {
-  final viewPadding = MediaQuery.paddingOf(context);
-  final viewInsets = MediaQuery.viewInsetsOf(context);
+  final viewPadding = SteadyKeyboard.paddingOf(context);
+  final keyboard = SteadyKeyboard.insetOf(context);
   return EdgeInsets.only(
     top: viewPadding.top + AppDimensions.headerHeight,
     bottom:
         viewPadding.bottom +
-        (viewInsets.bottom > 0
-            ? viewInsets.bottom
+        (keyboard > 0
+            ? keyboard
             : RoleShellLayout.navReserve(
                 context,
                 AppDimensions.bottomNavHeight,

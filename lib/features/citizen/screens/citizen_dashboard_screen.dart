@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import '../../../core/widgets/steady_keyboard.dart';
 import '../../../widgets/trust_standing.dart';
 
 import '../../../core/theme/app_theme.dart';
@@ -438,7 +439,7 @@ class _CitizenDashboardScreenState extends State<CitizenDashboardScreen>
 
   @override
   Widget build(BuildContext context) {
-    final keyboardVisible = MediaQuery.viewInsetsOf(context).bottom > 0;
+    final keyboardVisible = SteadyKeyboard.isOpen(context);
     final nav = CivicBottomNav(
       selectedIndex: _selectedIndex,
       onDestinationSelected: (index) {
