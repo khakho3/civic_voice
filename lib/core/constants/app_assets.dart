@@ -23,6 +23,7 @@ abstract final class AppAssets {
 
   /// SIL Open Font License for the bundled Inter font files.
   static const String interLicense = 'assets/fonts/Inter-OFL.txt';
+  static const String lucideLicense = 'assets/fonts/Lucide-LICENSE.txt';
 
   /// Onboarding illustration for reporting a community issue.
   static const String onboardingReport =

@@ -82,6 +82,17 @@ android {
             signingConfig = signingConfigs.getByName("debug")
         }
     }
+
+    // An APK we hand out ourselves is downloaded as it is, so its native code
+    // is compressed (about half the size). Google Play compresses its own
+    // downloads, so an app bundle keeps the default, which takes less space on
+    // the phone and starts straight from the APK.
+    packaging {
+        jniLibs {
+            useLegacyPackaging =
+                gradle.startParameter.taskNames.any { it.contains("assembleRelease") }
+        }
+    }
 }
 
 kotlin {

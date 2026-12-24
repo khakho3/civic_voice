@@ -330,8 +330,8 @@ AnimatedContainer(
 
 **File:** `lib/core/theme/app_icons.dart` · **Classes:** `AppIcons`, `AppIconSize`
 
-- **Lucide is the only approved icon library**, via the `lucide_icons_flutter` package. Mixing in `Icons.*` (Material Icons), `CupertinoIcons.*`, or any other icon package is prohibited.
-- Always reference icons through `AppIcons.<name>`, not `LucideIcons.<name>` directly — this keeps the icon vocabulary centralized and lets it be audited/swapped from one file.
+- **Lucide is the only approved icon library**, via the bundled font `assets/fonts/Lucide.ttf`. Mixing in `Icons.*` (Material Icons), `CupertinoIcons.*`, or any other icon package is prohibited.
+- Always reference icons through `AppIcons.<name>`, not a raw `IconData` in feature code — this keeps the icon vocabulary centralized and lets it be audited/swapped from one file.
 
 ### Approved sizes
 

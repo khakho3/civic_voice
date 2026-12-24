@@ -81,7 +81,7 @@ Never hardcode a visual value (a color literal, a raw number for size/spacing/ra
 
 ## Icons
 
-Lucide only, via `AppIcons` (`lucide_icons_flutter`). No additional icon packs — no `Icons.*`, no `CupertinoIcons.*`, no third-party icon sets.
+Lucide only, via `AppIcons` (bundled `assets/fonts/Lucide.ttf`). No additional icon packs — no `Icons.*`, no `CupertinoIcons.*`, no third-party icon sets.
 
 ---
 

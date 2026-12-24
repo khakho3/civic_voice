@@ -215,10 +215,13 @@ git switch main
 flutter pub get
 flutter analyze
 flutter test
-flutter build apk --release
+flutter build appbundle --release --split-debug-info=../civic_voice_symbols/<version>
+flutter build apk --release --split-per-abi --split-debug-info=../civic_voice_symbols/<version>
 ```
 
-The generated APK is written to `build/app/outputs/flutter-apk/app-release.apk`.
+- **Google Play** takes the app bundle, `build/app/outputs/bundle/release/app-release.aab`, and sends each phone only its own part.
+- **Handing out an APK directly:** use `build/app/outputs/flutter-apk/app-arm64-v8a-release.apk` (nearly every phone) or `app-armeabi-v7a-release.apk` (older 32-bit phones). Leave out `--split-per-abi` for one larger APK that runs on all of them, `app-release.apk`.
+- **Keep the symbols folder.** `--split-debug-info` makes the app smaller by moving Dart's debug names out of it. Without that folder a crash report from this exact build can't be read (`flutter symbolize -i <stack trace file> -d <the .symbols file for that phone type>`). Keep one folder per released version, outside this repository, and never commit it.
 
 ---
 
