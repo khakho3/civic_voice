@@ -437,10 +437,7 @@ class ReportJourney extends StatelessWidget {
   List<Widget> _rows(BuildContext context, List<JourneyStep> history) {
     final colors = Theme.of(context).colorScheme;
     final semantic = AppSemanticColors.of(context);
-    final updates = [
-      for (final step in history)
-        if (step.isWorkUpdate) step,
-    ];
+    final updates = JourneyStep.workUpdates(history);
     final earlier = math.max(0, updates.length - shownUpdates);
     return [
       for (final (index, step) in steps.indexed)
@@ -905,12 +902,16 @@ class ReportTeamCard extends StatelessWidget {
     this.person,
     this.phone,
     this.role = 'Contact',
+    this.actions = const [],
   });
 
   final String? team;
   final String? person;
   final String? phone;
   final String role;
+
+  /// The officer's buttons for moving the job.
+  final List<Widget> actions;
 
   static bool show(String? team, String? person) =>
       recordedText(team) != null || recordedText(person) != null;
@@ -932,6 +933,16 @@ class ReportTeamCard extends StatelessWidget {
                   ? role
                   : '$role · no number on file',
             ],
+          ),
+        if (actions.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: AppSpacing.xs),
+            child: Wrap(
+              alignment: WrapAlignment.end,
+              spacing: AppSpacing.sm,
+              runSpacing: AppSpacing.sm,
+              children: actions,
+            ),
           ),
       ],
     );

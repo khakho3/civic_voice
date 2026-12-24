@@ -919,6 +919,10 @@ class ApiClient {
     return validateReportReceipt(result, key);
   }
 
+  /// The words that decide a report's category when nobody picked one.
+  Future<Map<String, dynamic>> reportCategoryRules({required String idToken}) =>
+      _get('/api/reports/category-rules', idToken: idToken);
+
   Future<List<Map<String, dynamic>>> reportDuplicateCandidates({
     required String idToken,
     required Map<String, dynamic> issue,

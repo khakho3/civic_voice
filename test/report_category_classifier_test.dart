@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:civic_voice/features/citizen/services/report_category_classifier.dart';
@@ -103,6 +106,95 @@ void main() {
         ),
         ReportCategory.safety,
       );
+    });
+
+    // The API and the web test the same list, so all three stay in step.
+    test('agrees with the shared examples', () {
+      final examples =
+          jsonDecode(
+                File('test/fixtures/category_examples.json').readAsStringSync(),
+              )
+              as List;
+      expect(examples, isNotEmpty);
+      for (final [title as String, category as String]
+          in examples.cast<List<dynamic>>()) {
+        expect(
+          ReportCategoryClassifier.classify(
+            title: title,
+            description: '',
+          ).label,
+          category,
+          reason: title,
+        );
+      }
+    });
+
+    test('counts whole words only', () {
+      expect(
+        ReportCategoryClassifier.classify(
+          title: 'Broken cabinet, loud broadcast, grapes, firewood',
+          description: '',
+        ),
+        ReportCategory.other,
+      );
+    });
+
+    test("uses the API's rules, and keeps its own when they fail or are "
+        'broken', () async {
+      addTearDown(ReportCategoryClassifier.reset);
+      ReportCategory pothole() =>
+          ReportCategoryClassifier.classify(title: 'Pothole', description: '');
+      expect(
+        await ReportCategoryClassifier.load(() async => throw 'offline'),
+        isFalse,
+      );
+      for (final broken in <Object?>[
+        null,
+        <String, dynamic>{},
+        {'version': 1, 'fallback': 'Other', 'categories': <Object>[]},
+        {
+          'version': 1,
+          'fallback': 'Roads',
+          'categories': [
+            {
+              'name': 'Safety',
+              'words': ['x'],
+            },
+          ],
+        },
+        {
+          'version': 1,
+          'fallback': 'Other',
+          'categories': [
+            {
+              'name': 'Safety',
+              'words': ['NOT PLAIN'],
+            },
+          ],
+        },
+      ]) {
+        expect(
+          await ReportCategoryClassifier.load(() async => broken),
+          isFalse,
+        );
+      }
+      expect(pothole(), ReportCategory.infrastructure);
+      expect(
+        await ReportCategoryClassifier.load(
+          () async => {
+            'version': 2,
+            'fallback': 'Other',
+            'categories': [
+              {
+                'name': 'Safety',
+                'words': ['pothole'],
+              },
+            ],
+          },
+        ),
+        isTrue,
+      );
+      expect(pothole(), ReportCategory.safety);
     });
   });
 }

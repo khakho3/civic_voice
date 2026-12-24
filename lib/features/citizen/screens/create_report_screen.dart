@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:firebase_auth/firebase_auth.dart';
 
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
@@ -7,6 +8,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/press_scale.dart';
 import '../../../models/region.dart';
 import '../../../models/report_category.dart';
+import '../../../services/api_client.dart';
 import '../../../services/app_cache_service.dart';
 import '../../../services/maintenance_status_service.dart';
 import '../../../widgets/civic_bottom_sheet.dart';
@@ -69,6 +71,9 @@ class _CreateReportScreenState extends State<CreateReportScreen>
   late List<XFile> _photos;
   late List<bool> _photoIsFromCamera;
   Location? _location;
+
+  /// How exact the phone's own position was, when the pin is that position.
+  double? _pinAccuracy;
 
   /// The category the person tapped. Null while it follows their words.
   ReportCategory? _chosenCategory;
@@ -148,6 +153,18 @@ class _CreateReportScreenState extends State<CreateReportScreen>
     }
     WidgetsBinding.instance.addObserver(this);
     unawaited(_checkSubmission());
+    unawaited(_readCategoryRules());
+  }
+
+  /// Nobody waits for these: the rules the app ships with do until then.
+  Future<void> _readCategoryRules() async {
+    final read = await ReportCategoryClassifier.load(() async {
+      final token = await FirebaseAuth.instance.currentUser?.getIdToken();
+      return token == null
+          ? null
+          : ApiClient.instance.reportCategoryRules(idToken: token);
+    });
+    if (read && mounted) setState(() {});
   }
 
   @override
@@ -344,6 +361,7 @@ class _CreateReportScreenState extends State<CreateReportScreen>
 
   void _placeDone(Location location) {
     _location = location;
+    _pinAccuracy = _picker.accuracyMeters;
     _changed();
     _show(ReportDraftStep.details);
   }
@@ -367,7 +385,7 @@ class _CreateReportScreenState extends State<CreateReportScreen>
       var candidates = <ReportDuplicateCandidate>[];
       try {
         candidates = await (widget.duplicates ?? ReportDuplicatesService())
-            .suggest(draft);
+            .suggest(draft, accuracy: _pinAccuracy);
       } catch (_) {
         // The check only helps. It never blocks a report or drops the draft.
         if (mounted && _sameSession && revision == _draftRevision) {
@@ -496,6 +514,7 @@ class _CreateReportScreenState extends State<CreateReportScreen>
       reportTitle: draft.title,
       reportDescription: draft.description,
       reportCategory: draft.category,
+      categoryChosen: draft.categoryChosen,
       reportLocationLabel: draft.location,
       reportCommunity: draft.community,
       reportLatitude: draft.latitude,

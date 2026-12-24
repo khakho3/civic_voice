@@ -97,17 +97,18 @@ String photoCountNote(int count, int min, int max) {
   return added;
 }
 
-/// The server adds every completion's photos to one list. After a send-back
-/// only the newest ones show the work being checked now. [lastCount] is how
-/// many came with it; completions sent before the API recorded that always
-/// had three.
+/// The server adds every completion's photos to one list. After a send-back or
+/// a change of team only the newest ones show the work being checked now.
+/// [lastCount] is how many came with it. Completions sent before the API
+/// recorded that always had three, and only a send-back made them several.
 ({List<String> current, List<String> earlier}) splitCompletionPhotos(
   List<String> photos,
   int sendBackCount, [
   int? lastCount,
 ]) {
-  final newest = lastCount != null && lastCount > 0 ? lastCount : 3;
-  if (sendBackCount <= 0 || photos.length <= newest) {
+  final counted = lastCount != null && lastCount > 0;
+  final newest = counted ? lastCount : 3;
+  if ((!counted && sendBackCount <= 0) || photos.length <= newest) {
     return (current: photos, earlier: const []);
   }
   final split = photos.length - newest;

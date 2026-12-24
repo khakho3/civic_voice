@@ -34,6 +34,7 @@ class ReviewReportScreen extends StatefulWidget {
     this.reportTitle,
     this.reportDescription,
     this.reportCategory,
+    this.categoryChosen = false,
     this.reportLocationLabel,
     this.reportCommunity,
     this.reportLatitude,
@@ -54,6 +55,9 @@ class ReviewReportScreen extends StatefulWidget {
   final String? reportTitle;
   final String? reportDescription;
   final String? reportCategory;
+
+  /// Whether the person picked it, or their words did.
+  final bool categoryChosen;
   final String? reportLocationLabel;
   final String? reportCommunity;
   final double? reportLatitude;
@@ -77,6 +81,7 @@ class ReviewReportScreen extends StatefulWidget {
     reportTitle: draft.title,
     reportDescription: draft.description,
     reportCategory: draft.category,
+    categoryChosen: draft.categoryChosen,
     reportLocationLabel: draft.location,
     reportCommunity: draft.community,
     reportLatitude: draft.latitude,
@@ -140,6 +145,7 @@ class _ReviewReportScreenState extends State<ReviewReportScreen> {
         title: widget.reportTitle ?? '',
         description: widget.reportDescription ?? '',
         category: widget.reportCategory ?? '',
+        categoryChosen: widget.categoryChosen,
         location: widget.reportLocationLabel ?? '',
         community: widget.reportCommunity ?? '',
         latitude: widget.reportLatitude,

@@ -133,6 +133,57 @@ void main() {
     },
   );
 
+  List<JourneyStep> steps(List<(String, String?, String?)> rows) =>
+      JourneyStep.listFrom([
+        for (final (kind, team, note) in rows)
+          {
+            'kind': kind,
+            'at': '2026-12-24T10:00:00Z',
+            'teamName': team,
+            'note': note,
+          },
+      ]);
+
+  test('names every step the API records, in the same words as the web', () {
+    final all = steps([
+      ('TEAM_CHANGED', 'Drains Crew', null),
+      ('TAKEN_BACK', 'Roads Crew', null),
+      ('TEAM_CHANGED', null, null),
+      ('TAKEN_BACK', null, null),
+      ('COMBINED_INTO', null, 'CV-2026-A'),
+      ('COMBINED_FROM', null, null),
+      ('COMBINE_UNDONE', null, null),
+      ('COMPLETION_SUBMITTED', null, null),
+      ('UNHEARD_OF', null, null),
+    ]);
+    expect(all.map((step) => step.title), [
+      'Moved to Drains Crew',
+      'Taken back from Roads Crew',
+      'Moved to another team',
+      'Taken back for review',
+      'Combined with CV-2026-A',
+      'Another report was combined with this one',
+      'No longer combined',
+      'Work finished, awaiting confirmation',
+    ]);
+    // The number is in the title already.
+    expect(all[4].note, isNull);
+    expect(JourneyStep.currentStageIndex(all.sublist(4, 6)), 0);
+  });
+
+  test('leaves what an earlier team did to the history', () {
+    final updates = JourneyStep.workUpdates(
+      steps([
+        ('STAGE', null, null),
+        ('TEAM_CHANGED', 'Drains Crew', null),
+        ('WORK_STARTED', null, null),
+        ('WORK_NOTE', null, 'On it'),
+        ('COMBINED_FROM', null, null),
+      ]),
+    );
+    expect(updates.map((step) => step.kind), ['WORK_NOTE']);
+  });
+
   for (final (width, scale) in [(320.0, 2.0), (390.0, 1.0)]) {
     testWidgets('Progress gives stages their icon and updates a dot, newest '
         'three only, at $width/$scale', (tester) async {

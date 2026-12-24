@@ -132,6 +132,7 @@ import 'services/app_cache_service.dart';
 import 'features/citizen/models/report_draft.dart';
 import 'services/idle_session_timer.dart';
 import 'services/mock_auth_service.dart';
+import 'services/record_freshness.dart';
 import 'services/session_actions.dart';
 import 'services/session_data_service.dart';
 import 'services/notification_directory.dart';
@@ -215,6 +216,24 @@ class _PushRouteObserver extends NavigatorObserver {
   }
 }
 
+final _freshness = RecordFreshness(
+  role: () => Firebase.apps.isEmpty || FirebaseAuth.instance.currentUser == null
+      ? null
+      : MockAuthService().getCurrentRole(),
+);
+
+/// Opening a page checks for changes made by someone else.
+class _FreshnessRouteObserver extends NavigatorObserver {
+  @override
+  void didChangeTop(Route<dynamic> topRoute, Route<dynamic>? previousTopRoute) {
+    if (topRoute is! PageRoute || previousTopRoute == null) return;
+    // After the page has built, so it never changes mid-build.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (topRoute.isCurrent) unawaited(_freshness.check());
+    });
+  }
+}
+
 class _CitizenDraftRouteObserver extends NavigatorObserver {
   @override
   void didChangeTop(Route<dynamic> topRoute, Route<dynamic>? previousTopRoute) {
@@ -267,6 +286,7 @@ Future<void> _configurePushNotifications() async {
         }
         final owner = currentInboxOwner()?.key;
         if (owner == null) return;
+        unawaited(_freshness.check(force: true));
         await NotificationInboxDirectory.instance.refresh(reset: true);
         if (currentInboxOwner()?.key != owner) return;
         final verified = _verifiedPushRow(message);
@@ -725,6 +745,7 @@ class CivicVoiceApp extends StatefulWidget {
 class _CivicVoiceAppState extends State<CivicVoiceApp>
     with WidgetsBindingObserver {
   final _draftRoutes = _CitizenDraftRouteObserver();
+  final _freshRoutes = _FreshnessRouteObserver();
   DateTime? _backgroundedAt;
   bool _biometricLockShowing = false;
   late bool _sessionRestoreComplete;
@@ -932,6 +953,7 @@ class _CivicVoiceAppState extends State<CivicVoiceApp>
     if (currentInboxOwner() != null) {
       unawaited(NotificationInboxDirectory.instance.refresh());
     }
+    unawaited(_freshness.check(force: true));
     final backgroundedAt = _backgroundedAt;
     _backgroundedAt = null;
     if (backgroundedAt == null) return;
@@ -1052,7 +1074,7 @@ class _CivicVoiceAppState extends State<CivicVoiceApp>
           onPointerDown: (_) => IdleSessionTimer.instance.registerActivity(),
           child: MaterialApp(
             navigatorKey: _navigatorKey,
-            navigatorObservers: [_pushRoutes, _draftRoutes],
+            navigatorObservers: [_pushRoutes, _draftRoutes, _freshRoutes],
             title: 'CivicVoice',
             debugShowCheckedModeBanner: false,
             scrollBehavior: const AppScrollBehavior(),
@@ -2420,8 +2442,7 @@ Widget _adminDashboard(BuildContext context) {
   if (Firebase.apps.isNotEmpty) {
     return AdminOverviewScreen(
       onUsers: () => _replaceWith(context, AppRoutes.adminUserManagement),
-      onTeams: () =>
-          _openMaintenanceTeams(context),
+      onTeams: () => _openMaintenanceTeams(context),
       onActivity: () => _replaceWith(context, AppRoutes.adminSystemActivity),
       onAlerts: () => Navigator.of(context).pushNamed(AppRoutes.adminAlerts),
       onRoles: () =>
@@ -2429,6 +2450,8 @@ Widget _adminDashboard(BuildContext context) {
       onSettings: () => _replaceWith(context, AppRoutes.adminSystemSettings),
       onProfile: () => Navigator.of(context).pushNamed(AppRoutes.adminProfile),
       onNotifications: () => _openAdminNotifications(context),
+      onRouting: () =>
+          Navigator.of(context).pushNamed(AppRoutes.adminReportRouting),
     );
   }
   return ValueListenableBuilder(
@@ -2446,8 +2469,7 @@ Widget _adminDashboard(BuildContext context) {
             _replaceWith(context, AppRoutes.adminSystemSettings),
         onNavigateToActivity: () =>
             _replaceWith(context, AppRoutes.adminSystemActivity),
-        onNavigateToMaintenanceTeams: () =>
-            _openMaintenanceTeams(context),
+        onNavigateToMaintenanceTeams: () => _openMaintenanceTeams(context),
         onOpenProfile: () =>
             Navigator.of(context).pushNamed(AppRoutes.adminProfile),
         onNotificationsTap: () => _openAdminNotifications(context),
@@ -2473,8 +2495,7 @@ Widget _adminUserManagement(
     onOpenUserDetails: (user) => _pushAdminUserDetails(context, user),
     onNavigateToActivity: () =>
         _replaceWith(context, AppRoutes.adminSystemActivity),
-    onNavigateToMaintenanceTeams: () =>
-        _openMaintenanceTeams(context),
+    onNavigateToMaintenanceTeams: () => _openMaintenanceTeams(context),
     onOpenProfile: () =>
         Navigator.of(context).pushNamed(AppRoutes.adminProfile),
     onCreateUser: () =>
@@ -2495,8 +2516,7 @@ Widget _adminCreateUser(BuildContext context) {
         _replaceWith(context, AppRoutes.adminSystemSettings),
     onNavigateToActivity: () =>
         _replaceWith(context, AppRoutes.adminSystemActivity),
-    onNavigateToMaintenanceTeams: () =>
-        _openMaintenanceTeams(context),
+    onNavigateToMaintenanceTeams: () => _openMaintenanceTeams(context),
     onOpenProfile: () =>
         Navigator.of(context).pushNamed(AppRoutes.adminProfile),
     onNotificationsTap: () => _openAdminNotifications(context),
@@ -2558,7 +2578,8 @@ Widget _adminUserDetails(
     // that user already in the pane; phones keep the full-page details.
     final details = user;
     return Builder(
-      builder: (context) => RoleSidebar.pageWidth(context) >= adminUsersSplitWidth
+      builder: (context) =>
+          RoleSidebar.pageWidth(context) >= adminUsersSplitWidth
           ? _adminUserManagement(context, initialSelectedUser: details)
           : _adminUserDetailsScreen(context, details),
     );
@@ -2591,8 +2612,7 @@ Widget _adminUserDetailsScreen(
         _replaceWith(context, AppRoutes.adminSystemSettings),
     onNavigateToActivity: () =>
         _replaceWith(context, AppRoutes.adminSystemActivity),
-    onNavigateToMaintenanceTeams: () =>
-        _openMaintenanceTeams(context),
+    onNavigateToMaintenanceTeams: () => _openMaintenanceTeams(context),
     onOpenProfile: () =>
         Navigator.of(context).pushNamed(AppRoutes.adminProfile),
     onNotificationsTap: () => _openAdminNotifications(context),
@@ -2709,8 +2729,7 @@ Widget _adminRoleManagement(BuildContext context) {
         _replaceWith(context, AppRoutes.adminSystemSettings),
     onNavigateToActivity: () =>
         _replaceWith(context, AppRoutes.adminSystemActivity),
-    onNavigateToMaintenanceTeams: () =>
-        _openMaintenanceTeams(context),
+    onNavigateToMaintenanceTeams: () => _openMaintenanceTeams(context),
     onOpenProfile: () =>
         Navigator.of(context).pushNamed(AppRoutes.adminProfile),
     onNotificationsTap: () => _openAdminNotifications(context),
@@ -2729,8 +2748,7 @@ Widget _adminSystemActivity(BuildContext context) {
         Navigator.of(context).pushNamed(AppRoutes.adminRoleManagement),
     onNavigateToSettings: () =>
         _replaceWith(context, AppRoutes.adminSystemSettings),
-    onNavigateToMaintenanceTeams: () =>
-        _openMaintenanceTeams(context),
+    onNavigateToMaintenanceTeams: () => _openMaintenanceTeams(context),
     onOpenProfile: () =>
         Navigator.of(context).pushNamed(AppRoutes.adminProfile),
     onNotificationsTap: () => _openAdminNotifications(context),
@@ -2767,8 +2785,7 @@ Widget _adminSystemSettings(BuildContext context) {
         Navigator.of(context).pushNamed(AppRoutes.adminRoleManagement),
     onNavigateToActivity: () =>
         _replaceWith(context, AppRoutes.adminSystemActivity),
-    onNavigateToMaintenanceTeams: () =>
-        _openMaintenanceTeams(context),
+    onNavigateToMaintenanceTeams: () => _openMaintenanceTeams(context),
     onOpenProfile: () =>
         Navigator.of(context).pushNamed(AppRoutes.adminProfile),
     onNotificationsTap: () => _openAdminNotifications(context),
@@ -2833,8 +2850,7 @@ Widget _adminProfile(BuildContext context) {
         onChangePassword: () =>
             Navigator.of(context).pushNamed(AppRoutes.changePassword),
         onAbout: () => Navigator.of(context).pushNamed(AppRoutes.about),
-        onNavigateToMaintenanceTeams: () =>
-            _openMaintenanceTeams(context),
+        onNavigateToMaintenanceTeams: () => _openMaintenanceTeams(context),
         onBack: () => _popOrReplaceWith(context, AppRoutes.adminDashboard),
         onNotificationsTap: () => _openAdminNotifications(context),
         onSignOut: () => signOut(context),
@@ -2876,12 +2892,11 @@ Widget _ministryDashboard(BuildContext context) {
             Navigator.of(context).pushNamed(AppRoutes.ministryProfile),
         onNotificationsTap: () =>
             Navigator.of(context).pushNamed(AppRoutes.ministryNotifications),
-        onOpenMunicipality: (municipality) =>
-            _pushMinistryMunicipalityDetail(
-              context,
-              municipality.region,
-              municipality.name,
-            ),
+        onOpenMunicipality: (municipality) => _pushMinistryMunicipalityDetail(
+          context,
+          municipality.region,
+          municipality.name,
+        ),
       ),
     ),
   );
@@ -2918,15 +2933,13 @@ Widget _withMinistryRecords(
   );
 }
 
-void _openMinistryTab(BuildContext context, MinistryTab tab) => _replaceWith(
-  context,
-  switch (tab) {
-    MinistryTab.dashboard => AppRoutes.ministryDashboard,
-    MinistryTab.analytics => AppRoutes.ministryAnalytics,
-    MinistryTab.municipalities => AppRoutes.ministryMunicipalPerformance,
-    MinistryTab.reports => AppRoutes.ministryReports,
-  },
-);
+void _openMinistryTab(BuildContext context, MinistryTab tab) =>
+    _replaceWith(context, switch (tab) {
+      MinistryTab.dashboard => AppRoutes.ministryDashboard,
+      MinistryTab.analytics => AppRoutes.ministryAnalytics,
+      MinistryTab.municipalities => AppRoutes.ministryMunicipalPerformance,
+      MinistryTab.reports => AppRoutes.ministryReports,
+    });
 
 Widget _ministryAnalytics(BuildContext context) => _withMinistryRecords(
   (directory, state, refresh) => MinistryAnalyticsScreen(
@@ -3359,14 +3372,26 @@ Widget _municipalAssignTeam(BuildContext context, IncomingReportItem? report) {
       returnRoute: AppRoutes.municipalInbox,
     );
   }
+  // The team that has the job is being changed, not the first one chosen.
+  final changing =
+      report.status == ReportStatus.assigned ||
+      report.status == ReportStatus.inProgress;
   return MunicipalAssignTeamScreen(
     referenceId: report.referenceId,
     status: report.status,
     initialState: MaintenanceTeamDirectory.instance.teams.value.isEmpty
         ? MunicipalAssignTeamViewState.empty
         : MunicipalAssignTeamViewState.loaded,
-    onBack: () => _popOrReplaceWith(context, AppRoutes.municipalVerification),
-    onBackToInbox: () => _backTo(context, AppRoutes.municipalInbox),
+    onBack: () => _popOrReplaceWith(
+      context,
+      changing
+          ? AppRoutes.municipalActiveReports
+          : AppRoutes.municipalVerification,
+    ),
+    onBackToList: () => _backTo(
+      context,
+      changing ? AppRoutes.municipalActiveReports : AppRoutes.municipalInbox,
+    ),
     onBackToReport: () => _backToMunicipalReport(context, report),
   );
 }
@@ -3386,6 +3411,18 @@ Widget _municipalReportProgress(
     referenceId: report.referenceId,
     status: report.status,
     onBack: () => _popOrReplaceWith(context, AppRoutes.municipalActiveReports),
+    onChangeTeam: () => Navigator.of(context).pushNamed(
+      _reportRoute(AppRoutes.municipalAssignTeam, report.referenceId),
+      arguments:
+          MunicipalReportDirectory.instance.byReferenceId(report.referenceId) ??
+          report,
+    ),
+    onOpenReview: () => Navigator.of(context).pushReplacementNamed(
+      _reportRoute(AppRoutes.municipalReportReview, report.referenceId),
+      arguments:
+          MunicipalReportDirectory.instance.byReferenceId(report.referenceId) ??
+          report,
+    ),
     onOpenClosed: () => _pushMunicipalResolutionDetails(
       context,
       ResolvedReportItem.fromReport(

@@ -89,7 +89,10 @@ class ReportDuplicatesService {
   )
   _request;
 
-  Future<List<ReportDuplicateCandidate>> suggest(ReportDraft draft) async {
+  Future<List<ReportDuplicateCandidate>> suggest(
+    ReportDraft draft, {
+    double? accuracy,
+  }) async {
     final owner = _account();
     void checkAccount() {
       if (owner == null || owner != _account()) {
@@ -112,6 +115,9 @@ class ReportDuplicatesService {
       'category': draft.category.trim(),
       'latitude': draft.latitude,
       'longitude': draft.longitude,
+      // An unsure pin looks a little further, as on the web.
+      if (accuracy != null && accuracy.isFinite && accuracy >= 0)
+        'accuracy': accuracy.clamp(0, 10000),
     });
     checkAccount();
     if (rows.length > 3) {
