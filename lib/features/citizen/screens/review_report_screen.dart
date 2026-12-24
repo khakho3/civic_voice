@@ -186,6 +186,7 @@ class _ReviewReportScreenState extends State<ReviewReportScreen> {
             referenceNumber: report.referenceNumber,
             reportId: report.id,
             hasMunicipalCoverage: report.hasMunicipalCoverage,
+            assembly: report.assembly,
           ),
         ),
         (route) => !_isAuthoringRoute(route),
@@ -262,6 +263,7 @@ class _ReviewReportScreenState extends State<ReviewReportScreen> {
     final description = _clean(widget.reportDescription);
     final place = _clean(widget.reportLocationLabel);
     final category = _clean(widget.reportCategory);
+    final assembly = _clean(widget.reportAssembly);
     final photos = widget.photos;
     final edit = _pending || _isSubmitting ? null : widget.onEdit;
     return CreateReportFrame(
@@ -311,6 +313,7 @@ class _ReviewReportScreenState extends State<ReviewReportScreen> {
                 icon: AppIcons.location,
                 label: 'Place',
                 value: place.isEmpty ? 'The pin you picked' : place,
+                more: assembly.isEmpty ? '' : 'Assembly: $assembly',
                 step: ReportDraftStep.place,
                 onEdit: edit,
               ),

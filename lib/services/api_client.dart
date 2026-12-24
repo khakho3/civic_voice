@@ -973,6 +973,16 @@ class ApiClient {
   Future<Map<String, dynamic>> gideonSummary({required String idToken}) =>
       _get('/api/ministry/gideon-summary', idToken: idToken);
 
+  /// `{region, assembly}` for an issue pin, both null when none covers it.
+  Future<Map<String, dynamic>> assemblyFor({
+    required String idToken,
+    required double latitude,
+    required double longitude,
+  }) => _post('/api/reports/assembly', {
+    'latitude': latitude,
+    'longitude': longitude,
+  }, idToken: idToken);
+
   Future<List<Map<String, dynamic>>> reportDuplicateCandidates({
     required String idToken,
     required Map<String, dynamic> issue,

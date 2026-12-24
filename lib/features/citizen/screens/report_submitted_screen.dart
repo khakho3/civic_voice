@@ -16,6 +16,7 @@ class ReportSubmittedScreen extends StatelessWidget {
     this.referenceNumber,
     this.reportId,
     this.hasMunicipalCoverage,
+    this.assembly,
   });
 
   static const String routeName = '/citizen/report-submitted';
@@ -23,6 +24,7 @@ class ReportSubmittedScreen extends StatelessWidget {
   final String? referenceNumber;
   final String? reportId;
   final bool? hasMunicipalCoverage;
+  final String? assembly;
 
   void _go(BuildContext context, int index) {
     final route = switch (index) {
@@ -92,7 +94,7 @@ class ReportSubmittedScreen extends StatelessWidget {
           !confirmed
               ? 'Check My Reports to see if your report was saved.'
               : covered
-              ? "It's with the right authority now. We'll update you as it moves."
+              ? "It's with ${assembly ?? 'the right authority'} now. We'll update you as it moves."
               : 'Your report is saved.',
           textAlign: TextAlign.center,
           style: theme.textTheme.bodyMedium?.copyWith(
@@ -125,7 +127,7 @@ class ReportSubmittedScreen extends StatelessWidget {
         ],
         if (confirmed && !covered) ...[
           const SizedBox(height: AppSpacing.md),
-          PendingCoverageNotice(coverageUnknown: hasMunicipalCoverage == null),
+          PendingCoverageNotice(assembly: assembly),
         ],
       ],
     );

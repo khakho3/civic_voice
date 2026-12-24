@@ -265,6 +265,16 @@ class _SelectedPlace extends StatelessWidget {
                             color: theme.colorScheme.onSurfaceVariant,
                           ),
                         ),
+                      if (location?.assembly case final assembly?)
+                        Text(
+                          assembly.isEmpty
+                              ? 'No assembly in Ghana covers this place. '
+                                    'Check the pin.'
+                              : 'Assembly: $assembly',
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
                     ],
                   ),
                 ),

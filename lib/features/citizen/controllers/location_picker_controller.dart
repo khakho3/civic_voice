@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 
 import '../models/location.dart';
+import '../services/assembly_service.dart';
 import '../services/location_service.dart';
 import '../services/places_service.dart';
 
@@ -14,12 +15,14 @@ class LocationPickerController extends ChangeNotifier {
     this.locationService = const LocationService(),
     PlacesService? placesService,
     Location? initialLocation,
+    this.assemblyFor = findAssembly,
   }) : _placesService = placesService ?? PlacesService(),
        selectedLocation = initialLocation,
        _cameraTarget = initialLocation?.target ?? _fallbackTarget;
 
   static const LatLng _fallbackTarget = LatLng(5.6037, -0.187);
   final LocationService locationService;
+  final Future<String?> Function(LatLng pin) assemblyFor;
   final PlacesService _placesService;
   GoogleMapController? _mapController;
   Timer? _searchDebounce;
@@ -65,6 +68,7 @@ class LocationPickerController extends ChangeNotifier {
     if (selectedLocation != null) {
       initializing = false;
       _notify();
+      if (selectedLocation!.assembly == null) unawaited(_findAssembly(serial));
       return;
     }
     await useCurrentLocation();
@@ -252,10 +256,10 @@ class LocationPickerController extends ChangeNotifier {
         locality: location.locality,
         administrativeArea: location.administrativeArea,
         country: location.country,
-        assembly: location.assembly,
         landmark: location.landmark ?? suggestion.mainText,
       );
       statusMessage = null;
+      unawaited(_findAssembly(serial));
       unawaited(_animateTo(location.target));
     } catch (error) {
       if (_owns(serial)) {
@@ -319,7 +323,6 @@ class LocationPickerController extends ChangeNotifier {
         administrativeArea: location.administrativeArea,
         country: location.country,
         landmark: location.landmark,
-        assembly: location.assembly,
       );
       statusMessage = null;
     } catch (_) {
@@ -338,8 +341,17 @@ class LocationPickerController extends ChangeNotifier {
       if (_owns(serial)) {
         resolvingAddress = false;
         _notify();
+        unawaited(_findAssembly(serial));
       }
     }
+  }
+
+  /// Shown when it arrives. Continue never waits for it.
+  Future<void> _findAssembly(int serial) async {
+    final assembly = await assemblyFor(selectedLocation!.target);
+    if (assembly == null || !_owns(serial) || selectedLocation == null) return;
+    selectedLocation = selectedLocation!.withAssembly(assembly);
+    _notify();
   }
 
   Future<void> _animateTo(LatLng target) async {

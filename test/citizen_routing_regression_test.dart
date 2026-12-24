@@ -7,46 +7,29 @@ import 'package:civic_voice/features/citizen/screens/report_tracking_screen.dart
 import 'package:civic_voice/core/theme/app_theme.dart';
 import 'package:civic_voice/features/citizen/models/civic_report.dart';
 import 'package:civic_voice/features/citizen/services/report_crud_service.dart';
-import 'package:civic_voice/features/citizen/services/report_jurisdiction.dart';
-import 'package:civic_voice/models/region.dart';
+import 'package:civic_voice/features/citizen/services/location_service.dart';
 import 'package:civic_voice/services/notification_directory.dart';
 import 'package:civic_voice/widgets/pending_coverage_notice.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  test('explicit district survives suffix and case variations', () {
+  test('an address never repeats itself, whatever the phone puts in it', () {
+    // Android's street can already be the whole address.
     expect(
-      reportAssemblyFor(Region.greaterAccra, ['Ga West Municipal']),
-      'Ga West',
-    );
-    expect(
-      reportAssemblyFor(Region.greaterAccra, ['GA CENTRAL DISTRICT ASSEMBLY']),
-      'Ga Central',
-    );
-    expect(
-      reportAssemblyFor(Region.ashanti, ['Kumasi Metropolitan']),
-      'Kumasi',
-    );
-  });
-  test('community and region do not guess an assembly', () {
-    expect(
-      reportAssemblyFor(Region.greaterAccra, [
+      formatPlaceAddress([
+        '12 High St, Osu, Ghana',
+        null,
+        'Osu',
         'Greater Accra Region',
-        'Nii Okaiman East',
-      ]),
-      isNull,
+      ], country: 'Ghana'),
+      '12 High St, Osu, Greater Accra Region, Ghana',
     );
     expect(
-      reportAssemblyFor(Region.greaterAccra, ['Ga West', 'Ga Central']),
-      isNull,
+      formatPlaceAddress(['High St', 'Osu', 'Accra', ''], country: 'Ghana'),
+      'High St, Osu, Accra, Ghana',
     );
-    expect(reportAssemblyFor(null, ['Ga West']), isNull);
-    expect(reportAssemblyFor(Region.ashanti, ['Ga West']), isNull);
-    expect(
-      reportAssemblyFor(Region.greaterAccra, ['Municipal Assembly', '']),
-      isNull,
-    );
+    expect(formatPlaceAddress([null, ' ']), 'Selected map location');
   });
   test(
     'Citizen notifications identify the exact public report at every status',
@@ -117,7 +100,8 @@ void main() {
       addTearDown(places.dispose);
       final selected = await places.fetchPlace('test-place');
       expect(selected.locality, 'Nii Okaiman East');
-      expect(selected.assembly, 'Ga West');
+      // Google's district is a guess. Only the server names the assembly.
+      expect(selected.assembly, isNull);
     },
   );
   testWidgets(
@@ -252,7 +236,7 @@ void main() {
     );
     expect(find.byType(PendingCoverageNotice), findsOneWidget);
     expect(
-      find.textContaining('coverage could not be confirmed'),
+      find.textContaining('which assembly this place belongs to'),
       findsOneWidget,
     );
   });
@@ -263,25 +247,25 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           theme: dark ? AppTheme.dark : AppTheme.light,
-          home: const Scaffold(
-            body: PendingCoverageNotice(coverageUnknown: true),
-          ),
-        ),
-      );
-      expect(
-        find.textContaining('coverage could not be confirmed'),
-        findsOneWidget,
-      );
-      expect(find.textContaining('No municipal officer'), findsNothing);
-      expect(tester.takeException(), isNull);
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: dark ? AppTheme.dark : AppTheme.light,
           home: const Scaffold(body: PendingCoverageNotice()),
         ),
       );
       expect(
-        find.textContaining('No municipal officer is set up'),
+        find.textContaining('which assembly this place belongs to'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('has no officer'), findsNothing);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: dark ? AppTheme.dark : AppTheme.light,
+          home: const Scaffold(
+            body: PendingCoverageNotice(assembly: 'Ga West'),
+          ),
+        ),
+      );
+      expect(
+        find.textContaining('Ga West, which has no officer'),
         findsOneWidget,
       );
     });
