@@ -31,7 +31,8 @@ import 'package:civic_voice/core/widgets/press_scale.dart';
 /// type it (any case) and the confirm button stays off until they do.
 ///
 /// [changes] lists what moves ("From" and "To") and [quote] repeats the note
-/// or reason the user typed, both above [message].
+/// or reason the user typed, both above [message]. With a [confirmWord] the
+/// message comes first, as on web, so the field follows the facts.
 Future<bool> showConfirmDialog(
   BuildContext context, {
   required String title,
@@ -124,7 +125,8 @@ class _ConfirmDialogState extends State<_ConfirmDialog> {
           ? null
           : _ConfirmIcon(icon: icon, destructive: destructive),
       title: Text(title),
-      scrollable: widget.quote != null,
+      scrollable:
+          widget.quote != null || (word != null && widget.changes.isNotEmpty),
       content: word == null
           ? widget.quote == null && widget.changes.isEmpty
                 ? Text(message)
@@ -138,6 +140,10 @@ class _ConfirmDialogState extends State<_ConfirmDialog> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Text(message),
+                if (widget.changes.isNotEmpty) ...[
+                  const SizedBox(height: AppSpacing.md),
+                  _ConfirmDetails(changes: widget.changes),
+                ],
                 const SizedBox(height: AppSpacing.md),
                 TextField(
                   controller: _typed,
@@ -217,15 +223,11 @@ class _ConfirmIcon extends StatelessWidget {
 }
 
 class _ConfirmDetails extends StatelessWidget {
-  const _ConfirmDetails({
-    required this.changes,
-    required this.message,
-    this.quote,
-  });
+  const _ConfirmDetails({required this.changes, this.message, this.quote});
 
   final Map<String, String> changes;
   final String? quote;
-  final String message;
+  final String? message;
 
   @override
   Widget build(BuildContext context) {
@@ -278,13 +280,14 @@ class _ConfirmDetails extends StatelessWidget {
               ),
             ),
           ),
-          const SizedBox(height: AppSpacing.md),
+          if (quote != null || message != null)
+            const SizedBox(height: AppSpacing.md),
         ],
         if (quote != null) ...[
           Text('“$quote”', style: muted),
           const SizedBox(height: AppSpacing.md),
         ],
-        Text(message),
+        if (message case final message?) Text(message),
       ],
     );
   }

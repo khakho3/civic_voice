@@ -318,8 +318,8 @@ class _AdminUserDetailsScreenState extends State<AdminUserDetailsScreen>
       context,
       title: 'Delete this account permanently?',
       message:
-          "${user.name}'s account and the reports they own will be deleted. "
-          "This can't be undone.",
+          "${user.name}'s account will be deleted. Reports they sent stay under "
+          "\"Deleted account\". This can't be undone.",
       confirmLabel: 'Delete account',
       destructive: true,
       confirmWord: 'DELETE',
