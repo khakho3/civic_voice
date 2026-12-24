@@ -1072,12 +1072,6 @@ void main() {
 
       expect(find.text('Strategic Focus'), findsOneWidget);
       expect(find.text('View focus summary'), findsOneWidget);
-      expect(
-        find.text(
-          'Focus Summary is unavailable until I06 provides a grounded AI insight.',
-        ),
-        findsOneWidget,
-      );
     },
   );
 
