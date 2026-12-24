@@ -1,8 +1,10 @@
 import 'package:civic_voice/core/theme/app_theme.dart';
+import 'package:civic_voice/widgets/breathing_dot.dart';
 import 'package:civic_voice/widgets/info_button.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 Widget _host() => MaterialApp(
   theme: AppTheme.light,
@@ -19,6 +21,35 @@ Widget _host() => MaterialApp(
 );
 
 void main() {
+  testWidgets('unread help has a dot until it is opened once', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    InfoButton.showsNew = true;
+    addTearDown(() => InfoButton.showsNew = false);
+    Future<void> show() async {
+      await tester.pumpWidget(
+        MaterialApp(
+          key: UniqueKey(),
+          theme: AppTheme.light,
+          home: const Scaffold(
+            body: InfoButton(title: 'Good photos', message: 'x', newKey: 'p'),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+    }
+
+    await show();
+    expect(find.byType(BreathingDot), findsOneWidget);
+    await tester.tap(find.byTooltip('About Good photos, new'));
+    await tester.pumpAndSettle();
+    expect(find.byType(BreathingDot), findsNothing);
+
+    await show();
+    expect(find.byType(BreathingDot), findsNothing);
+    expect(find.byTooltip('About Good photos'), findsOneWidget);
+  });
+
   testWidgets('phones open the help in a bottom sheet', (tester) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
