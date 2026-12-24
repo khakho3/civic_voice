@@ -3380,9 +3380,11 @@ Widget _municipalAssignTeam(BuildContext context, IncomingReportItem? report) {
   return MunicipalAssignTeamScreen(
     referenceId: report.referenceId,
     status: report.status,
-    initialState: MaintenanceTeamDirectory.instance.teams.value.isEmpty
+    initialState: MaintenanceTeamDirectory.instance.teams.value.isNotEmpty
+        ? MunicipalAssignTeamViewState.loaded
+        : MaintenanceTeamDirectory.instance.hasMunicipalSnapshot
         ? MunicipalAssignTeamViewState.empty
-        : MunicipalAssignTeamViewState.loaded,
+        : MunicipalAssignTeamViewState.loading,
     onBack: () => _popOrReplaceWith(
       context,
       changing
