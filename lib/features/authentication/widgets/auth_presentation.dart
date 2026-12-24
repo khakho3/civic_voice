@@ -1052,7 +1052,9 @@ class AuthStatusAlert extends StatelessWidget {
                   Text(
                     title,
                     style: theme.textTheme.titleSmall?.copyWith(
-                      color: statusColor,
+                      color: AppSemanticColors.of(
+                        context,
+                      ).foregroundFor(statusColor),
                       fontWeight: AppFontWeight.semiBold,
                     ),
                   ),

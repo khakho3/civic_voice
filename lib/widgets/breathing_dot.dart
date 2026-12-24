@@ -191,12 +191,13 @@ class _BreathingBadgeState extends State<BreathingBadge>
       child: RepaintBoundary(
         child: AnimatedBuilder(
           animation: _controller,
-          builder: (context, badge) {
+          builder: (context, disc) {
             final pulse = Curves.easeInOut.transform(_controller.value);
             return Stack(
               alignment: Alignment.center,
               clipBehavior: Clip.none,
               children: [
+                disc!,
                 _ring(
                   gold,
                   still ? 1.6 : .9 + pulse * .9,
@@ -207,7 +208,11 @@ class _BreathingBadgeState extends State<BreathingBadge>
                   still ? 1.4 : .9 + pulse * .5,
                   still ? .45 : .1 + pulse * .35,
                 ),
-                badge!,
+                Icon(
+                  widget.icon,
+                  size: AppIconSize.md,
+                  color: AppSemanticColors.of(context).actionText,
+                ),
               ],
             );
           },
@@ -220,11 +225,6 @@ class _BreathingBadgeState extends State<BreathingBadge>
                 scheme.surface,
               ),
               shape: BoxShape.circle,
-            ),
-            child: Icon(
-              widget.icon,
-              size: AppIconSize.md,
-              color: scheme.onSurface,
             ),
           ),
         ),
