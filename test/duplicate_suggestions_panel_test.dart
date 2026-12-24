@@ -3,6 +3,8 @@ import 'package:civic_voice/services/api_client.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
+// Only the fake map in this file needs it; it comes with google_maps_flutter.
+// ignore: depend_on_referenced_packages
 import 'package:google_maps_flutter_platform_interface/google_maps_flutter_platform_interface.dart'
     hide Marker, MarkerId;
 
