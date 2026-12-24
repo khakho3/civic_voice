@@ -151,7 +151,7 @@ void main() {
     );
     expect(find.text('Unable to load roles'), findsOneWidget);
     expect(find.text('Delete accounts'), findsNothing);
-    await tester.tap(find.text('Retry'));
+    await tester.tap(find.text('Try again'));
     await tester.pumpAndSettle();
     expect(find.text('Super Admin'), findsOneWidget);
   });

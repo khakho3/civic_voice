@@ -116,7 +116,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('Unable to load tasks'), findsOneWidget);
-    await tester.tap(find.text('Retry'));
+    await tester.tap(find.text('Try again'));
     await tester.pumpAndSettle();
     expect(find.text('No team yet'), findsOneWidget);
   });

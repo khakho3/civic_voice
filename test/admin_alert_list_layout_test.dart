@@ -111,9 +111,9 @@ void main() {
           expect(find.text('Unable to load alerts'), findsOneWidget);
           expect(find.text('No matching alerts'), findsNothing);
           pending = Completer<Map<String, dynamic>>();
-          await tester.ensureVisible(find.text('Retry'));
+          await tester.ensureVisible(find.text('Try again'));
           await tester.pumpAndSettle();
-          await tester.tap(find.text('Retry'));
+          await tester.tap(find.text('Try again'));
           await tester.pump();
           pending.complete(verifiedPage());
           await tester.pumpAndSettle();

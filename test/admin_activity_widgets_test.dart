@@ -552,10 +552,10 @@ void main() {
         const ApiException(statusCode: 503, message: 'private server details'),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Cannot reach CivicVoice'), findsOneWidget);
+      expect(find.text('Service unavailable'), findsOneWidget);
       expect(find.textContaining('private server'), findsNothing);
       reply = Completer();
-      await tester.tap(find.text('Retry'));
+      await tester.tap(find.text('Try again'));
       await tester.pump();
       reply.completeError(
         const ApiException(statusCode: 404, message: 'outside scope'),

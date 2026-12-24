@@ -13,6 +13,7 @@ import '../widgets/municipal_report_row.dart';
 import '../widgets/municipal_scaffold.dart';
 import '../../../widgets/app_state_message.dart';
 import 'package:civic_voice/core/widgets/press_scale.dart';
+import '../../../widgets/service_problem_view.dart';
 
 /// MUN-002 — Incoming Reports (Figma section "02 - Incoming Messages").
 ///
@@ -104,6 +105,7 @@ class _MunicipalInboxScreenState extends State<MunicipalInboxScreen> {
   void initState() {
     super.initState();
     MunicipalReportDirectory.instance.reports.addListener(_directoryChanged);
+    MunicipalReportDirectory.instance.loading.addListener(_directoryChanged);
     if (widget.initialState == MunicipalInboxViewState.noResults) {
       // Deliberately matches nothing in the mock dataset, exactly like the
       // approved No-Results reference frame.
@@ -118,6 +120,7 @@ class _MunicipalInboxScreenState extends State<MunicipalInboxScreen> {
   @override
   void dispose() {
     MunicipalReportDirectory.instance.reports.removeListener(_directoryChanged);
+    MunicipalReportDirectory.instance.loading.removeListener(_directoryChanged);
     super.dispose();
   }
 
@@ -164,7 +167,7 @@ class _MunicipalInboxScreenState extends State<MunicipalInboxScreen> {
         });
       }
     } catch (_) {
-      if (mounted) setState(() => _state = MunicipalInboxViewState.error);
+      // The page itself says when nothing could be loaded.
     }
   }
 
@@ -181,6 +184,19 @@ class _MunicipalInboxScreenState extends State<MunicipalInboxScreen> {
   @override
   Widget build(BuildContext context) {
     final chrome = MunicipalScaffold.contentPadding(context);
+    final loading = Padding(
+      padding: chrome,
+      child: const GhanaLoadingIndicator(label: 'Loading reports…'),
+    );
+    final failed = Padding(
+      padding: MunicipalScaffold.contentPadding(context),
+      child: LoadFailedMessage(
+        title: 'Unable to load reports',
+        message: 'Refresh the inbox or try again in a few minutes.',
+        onRetry: _retry,
+        bordered: true,
+      ),
+    );
     return MunicipalScaffold(
       selectedTab: MunicipalTab.inbox,
       onNotificationsTap: widget.onNotificationsTap,
@@ -195,10 +211,15 @@ class _MunicipalInboxScreenState extends State<MunicipalInboxScreen> {
         }
       },
       body: switch (_state) {
-        MunicipalInboxViewState.loading => Padding(
-          padding: chrome,
-          child: const GhanaLoadingIndicator(label: 'Loading reports…'),
-        ),
+        MunicipalInboxViewState.loaded
+            when _reports.isEmpty &&
+                MunicipalReportDirectory.instance.firstLoad =>
+          loading,
+        MunicipalInboxViewState.loaded
+            when _reports.isEmpty &&
+                MunicipalReportDirectory.instance.nothingLoaded =>
+          failed,
+        MunicipalInboxViewState.loading => loading,
         MunicipalInboxViewState.loaded ||
         MunicipalInboxViewState.empty ||
         MunicipalInboxViewState.noResults =>
@@ -241,19 +262,7 @@ class _MunicipalInboxScreenState extends State<MunicipalInboxScreen> {
                     onReview: () => _open(id),
                   ),
                 ),
-        MunicipalInboxViewState.error => Padding(
-          padding: MunicipalScaffold.contentPadding(context),
-          child: AppStateMessage(
-            icon: AppIcons.warning,
-            badgeColor: AppColors.error,
-            title: 'Unable to load reports',
-            message: 'Refresh the inbox or try again in a few minutes.',
-            primaryActionLabel: 'Try again',
-            onPrimaryAction: _retry,
-            primaryActionColor: AppColors.error,
-            bordered: true,
-          ),
-        ),
+        MunicipalInboxViewState.error => failed,
         MunicipalInboxViewState.offline => Padding(
           padding: MunicipalScaffold.contentPadding(context),
           child: AppStateMessage(

@@ -20,6 +20,7 @@ import '../../../widgets/motion_feedback.dart';
 import '../models/admin_system_settings_data.dart';
 import '../services/admin_system_settings_directory.dart';
 import '../widgets/admin_scaffold.dart';
+import '../../../widgets/service_problem_view.dart';
 
 /// Content width at which the open section sits beside the section list.
 const double adminSettingsSplitWidth = ListDetailLayout.breakpoint;
@@ -417,14 +418,10 @@ class _AdminSystemSettingsScreenState extends State<AdminSystemSettingsScreen> {
                       primaryActionColor: AppColors.error,
                       bordered: true,
                     ),
-                    AdminSystemSettingsViewState.error => AppStateMessage(
-                      icon: AppIcons.warning,
-                      badgeColor: AppColors.error,
+                    AdminSystemSettingsViewState.error => LoadFailedMessage(
                       title: 'Something went wrong',
                       message: 'Unable to load system settings right now.',
-                      primaryActionLabel: 'Retry',
-                      onPrimaryAction: _canRetry ? _load : null,
-                      primaryActionColor: AppColors.error,
+                      onRetry: _canRetry ? _load : null,
                       bordered: true,
                     ),
                     _ => const AppStateMessage(
@@ -1762,14 +1759,10 @@ class _UnavailableSystemSettings extends StatelessWidget {
         AppSpacing.md,
         AdminScaffold.contentPadding(context).bottom + AppSpacing.md,
       ),
-      child: AppStateMessage(
-        icon: AppIcons.offline,
-        badgeColor: AppColors.error,
+      child: LoadFailedMessage(
         title: 'System settings unavailable',
         message: 'Check your connection and try again.',
-        primaryActionLabel: onRetry == null ? null : 'Retry',
-        onPrimaryAction: retry == null ? null : () => retry(),
-        primaryActionColor: AppColors.error,
+        onRetry: retry == null ? null : () => retry(),
         bordered: true,
       ),
     );
@@ -1782,12 +1775,7 @@ class _SettingsStaleNotice extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Semantics(
     label: 'Settings may be stale',
-    child: Text(
-      'Could not refresh. These settings may be out of date.',
-      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-        color: Theme.of(context).colorScheme.onSurfaceVariant,
-      ),
-    ),
+    child: const RefreshFailedNote(stale: 'These settings may be out of date.'),
   );
 }
 

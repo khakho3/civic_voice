@@ -10,6 +10,7 @@ import '../models/maintenance_profile.dart';
 import 'maintenance_session.dart';
 import 'maintenance_update_service.dart';
 import '../../../services/report_rows.dart';
+import '../../../services/startup_connection.dart';
 
 /// In-memory source of truth for the current technician's assigned tasks —
 /// mirrors [MaintenanceTeamDirectory]'s shape (a `ValueNotifier` singleton)
@@ -86,6 +87,13 @@ class MaintenanceTaskDirectory {
   final ValueNotifier<bool> loading = ValueNotifier(false);
   final ValueNotifier<String?> error = ValueNotifier(null);
   bool hasLiveSnapshot = false;
+
+  /// True when an empty list means the tasks never came, not that there are
+  /// none.
+  bool get nothingLoaded =>
+      !hasLiveSnapshot &&
+      !loading.value &&
+      (error.value != null || StartupConnection.instance.unreachable.value);
   ValueListenable<MaintenanceProfile> get profile => _session.profile;
   bool get isLive => _live();
   int get scopeRevision => _scopeRevision;

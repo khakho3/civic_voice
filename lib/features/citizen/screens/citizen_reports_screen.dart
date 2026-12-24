@@ -14,6 +14,8 @@ import '../../../widgets/dashboard_stat_card.dart';
 import 'citizen_tab_routes.dart';
 import 'create_report_screen.dart';
 import 'report_tracking_screen.dart';
+import '../../../widgets/service_problem_view.dart';
+import '../../../services/startup_connection.dart';
 
 /// A chip for each stage, as on the web. The Active total sets [active],
 /// which has no chip of its own.
@@ -154,6 +156,7 @@ class _CitizenReportsScreenState extends State<CitizenReportsScreen> {
                 listenable: Listenable.merge([
                   ReportCrudService.instance.reports,
                   ReportCrudService.instance.load,
+                  StartupConnection.instance.unreachable,
                 ]),
                 builder: (context, _) => _buildReports(
                   ReportCrudService.instance.reports.value,
@@ -176,24 +179,22 @@ class _CitizenReportsScreenState extends State<CitizenReportsScreen> {
   Widget _buildReports(List<CivicReport> reports, EdgeInsets chrome) {
     final service = ReportCrudService.instance;
     if (reports.isEmpty) {
+      final failed = ReportListMessage(
+        chrome: chrome,
+        message: LoadFailedMessage(
+          title: 'Unable to load reports',
+          message: 'Your reports could not be loaded. Try again.',
+          onRetry: service.refresh,
+        ),
+      );
       return switch (service.load.value) {
         ReportsLoad.loading => Padding(
           padding: chrome,
           child: const GhanaLoadingIndicator(label: 'Loading reports…'),
         ),
-        ReportsLoad.failed => ReportListMessage(
-          chrome: chrome,
-          message: AppStateMessage(
-            icon: AppIcons.warning,
-            badgeColor: AppColors.error,
-            primaryActionColor: AppColors.error,
-            title: 'Unable to load reports',
-            message: 'Your reports could not be loaded. Try again.',
-            primaryActionLabel: 'Retry',
-            onPrimaryAction: service.refresh,
-          ),
-        ),
-        ReportsLoad.idle => ReportListMessage(
+        ReportsLoad.failed => failed,
+        ReportsLoad.idle when service.nothingLoaded => failed,
+        _ => ReportListMessage(
           chrome: chrome,
           onRefresh: service.refresh,
           message: AppStateMessage(

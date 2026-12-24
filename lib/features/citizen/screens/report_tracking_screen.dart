@@ -20,6 +20,7 @@ import '../models/civic_report.dart';
 import '../services/report_crud_service.dart';
 import '../widgets/civic_app_chrome.dart';
 import 'citizen_tab_routes.dart';
+import '../../../widgets/service_problem_view.dart';
 
 /// One report as the person who sent it sees it (Figma 49:223).
 class ReportTrackingScreen extends StatefulWidget {
@@ -165,12 +166,10 @@ class _ReportTrackingScreenState extends State<ReportTrackingScreen> {
                         child: _loading
                             ? const GhanaLoadingIndicator()
                             : _failed
-                            ? AppStateMessage(
-                                icon: AppIcons.warning,
+                            ? LoadFailedMessage(
                                 title: "Couldn't load the report",
                                 message: 'Check your connection and try again.',
-                                primaryActionLabel: 'Try again',
-                                onPrimaryAction: _load,
+                                onRetry: _load,
                               )
                             : AppStateMessage(
                                 icon: AppIcons.empty,

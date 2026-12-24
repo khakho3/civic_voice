@@ -12,6 +12,7 @@ import '../../../utils/report_text.dart';
 import '../../../widgets/report_rows.dart';
 import '../widgets/municipal_scaffold.dart';
 import '../../../widgets/app_state_message.dart';
+import '../../../widgets/service_problem_view.dart';
 
 /// MUN-008 — Resolved Reports.
 ///
@@ -77,6 +78,7 @@ class _MunicipalResolvedReportsScreenState
   void initState() {
     super.initState();
     MunicipalReportDirectory.instance.reports.addListener(_directoryChanged);
+    MunicipalReportDirectory.instance.loading.addListener(_directoryChanged);
   }
 
   void _directoryChanged() {
@@ -86,6 +88,7 @@ class _MunicipalResolvedReportsScreenState
   @override
   void dispose() {
     MunicipalReportDirectory.instance.reports.removeListener(_directoryChanged);
+    MunicipalReportDirectory.instance.loading.removeListener(_directoryChanged);
     super.dispose();
   }
 
@@ -154,9 +157,7 @@ class _MunicipalResolvedReportsScreenState
         });
       }
     } catch (_) {
-      if (mounted) {
-        setState(() => _state = MunicipalResolvedReportsViewState.offline);
-      }
+      // The page itself says when nothing could be loaded.
     }
   }
 
@@ -171,6 +172,10 @@ class _MunicipalResolvedReportsScreenState
   @override
   Widget build(BuildContext context) {
     final chrome = MunicipalScaffold.contentPadding(context);
+    final loading = Padding(
+      padding: chrome,
+      child: const GhanaLoadingIndicator(label: 'Loading reports…'),
+    );
     return MunicipalScaffold(
       selectedTab: MunicipalTab.resolved,
       onNotificationsTap: widget.onNotificationsTap,
@@ -183,10 +188,20 @@ class _MunicipalResolvedReportsScreenState
         }
       },
       body: switch (_state) {
-        MunicipalResolvedReportsViewState.loading => Padding(
-          padding: chrome,
-          child: const GhanaLoadingIndicator(label: 'Loading reports…'),
-        ),
+        MunicipalResolvedReportsViewState.loaded
+            when _data.isEmpty && MunicipalReportDirectory.instance.firstLoad =>
+          loading,
+        MunicipalResolvedReportsViewState.loaded
+            when _data.isEmpty &&
+                MunicipalReportDirectory.instance.nothingLoaded =>
+          ReportListMessage(
+            chrome: chrome,
+            message: LoadFailedMessage(
+              title: 'Unable to load reports',
+              onRetry: _retryLoad,
+            ),
+          ),
+        MunicipalResolvedReportsViewState.loading => loading,
         MunicipalResolvedReportsViewState.empty => _empty(chrome),
         MunicipalResolvedReportsViewState.loaded ||
         MunicipalResolvedReportsViewState.offline =>
@@ -206,7 +221,8 @@ class _MunicipalResolvedReportsScreenState
       primaryActionLabel: 'View Active Reports',
       onPrimaryAction: widget.onNavigateToActiveReports,
       secondaryActionLabel: 'Refresh',
-      onSecondaryAction: _retryLoad,
+      onSecondaryAction: () =>
+          refreshOrSay(context, _pullToRefresh, retry: _retryLoad),
     ),
   );
 

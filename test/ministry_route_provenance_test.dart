@@ -85,8 +85,9 @@ void main() {
 
         directory.state.value = MinistryDataDirectoryState.failed;
         await tester.pumpAndSettle();
-        expect(stateOf(view()), 'error');
-        expect(find.text(error), findsOneWidget);
+        // What was confirmed before stays up; the message bar tells the rest.
+        expect(stateOf(view()), 'loaded');
+        expect(find.text(error), findsNothing);
         expect(directory.hasLiveSnapshot, isTrue);
         expect(
           dataOf(view()),

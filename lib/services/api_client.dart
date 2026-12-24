@@ -2,10 +2,12 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:http/http.dart' as http;
 import 'package:http_parser/http_parser.dart';
 import '../models/trust_standing.dart';
 import 'maintenance_status_service.dart';
+import 'service_reach.dart';
 import 'report_rows.dart';
 
 /// Thin wrapper around civic_voice_api (c:\Projects\mobile\servers\civic_voice_api).
@@ -56,6 +58,10 @@ class ApiClient {
 
   static final ApiClient instance = ApiClient._();
   static const _requestTimeout = Duration(seconds: 20);
+
+  /// Reads give up sooner, the same as web, so a refresh doesn't seem stuck.
+  @visibleForTesting
+  static Duration readTimeout = const Duration(seconds: 15);
   static const _uploadTimeout = Duration(seconds: 75);
 
   /// Public HTTPS endpoint used by release builds. Local development can
@@ -86,6 +92,22 @@ class ApiClient {
   }
 
   Map<String, dynamic> _decode(http.Response response) {
+    try {
+      final decoded = _read(response);
+      ServiceReach.instance.answered();
+      return decoded;
+    } on ApiException catch (error) {
+      // A coded refusal (maintenance, paused reports) has its own screens.
+      if (error.statusCode >= 500 && error.code == null) {
+        ServiceReach.instance.failed(ServiceProblem.unavailable);
+      } else {
+        ServiceReach.instance.answered();
+      }
+      rethrow;
+    }
+  }
+
+  Map<String, dynamic> _read(http.Response response) {
     Map<String, dynamic> decoded;
     try {
       decoded = response.body.isEmpty
@@ -160,6 +182,11 @@ class ApiClient {
     return decoded;
   }
 
+  static const _unreachable = ApiException(
+    statusCode: 0,
+    message: 'Could not reach CivicVoice. Check your connection and try again.',
+  );
+
   Future<T> _bounded<T>(
     Future<T> request, {
     Duration timeout = _requestTimeout,
@@ -167,17 +194,19 @@ class ApiClient {
     try {
       return await request.timeout(timeout);
     } on TimeoutException {
+      await ServiceReach.instance.noAnswer();
       throw const ApiException(
         statusCode: 408,
         message:
             'The request took too long. Check your connection and try again.',
       );
     } on SocketException {
-      throw const ApiException(
-        statusCode: 0,
-        message:
-            'Could not reach CivicVoice. Check your connection and try again.',
-      );
+      await ServiceReach.instance.noAnswer();
+      throw _unreachable;
+    } on http.ClientException {
+      // Picked up, then dropped before an answer.
+      await ServiceReach.instance.noAnswer();
+      throw _unreachable;
     }
   }
 
@@ -216,6 +245,7 @@ class ApiClient {
           Uri.parse('$baseUrl$path'),
           headers: {..._versionHeader, 'Authorization': 'Bearer $idToken'},
         ),
+        timeout: readTimeout,
       ),
     );
   }

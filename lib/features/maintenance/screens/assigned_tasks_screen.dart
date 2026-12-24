@@ -14,6 +14,8 @@ import '../services/maintenance_task_directory.dart';
 import '../widgets/maintenance_assignment_notice.dart';
 import '../widgets/maintenance_scaffold.dart';
 import '../widgets/returned_work_notice.dart';
+import '../../../widgets/service_problem_view.dart';
+import '../../../services/startup_connection.dart';
 
 /// MNT-002 — Maintenance Team Assigned Tasks.
 class AssignedTasksScreen extends StatefulWidget {
@@ -80,6 +82,7 @@ class _AssignedTasksScreenState extends State<AssignedTasksScreen> {
             MaintenanceTaskDirectory.instance.loading,
             MaintenanceTaskDirectory.instance.error,
             MaintenanceTaskDirectory.instance.profile,
+            StartupConnection.instance.unreachable,
           ]),
           builder: (context, _) => _buildBody(
             context,
@@ -90,11 +93,14 @@ class _AssignedTasksScreenState extends State<AssignedTasksScreen> {
     );
   }
 
+  /// From a button: the page or the message bar says how it went.
+  Future<void> _retry() => refreshOrSay(context, _reload, retry: _retry);
+
   Future<void> _reload() async {
     if (_manualRefresh) return;
     setState(() {
       _manualRefresh = true;
-      if (MaintenanceTaskDirectory.instance.error.value != null) {
+      if (MaintenanceTaskDirectory.instance.nothingLoaded) {
         _state = AppScreenState.error;
       }
     });
@@ -103,7 +109,11 @@ class _AssignedTasksScreenState extends State<AssignedTasksScreen> {
           MaintenanceTaskDirectory.instance.refresh)();
       if (mounted) setState(() => _state = AppScreenState.success);
     } catch (_) {
-      if (mounted) setState(() => _state = AppScreenState.error);
+      // Tasks loaded before stay on screen; the message bar says the rest.
+      if (mounted && !MaintenanceTaskDirectory.instance.hasLiveSnapshot) {
+        setState(() => _state = AppScreenState.error);
+      }
+      rethrow;
     } finally {
       if (mounted) setState(() => _manualRefresh = false);
     }
@@ -112,10 +122,12 @@ class _AssignedTasksScreenState extends State<AssignedTasksScreen> {
   Widget _buildBody(BuildContext context, List<MaintenanceTask> tasks) {
     final directory = MaintenanceTaskDirectory.instance;
     final chrome = MaintenanceScaffold.contentPadding(context);
-    if (directory.loading.value && !_manualRefresh) {
+    if (directory.loading.value &&
+        !directory.hasLiveSnapshot &&
+        !_manualRefresh) {
       return const GhanaLoadingIndicator();
     }
-    if (directory.unassigned && directory.error.value == null) {
+    if (directory.unassigned && !directory.nothingLoaded) {
       return ListView(
         physics: const AlwaysScrollableScrollPhysics(),
         padding: EdgeInsets.fromLTRB(
@@ -124,12 +136,12 @@ class _AssignedTasksScreenState extends State<AssignedTasksScreen> {
           AppSpacing.md,
           chrome.bottom + AppSpacing.md,
         ),
-        children: [MaintenanceAssignmentNotice(onRetry: _reload)],
+        children: [MaintenanceAssignmentNotice(onRetry: _retry)],
       );
     }
-    Widget message(AppStateMessage message) =>
+    Widget message(Widget message) =>
         ReportListMessage(chrome: chrome, message: message);
-    final state = directory.error.value != null ? AppScreenState.error : _state;
+    final state = directory.nothingLoaded ? AppScreenState.error : _state;
     // A failed task has its own read-only record.
     final shown = [
       for (final task in tasks)
@@ -138,14 +150,10 @@ class _AssignedTasksScreenState extends State<AssignedTasksScreen> {
     return switch (state) {
       AppScreenState.loading => const GhanaLoadingIndicator(),
       AppScreenState.error => message(
-        AppStateMessage(
-          icon: AppIcons.error,
-          badgeColor: AppColors.error,
-          primaryActionColor: AppColors.error,
+        LoadFailedMessage(
           title: 'Unable to load tasks',
           message: 'Try again. No maintenance work has been changed.',
-          primaryActionLabel: 'Retry',
-          onPrimaryAction: _reload,
+          onRetry: _retry,
         ),
       ),
       AppScreenState.offline => message(
@@ -154,7 +162,7 @@ class _AssignedTasksScreenState extends State<AssignedTasksScreen> {
           title: 'Offline',
           message: 'Reconnect to view the latest assigned work.',
           primaryActionLabel: 'Retry',
-          onPrimaryAction: _reload,
+          onPrimaryAction: _retry,
         ),
       ),
       AppScreenState.permission => message(
@@ -163,7 +171,7 @@ class _AssignedTasksScreenState extends State<AssignedTasksScreen> {
           title: 'Permission required',
           message: 'Maintenance team access is required for this screen.',
           primaryActionLabel: 'Retry',
-          onPrimaryAction: _reload,
+          onPrimaryAction: _retry,
         ),
       ),
       AppScreenState.empty || AppScreenState.disabled || AppScreenState.success
@@ -174,7 +182,7 @@ class _AssignedTasksScreenState extends State<AssignedTasksScreen> {
             title: 'No assigned tasks',
             message: 'Work assigned to your team appears here.',
             primaryActionLabel: 'Refresh',
-            onPrimaryAction: _reload,
+            onPrimaryAction: _retry,
           ),
         ),
       _ => _buildTasks(shown, chrome, state != AppScreenState.disabled),

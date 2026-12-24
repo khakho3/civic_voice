@@ -12,6 +12,7 @@ import '../../../widgets/stat_tile.dart';
 import '../models/ministry_dashboard_data.dart';
 import '../models/municipal_performance_data.dart';
 import '../widgets/ministry_scaffold.dart';
+import '../../../widgets/service_problem_view.dart';
 
 /// MIN-001 — Ministry Dashboard.
 ///
@@ -103,18 +104,16 @@ class _MinistryDashboardScreenState extends State<MinistryDashboardScreen> {
 
   Future<void> _requestRefresh() async {
     // The directory owns success/error state. Keep failed retries retryable.
-    try {
-      await widget.onRefresh?.call();
-    } catch (_) {
-      // A failed refresh is already represented by directory provenance.
-    }
+    final refresh = widget.onRefresh;
+    if (refresh == null) return;
+    await refreshOrSay(context, refresh, retry: _requestRefresh);
   }
 
   Widget _wrapWithRefresh(Widget child) {
     final onRefresh = widget.onRefresh;
     if (onRefresh == null) return child;
     return GhanaRefreshIndicator(
-      onRefresh: _requestRefresh,
+      onRefresh: onRefresh,
       // The header paints on top of this content (a later sibling in
       // MinistryScaffold's own Stack), so without this the pull indicator
       // would grow in from behind it.
@@ -176,18 +175,12 @@ class _MinistryDashboardScreenState extends State<MinistryDashboardScreen> {
               constraints: BoxConstraints(minHeight: constraints.maxHeight),
               child: Padding(
                 padding: MinistryScaffold.contentPadding(context),
-                child: AppStateMessage(
-                  icon: AppIcons.warning,
-                  badgeColor: AppColors.error,
+                child: LoadFailedMessage(
                   title: 'Unable to Load Dashboard',
                   message:
                       'The ministry dashboard service could not return '
                       'aggregated performance data right now.',
-                  primaryActionLabel: 'Try again',
-                  onPrimaryAction: widget.onRefresh == null
-                      ? null
-                      : _requestRefresh,
-                  primaryActionColor: AppColors.error,
+                  onRetry: widget.onRefresh == null ? null : _requestRefresh,
                 ),
               ),
             ),

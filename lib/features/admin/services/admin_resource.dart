@@ -76,7 +76,11 @@ class AdminResource<T> extends ChangeNotifier {
     super.dispose();
   }
 
-  Future<void> load() async {
+  /// Reads the record. When the service doesn't answer, what was read before
+  /// stays in [data] next to the [failure]; any other failure drops it.
+  Future<void> load() => _load(keep: true);
+
+  Future<void> _load({required bool keep}) async {
     if (_disposed) return;
     final key = owner();
     if (key == null) {
@@ -114,7 +118,9 @@ class AdminResource<T> extends ChangeNotifier {
           ? classifyAdminReadFailure(exception)
           : AdminReadFailure.unverified;
       _failureSequence = nextAdminReadSequence();
-      _data = null;
+      if (!keep || _uncertain || !adminServiceOffline(_failure)) {
+        _data = null;
+      }
       _error =
           'This information could not be verified. Please refresh and try again.';
     } finally {
@@ -145,7 +151,7 @@ class AdminResource<T> extends ChangeNotifier {
       await operation(token, previous);
       if (!_owns(key, revision)) return false;
       _writing = false;
-      await load();
+      await _load(keep: false);
       final ready =
           _current &&
           _key == key &&

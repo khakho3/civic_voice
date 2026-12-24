@@ -17,6 +17,8 @@ import '../services/maintenance_task_directory.dart';
 import '../services/maintenance_session.dart';
 import '../widgets/maintenance_scaffold.dart';
 import '../widgets/maintenance_assignment_notice.dart';
+import '../../../services/startup_connection.dart';
+import '../../../widgets/service_problem_view.dart';
 
 /// MNT-001 — Maintenance Team Dashboard.
 class DashboardScreen extends StatefulWidget {
@@ -76,6 +78,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
             MaintenanceTaskDirectory.instance.loading,
             MaintenanceTaskDirectory.instance.error,
             MaintenanceTaskDirectory.instance.profile,
+            StartupConnection.instance.unreachable,
           ]),
           builder: (context, _) => _buildBody(
             context,
@@ -86,11 +89,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
   }
 
+  /// From a button: the page or the message bar says how it went.
+  Future<void> _retry() => refreshOrSay(context, _reload, retry: _retry);
+
   Future<void> _reload() async {
     if (_manualRefresh) return;
     setState(() {
       _manualRefresh = true;
-      if (MaintenanceTaskDirectory.instance.error.value != null) {
+      if (MaintenanceTaskDirectory.instance.nothingLoaded) {
         _state = AppScreenState.error;
       }
     });
@@ -99,7 +105,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
           MaintenanceTaskDirectory.instance.refresh)();
       if (mounted) setState(() => _state = AppScreenState.success);
     } catch (_) {
-      if (mounted) setState(() => _state = AppScreenState.error);
+      // Tasks loaded before stay on screen; the message bar says the rest.
+      if (mounted && !MaintenanceTaskDirectory.instance.hasLiveSnapshot) {
+        setState(() => _state = AppScreenState.error);
+      }
+      rethrow;
     } finally {
       if (mounted) setState(() => _manualRefresh = false);
     }
@@ -110,11 +120,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
       padding: MaintenanceScaffold.contentPadding(context),
       child: const GhanaLoadingIndicator(label: 'Loading dashboard…'),
     );
-    if (MaintenanceTaskDirectory.instance.loading.value && !_manualRefresh) {
+    if (MaintenanceTaskDirectory.instance.loading.value &&
+        !MaintenanceTaskDirectory.instance.hasLiveSnapshot &&
+        !_manualRefresh) {
       return loading;
     }
-    if (MaintenanceTaskDirectory.instance.error.value != null) {
-      return _ErrorView(onRetry: _reload);
+    if (MaintenanceTaskDirectory.instance.nothingLoaded) {
+      return _ErrorView(onRetry: _retry);
     }
     switch (MaintenanceTaskDirectory.instance.unassigned
         ? AppScreenState.success
@@ -122,11 +134,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
       case AppScreenState.loading:
         return loading;
       case AppScreenState.empty:
-        return _EmptyView(onRefresh: _reload);
+        return _EmptyView(onRefresh: _retry);
       case AppScreenState.error:
-        return _ErrorView(onRetry: _reload);
+        return _ErrorView(onRetry: _retry);
       case AppScreenState.offline:
-        return _OfflineView(onRetry: _reload);
+        return _OfflineView(onRetry: _retry);
       case AppScreenState.permission:
         return const _PermissionView();
       case AppScreenState.disabled:
@@ -141,7 +153,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
           onViewAllTasks: widget.onNavigateToTasks,
           onOpenTaskDetails: widget.onOpenTaskDetails,
           unassigned: unassigned,
-          onRetry: _reload,
+          onRetry: _retry,
         );
     }
   }
@@ -510,42 +522,11 @@ class _ErrorView extends StatelessWidget {
   final Future<void> Function() onRetry;
 
   @override
-  Widget build(BuildContext context) {
-    final semantic = Theme.of(context).extension<AppSemanticColors>()!;
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(AppSpacing.lg),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(AppIcons.error, size: AppIconSize.xl, color: semantic.error),
-            const SizedBox(height: AppSpacing.md),
-            Text(
-              'Unable to load dashboard',
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-            const SizedBox(height: AppSpacing.xs),
-            Text(
-              'Try again without changing your maintenance assignments.',
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-              ),
-            ),
-            const SizedBox(height: AppSpacing.lg),
-            AsyncActionButton(
-              style: FilledButton.styleFrom(
-                backgroundColor: semantic.error,
-                foregroundColor: semantic.onError,
-              ),
-              onPressed: onRetry,
-              label: 'Retry',
-            ),
-          ],
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => LoadFailedMessage(
+    title: 'Unable to load dashboard',
+    message: 'Try again. No maintenance work has been changed.',
+    onRetry: onRetry,
+  );
 }
 
 class _OfflineView extends StatelessWidget {

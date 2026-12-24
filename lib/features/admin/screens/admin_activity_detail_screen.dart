@@ -7,6 +7,7 @@ import '../../../core/widgets/press_scale.dart';
 import '../../../utils/civic_date.dart';
 import '../../../widgets/compact_records.dart';
 import '../../../widgets/role_sidebar.dart';
+import '../../../widgets/service_problem_view.dart';
 import '../../../widgets/wide_split_layout.dart';
 import '../models/admin_audit.dart';
 import '../widgets/admin_scaffold.dart';
@@ -126,17 +127,20 @@ class _AdminActivityDetailScreenState extends State<AdminActivityDetailScreen> {
                   'Sign in with an active administrator account to view audit activity.',
             );
           }
-          if (_source.loading) {
+          if (_source.loading && _source.data == null) {
             return const GhanaLoadingIndicator(label: 'Loading audit event');
           }
-          if (_source.error != null) {
-            return _DetailState(
-              title: adminServiceOffline(_source.failure)
-                  ? 'Cannot reach CivicVoice'
-                  : 'Unable to load event',
-              message:
-                  'This audit event could not be verified. Try loading it again.',
-              onRetry: _source.load,
+          if (_source.error != null && _source.data == null) {
+            return SingleChildScrollView(
+              padding: const EdgeInsets.all(AppSpacing.md),
+              child: LoadFailedMessage(
+                title: 'Unable to load event',
+                message:
+                    'This audit event could not be verified. Try loading it again.',
+                problem: adminServiceProblem(_source.failure),
+                known: true,
+                onRetry: _source.load,
+              ),
             );
           }
           final event = _source.data?.event;
@@ -424,13 +428,8 @@ class _AlertCard extends StatelessWidget {
 }
 
 class _DetailState extends StatelessWidget {
-  const _DetailState({
-    required this.title,
-    required this.message,
-    this.onRetry,
-  });
+  const _DetailState({required this.title, required this.message});
   final String title, message;
-  final VoidCallback? onRetry;
   @override
   Widget build(BuildContext context) => SingleChildScrollView(
     padding: const EdgeInsets.all(AppSpacing.md),
@@ -439,8 +438,6 @@ class _DetailState extends StatelessWidget {
       badgeColor: AppColors.error,
       title: title,
       message: message,
-      primaryActionLabel: onRetry == null ? null : 'Retry',
-      onPrimaryAction: onRetry,
     ),
   );
 }

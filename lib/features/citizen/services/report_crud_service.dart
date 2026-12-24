@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:native_exif/native_exif.dart';
 
+import '../../../services/startup_connection.dart';
 import '../../../utils/civic_date.dart';
 import '../models/civic_report.dart';
 import '../models/report_draft.dart';
@@ -66,11 +67,22 @@ class ReportCrudService implements ReportsRepository {
   final ValueNotifier<ReportsLoad> load = ValueNotifier(ReportsLoad.idle);
   int _loads = 0;
 
+  /// Whether a read has worked, or failed, in this session.
+  bool _everLoaded = false, _everFailed = false;
+
+  /// True when an empty list means the reports never came, not that there
+  /// are none.
+  bool get nothingLoaded =>
+      reports.value.isEmpty &&
+      !_everLoaded &&
+      (_everFailed || StartupConnection.instance.unreachable.value);
+
   /// [quiet] keeps what is on screen, without a loader or an error.
   Future<void> refresh({bool quiet = false}) async {
     if (quiet) {
       if (load.value == ReportsLoad.loading) return;
       await _fetchReports(quiet: true);
+      _everLoaded = true;
       if (load.value == ReportsLoad.failed) load.value = ReportsLoad.idle;
       return;
     }
@@ -78,8 +90,10 @@ class ReportCrudService implements ReportsRepository {
     load.value = ReportsLoad.loading;
     try {
       await _fetchReports();
+      if (attempt == _loads) _everLoaded = true;
       if (attempt == _loads) load.value = ReportsLoad.idle;
     } catch (_) {
+      if (attempt == _loads) _everFailed = true;
       if (attempt == _loads) load.value = ReportsLoad.failed;
       rethrow;
     }
@@ -100,6 +114,7 @@ class ReportCrudService implements ReportsRepository {
   void clearSession() {
     _sessionGeneration++;
     _loads++;
+    _everLoaded = _everFailed = false;
     load.value = ReportsLoad.idle;
     _publishReports(const <CivicReport>[]);
   }

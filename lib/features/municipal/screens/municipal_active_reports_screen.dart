@@ -19,6 +19,7 @@ import '../../../widgets/report_rows.dart';
 import '../widgets/municipal_report_row.dart';
 import '../widgets/municipal_scaffold.dart';
 import '../../../widgets/app_state_message.dart';
+import '../../../widgets/service_problem_view.dart';
 
 /// MUN-006 — Active Reports.
 ///
@@ -115,6 +116,7 @@ class _MunicipalActiveReportsScreenState
   void initState() {
     super.initState();
     MunicipalReportDirectory.instance.reports.addListener(_directoryChanged);
+    MunicipalReportDirectory.instance.loading.addListener(_directoryChanged);
   }
 
   void _directoryChanged() {
@@ -124,6 +126,7 @@ class _MunicipalActiveReportsScreenState
   @override
   void dispose() {
     MunicipalReportDirectory.instance.reports.removeListener(_directoryChanged);
+    MunicipalReportDirectory.instance.loading.removeListener(_directoryChanged);
     super.dispose();
   }
 
@@ -197,9 +200,7 @@ class _MunicipalActiveReportsScreenState
         });
       }
     } catch (_) {
-      if (mounted) {
-        setState(() => _state = MunicipalActiveReportsViewState.error);
-      }
+      // The page itself says when nothing could be loaded.
     }
   }
 
@@ -214,6 +215,22 @@ class _MunicipalActiveReportsScreenState
   @override
   Widget build(BuildContext context) {
     final chrome = MunicipalScaffold.contentPadding(context);
+    final loading = Padding(
+      padding: chrome,
+      child: const GhanaLoadingIndicator(label: 'Loading reports…'),
+    );
+    final failed = ReportListMessage(
+      chrome: chrome,
+      message: LoadFailedMessage(
+        title: 'Failed to Load Reports',
+        message:
+            'We couldn\'t fetch the latest reports. Check your '
+            'connection and try again.',
+        onRetry: _retryLoad,
+        secondaryActionLabel: 'Return to Dashboard',
+        onSecondaryAction: widget.onNavigateToDashboard,
+      ),
+    );
     return MunicipalScaffold(
       selectedTab: MunicipalTab.active,
       onNotificationsTap: widget.onNotificationsTap,
@@ -226,26 +243,15 @@ class _MunicipalActiveReportsScreenState
         }
       },
       body: switch (_state) {
-        MunicipalActiveReportsViewState.loading => Padding(
-          padding: chrome,
-          child: const GhanaLoadingIndicator(label: 'Loading reports…'),
-        ),
-        MunicipalActiveReportsViewState.error => ReportListMessage(
-          chrome: chrome,
-          message: AppStateMessage(
-            icon: AppIcons.warning,
-            badgeColor: AppColors.error,
-            primaryActionColor: AppColors.error,
-            title: 'Failed to Load Reports',
-            message:
-                'We couldn\'t fetch the latest reports. Check your '
-                'connection and try again.',
-            primaryActionLabel: 'Try again',
-            onPrimaryAction: _retryLoad,
-            secondaryActionLabel: 'Return to Dashboard',
-            onSecondaryAction: widget.onNavigateToDashboard,
-          ),
-        ),
+        MunicipalActiveReportsViewState.loaded
+            when _data.isEmpty && MunicipalReportDirectory.instance.firstLoad =>
+          loading,
+        MunicipalActiveReportsViewState.loaded
+            when _data.isEmpty &&
+                MunicipalReportDirectory.instance.nothingLoaded =>
+          failed,
+        MunicipalActiveReportsViewState.loading => loading,
+        MunicipalActiveReportsViewState.error => failed,
         MunicipalActiveReportsViewState.empty => _empty(chrome),
         MunicipalActiveReportsViewState.loaded ||
         MunicipalActiveReportsViewState.offline =>

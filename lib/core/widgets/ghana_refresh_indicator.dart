@@ -1,8 +1,10 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:custom_refresh_indicator/custom_refresh_indicator.dart';
 import 'package:flutter/material.dart';
 
+import '../../widgets/service_problem_view.dart';
 import '../theme/app_theme.dart';
 
 /// A custom pull-to-refresh indicator that uses the Ghana Black Star during the
@@ -56,6 +58,8 @@ class _GhanaRefreshIndicatorState extends State<GhanaRefreshIndicator> {
   static const double _indicatorHeight = GhanaRefreshIndicator.indicatorHeight;
 
   final IndicatorController _controller = IndicatorController();
+  final _indicator = GlobalKey<CustomRefreshIndicatorState>();
+  RefreshMessage? _message;
 
   ScrollBehavior? _inheritedBehavior;
   Type? _inheritedPhysicsType;
@@ -83,8 +87,44 @@ class _GhanaRefreshIndicatorState extends State<GhanaRefreshIndicator> {
     }
   }
 
+  /// Never throws: the package would pass a failure on as an unhandled
+  /// error. A failed refresh is told in the message bar instead, once here
+  /// for every screen, unless the screen says it itself.
+  Future<void> _refresh() async {
+    _closeMessage();
+    final message = await refreshOrSay(
+      context,
+      widget.onRefresh,
+      retry: _refreshAgain,
+    );
+    _message = message;
+    if (!mounted) _closeMessage();
+  }
+
+  void _refreshAgain() {
+    // Its button took the bar away already.
+    _message = null;
+    final indicator = _indicator.currentState;
+    if (!mounted || indicator == null || !_controller.state.isIdle) return;
+    unawaited(
+      indicator.refresh(
+        draggingDuration: AppMotion.duration(
+          context,
+          AppMotionDuration.standard,
+        ),
+      ),
+    );
+  }
+
+  /// The message is about this page only, so it goes when the page does.
+  void _closeMessage() {
+    _message?.close();
+    _message = null;
+  }
+
   @override
   void dispose() {
+    if (_message != null) scheduleMicrotask(_closeMessage);
     _controller.dispose();
     super.dispose();
   }
@@ -95,19 +135,9 @@ class _GhanaRefreshIndicatorState extends State<GhanaRefreshIndicator> {
     final topOffset = widget.topOffset;
 
     return CustomRefreshIndicator(
+      key: _indicator,
       controller: _controller,
-      // The package awaits this outside a try/catch of its own (only a
-      // `finally` retracts the indicator regardless of outcome) — a
-      // network failure inside a caller's refresh() would otherwise
-      // surface as an unhandled async exception. Every caller wants the
-      // same thing here (a failed pull-to-refresh should just quietly not
-      // update the list, never crash or log a red error), so it's handled
-      // once here instead of at every wiring site.
-      onRefresh: () async {
-        try {
-          await widget.onRefresh();
-        } catch (_) {}
-      },
+      onRefresh: _refresh,
       offsetToArmed: _indicatorHeight,
       durations: reduceMotion
           ? const RefreshIndicatorDurations(

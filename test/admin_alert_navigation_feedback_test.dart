@@ -126,7 +126,7 @@ void main() {
         expect(find.text('Unable to load alerts'), findsOneWidget);
         expect(find.text('No matching alerts'), findsNothing);
         pending = Completer<Map<String, dynamic>>();
-        await tester.tap(find.text('Retry'));
+        await tester.tap(find.text('Try again'));
         await tester.pump();
         expect(find.byType(BusyIndicator), findsNothing);
         expect(find.byType(GhanaLoadingIndicator), findsOneWidget);

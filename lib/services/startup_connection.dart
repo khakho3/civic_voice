@@ -19,6 +19,10 @@ class StartupConnection {
   /// True while a retry started from the banner is running.
   final ValueNotifier<bool> retrying = ValueNotifier<bool>(false);
 
+  /// Runs the session check again. Set by the app; a refresh that got through
+  /// calls it, so the "Can't reach CivicVoice" banner doesn't stay up.
+  VoidCallback? onReachable;
+
   void markReached() => unreachable.value = false;
 
   void markUnreachable() => unreachable.value = true;

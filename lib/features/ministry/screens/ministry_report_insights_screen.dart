@@ -13,6 +13,7 @@ import '../../../widgets/glass_card.dart';
 import '../../../models/report_status.dart';
 import '../models/ministry_report_insights_data.dart';
 import 'package:civic_voice/core/widgets/press_scale.dart';
+import '../../../widgets/service_problem_view.dart';
 
 /// MIN-005 — Report Insights.
 ///
@@ -127,13 +128,7 @@ class _MinistryReportInsightsScreenState
   Future<void> _retry() async {
     final refresh = widget.onRefresh;
     if (refresh == null) return;
-    try {
-      await refresh();
-    } catch (_) {
-      if (mounted) {
-        setState(() => _state = MinistryReportInsightsViewState.error);
-      }
-    }
+    await refreshOrSay(context, refresh, retry: _retry);
   }
 
   void _clearFilters() {
@@ -345,18 +340,14 @@ class _MinistryReportInsightsScreenState
                               ),
                               MinistryReportInsightsViewState.error => Padding(
                                 padding: const EdgeInsets.all(AppSpacing.md),
-                                child: AppStateMessage(
-                                  icon: AppIcons.warning,
-                                  badgeColor: AppColors.error,
+                                child: LoadFailedMessage(
                                   title: 'Unable to Load Insights',
                                   message:
                                       'The insights service could not return '
                                       'aggregated analysis right now.',
-                                  primaryActionLabel: 'Try again',
-                                  onPrimaryAction: widget.onRefresh == null
+                                  onRetry: widget.onRefresh == null
                                       ? null
                                       : _retry,
-                                  primaryActionColor: AppColors.error,
                                 ),
                               ),
                               MinistryReportInsightsViewState.unauthorized =>

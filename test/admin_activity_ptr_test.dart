@@ -266,9 +266,9 @@ void main() {
           const ApiException(statusCode: 503, message: 'fixture outage'),
         );
         await tester.pumpAndSettle();
-        expect(find.text('Cannot reach CivicVoice'), findsOneWidget);
+        expect(find.text('Service unavailable'), findsOneWidget);
         pending = Completer<Map<String, dynamic>>();
-        await tester.tap(find.text('Retry'));
+        await tester.tap(find.text('Try again'));
         await tester.pumpAndSettle();
         expect(calls, 3);
         expect(activityStars(), findsNothing);
