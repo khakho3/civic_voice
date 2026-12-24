@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:civic_voice/main.dart' as app;
 import 'package:civic_voice/core/theme/app_theme.dart';
+import 'package:civic_voice/features/municipal/models/dashboard_data.dart';
 import 'package:civic_voice/features/municipal/models/incoming_report.dart';
 import 'package:civic_voice/features/municipal/models/resolved_report.dart';
 import 'package:civic_voice/features/municipal/services/municipal_report_directory.dart';
@@ -101,6 +102,41 @@ void main() {
     expect(find.text('CivicVoice'), findsOneWidget);
     expect(find.text('Recent Reports'), findsOneWidget);
     expect(find.text('Assignment Summary'), findsOneWidget);
+  });
+
+  testWidgets('Assignment Summary says so when no report has a team', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(428, 2600);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    Future<void> show(List<AssignmentProgress> summary) => tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        home: MunicipalDashboardScreen(
+          initialState: MunicipalDashboardViewState.loaded,
+          data: MunicipalDashboardData(
+            officerName: 'Test Officer',
+            municipalityName: 'Test District',
+            stats: MunicipalDashboardStats.zero,
+            recentReports: const [],
+            assignmentSummary: summary,
+          ),
+        ),
+      ),
+    );
+
+    await show(const []);
+    await tester.pumpAndSettle();
+    expect(find.text('Assignment Summary'), findsOneWidget);
+    expect(find.text('No team assignments yet.'), findsOneWidget);
+
+    await show(const [AssignmentProgress(teamName: 'Roads', percent: 0.4)]);
+    await tester.pumpAndSettle();
+    expect(find.text('Roads'), findsOneWidget);
+    expect(find.text('No team assignments yet.'), findsNothing);
   });
 
   testWidgets(

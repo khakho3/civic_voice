@@ -95,6 +95,8 @@ class _MunicipalAssignTeamScreenState extends State<MunicipalAssignTeamScreen>
     _oldTeamId = report.assignedTeamId;
     _oldTeam = report.teamName;
     _directory.teams.addListener(_teamsChanged);
+    // The list wasn't read at sign-in, so read it now.
+    if (live && _state == MunicipalAssignTeamViewState.loading) _reload();
   }
 
   @override
@@ -110,7 +112,8 @@ class _MunicipalAssignTeamScreenState extends State<MunicipalAssignTeamScreen>
   void _teamsChanged() {
     if (!mounted) return;
     setState(() {
-      if (_state == MunicipalAssignTeamViewState.empty &&
+      if ((_state == MunicipalAssignTeamViewState.empty ||
+              _state == MunicipalAssignTeamViewState.loading) &&
           _directory.teams.value.isNotEmpty) {
         _state = MunicipalAssignTeamViewState.loaded;
       }
@@ -283,8 +286,13 @@ class _MunicipalAssignTeamScreenState extends State<MunicipalAssignTeamScreen>
         message:
             'Ask an administrator to create a maintenance team for your '
             'assembly.',
-        actionLabel: 'Try again',
-        onAction: _reload,
+        // Trying again can't help until a team exists, so the way out leads.
+        actionLabel: _changing
+            ? 'Back to active reports'
+            : 'Back to incoming reports',
+        onAction: widget.onBackToList,
+        secondLabel: 'Try again',
+        onSecond: _reload,
       );
     }
     return null;

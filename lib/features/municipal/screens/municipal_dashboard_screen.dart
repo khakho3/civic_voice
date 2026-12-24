@@ -638,6 +638,14 @@ class _AssignmentSummaryCard extends StatelessWidget {
         children: [
           Text('Assignment Summary', style: textTheme.titleMedium),
           const SizedBox(height: AppSpacing.md),
+          // Same words as the web's card.
+          if (items.isEmpty)
+            Text(
+              'No team assignments yet.',
+              style: textTheme.bodySmall?.copyWith(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+            ),
           for (final item in items) ...[
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
