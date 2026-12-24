@@ -5,12 +5,12 @@ import 'package:flutter/material.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 
 import '../../../services/api_client.dart';
+import '../../../utils/civic_date.dart';
 import '../../../widgets/busy_indicator.dart';
 import '../../../widgets/confirm_dialog.dart';
 import '../services/report_duplicates_service.dart';
 import '../../../core/theme/app_radius.dart';
 import '../../../core/theme/app_spacing.dart';
-import '../../../models/report_status.dart';
 import 'nearby_seconding_card.dart';
 
 enum DuplicateChoice { different, seconded, ownReport }
@@ -300,36 +300,12 @@ class _ReportDuplicatesSheetState extends State<ReportDuplicatesSheet> {
   );
 }
 
-const _statusLabels = {
-  ReportStatus.submitted: 'Submitted',
-  ReportStatus.underReview: 'Under review',
-  ReportStatus.assigned: 'Assigned',
-  ReportStatus.inProgress: 'In progress',
-  ReportStatus.pendingApproval: 'Awaiting confirmation',
-  ReportStatus.resolved: 'Resolved',
-};
-
-/// "CV-1041 · 38 m away · Under review", or "Fixed on 12 Dec" for a match
+/// "CV-1041 · 38 m away · Under Review", or "Fixed on 12 Dec" for a match
 /// that was fixed recently.
 String duplicateMeta(ReportDuplicateCandidate item) {
   final resolved = item.resolvedAt;
   final state = resolved != null
-      ? 'Fixed on ${resolved.day} ${_months[resolved.month - 1]}'
-      : _statusLabels[item.status] ?? 'Open';
+      ? 'Fixed on ${formatCivicShortDay(resolved)}'
+      : item.status.label;
   return '${item.report.reference} · ${item.report.distanceMeters.round()} m away · $state';
 }
-
-const _months = [
-  'Jan',
-  'Feb',
-  'Mar',
-  'Apr',
-  'May',
-  'Jun',
-  'Jul',
-  'Aug',
-  'Sep',
-  'Oct',
-  'Nov',
-  'Dec',
-];

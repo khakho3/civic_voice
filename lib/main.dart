@@ -3392,8 +3392,30 @@ Widget _municipalResolutionDetails(
   }
   return MunicipalResolutionDetailsScreen(
     data: report,
+    onReopened: () => _openReportInReview(context, report.referenceId),
     onBack: () =>
         _popOrReplaceWith(context, AppRoutes.municipalResolvedReports),
+  );
+}
+
+/// A combine was undone, so the report is open again: its review page takes
+/// the closed page's place.
+Future<void> _openReportInReview(BuildContext context, String reference) async {
+  final directory = MunicipalReportDirectory.instance;
+  try {
+    await directory.refresh();
+  } catch (_) {
+    // The undo is saved. Without a fresh copy the list shows it later.
+  }
+  if (!context.mounted) return;
+  final report = directory.byReferenceId(reference);
+  if (report == null || report.status.isClosed) {
+    _popOrReplaceWith(context, AppRoutes.municipalResolvedReports);
+    return;
+  }
+  Navigator.of(context).pushReplacementNamed(
+    _reportRoute(AppRoutes.municipalReportReview, reference),
+    arguments: report,
   );
 }
 

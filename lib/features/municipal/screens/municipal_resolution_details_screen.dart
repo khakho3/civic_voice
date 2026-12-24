@@ -11,6 +11,7 @@ import '../models/incoming_report.dart';
 import '../models/resolved_report.dart';
 import '../models/verification_data.dart';
 import '../services/share_report.dart';
+import '../widgets/duplicate_suggestions_panel.dart';
 
 enum MunicipalResolutionDetailsViewState { loading, loaded }
 
@@ -21,10 +22,14 @@ class MunicipalResolutionDetailsScreen extends StatelessWidget {
     this.initialState = MunicipalResolutionDetailsViewState.loaded,
     this.onBack,
     this.data,
+    this.onReopened,
   });
 
   final MunicipalResolutionDetailsViewState initialState;
   final VoidCallback? onBack;
+
+  /// The report was combined by mistake and is back in review.
+  final Future<void> Function()? onReopened;
 
   /// Null shows a sample.
   final ResolvedReportItem? data;
@@ -92,6 +97,13 @@ class MunicipalResolutionDetailsScreen extends StatelessWidget {
           : null,
       main: [
         ReportHead.of(report),
+        if (report.apiId != null && report.duplicateOfId != null)
+          CombinedNotice(
+            reportId: report.apiId!,
+            reference: report.combinedInto,
+            combinedAt: report.combinedAt,
+            onUndone: onReopened,
+          ),
         if (rejected)
           PaneCard(
             icon: AppIcons.statusRejected,
