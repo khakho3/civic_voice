@@ -160,16 +160,14 @@ class _MunicipalReportReviewScreenState
           ReportNotSavedCard(message: _error!, onReload: _reload),
         // On a phone what the report is comes first.
         if (!wide) head,
-        if (report.combinedInto != null)
-          PaneCard(
-            icon: AppIcons.report,
-            title: 'Combined with ${report.combinedInto}',
-            children: [
-              Text(
-                'Its reporter follows that report.',
-                style: Theme.of(context).textTheme.bodyMedium,
-              ),
-            ],
+        if (live &&
+            (report.combinedInto != null || report.duplicateOfId != null))
+          CombinedNotice(
+            key: ValueKey('combined-${report.duplicateOfId}'),
+            reportId: report.apiId!,
+            reference: report.combinedInto,
+            combinedAt: report.combinedAt,
+            onUndone: _reload,
           ),
         // These two can turn out empty, so they bring their own gap.
         Column(

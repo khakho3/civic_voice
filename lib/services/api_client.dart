@@ -857,6 +857,11 @@ class ApiClient {
     }, idToken: idToken);
   }
 
+  /// Puts a combined report back on its own, within 7 days.
+  Future<void> undoCombine(String id, {required String idToken}) async {
+    await _post('/api/reports/$id/undo-combine', const {}, idToken: idToken);
+  }
+
   Future<Map<String, dynamic>> claimReportReview(
     String id, {
     required String idToken,
@@ -966,11 +971,7 @@ class ApiClient {
     // must go as JSON, or a busy officer or crew is throttled on ordinary
     // claims, assignments, approvals and progress notes.
     if (resolutionPhotoPaths.isEmpty) {
-      final result = await _patch(
-        '/api/reports/$id',
-        fields,
-        idToken: idToken,
-      );
+      final result = await _patch('/api/reports/$id', fields, idToken: idToken);
       return result['report'] as Map<String, dynamic>;
     }
     final result = await _multipart(
