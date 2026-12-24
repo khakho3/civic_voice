@@ -101,6 +101,7 @@ void main() {
             locationService: _Location(),
             placesService: _Places(),
             initialLocation: initial,
+            assemblyFor: (_) async => 'Korle Klottey',
           ),
           duplicates: ReportDuplicatesService(
             account: () => 'steps',
@@ -162,6 +163,7 @@ void main() {
       expect(find.text('Step 4 of 4'), findsOneWidget);
       expect(find.text('2 photos'), findsOneWidget);
       expect(find.text('Blocked gutter'), findsOneWidget);
+      expect(find.text('Assembly: Korle Klottey'), findsOneWidget);
       await tester.ensureVisible(find.text('Send report'));
       await tester.tap(find.text('Send report'));
       await tester.pump();
@@ -401,15 +403,22 @@ void main() {
           referenceNumber: 'CV-1',
           reportId: 'r',
           hasMunicipalCoverage: covered,
+          assembly: covered == null ? null : 'Ga West',
         ),
       ),
     );
     await show(true);
-    expect(find.textContaining('right authority now'), findsOneWidget);
+    expect(find.textContaining("It's with Ga West now"), findsOneWidget);
     for (final covered in [false, null]) {
       await show(covered);
-      expect(find.textContaining('right authority now'), findsNothing);
+      expect(find.textContaining("It's with Ga West now"), findsNothing);
       expect(find.text('Your report is saved.'), findsOneWidget);
+      expect(
+        find.textContaining(
+          covered == null ? 'which assembly this place' : 'Ga West, which has',
+        ),
+        findsOneWidget,
+      );
     }
   });
 }

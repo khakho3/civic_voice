@@ -85,6 +85,35 @@ class _Map extends Fake implements GoogleMapController {
 }
 
 void main() {
+  testWidgets('the pin gets the assembly the server gives, never an old one', (
+    tester,
+  ) async {
+    final answers = <double, Completer<String?>>{};
+    final controller = LocationPickerController(
+      locationService: _Location(position: () async => gps(5.6, -0.2)),
+      placesService: _Places(),
+      assemblyFor: (pin) =>
+          (answers[pin.latitude] = Completer<String?>()).future,
+    );
+    addTearDown(controller.dispose);
+    await controller.initialize();
+    // Continue doesn't wait for it.
+    expect(controller.canConfirm, isTrue);
+    expect(controller.selectedLocation!.assembly, isNull);
+
+    controller.beginMapGesture();
+    controller.onCameraMove(
+      const CameraPosition(target: LatLng(7, -1), zoom: 16),
+    );
+    await controller.onCameraIdle();
+    answers[5.6]!.complete('Ga Central');
+    await tester.pump();
+    expect(controller.selectedLocation!.assembly, isNull);
+    answers[7]!.complete('Ga West');
+    await tester.pump();
+    expect((await controller.confirmSelection())!.assembly, 'Ga West');
+    expect(controller.selectedLocation!.target, const LatLng(7, -1));
+  });
   testWidgets(
     'pinpoint remains confirmable across animation frames and rounded camera idle',
     (tester) async {

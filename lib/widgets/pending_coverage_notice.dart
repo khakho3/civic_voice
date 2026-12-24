@@ -2,16 +2,14 @@ import 'package:flutter/material.dart';
 
 import '../core/theme/app_theme.dart';
 
-/// Shown to a citizen when their report's region/assembly has no active
-/// Municipal Officer covering it yet — used on both the post-submission
-/// confirmation screen and the report tracking screen while the report sits
-/// unclaimed. See reports.js's `hasMunicipalCoverage` for how this is
-/// computed fresh on every read, so the notice disappears on its own once
-/// an officer is provisioned for the area.
+/// Tells a citizen why nobody is on their saved report yet, on the receipt and
+/// on the report page. Two different cases: the assembly is known but has no
+/// officer, or the assembly itself isn't known. The server works it out on
+/// every read, so this goes away once an officer joins.
 class PendingCoverageNotice extends StatelessWidget {
-  const PendingCoverageNotice({super.key, this.coverageUnknown = false});
+  const PendingCoverageNotice({super.key, this.assembly});
 
-  final bool coverageUnknown;
+  final String? assembly;
 
   @override
   Widget build(BuildContext context) {
@@ -32,12 +30,13 @@ class PendingCoverageNotice extends StatelessWidget {
           const SizedBox(width: AppSpacing.sm),
           Expanded(
             child: Text(
-              coverageUnknown
-                  ? 'Your report is saved, but its assembly coverage could not be '
-                        'confirmed. It may wait for routing before review.'
-                  : 'No municipal officer is set up for your area yet. Your '
-                        "report is saved and will stay pending until one is added — "
-                        "you don't need to do anything else.",
+              assembly == null || assembly!.isEmpty
+                  ? "We couldn't tell which assembly this place belongs to. "
+                        'Your report is saved, and an admin will send it to '
+                        'the right one.'
+                  : 'This report belongs to $assembly, which has no officer '
+                        'on CivicVoice yet. It is saved and will be there '
+                        "when one joins. You don't need to do anything.",
               style: theme.textTheme.bodySmall?.copyWith(
                 color: AppSemanticColors.of(context).warningText,
               ),

@@ -5,8 +5,6 @@ import 'package:geolocator/geolocator.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 
 import '../models/location.dart';
-import '../../../models/region.dart';
-import 'report_jurisdiction.dart';
 
 enum LocationAccessStatus {
   ready,
@@ -148,7 +146,12 @@ class LocationService {
 
     final place = places.first;
     return Location(
-      formattedAddress: _formatAddress(place),
+      formattedAddress: formatPlaceAddress([
+        place.street,
+        place.subLocality,
+        place.locality,
+        place.administrativeArea,
+      ], country: place.country),
       latitude: target.latitude,
       longitude: target.longitude,
       landmark: _firstNonEmpty([
@@ -163,40 +166,12 @@ class LocationService {
       ]),
       administrativeArea: _clean(place.administrativeArea),
       country: _clean(place.country),
-      assembly: reportAssemblyFor(
-        Region.fromAdministrativeArea(place.administrativeArea),
-        [place.subAdministrativeArea, place.locality],
-      ),
     );
   }
 
   Future<bool> openLocationSettings() => Geolocator.openLocationSettings();
 
   Future<bool> openAppSettings() => Geolocator.openAppSettings();
-
-  String _formatAddress(geocoding.Placemark place) {
-    final parts = _dedupe(
-      [
-        place.street,
-        place.subLocality,
-        place.locality,
-        place.administrativeArea,
-        place.country,
-      ].map(_clean).where((part) => part.isNotEmpty),
-    );
-
-    return parts.isEmpty ? 'Selected map location' : parts.join(', ');
-  }
-
-  List<String> _dedupe(Iterable<String> parts) {
-    final seen = <String>{};
-    final result = <String>[];
-    for (final part in parts) {
-      final key = part.toLowerCase();
-      if (seen.add(key)) result.add(part);
-    }
-    return result;
-  }
 
   String _firstNonEmpty(Iterable<String?> values) {
     for (final value in values) {
@@ -207,4 +182,19 @@ class LocationService {
   }
 
   String _clean(String? value) => value?.trim() ?? '';
+}
+
+/// One line without repeats. Android's street is often the whole address
+/// already ("12 High St, Osu, Ghana"), so each part is taken once and the
+/// country goes last.
+String formatPlaceAddress(Iterable<String?> parts, {String? country}) {
+  final last = country?.trim() ?? '';
+  final seen = {last.toLowerCase(), ''};
+  final line = [
+    for (final part in parts)
+      for (final piece in (part ?? '').split(','))
+        if (seen.add(piece.trim().toLowerCase())) piece.trim(),
+    if (last.isNotEmpty) last,
+  ];
+  return line.isEmpty ? 'Selected map location' : line.join(', ');
 }

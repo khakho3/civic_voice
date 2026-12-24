@@ -298,12 +298,11 @@ class _ReportTrackingDetailsState extends State<ReportTrackingDetails> {
                   if (!widget.onPage) report.referenceNumber,
                   report.category,
                   report.community,
+                  report.assembly ?? '',
                 ],
               ),
               if (submitted && report.hasMunicipalCoverage != true)
-                PendingCoverageNotice(
-                  coverageUnknown: report.hasMunicipalCoverage == null,
-                ),
+                PendingCoverageNotice(assembly: report.assembly),
               if (inProgress &&
                   (sentBack.isNotEmpty || report.sendBackCount > 0))
                 PaneCard(
