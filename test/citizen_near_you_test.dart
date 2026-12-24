@@ -5,6 +5,7 @@ import 'package:civic_voice/features/citizen/services/location_service.dart';
 import 'package:civic_voice/features/citizen/services/report_crud_service.dart';
 import 'package:civic_voice/features/citizen/widgets/near_you_section.dart';
 import 'package:civic_voice/features/citizen/widgets/nearby_seconding_card.dart';
+import 'package:civic_voice/widgets/breathing_dot.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:geolocator/geolocator.dart';
@@ -89,7 +90,10 @@ Future<void> _pumpHome(
       ),
     ),
   );
-  await tester.pumpAndSettle();
+  // The You dot breathes for as long as the map shows, so nothing settles.
+  for (var i = 0; i < 12; i++) {
+    await tester.pump(const Duration(milliseconds: 120));
+  }
 }
 
 void main() {
@@ -110,6 +114,36 @@ void main() {
     // The single confirm card would repeat what Near you lists.
     expect(find.byType(NearbySecondingCard), findsNothing);
   });
+
+  for (final still in [false, true]) {
+    testWidgets(
+      'The You dot ${still ? 'stays still with reduced motion' : 'breathes'}',
+      (tester) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: MediaQuery(
+              data: MediaQueryData(disableAnimations: still),
+              child: const Scaffold(body: NearYouMap(reports: _nearby)),
+            ),
+          ),
+        );
+        double scale() => tester
+            .widget<Transform>(
+              find.descendant(
+                of: find.byType(BreathingDot),
+                matching: find.byType(Transform),
+              ),
+            )
+            .transform
+            .entry(0, 0);
+        final before = scale();
+        await tester.pump(const Duration(milliseconds: 450));
+        await tester.pump(const Duration(milliseconds: 450));
+        expect(scale(), still ? before : isNot(closeTo(before, 0.01)));
+      },
+    );
+  }
 
   testWidgets('New citizens keep the big report card', (tester) async {
     await _pumpHome(
