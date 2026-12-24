@@ -1,9 +1,11 @@
 import 'package:civic_voice/core/widgets/press_scale.dart';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_theme.dart';
+import '../../../widgets/breathing_dot.dart';
 import '../../../widgets/profile_info_button.dart';
 import 'civic_glass_card.dart';
 import 'nearby_seconding_card.dart';
@@ -394,10 +396,6 @@ class NearYouMap extends StatelessWidget {
           aspectRatio: 16 / 9,
           child: CustomPaint(
             painter: _NearYouMapPainter(
-              points: [
-                for (var i = 0; i < count; i++)
-                  _plot(reports[i], originLatitude, originLongitude, i),
-              ],
               surface: theme.colorScheme.surfaceContainerHighest.withValues(
                 alpha: 0.35,
               ),
@@ -405,15 +403,29 @@ class NearYouMap extends StatelessWidget {
               ring: theme.colorScheme.onSurface.withValues(
                 alpha: muted ? 0.1 : 0.18,
               ),
-              // Same as web: blue "You" dot with a surface ring.
-              you: semantic.statusInProgress,
-              youRing: theme.colorScheme.surface,
-              pin: semantic.actionFill,
-              onPin: semantic.onAction,
               label: theme.colorScheme.onSurfaceVariant.withValues(
                 alpha: muted ? 0.55 : 1,
               ),
               textStyle: theme.textTheme.labelSmall ?? const TextStyle(),
+            ),
+            // Pins stay above the dot. The dot repaints on its own, so its
+            // breathing never redraws the map or the pins.
+            foregroundPainter: _NearYouPinsPainter(
+              points: [
+                for (var i = 0; i < count; i++)
+                  _plot(reports[i], originLatitude, originLongitude, i),
+              ],
+              pin: semantic.actionFill,
+              onPin: semantic.onAction,
+              textStyle: theme.textTheme.labelSmall ?? const TextStyle(),
+            ),
+            // Same as web: blue "You" dot with a surface ring.
+            child: Center(
+              child: BreathingDot(
+                color: semantic.statusInProgress,
+                ring: theme.colorScheme.surface,
+                halo: (from: 0.15, to: 0.45, still: 0.3),
+              ),
             ),
           ),
         ),
@@ -455,26 +467,16 @@ Offset _plot(
 
 class _NearYouMapPainter extends CustomPainter {
   _NearYouMapPainter({
-    required this.points,
     required this.surface,
     required this.grid,
     required this.ring,
-    required this.you,
-    required this.youRing,
-    required this.pin,
-    required this.onPin,
     required this.label,
     required this.textStyle,
   });
 
-  final List<Offset> points;
   final Color surface;
   final Color grid;
   final Color ring;
-  final Color you;
-  final Color youRing;
-  final Color pin;
-  final Color onPin;
   final Color label;
   final TextStyle textStyle;
 
@@ -493,7 +495,7 @@ class _NearYouMapPainter extends CustomPainter {
     }
 
     final center = size.center(Offset.zero);
-    final radius = size.height * 0.43;
+    final radius = _mapRadius(size);
     final ringPaint = Paint()
       ..color = ring
       ..style = PaintingStyle.stroke
@@ -513,11 +515,34 @@ class _NearYouMapPainter extends CustomPainter {
       center + Offset(radius + 4, -14),
       textStyle.copyWith(color: label),
     );
+  }
 
-    canvas.drawCircle(center, 11, Paint()..color = you.withValues(alpha: 0.2));
-    canvas.drawCircle(center, 6, Paint()..color = youRing);
-    canvas.drawCircle(center, 5, Paint()..color = you);
+  @override
+  bool shouldRepaint(_NearYouMapPainter old) =>
+      old.surface != surface ||
+      old.grid != grid ||
+      old.ring != ring ||
+      old.label != label ||
+      old.textStyle != textStyle;
+}
 
+class _NearYouPinsPainter extends CustomPainter {
+  _NearYouPinsPainter({
+    required this.points,
+    required this.pin,
+    required this.onPin,
+    required this.textStyle,
+  });
+
+  final List<Offset> points;
+  final Color pin;
+  final Color onPin;
+  final TextStyle textStyle;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = size.center(Offset.zero);
+    final radius = _mapRadius(size);
     final pinPaint = Paint()..color = pin;
     for (var i = 0; i < points.length; i++) {
       final tip = center + points[i] * radius;
@@ -550,29 +575,30 @@ class _NearYouMapPainter extends CustomPainter {
     }
   }
 
-  void _text(
-    Canvas canvas,
-    String text,
-    Offset at,
-    TextStyle style, {
-    bool centered = false,
-  }) {
-    final painter = TextPainter(
-      text: TextSpan(text: text, style: style),
-      textDirection: TextDirection.ltr,
-    )..layout();
-    final offset = centered
-        ? at - Offset(painter.width / 2, painter.height / 2)
-        : at;
-    painter.paint(canvas, offset);
-  }
-
   @override
-  bool shouldRepaint(_NearYouMapPainter old) =>
-      old.points != points ||
-      old.surface != surface ||
+  bool shouldRepaint(_NearYouPinsPainter old) =>
+      !listEquals(old.points, points) ||
       old.pin != pin ||
-      old.you != you ||
-      old.youRing != youRing ||
-      old.ring != ring;
+      old.onPin != onPin ||
+      old.textStyle != textStyle;
+}
+
+/// How far 300 m reaches on the map.
+double _mapRadius(Size size) => size.height * 0.43;
+
+void _text(
+  Canvas canvas,
+  String text,
+  Offset at,
+  TextStyle style, {
+  bool centered = false,
+}) {
+  final painter = TextPainter(
+    text: TextSpan(text: text, style: style),
+    textDirection: TextDirection.ltr,
+  )..layout();
+  final offset = centered
+      ? at - Offset(painter.width / 2, painter.height / 2)
+      : at;
+  painter.paint(canvas, offset);
 }

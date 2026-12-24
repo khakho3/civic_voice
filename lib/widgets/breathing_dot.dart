@@ -2,8 +2,9 @@ import 'package:flutter/material.dart';
 
 import '../core/theme/app_motion.dart';
 
-/// A small dot with a soft halo that breathes: the API status badge and help
-/// nobody has opened yet. With reduced motion the halo stays still.
+/// A small dot with a soft halo that breathes: the API status badge, help
+/// nobody has opened yet, and "You" on Home's Near you map. With reduced motion
+/// the halo stays still.
 class BreathingDot extends StatefulWidget {
   const BreathingDot({
     super.key,
@@ -11,6 +12,7 @@ class BreathingDot extends StatefulWidget {
     this.size = 10,
     this.halo = (from: 0.12, to: 0.3, still: 0.2),
     this.breathing = true,
+    this.ring,
     this.dotKey,
     this.haloKey,
   });
@@ -23,6 +25,9 @@ class BreathingDot extends StatefulWidget {
 
   /// False draws the plain dot, in the same space.
   final bool breathing;
+
+  /// A thin edge that lifts the dot off a busy background.
+  final Color? ring;
   final Key? dotKey;
   final Key? haloKey;
 
@@ -108,14 +113,15 @@ class _BreathingDotState extends State<BreathingDot>
                   decoration: BoxDecoration(
                     color: color,
                     shape: BoxShape.circle,
-                    boxShadow: widget.breathing
-                        ? [
-                            BoxShadow(
-                              color: color.withValues(alpha: 0.35),
-                              blurRadius: 5,
-                            ),
-                          ]
-                        : const [],
+                    boxShadow: [
+                      if (widget.breathing)
+                        BoxShadow(
+                          color: color.withValues(alpha: 0.35),
+                          blurRadius: 5,
+                        ),
+                      if (widget.ring case final ring?)
+                        BoxShadow(color: ring, spreadRadius: 1),
+                    ],
                   ),
                 ),
               ],
