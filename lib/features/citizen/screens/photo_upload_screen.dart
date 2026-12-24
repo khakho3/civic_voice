@@ -234,6 +234,7 @@ class _PhotoUploadScreenState extends State<PhotoUploadScreen> {
           'Avoid faces, number plates and private details.',
       info: InfoButton(
         title: 'Good photos',
+        newKey: 'report_photos',
         message: 'Show the whole issue and a nearby landmark.',
         items: [
           'Keep it clear and well lit.',

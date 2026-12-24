@@ -1,8 +1,12 @@
+import 'dart:async';
+
 import 'package:civic_voice/core/widgets/press_scale.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/theme/app_theme.dart';
+import 'breathing_dot.dart';
 import 'civic_bottom_sheet.dart';
 
 /// One shared way to keep secondary explanations off the page.
@@ -19,12 +23,22 @@ class InfoButton extends StatefulWidget {
     required this.message,
     this.items = const <String>[],
     this.tooltip,
+    this.newKey,
   });
 
   final String title;
   final String message;
   final List<String> items;
   final String? tooltip;
+
+  /// Puts a breathing dot on the icon until the help is opened once on this
+  /// device. Only for help everyone should read, so the dot keeps its meaning.
+  final String? newKey;
+
+  /// Tests turn the dot off by default: it never stops moving, so
+  /// `pumpAndSettle` would never finish.
+  @visibleForTesting
+  static bool showsNew = true;
 
   @override
   State<InfoButton> createState() => _InfoButtonState();
@@ -35,6 +49,36 @@ class _InfoButtonState extends State<InfoButton> {
   final LayerLink _link = LayerLink();
   final FocusNode _buttonFocus = FocusNode(debugLabel: 'InfoButton');
   final Object _tapGroup = Object();
+  bool _unread = false;
+
+  String get _seenKey => 'info_seen_${widget.newKey}';
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.newKey != null && InfoButton.showsNew) _checkUnread();
+  }
+
+  Future<void> _checkUnread() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final seen = prefs.getBool(_seenKey) ?? false;
+      if (mounted && !seen) setState(() => _unread = true);
+    } catch (_) {
+      // No dot is better than one that never goes away.
+    }
+  }
+
+  Future<void> _markRead() async {
+    if (!_unread) return;
+    setState(() => _unread = false);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(_seenKey, true);
+    } catch (_) {
+      // It shows again next time.
+    }
+  }
 
   @override
   void dispose() {
@@ -50,6 +94,7 @@ class _InfoButtonState extends State<InfoButton> {
   }
 
   Future<void> _open() async {
+    unawaited(_markRead());
     if (!context.isTabletLayout) {
       await showCivicBottomSheet<void>(
         context: context,
@@ -72,10 +117,12 @@ class _InfoButtonState extends State<InfoButton> {
               const SizedBox(height: AppSpacing.sm),
               _InfoBody(message: widget.message, items: widget.items),
               const SizedBox(height: AppSpacing.md),
-              PressScale(child: TextButton(
-                onPressed: () => Navigator.of(sheetContext).pop(),
-                child: const Text('Close'),
-              )),
+              PressScale(
+                child: TextButton(
+                  onPressed: () => Navigator.of(sheetContext).pop(),
+                  child: const Text('Close'),
+                ),
+              ),
             ],
           ),
         ),
@@ -96,7 +143,10 @@ class _InfoButtonState extends State<InfoButton> {
     final button = IconButton(
       focusNode: _buttonFocus,
       onPressed: _open,
-      tooltip: open ? null : (widget.tooltip ?? 'About ${widget.title}'),
+      tooltip: open
+          ? null
+          : '${widget.tooltip ?? 'About ${widget.title}'}'
+                '${_unread ? ', new' : ''}',
       isSelected: open,
       iconSize: AppIconSize.md,
       color: Theme.of(context).colorScheme.onSurfaceVariant,
@@ -104,7 +154,22 @@ class _InfoButtonState extends State<InfoButton> {
         width: AppDimensions.controlHeightStandard,
         height: AppDimensions.controlHeightStandard,
       ),
-      icon: const Icon(AppIcons.info),
+      icon: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          const Icon(AppIcons.info),
+          if (_unread)
+            const Positioned(
+              top: -4,
+              right: -4,
+              child: BreathingDot(
+                color: AppColors.primary,
+                size: 8,
+                halo: (from: 0.15, to: 0.45, still: 0.3),
+              ),
+            ),
+        ],
+      ),
     );
 
     return CompositedTransformTarget(
