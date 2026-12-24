@@ -45,7 +45,9 @@ void main() {
             ),
           );
           await tester.pumpAndSettle();
-          final card = find.byType(RecoveryAuthFormSurface);
+          final card = width >= AuthScreenLayout.wideWidth
+              ? find.byKey(const ValueKey('auth-wide-card'))
+              : find.byType(RecoveryAuthFormSurface);
           expect(
             find.descendant(of: card, matching: find.text('Verify Reset Code')),
             findsOneWidget,
