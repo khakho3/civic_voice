@@ -151,6 +151,9 @@ Future<void> main() async {
     yield LicenseEntryWithLineBreaks(const [
       'Inter',
     ], await rootBundle.loadString(AppAssets.interLicense));
+    yield LicenseEntryWithLineBreaks(const [
+      'Lucide',
+    ], await rootBundle.loadString(AppAssets.lucideLicense));
   });
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
   await AppCheckService.activate();
