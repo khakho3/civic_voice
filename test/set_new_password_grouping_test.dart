@@ -45,7 +45,9 @@ void main() {
               SetNewPasswordPurpose.changePassword => 'Change Password',
               SetNewPasswordPurpose.firstLogin => 'Create Your Password',
             };
-            final card = find.byType(AuthFormSurface);
+            final card = width >= AuthScreenLayout.wideWidth
+                ? find.byKey(const ValueKey('auth-wide-card'))
+                : find.byType(AuthFormSurface);
             expect(
               find.descendant(of: card, matching: find.text(title)),
               findsOneWidget,

@@ -42,7 +42,9 @@ void main() {
               ),
             );
             await tester.pumpAndSettle();
-            final card = forgot
+            final card = width >= AuthScreenLayout.wideWidth
+                ? find.byKey(const ValueKey('auth-wide-card'))
+                : forgot
                 ? find.byType(RecoveryAuthFormSurface)
                 : find.byType(AuthFormSurface);
             expect(

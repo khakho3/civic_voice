@@ -89,12 +89,9 @@ class AuthScreenLayout extends StatelessWidget {
   /// rather than the public onboarding flow.
   final Widget? footer;
 
-  /// Width at which every auth screen shows the city photo on the left and
-  /// the form in a fixed column on the right, as on web desktop (64em).
-  static const double wideSplitWidth = 1024;
-
-  /// Width of the form column beside the photo on wide screens.
-  static const double wideFormColumnWidth = 480;
+  /// Width at which every auth screen is a card in the middle of the
+  /// full-screen photo, as on web desktop (64em).
+  static const double wideWidth = 1024;
 
   @override
   Widget build(BuildContext context) {
@@ -102,48 +99,14 @@ class AuthScreenLayout extends StatelessWidget {
       resizeToAvoidBottomInset: false,
       body: LayoutBuilder(
         builder: (context, constraints) {
-          if (constraints.maxWidth < wideSplitWidth) return _phone();
-          // Login and Create Account keep the full-screen flag photo on wide
-          // screens too, with the form floating over it (as on web), so the
-          // photo is never pushed into a side column.
-          if (showIllustrationHero) {
-            return _WideHeroAuthLayout(
-              onBack: onBack,
-              title: title,
-              supportingText: supportingText,
-              form: form,
-              footer: footer,
-            );
-          }
-          return Row(
-            key: const ValueKey('auth-wide-split'),
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const Expanded(child: AuthIllustrationHero()),
-              SizedBox(
-                width: wideFormColumnWidth,
-                child: AuthBackdrop(
-                  emphasizeRecoveryGlass: useRecoveryGlass,
-                  child: groupHeadingWithForm
-                      ? _GroupedAuthLayout(
-                          onBack: onBack,
-                          title: title,
-                          supportingText: supportingText,
-                          form: form,
-                          footer: footer,
-                          useRecoveryGlass: useRecoveryGlass,
-                        )
-                      : _StandardAuthLayout(
-                          onBack: onBack,
-                          title: title,
-                          supportingText: supportingText,
-                          form: form,
-                          footer: footer,
-                          useRecoveryGlass: useRecoveryGlass,
-                        ),
-                ),
-              ),
-            ],
+          if (constraints.maxWidth < wideWidth) return _phone();
+          return _WideAuthLayout(
+            onBack: onBack,
+            title: title,
+            supportingText: supportingText,
+            form: form,
+            footer: footer,
+            showBrand: !showIllustrationHero,
           );
         },
       ),
@@ -182,15 +145,17 @@ class AuthScreenLayout extends StatelessWidget {
   }
 }
 
-/// Wide Login and Create Account: the full-screen photo with the form in a
-/// floating card on the right, so the card only covers part of the photo.
-class _WideHeroAuthLayout extends StatelessWidget {
-  const _WideHeroAuthLayout({
+/// Every wide auth screen: the full-screen photo with the form in a card in
+/// the middle (Franz, Dec 24; it was on the right). A tall form scrolls inside
+/// the card, which stays above the keyboard.
+class _WideAuthLayout extends StatelessWidget {
+  const _WideAuthLayout({
     required this.onBack,
     required this.title,
     required this.supportingText,
     required this.form,
     required this.footer,
+    required this.showBrand,
   });
 
   final VoidCallback? onBack;
@@ -198,6 +163,10 @@ class _WideHeroAuthLayout extends StatelessWidget {
   final String supportingText;
   final Widget form;
   final Widget? footer;
+
+  /// The CivicVoice mark above the card, on every screen but Login and Create
+  /// Account, as on web.
+  final bool showBrand;
 
   /// Width of the floating form card.
   static const double cardWidth = 440;
@@ -208,7 +177,7 @@ class _WideHeroAuthLayout extends StatelessWidget {
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.light,
       child: Stack(
-        key: const ValueKey('auth-wide-hero'),
+        key: const ValueKey('auth-wide'),
         fit: StackFit.expand,
         children: [
           const AuthIllustrationHero(dimmed: true),
@@ -225,49 +194,71 @@ class _WideHeroAuthLayout extends StatelessWidget {
                         variant: AuthBackVariant.hero,
                       ),
                     ),
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: SizedBox(
-                      key: const ValueKey('auth-wide-hero-card'),
-                      width: cardWidth,
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(AppSpacing.xl),
-                          boxShadow: AppShadow.level2,
-                        ),
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(AppSpacing.xl),
-                          child: BackdropFilter(
-                            filter: ImageFilter.blur(
-                              sigmaX: AppGlassBlur.large,
-                              sigmaY: AppGlassBlur.large,
-                            ),
-                            child: ColoredBox(
-                              color: semantic.glassCardSurface,
-                              child: SingleChildScrollView(
-                                padding: const EdgeInsets.all(AppSpacing.xl),
-                                child: Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.stretch,
-                                  children: [
-                                    AuthBrandHeader(
-                                      title: title,
-                                      supportingText: supportingText,
-                                      showLogo: false,
+                  Center(
+                    child: KeyboardPadding(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (showBrand) ...[
+                            const AuthBrandMark(color: AppColors.onPhoto),
+                            const SizedBox(height: AppSpacing.lg),
+                          ],
+                          Flexible(
+                            child: SizedBox(
+                              key: const ValueKey('auth-wide-card'),
+                              width: cardWidth,
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(
+                                    AppSpacing.xl,
+                                  ),
+                                  boxShadow: AppShadow.level2,
+                                ),
+                                child: ClipRRect(
+                                  borderRadius: BorderRadius.circular(
+                                    AppSpacing.xl,
+                                  ),
+                                  child: BackdropFilter(
+                                    filter: ImageFilter.blur(
+                                      sigmaX: AppGlassBlur.large,
+                                      sigmaY: AppGlassBlur.large,
                                     ),
-                                    const SizedBox(height: AppSpacing.lg),
-                                    form,
-                                    if (footer != null) ...[
-                                      const SizedBox(height: AppSpacing.lg),
-                                      footer!,
-                                    ],
-                                  ],
+                                    child: ColoredBox(
+                                      color: semantic.glassCardSurface,
+                                      child: SingleChildScrollView(
+                                        padding: const EdgeInsets.all(
+                                          AppSpacing.xl,
+                                        ),
+                                        child: Column(
+                                          mainAxisSize: MainAxisSize.min,
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.stretch,
+                                          children: [
+                                            AuthBrandHeader(
+                                              title: title,
+                                              supportingText: supportingText,
+                                              showLogo: false,
+                                            ),
+                                            const SizedBox(
+                                              height: AppSpacing.lg,
+                                            ),
+                                            form,
+                                            if (footer != null) ...[
+                                              const SizedBox(
+                                                height: AppSpacing.lg,
+                                              ),
+                                              footer!,
+                                            ],
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  ),
                                 ),
                               ),
                             ),
                           ),
-                        ),
+                        ],
                       ),
                     ),
                   ),
@@ -613,13 +604,13 @@ class _IllustrationAuthLayout extends StatelessWidget {
   }
 }
 
-/// Full-screen CivicVoice illustration shown only on Login and Registration.
+/// Full-screen CivicVoice illustration behind Login and Create Account, and behind
+/// every auth screen when wide.
 class AuthIllustrationHero extends StatelessWidget {
   const AuthIllustrationHero({super.key, this.dimmed = false});
 
   /// Full-screen photo behind the Login/Create Account sheet: a 24% charcoal
   /// scrim over it, light and dark, the same as web's `.auth-layout--hero`.
-  /// The side photo on wide recovery screens stays undimmed, as on web.
   final bool dimmed;
 
   /// Opacity of the scrim when [dimmed] (web: 24% of --scrim-strong).
@@ -696,7 +687,10 @@ ButtonStyle authLinkStyle(BuildContext context, {EdgeInsetsGeometry? padding}) {
 /// CivicVoice logo (40px, AppSpacing.xxl) beside the name: the brand row
 /// above every sign-in screen, the same size and layout as web's AuthBrand.
 class AuthBrandMark extends StatelessWidget {
-  const AuthBrandMark({super.key});
+  const AuthBrandMark({super.key, this.color});
+
+  /// The name's colour when it sits on the photo; the theme's ink otherwise.
+  final Color? color;
 
   @override
   Widget build(BuildContext context) {
@@ -719,6 +713,7 @@ class AuthBrandMark extends StatelessWidget {
             Text(
               'CivicVoice',
               style: theme.textTheme.headlineSmall?.copyWith(
+                color: color,
                 fontWeight: AppFontWeight.bold,
               ),
             ),

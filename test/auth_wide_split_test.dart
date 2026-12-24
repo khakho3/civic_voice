@@ -26,19 +26,38 @@ void main() {
     await tester.pump();
   }
 
-  testWidgets('wide auth shows the photo beside a form column', (tester) async {
+  testWidgets('wide auth is a card in the middle of the photo', (tester) async {
     await pumpAt(tester, 1440);
-    expect(find.byKey(const ValueKey('auth-wide-split')), findsOne);
-    expect(find.byType(AuthIllustrationHero), findsOne);
-    final hero = tester.getRect(find.byType(AuthIllustrationHero));
-    expect(hero.width, 1440 - AuthScreenLayout.wideFormColumnWidth);
+    expect(tester.getSize(find.byType(AuthIllustrationHero)).width, 1440);
+    final card = tester.getRect(find.byKey(const ValueKey('auth-wide-card')));
+    expect(card.center.dx, 720);
+    expect(find.byType(AuthBrandMark), findsOne);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a wide card stays above the keyboard and scrolls', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1;
+    tester.view.viewInsets = const FakeViewPadding(bottom: 360);
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        home: RegistrationScreen(onBack: () {}),
+      ),
+    );
+    await tester.pump();
+    final card = tester.getRect(find.byKey(const ValueKey('auth-wide-card')));
+    expect(card.bottom, lessThanOrEqualTo(800 - 360));
     expect(tester.takeException(), isNull);
   });
 
   testWidgets('tablet and phone auth keep their layout', (tester) async {
     for (final width in [390.0, 820.0]) {
       await pumpAt(tester, width);
-      expect(find.byKey(const ValueKey('auth-wide-split')), findsNothing);
+      expect(find.byKey(const ValueKey('auth-wide')), findsNothing);
     }
   });
 
@@ -54,14 +73,11 @@ void main() {
       addTearDown(tester.view.reset);
       await tester.pumpWidget(MaterialApp(theme: AppTheme.light, home: screen));
       await tester.pump();
-      expect(find.byKey(const ValueKey('auth-wide-split')), findsNothing);
-      expect(find.byKey(const ValueKey('auth-wide-hero')), findsOne);
+      expect(find.byKey(const ValueKey('auth-wide')), findsOne);
       expect(tester.getRect(find.byType(AuthIllustrationHero)).width, 1440);
-      final card = tester.getRect(
-        find.byKey(const ValueKey('auth-wide-hero-card')),
-      );
+      final card = tester.getRect(find.byKey(const ValueKey('auth-wide-card')));
       expect(card.width, lessThan(1440 / 2));
-      expect(card.right, lessThanOrEqualTo(1440));
+      expect(card.center, const Offset(720, 450));
       expect(tester.takeException(), isNull);
     });
   }
