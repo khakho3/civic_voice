@@ -1,14 +1,18 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../../../services/app_cache_service.dart';
+import '../../../services/nearby_reports_preference.dart';
 import '../../../widgets/info_button.dart';
 import '../../../widgets/profile_preference_row.dart';
 
 /// Citizen-only Nearby Reports preference (P03): leading location icon,
 /// switch, and the shared info button. It only controls whether the
 /// dashboard offers one nearby report to confirm — no background location
-/// tracking is promised or performed.
+/// tracking is promised or performed. The choice belongs to the account, so
+/// web follows it too.
 class NearbySecondingPreferenceRow extends StatefulWidget {
   const NearbySecondingPreferenceRow({super.key});
 
@@ -19,20 +23,26 @@ class NearbySecondingPreferenceRow extends StatefulWidget {
 
 class _NearbySecondingPreferenceRowState
     extends State<NearbySecondingPreferenceRow> {
-  late bool _enabled = AppCacheService.instance.nearbySecondingEnabled;
+  final _enabled = AppCacheService.instance.nearbyReportsEnabled;
 
-  Future<void> _setEnabled(bool value) async {
-    setState(() => _enabled = value);
-    await AppCacheService.instance.setNearbySecondingEnabled(value);
+  @override
+  void initState() {
+    super.initState();
+    unawaited(NearbyReportsPreference.instance.sync());
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ValueListenableBuilder<bool>(
+    valueListenable: _enabled,
+    builder: (context, enabled, _) => _row(enabled),
+  );
+
+  Widget _row(bool enabled) {
     return ProfileSwitchRow(
       icon: AppIcons.location,
       label: 'Nearby Reports',
-      value: _enabled,
-      onChanged: _setEnabled,
+      value: enabled,
+      onChanged: NearbyReportsPreference.instance.setEnabled,
       labelTrailing: const InfoButton(
         title: 'Nearby Reports',
         message:

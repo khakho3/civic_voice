@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -20,7 +21,11 @@ class AppCacheService {
   static const _reportDraftKey = 'citizen_report_draft_v1';
   static const _activeReportStepKey = 'citizen_active_report_step_v1';
   static const _secondingSeenReportIdsKey = 'seconding_seen_report_ids_v1';
+
+  /// The choice from before accounts had this switch: one for the whole phone.
   static const _nearbySecondingEnabledKey = 'nearby_seconding_enabled_v1';
+  static const _nearbyReportsAccountKey = 'nearby_reports_account_v1';
+  static const _nearbyReportsUnsavedKey = 'nearby_reports_unsaved_v1';
   static const _biometricLockEnabledKey = 'biometric_lock_enabled_v1';
   static const _hapticFeedbackEnabledKey = 'haptic_feedback_enabled_v1';
   static const _searchHistoryKey = 'search_history_v1';
@@ -39,8 +44,25 @@ class AppCacheService {
   bool get onboardingComplete =>
       _preferences?.getBool(_onboardingCompleteKey) ?? false;
   bool get keepSignedIn => _preferences?.getBool(_keepSignedInKey) ?? false;
+
+  /// Nearby Reports for the signed-in account; on until they choose.
   bool get nearbySecondingEnabled =>
-      _preferences?.getBool(_nearbySecondingEnabledKey) ?? true;
+      unsavedNearbyReportsChoice ??
+      _preferences?.getBool(_scopedKey(_nearbyReportsAccountKey)) ??
+      true;
+
+  /// A choice made on this phone that the account doesn't have yet. An "off"
+  /// from before accounts had this switch counts: if two devices disagreed,
+  /// staying off never surprises anyone.
+  bool? get unsavedNearbyReportsChoice =>
+      _preferences?.getBool(_scopedKey(_nearbyReportsUnsavedKey)) ??
+      (_preferences?.getBool(_nearbySecondingEnabledKey) == false
+          ? false
+          : null);
+
+  /// Tells Home when [nearbySecondingEnabled] changes, also from another
+  /// device.
+  final ValueNotifier<bool> nearbyReportsEnabled = ValueNotifier<bool>(true);
   bool get biometricLockEnabled =>
       _preferences?.getBool(_biometricLockEnabledKey) ?? false;
   bool get hapticFeedbackEnabled =>
@@ -120,6 +142,7 @@ class AppCacheService {
   Future<void> activateAccount(String? accountId) async {
     final generation = ++_sessionGeneration;
     _accountId = accountId;
+    nearbyReportsEnabled.value = nearbySecondingEnabled;
     _reportDraft = null;
     final key = _scopedKey(_reportDraftKey);
     final encoded = _preferences?.getString(key);
@@ -193,7 +216,25 @@ class AppCacheService {
   Future<void> setNearbySecondingEnabled(bool value) async {
     final preferences = _preferences ?? await SharedPreferences.getInstance();
     _preferences = preferences;
-    await preferences.setBool(_nearbySecondingEnabledKey, value);
+    await preferences.setBool(_scopedKey(_nearbyReportsUnsavedKey), value);
+    await preferences.remove(_nearbySecondingEnabledKey);
+    nearbyReportsEnabled.value = nearbySecondingEnabled;
+  }
+
+  /// The account's own answer; whatever this phone still had to save is done.
+  Future<void> storeAccountNearbyReportsChoice(bool? value) async {
+    final preferences = _preferences ?? await SharedPreferences.getInstance();
+    _preferences = preferences;
+    final key = _scopedKey(_nearbyReportsAccountKey);
+    final unsavedKey = _scopedKey(_nearbyReportsUnsavedKey);
+    if (value == null) {
+      await preferences.remove(key);
+    } else {
+      await preferences.setBool(key, value);
+    }
+    await preferences.remove(unsavedKey);
+    await preferences.remove(_nearbySecondingEnabledKey);
+    nearbyReportsEnabled.value = nearbySecondingEnabled;
   }
 
   Future<void> setBiometricLockEnabled(bool value) async {

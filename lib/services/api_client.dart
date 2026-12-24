@@ -1225,6 +1225,24 @@ class ApiClient {
     return result['user'] as Map<String, dynamic>;
   }
 
+  /// The account's Nearby Reports switch; null when the person never chose.
+  Future<bool?> nearbyReportsChoice({required String idToken}) async =>
+      _nearbyReportsFrom(
+        await _get('/api/auth/me/preferences', idToken: idToken),
+      );
+
+  Future<bool?> saveNearbyReportsChoice(
+    bool value, {
+    required String idToken,
+  }) async => _nearbyReportsFrom(
+    await _patch('/api/auth/me/preferences', {
+      'nearbyReports': value,
+    }, idToken: idToken),
+  );
+
+  bool? _nearbyReportsFrom(Map<String, dynamic> result) =>
+      (result['preferences'] as Map<String, dynamic>)['nearbyReports'] as bool?;
+
   DateTime? _otpExpiryFrom(Map<String, dynamic> result) {
     final value = result['expiresAt'];
     return value is String ? DateTime.tryParse(value) : null;

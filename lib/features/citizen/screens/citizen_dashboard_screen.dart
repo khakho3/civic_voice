@@ -7,6 +7,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/ghana_refresh_indicator.dart';
 import '../../../services/api_client.dart';
 import '../../../services/app_cache_service.dart';
+import '../../../services/nearby_reports_preference.dart';
 import '../../../utils/time_greeting.dart';
 import '../widgets/civic_glass_card.dart';
 import '../widgets/civic_status_panel.dart';
@@ -90,6 +91,9 @@ class _CitizenDashboardScreenState extends State<CitizenDashboardScreen>
     super.initState();
     _dashboardStateService.setState(widget.initialState);
     WidgetsBinding.instance.addObserver(this);
+    AppCacheService.instance.nearbyReportsEnabled.addListener(
+      _nearbyReportsSwitched,
+    );
   }
 
   bool _startedLocationSetup = false;
@@ -108,6 +112,7 @@ class _CitizenDashboardScreenState extends State<CitizenDashboardScreen>
       }
       _startedLocationSetup = true;
       unawaited(_profileCrudService.refreshStanding());
+      unawaited(NearbyReportsPreference.instance.sync());
       await _checkLocationAccess(requestPermission: true);
       if (mounted && !_locationDialogVisible) {
         await widget.onLocationSetupFinished?.call();
@@ -117,6 +122,9 @@ class _CitizenDashboardScreenState extends State<CitizenDashboardScreen>
 
   @override
   void dispose() {
+    AppCacheService.instance.nearbyReportsEnabled.removeListener(
+      _nearbyReportsSwitched,
+    );
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -130,8 +138,26 @@ class _CitizenDashboardScreenState extends State<CitizenDashboardScreen>
     }
   }
 
+  /// Switched here in Profile, or on another device. Turned on, Home looks
+  /// around only if this phone already allows location; otherwise Near you
+  /// shows its usual ask.
+  void _nearbyReportsSwitched() {
+    if (!mounted) return;
+    final enabled = AppCacheService.instance.nearbySecondingEnabled;
+    setState(() {
+      if (!enabled) _nearbySecondingReport = null;
+    });
+    if (enabled &&
+        _startedLocationSetup &&
+        (_nearYouStatus == NearYouStatus.loading ||
+            _nearYouStatus == NearYouStatus.loaded)) {
+      unawaited(_loadNearbySeconding());
+    }
+  }
+
   Future<void> _resumeLocationSetup() async {
     unawaited(_profileCrudService.refreshStanding());
+    unawaited(NearbyReportsPreference.instance.sync());
     await _checkLocationAccess(requestPermission: false);
     if (mounted && !_locationDialogVisible) {
       await widget.onLocationSetupFinished?.call();
@@ -476,6 +502,7 @@ class _CitizenDashboardScreenState extends State<CitizenDashboardScreen>
                   await Future.wait<void>([
                     _reportCrudService.refresh(),
                     _profileCrudService.refreshStanding(),
+                    NearbyReportsPreference.instance.sync(),
                   ]);
                 },
                 // CivicTopBar paints on top of this Positioned.fill (a later

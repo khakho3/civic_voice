@@ -6,9 +6,11 @@ import 'package:civic_voice/features/citizen/services/report_crud_service.dart';
 import 'package:civic_voice/features/citizen/widgets/near_you_section.dart';
 import 'package:civic_voice/features/citizen/widgets/nearby_seconding_card.dart';
 import 'package:civic_voice/widgets/breathing_dot.dart';
+import 'package:civic_voice/services/app_cache_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class _Location extends LocationService {
   const _Location(this.status);
@@ -113,6 +115,33 @@ void main() {
     expect(find.text('Report a Community Issue'), findsNothing);
     // The single confirm card would repeat what Near you lists.
     expect(find.byType(NearbySecondingCard), findsNothing);
+  });
+
+  testWidgets('Switched off on another device, Home goes back to the big card', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final cache = AppCacheService.instance;
+    await cache.initialize(accountId: 'near-you');
+    addTearDown(() => cache.storeAccountNearbyReportsChoice(null));
+    await _pumpHome(
+      tester,
+      status: LocationAccessStatus.ready,
+      reports: const [_ownReport],
+    );
+    expect(find.text('Near you'), findsOneWidget);
+
+    await cache.storeAccountNearbyReportsChoice(false);
+    await tester.pump();
+    expect(find.text('Near you'), findsNothing);
+    expect(find.text('Report a Community Issue'), findsOneWidget);
+    expect(find.byType(NearbySecondingCard), findsNothing);
+
+    await cache.storeAccountNearbyReportsChoice(true);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.text('Near you'), findsOneWidget);
+    expect(find.text('Broken streetlight'), findsOneWidget);
   });
 
   for (final still in [false, true]) {
