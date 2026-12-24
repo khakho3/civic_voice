@@ -1246,7 +1246,7 @@ class _SettingsFormState extends State<_SettingsForm> {
           badge: const ProfileInfoButton(
             title: 'Gideon',
             message:
-                "CivicVoice's AI helper. It suggests report categories, leaves officers a short note when a report needs a closer look, and writes the Ministry's morning summary.",
+                "CivicVoice's AI helper. It suggests report categories, leaves officers a short note when a report needs a closer look, and writes the Ministry's summary.",
             items: [
               'It only suggests. People decide.',
               'Account names, phone numbers, emails and photos are never sent to it.',

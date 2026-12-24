@@ -120,7 +120,7 @@ class NearbySecondingCard extends StatelessWidget {
                     ),
                     const SizedBox(height: AppSpacing.xs),
                     Text(
-                      '${report.category} · ${roundedDistance}m away',
+                      '${report.category} · $roundedDistance m away',
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: theme.colorScheme.onSurfaceVariant,
                       ),
@@ -142,28 +142,88 @@ class NearbySecondingCard extends StatelessWidget {
             ),
           ],
           const SizedBox(height: AppSpacing.md),
-          Row(
-            children: [
-              Expanded(
-                child: PressScale(child: OutlinedButton(
-                  onPressed: busy ? null : onNotSure,
-                  child: const Text('Not sure'),
-                )),
-              ),
-              const SizedBox(width: AppSpacing.sm),
-              Expanded(
-                child: PressScale(child: FilledButton(
-                  onPressed: busy ? null : onConfirm,
-                  child: BusyLabel(
-                    busy: busy,
-                    busyLabel: 'Confirming report',
-                    child: const Text("Confirm it's still there"),
-                  ),
-                )),
-              ),
-            ],
+          NearbyAnswerButtons(
+            onNotSure: onNotSure,
+            onStillThere: onConfirm,
+            busy: busy,
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// "Not sure" and "Still there": two equal one-line buttons, one above the
+/// other when a large font leaves no room beside each other. The web's pair
+/// looks the same.
+class NearbyAnswerButtons extends StatelessWidget {
+  const NearbyAnswerButtons({
+    super.key,
+    required this.onNotSure,
+    required this.onStillThere,
+    this.busy = false,
+    this.canConfirm = true,
+  });
+
+  final VoidCallback onNotSure;
+  final VoidCallback onStillThere;
+  final bool busy;
+  final bool canConfirm;
+
+  static const _padding = AppSpacing.sm + AppSpacing.xs;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = ButtonStyle(
+      padding: const WidgetStatePropertyAll(
+        EdgeInsets.symmetric(horizontal: _padding),
+      ),
+    );
+    final notSure = PressScale(
+      child: OutlinedButton(
+        style: style,
+        onPressed: busy ? null : onNotSure,
+        child: const Text('Not sure', maxLines: 1),
+      ),
+    );
+    final stillThere = PressScale(
+      child: FilledButton(
+        style: style,
+        onPressed: busy ? null : onStillThere,
+        child: BusyLabel(
+          busy: busy,
+          busyLabel: 'Confirming report',
+          child: const Text('Still there', maxLines: 1),
+        ),
+      ),
+    );
+    // Room for "Still there" at this text size.
+    final needed = MediaQuery.textScalerOf(context).scale(84) + _padding * 2;
+    final pair = LayoutBuilder(
+      builder: (context, box) => (box.maxWidth - AppSpacing.sm) / 2 >= needed
+          ? Row(
+              children: [
+                Expanded(child: notSure),
+                const SizedBox(width: AppSpacing.sm),
+                Expanded(child: stillThere),
+              ],
+            )
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                notSure,
+                const SizedBox(height: AppSpacing.sm),
+                stillThere,
+              ],
+            ),
+    );
+    return Align(
+      alignment: Alignment.centerRight,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 420),
+        child: canConfirm
+            ? pair
+            : SizedBox(width: double.infinity, child: notSure),
       ),
     );
   }

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:civic_voice/core/theme/app_theme.dart';
+import 'package:civic_voice/features/ministry/models/ministry_reports_data.dart';
 import 'package:civic_voice/features/ministry/screens/ministry_reports_screen.dart';
 import 'package:civic_voice/widgets/report_rows.dart';
 import 'ministry_review_fixtures.dart';
@@ -81,5 +82,39 @@ void main() {
         );
       }
     }
+  }
+
+  // Enough reports to scroll, too few for the old rule: the search stayed open
+  // while the web's folded.
+  for (final height in [860.0, 915.0]) {
+    testWidgets('Reports search folds on a short list, height=$height', (
+      tester,
+    ) async {
+      SharedPreferences.setMockInitialValues({});
+      tester.view.physicalSize = Size(412, height);
+      tester.view.devicePixelRatio = 1;
+      tester.view.padding = const FakeViewPadding(top: 40, bottom: 24);
+      addTearDown(tester.view.reset);
+      final reports = reviewDirectory().reportOverview.reports;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: MinistryReportsScreen(
+            data: MinistryReportsData(reports: [...reports, reports.first]),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final list = find.byType(CustomScrollView);
+      final rail = find.byKey(const ValueKey('collapsed_rail'));
+      await tester.drag(list, const Offset(0, -400));
+      await tester.pumpAndSettle();
+      expect(rail, findsOneWidget);
+
+      await tester.drag(list, const Offset(0, 400));
+      await tester.pumpAndSettle();
+      expect(rail, findsNothing);
+      expect(find.text('Search all reports').hitTestable(), findsOneWidget);
+    });
   }
 }

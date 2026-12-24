@@ -22,6 +22,7 @@ class NotificationInboxPanel extends StatefulWidget {
     super.key,
     required this.role,
     this.padding = const EdgeInsets.all(AppSpacing.md),
+    this.topOffset = 0,
     this.directory,
     this.navigate,
     this.unreadFilter = false,
@@ -29,6 +30,10 @@ class NotificationInboxPanel extends StatefulWidget {
   });
   final AppRole role;
   final EdgeInsets padding;
+
+  /// Where the page's bar ends: pull to refresh opens there, not under the
+  /// gap [padding] adds.
+  final double topOffset;
   final NotificationInboxDirectory? directory;
   final Future<void> Function(InboxNotification)? navigate;
 
@@ -151,7 +156,7 @@ class _NotificationInboxPanelState extends State<NotificationInboxPanel>
           : page.rows;
       final pageUnread = ready ? page.rows.where((row) => !row.read).length : 0;
       return GhanaRefreshIndicator(
-        topOffset: widget.padding.top,
+        topOffset: widget.topOffset,
         onRefresh: () async {
           if (busy) return;
           setState(() => _navigationError = null);

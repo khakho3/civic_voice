@@ -22,7 +22,7 @@ String? gideonNote(Object? data) {
       : null;
 }
 
-/// The Ministry's latest morning summary.
+/// The Ministry's latest summary.
 class GideonSummary {
   const GideonSummary({
     required this.summary,

@@ -73,7 +73,7 @@ void main() {
               'detail' => reviewMunicipality.name,
               'insights' => 'Infrastructure',
               'reports' => 'All 7',
-              'analytics' => 'Reports by day',
+              'analytics' => 'Trend Insights',
               _ => '7',
             };
             expect(

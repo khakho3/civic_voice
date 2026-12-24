@@ -159,7 +159,7 @@ class _NearbyReportsSheetState extends State<NearbyReportsSheet> {
                                 style: Theme.of(context).textTheme.titleMedium,
                               ),
                               Text(
-                                '${report.category} · ${report.distanceMeters.round()}m away',
+                                '${report.category} · ${report.distanceMeters.round()} m away',
                               ),
                               if (report.reference.isNotEmpty)
                                 Text(report.reference),
@@ -218,22 +218,19 @@ class _NearbyReportsSheetState extends State<NearbyReportsSheet> {
                 const Text(
                   'Confirm only if you can see that this issue is still there. We will check your current phone location.',
                 ),
-                if (!_uncertain)
-                  AsyncActionButton(
-                    label: "Confirm it's still there",
-                    onPressed: _confirming ? null : _confirm,
-                  ),
-                PressScale(child: TextButton(
-                  onPressed: _confirming
-                      ? null
-                      : () => setState(() {
-                          _reports = _reports
-                              ?.where((item) => item.id != selected.id)
-                              .toList();
-                          _selected = null;
-                        }),
-                  child: const Text('Not sure'),
-                )),
+                const SizedBox(height: AppSpacing.md),
+                NearbyAnswerButtons(
+                  busy: _confirming,
+                  canConfirm: !_uncertain,
+                  onStillThere: _confirm,
+                  onNotSure: () => setState(() {
+                    _reports = _reports
+                        ?.where((item) => item.id != selected.id)
+                        .toList();
+                    _selected = null;
+                  }),
+                ),
+                const SizedBox(height: AppSpacing.sm),
               ],
               if (!_loading)
                 AsyncActionButton(

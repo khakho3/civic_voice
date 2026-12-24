@@ -138,6 +138,7 @@ class _CitizenAlertsBodyState extends State<_CitizenAlertsBody> {
               ? NotificationInboxPanel(
                   role: AppRole.citizen,
                   padding: listPadding,
+                  topOffset: chromeInset.top,
                   unreadFilter: true,
                   groupByDay: true,
                   navigate: !wide

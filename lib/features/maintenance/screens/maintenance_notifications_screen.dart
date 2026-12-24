@@ -58,7 +58,7 @@ class _MaintenanceNotificationsScreenState
                 final notifications = NotificationDirectory.instance
                     .forMaintenance();
                 if (Firebase.apps.isNotEmpty) {
-                  return NotificationInboxPanel(role: AppRole.maintenanceTeam, padding: EdgeInsets.fromLTRB(AppSpacing.md, DetailHeader.topInset(context) + AppSpacing.md, AppSpacing.md, AppSpacing.xl));
+                  return NotificationInboxPanel(role: AppRole.maintenanceTeam, topOffset: DetailHeader.topInset(context), padding: EdgeInsets.fromLTRB(AppSpacing.md, DetailHeader.topInset(context) + AppSpacing.md, AppSpacing.md, AppSpacing.xl));
                 }
                 return NotificationListView(
                   notifications: notifications,

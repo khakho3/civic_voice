@@ -86,12 +86,73 @@ Future<CrewTeamStatus?> _save(bool offDuty, DateTime? until) async {
   );
 }
 
+/// The crew's team status, starting from what was shown last time. A page
+/// makes one early and waits for it briefly, so the card opens with the page.
+class CrewStatusRead extends ChangeNotifier {
+  CrewStatusRead([this._loader]) {
+    _load();
+  }
+
+  static final _kept = KeptRead<CrewTeamStatus>();
+
+  final CrewTeamStatusLoader? _loader;
+  final int _ticket = KeptRead.ticket;
+  late CrewTeamStatus? _status = _live ? _kept.value : null;
+  bool _asking = true;
+  bool _disposed = false;
+
+  bool get _live =>
+      _loader == null && MaintenanceTeamStatusCard.debugLoader == null;
+
+  CrewTeamStatus? get status => _ticket == KeptRead.ticket ? _status : null;
+
+  /// Nothing to show yet, but there may be soon.
+  bool get waiting => _asking && status == null;
+
+  Future<void> _load() async {
+    CrewTeamStatus? status;
+    var answered = true;
+    try {
+      status =
+          await (_loader ??
+              MaintenanceTeamStatusCard.debugLoader ??
+              loadCrewTeamStatus)();
+    } catch (_) {
+      // What is on screen was true a moment ago, so it stays.
+      answered = false;
+    }
+    if (_disposed || _ticket != KeptRead.ticket) return;
+    _asking = false;
+    if (answered) show(status);
+    if (!answered) notifyListeners();
+  }
+
+  void show(CrewTeamStatus? status) {
+    if (_live && status != null) _kept.keep(status, _ticket);
+    _status = status;
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
+}
+
 /// Maintenance Home: the team's status for every crew member. Only the team
 /// lead can set Off duty (optionally until a date, when it ends by itself)
 /// or turn it back. Shows nothing if the status can't be loaded.
 class MaintenanceTeamStatusCard extends StatefulWidget {
-  const MaintenanceTeamStatusCard({super.key, this.loader, this.saver});
+  const MaintenanceTeamStatusCard({
+    super.key,
+    this.read,
+    this.loader,
+    this.saver,
+  });
 
+  /// The page's own, when it waits for the status.
+  final CrewStatusRead? read;
   final CrewTeamStatusLoader? loader;
   final CrewTeamStatusSaver? saver;
 
@@ -104,37 +165,25 @@ class MaintenanceTeamStatusCard extends StatefulWidget {
 }
 
 class _MaintenanceTeamStatusCardState extends State<MaintenanceTeamStatusCard> {
-  static final _kept = KeptRead<CrewTeamStatus>();
-  CrewTeamStatus? _status;
+  late final CrewStatusRead _read =
+      widget.read ?? CrewStatusRead(widget.loader);
   bool _busy = false;
   String? _error;
 
   @override
   void initState() {
     super.initState();
-    if (_live) _status = _kept.value;
-    _refresh();
+    _read.addListener(_changed);
   }
 
-  bool get _live =>
-      widget.loader == null && MaintenanceTeamStatusCard.debugLoader == null;
-
-  Future<void> _refresh() async {
-    final ticket = KeptRead.ticket;
-    CrewTeamStatus? status;
-    try {
-      status =
-          await (widget.loader ??
-              MaintenanceTeamStatusCard.debugLoader ??
-              loadCrewTeamStatus)();
-    } catch (_) {
-      // What is on screen was true a moment ago, so it stays.
-      return;
-    }
-    if (!mounted || ticket != KeptRead.ticket) return;
-    if (_live && status != null) _kept.keep(status, ticket);
-    setState(() => _status = status);
+  @override
+  void dispose() {
+    _read.removeListener(_changed);
+    if (widget.read == null) _read.dispose();
+    super.dispose();
   }
+
+  void _changed() => setState(() {});
 
   Future<void> _set(bool offDuty, DateTime? until) async {
     setState(() {
@@ -150,13 +199,11 @@ class _MaintenanceTeamStatusCardState extends State<MaintenanceTeamStatusCard> {
     if (!mounted) return;
     setState(() {
       _busy = false;
-      if (saved != null) {
-        _status = saved;
-        if (_live) _kept.keep(saved, KeptRead.ticket);
-      } else {
+      if (saved == null) {
         _error = 'The team status could not be saved. Try again.';
       }
     });
+    if (saved != null) _read.show(saved);
   }
 
   Future<void> _askOffDuty() async {
@@ -205,7 +252,7 @@ class _MaintenanceTeamStatusCardState extends State<MaintenanceTeamStatusCard> {
 
   @override
   Widget build(BuildContext context) {
-    final status = _status;
+    final status = _read.status;
     if (status == null) return const SizedBox.shrink();
     final theme = Theme.of(context);
     final colors = theme.colorScheme;

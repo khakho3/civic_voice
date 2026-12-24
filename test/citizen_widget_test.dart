@@ -1251,7 +1251,7 @@ void main() {
     await tester.pump();
     await tester.pump();
 
-    await tester.tap(find.text("Confirm it's still there"));
+    await tester.tap(find.text('Still there'));
     await tester.pump();
     await tester.pump();
 
@@ -1290,7 +1290,7 @@ void main() {
       await tester.pump();
       await tester.pump();
 
-      await tester.tap(find.text("Confirm it's still there"));
+      await tester.tap(find.text('Still there'));
       await tester.pump();
       await tester.pump();
 

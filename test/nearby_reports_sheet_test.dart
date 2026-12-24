@@ -43,9 +43,9 @@ void main() {
         await tester.pumpAndSettle();
         await tester.tap(find.text('Blocked drain'));
         await tester.pumpAndSettle();
-        await tester.ensureVisible(find.text("Confirm it's still there"));
+        await tester.ensureVisible(find.text('Still there'));
         expect(tester.takeException(), isNull);
-        expect(find.text("Confirm it's still there"), findsOneWidget);
+        expect(find.text('Still there'), findsOneWidget);
       });
     }
   }
@@ -80,12 +80,12 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text("Confirm it's still there"), findsNothing);
+      expect(find.text('Still there'), findsNothing);
       await tester.tap(find.text('Blocked drain'));
       await tester.pumpAndSettle();
       expect(confirmations, 0);
-      await tester.ensureVisible(find.text("Confirm it's still there"));
-      await tester.tap(find.text("Confirm it's still there"));
+      await tester.ensureVisible(find.text('Still there'));
+      await tester.tap(find.text('Still there'));
       await tester.pump();
       expect(confirmations, 1);
       final button = find.byType(FilledButton);
@@ -175,11 +175,11 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Blocked drain'));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text("Confirm it's still there"));
-    await tester.tap(find.text("Confirm it's still there"));
+    await tester.ensureVisible(find.text('Still there'));
+    await tester.tap(find.text('Still there'));
     await tester.pumpAndSettle();
     expect(find.text('Thanks for confirming this report.'), findsNothing);
-    expect(find.text("Confirm it's still there"), findsNothing);
+    expect(find.text('Still there'), findsNothing);
     expect(find.textContaining('We could not verify whether'), findsOneWidget);
     expect(calls, 1);
   });
