@@ -18,6 +18,7 @@ class WideTopBar extends StatelessWidget {
     this.onBack,
     this.unread,
     this.onNotifications,
+    this.onShare,
     this.account,
     this.onProfile,
     this.showProfile = true,
@@ -31,6 +32,9 @@ class WideTopBar extends StatelessWidget {
   final VoidCallback? onBack;
   final LiveCount? unread;
   final VoidCallback? onNotifications;
+
+  /// Puts Share at the top right, on a report that may be shared.
+  final VoidCallback? onShare;
 
   /// The signed-in person's name, for the initials.
   final AccountName? account;
@@ -90,6 +94,13 @@ class WideTopBar extends StatelessWidget {
                     ],
                   ),
                 ),
+                if (onShare != null)
+                  IconButton(
+                    key: const ValueKey('citizen-share-top'),
+                    tooltip: 'Share report',
+                    onPressed: onShare,
+                    icon: const Icon(AppIcons.share),
+                  ),
                 if (onNotifications != null)
                   _Bell(unread: unread, onPressed: onNotifications!),
                 if (showAccount) ...[

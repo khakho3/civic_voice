@@ -28,67 +28,108 @@ class AnnouncementBanner extends StatelessWidget {
             source.dismissedAnnouncement.value == current.id) {
           return child;
         }
-        final scheme = Theme.of(context).colorScheme;
-        return Column(
-          children: [
-            Material(
-              key: const ValueKey('announcement-banner'),
-              color: scheme.secondaryContainer,
-              child: SafeArea(
-                bottom: false,
-                child: Padding(
-                  padding: const EdgeInsets.only(
-                    left: AppSpacing.md,
-                    top: AppSpacing.xs,
-                    bottom: AppSpacing.xs,
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(
-                        AppIcons.announcement,
-                        size: 18,
-                        color: scheme.onSecondaryContainer,
+        return NoticeBar(
+          key: const ValueKey('announcement-banner'),
+          icon: AppIcons.announcement,
+          message: current.message,
+          closeLabel: 'Close announcement',
+          closeKey: const ValueKey('announcement-dismiss'),
+          onClose: () => unawaited(source.dismissAnnouncement(current.id)),
+          child: child,
+        );
+      },
+    );
+  }
+}
+
+/// A closable notice at the very top, over the status bar's space, with the
+/// app and its own bar moved down under it. It is outside every page, so it
+/// stays put while they scroll or refresh.
+class NoticeBar extends StatelessWidget {
+  const NoticeBar({
+    super.key,
+    required this.icon,
+    required this.message,
+    required this.closeLabel,
+    required this.onClose,
+    required this.child,
+    this.closeKey,
+  });
+
+  final IconData icon;
+  final String message;
+  final String closeLabel;
+  final VoidCallback onClose;
+  final Widget child;
+  final Key? closeKey;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Column(
+      children: [
+        Material(
+          color: scheme.secondaryContainer,
+          child: SafeArea(
+            bottom: false,
+            child: Padding(
+              padding: const EdgeInsets.only(
+                left: AppSpacing.md,
+                top: AppSpacing.xs,
+                bottom: AppSpacing.xs,
+              ),
+              child: Row(
+                children: [
+                  Icon(icon, size: 18, color: scheme.onSecondaryContainer),
+                  const SizedBox(width: AppSpacing.sm),
+                  Expanded(
+                    // A long notice, or a large font, scrolls in the bar so
+                    // the app below keeps most of the screen.
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxHeight: MediaQuery.sizeOf(context).height * .3,
                       ),
-                      const SizedBox(width: AppSpacing.sm),
-                      Expanded(
-                        child: Text(
-                          current.message,
-                          style: Theme.of(context).textTheme.bodySmall
-                              ?.copyWith(color: scheme.onSecondaryContainer),
-                        ),
-                      ),
-                      // No tooltip: the banner sits above the navigator, so
-                      // there is no Overlay for one.
-                      Semantics(
-                        label: 'Close announcement',
-                        button: true,
-                        excludeSemantics: true,
-                        child: IconButton(
-                          key: const ValueKey('announcement-dismiss'),
-                          onPressed: () =>
-                              unawaited(source.dismissAnnouncement(current.id)),
-                          icon: Icon(
-                            AppIcons.close,
-                            size: 18,
-                            color: scheme.onSecondaryContainer,
+                      child: SingleChildScrollView(
+                        child: Semantics(
+                          container: true,
+                          liveRegion: true,
+                          child: Text(
+                            message,
+                            style: Theme.of(context).textTheme.bodySmall
+                                ?.copyWith(color: scheme.onSecondaryContainer),
                           ),
                         ),
                       ),
-                    ],
+                    ),
                   ),
-                ),
+                  // No tooltip: the bar sits above the navigator, so there
+                  // is no Overlay for one.
+                  Semantics(
+                    label: closeLabel,
+                    button: true,
+                    child: IconButton(
+                      key: closeKey,
+                      onPressed: onClose,
+                      icon: Icon(
+                        AppIcons.close,
+                        size: 18,
+                        color: scheme.onSecondaryContainer,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
-            Expanded(
-              child: MediaQuery.removePadding(
-                context: context,
-                removeTop: true,
-                child: child,
-              ),
-            ),
-          ],
-        );
-      },
+          ),
+        ),
+        Expanded(
+          child: MediaQuery.removePadding(
+            context: context,
+            removeTop: true,
+            child: child,
+          ),
+        ),
+      ],
     );
   }
 }

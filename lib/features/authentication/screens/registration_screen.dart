@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:civic_voice/core/theme/app_theme.dart';
 import 'package:civic_voice/features/authentication/widgets/auth_presentation.dart';
 import 'package:civic_voice/widgets/busy_indicator.dart';
+import '../../../services/api_client.dart' show signupsPausedMessage;
 import '../../../services/screen_privacy_service.dart';
 
 /// The full Privacy Notice on the public site, outside the web app (Franz,
@@ -65,6 +66,9 @@ enum RegistrationViewState {
   weakPassword,
   success,
   error,
+
+  /// New sign-ups are paused by a Super Admin. Only the form closes.
+  paused,
 }
 
 /// AUTH-004 — CivicVoice Citizen Registration Screen.
@@ -107,6 +111,7 @@ class _RegistrationScreenState extends State<RegistrationScreen>
 
   bool get _isDisabled =>
       widget.state == RegistrationViewState.disabled ||
+      widget.state == RegistrationViewState.paused ||
       widget.state == RegistrationViewState.offline ||
       _isLoading;
 
@@ -130,6 +135,7 @@ class _RegistrationScreenState extends State<RegistrationScreen>
       state == RegistrationViewState.offline ||
       state == RegistrationViewState.weakPassword ||
       state == RegistrationViewState.success ||
+      state == RegistrationViewState.paused ||
       state == RegistrationViewState.error;
 
   @override
@@ -542,7 +548,7 @@ class _RegistrationScreenState extends State<RegistrationScreen>
             Text('Already have an account?', style: theme.textTheme.bodySmall),
             PressScale(
               child: TextButton(
-                onPressed: _isDisabled ? null : widget.onLogin,
+                onPressed: _isLoading ? null : widget.onLogin,
                 style: authLinkStyle(context),
                 child: const Text('Login'),
               ),
@@ -658,6 +664,12 @@ class _RegistrationStatusPanel extends StatelessWidget {
         message = 'Your Citizen account was created. Verify your phone next.';
         icon = AppIcons.success;
         statusColor = semanticColors.success;
+
+      case RegistrationViewState.paused:
+        title = 'Sign-ups Paused';
+        message = signupsPausedMessage;
+        icon = AppIcons.warning;
+        statusColor = semanticColors.warning;
 
       case RegistrationViewState.error:
         title = 'Registration Error';

@@ -51,11 +51,18 @@ void main() {
     );
   });
 
-  test('no public origin means no guessed link', () {
+  test('an invalid origin gives no link', () {
     final payload = PublicCaseShare.payload(_summary, origin: '');
     expect(payload.url, isNull);
     expect(payload.message, payload.text);
     expect(PublicCaseShare.caseUrl('CV-1', origin: 'not a url'), isNull);
+  });
+
+  test('an ordinary build links to the live site', () {
+    expect(
+      PublicCaseShare.payload(_summary).message,
+      endsWith('https://civicvoice.eraaxis.com/case/CV-2026-000123'),
+    );
   });
 
   test('a configured origin yields the canonical case URL', () {

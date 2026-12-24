@@ -232,7 +232,24 @@ class MaintenanceStatusService {
   /// Reads GET /api/status. A failed read keeps the last known state, so a
   /// flaky connection never locks people out (the API's own gate fails
   /// open the same way).
-  Future<void> refresh() async {
+  Future<void> refresh() {
+    _readAt = _now();
+    return _reading ??= _read().whenComplete(() => _reading = null);
+  }
+
+  Future<void>? _reading;
+  DateTime? _readAt;
+
+  /// Reads the status unless that was done, or started, within [age].
+  Future<void> refreshIfOlder(Duration age) {
+    final readAt = _readAt;
+    if (readAt != null && _now().difference(readAt) < age) {
+      return _reading ?? Future<void>.value();
+    }
+    return refresh();
+  }
+
+  Future<void> _read() async {
     try {
       final body = await _readStatus();
       final next = MaintenanceStatus.fromJson(body);

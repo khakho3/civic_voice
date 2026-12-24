@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../core/theme/app_motion.dart';
+import '../core/theme/app_theme.dart';
 
 /// A small dot with a soft halo that breathes: the API status badge, help
 /// nobody has opened yet, and "You" on Home's Near you map. With reduced motion
@@ -128,6 +128,106 @@ class _BreathingDotState extends State<BreathingDot>
             ),
           );
         },
+      ),
+    );
+  }
+}
+
+/// The breathing dot's look, much stronger, around an icon: two gold rings,
+/// so the maintenance page reads as at work and not as stuck. The web draws
+/// the same one. With reduced motion the rings stand still.
+class BreathingBadge extends StatefulWidget {
+  const BreathingBadge({super.key, required this.icon});
+
+  final IconData icon;
+
+  @override
+  State<BreathingBadge> createState() => _BreathingBadgeState();
+}
+
+class _BreathingBadgeState extends State<BreathingBadge>
+    with SingleTickerProviderStateMixin {
+  static const _size = 56.0;
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 900),
+  );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (AppMotion.reduceMotion(context)) {
+      _controller.stop();
+    } else if (!_controller.isAnimating) {
+      _controller.repeat(reverse: true);
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Widget _ring(Color gold, double scale, double alpha) => Transform.scale(
+    scale: scale,
+    child: DecoratedBox(
+      decoration: BoxDecoration(
+        color: gold.withValues(alpha: alpha),
+        shape: BoxShape.circle,
+      ),
+      child: const SizedBox.square(dimension: _size),
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    const gold = AppColors.primary;
+    final scheme = Theme.of(context).colorScheme;
+    final still = AppMotion.reduceMotion(context);
+    return Padding(
+      // Room for the rings at their widest.
+      padding: const EdgeInsets.symmetric(vertical: AppSpacing.lg),
+      child: RepaintBoundary(
+        child: AnimatedBuilder(
+          animation: _controller,
+          builder: (context, badge) {
+            final pulse = Curves.easeInOut.transform(_controller.value);
+            return Stack(
+              alignment: Alignment.center,
+              clipBehavior: Clip.none,
+              children: [
+                _ring(
+                  gold,
+                  still ? 1.6 : .9 + pulse * .9,
+                  still ? .16 : .1 + pulse * .12,
+                ),
+                _ring(
+                  gold,
+                  still ? 1.4 : .9 + pulse * .5,
+                  still ? .45 : .1 + pulse * .35,
+                ),
+                badge!,
+              ],
+            );
+          },
+          child: Container(
+            width: _size,
+            height: _size,
+            decoration: BoxDecoration(
+              color: Color.alphaBlend(
+                gold.withValues(alpha: .22),
+                scheme.surface,
+              ),
+              shape: BoxShape.circle,
+            ),
+            child: Icon(
+              widget.icon,
+              size: AppIconSize.md,
+              color: scheme.onSurface,
+            ),
+          ),
+        ),
       ),
     );
   }

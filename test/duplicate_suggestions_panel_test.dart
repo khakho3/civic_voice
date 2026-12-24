@@ -157,15 +157,29 @@ void main() {
           reportId: 'mine',
           canAct: false,
           loader: (_) async => [
-            {...rows.first, 'firstPhotoUrl': 'https://example.test/one.jpg'},
+            // As a local API sends it.
+            {
+              ...rows.first,
+              'firstPhotoUrl': 'http://localhost:4000/uploads/one.jpg',
+            },
             rows[1],
           ],
         ),
       ),
     );
-    await tester.pumpAndSettle();
-    expect(find.byType(ReportPhoto), findsOneWidget);
+    await tester.pump();
+    final photo = find.byType(ReportPhoto);
+    expect(
+      tester.widget<ReportPhoto>(photo).path,
+      ApiClient.assetUrl('/uploads/one.jpg'),
+    );
     expect(find.bySemanticsLabel('First photo of CV-ORIG'), findsOneWidget);
+    expect(tester.getSize(photo).height, greaterThan(140));
+    // Tests have no network: a photo that can't load leaves no empty box.
+    await tester.runAsync(() => Future<void>.delayed(Durations.short4));
+    await tester.pumpAndSettle();
+    expect(tester.getSize(photo).height, 0);
+    expect(find.bySemanticsLabel('First photo of CV-ORIG'), findsNothing);
   });
 
   testWidgets('any officer can open one map at a time', (tester) async {

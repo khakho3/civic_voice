@@ -68,7 +68,9 @@ class DuplicateSuggestion {
       resolvedAt: resolved is String ? DateTime.tryParse(resolved) : null,
       latitude: _number(raw['latitude']),
       longitude: _number(raw['longitude']),
-      photoUrl: photo is String && photo.startsWith('http') ? photo : null,
+      photoUrl: photo is String && photo.trim().isNotEmpty
+          ? ApiClient.assetUrl(photo.trim())
+          : null,
     );
   }
 
@@ -258,16 +260,23 @@ class _DuplicateSuggestionsPanelState extends State<DuplicateSuggestionsPanel> {
                       style: theme.textTheme.bodySmall?.copyWith(color: muted),
                     ),
                     if (item.photoUrl case final photo?)
-                      Padding(
-                        padding: const EdgeInsets.only(top: AppSpacing.sm),
-                        child: Semantics(
-                          image: true,
-                          label: 'First photo of ${item.reference}',
-                          child: ClipRRect(
-                            borderRadius: AppRadius.allSm,
-                            child: SizedBox(
-                              height: 140,
-                              child: ReportPhoto(photo, size: 200),
+                      ReportPhoto(
+                        photo,
+                        size: 200,
+                        // No empty box for a photo that can't be read.
+                        missing: const SizedBox.shrink(),
+                        frame: (image) => Padding(
+                          padding: const EdgeInsets.only(top: AppSpacing.sm),
+                          child: Semantics(
+                            image: true,
+                            label: 'First photo of ${item.reference}',
+                            child: ClipRRect(
+                              borderRadius: AppRadius.allSm,
+                              child: SizedBox(
+                                height: 140,
+                                width: double.infinity,
+                                child: image,
+                              ),
                             ),
                           ),
                         ),

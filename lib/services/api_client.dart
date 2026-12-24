@@ -1362,7 +1362,7 @@ class SyncedUser {
 
 /// Shown when the API refuses a sign-up with 503 SIGNUPS_PAUSED.
 const signupsPausedMessage =
-    'New accounts are paused for now. If you already have an account, you can sign in.';
+    'New accounts are paused for now. If you already have an account, you can log in.';
 
 class ApiException implements Exception {
   const ApiException({

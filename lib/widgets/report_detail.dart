@@ -321,6 +321,7 @@ class ReportHead extends StatelessWidget {
     this.statusColor,
     this.description,
     this.facts = const [],
+    this.action,
   });
 
   ReportHead.of(IncomingReportItem report, {super.key})
@@ -329,7 +330,8 @@ class ReportHead extends StatelessWidget {
       statusLabel = report.status.label,
       statusColor = report.status.color,
       description = report.description,
-      facts = [report.category.label];
+      facts = [report.category.label],
+      action = null;
 
   final String title;
   final String? place;
@@ -337,6 +339,9 @@ class ReportHead extends StatelessWidget {
   final Color? statusColor;
   final String? description;
   final List<String?> facts;
+
+  /// A button at the top right, beside the title.
+  final Widget? action;
 
   @override
   Widget build(BuildContext context) {
@@ -347,9 +352,17 @@ class ReportHead extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Semantics(
-            header: true,
-            child: Text(title, style: theme.textTheme.titleLarge),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Semantics(
+                  header: true,
+                  child: Text(title, style: theme.textTheme.titleLarge),
+                ),
+              ),
+              ?action,
+            ],
           ),
           if (where != null) ...[
             const SizedBox(height: AppSpacing.xs),
