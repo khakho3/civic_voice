@@ -5,6 +5,7 @@ import '../../../core/widgets/ghana_refresh_indicator.dart';
 import '../../../models/report_status.dart';
 import '../../../utils/report_steps.dart';
 import '../../../widgets/report_detail.dart';
+import '../../../widgets/gideon.dart';
 import '../../../widgets/report_rows.dart';
 import '../models/incoming_report.dart';
 import '../services/municipal_report_directory.dart';
@@ -178,6 +179,11 @@ class _MunicipalReportReviewScreenState
               const SizedBox(height: AppSpacing.md),
               _Ownership(report: report),
             ],
+            if (live && report.status == ReportStatus.underReview)
+              GideonNote(
+                reportId: report.apiId!,
+                padding: const EdgeInsets.only(top: AppSpacing.md),
+              ),
             if (live && open)
               DuplicateSuggestionsPanel(
                 reportId: report.apiId!,

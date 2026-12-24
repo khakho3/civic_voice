@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../../widgets/quick_actions.dart';
+import '../../../widgets/gideon.dart';
 import '../../../widgets/recent_activity_card.dart';
 import '../../../widgets/stat_cell.dart';
 
@@ -474,6 +475,22 @@ class _AdminOverviewScreenState extends State<AdminOverviewScreen>
                                     widget.onTeams,
                                   ),
                                 ],
+                              ),
+                            ),
+                          ],
+                          if (superAdmin && data.gideon != null) ...[
+                            const SizedBox(height: AppSpacing.xl),
+                            Text(
+                              'Gideon',
+                              style: Theme.of(context).textTheme.titleMedium,
+                            ),
+                            const SizedBox(height: AppSpacing.sm),
+                            _DashboardCard(
+                              key: const ValueKey('admin-overview-gideon'),
+                              padding: EdgeInsets.zero,
+                              child: GideonUsageTile(
+                                usage: data.gideon!,
+                                onTap: widget.onSettings,
                               ),
                             ),
                           ],

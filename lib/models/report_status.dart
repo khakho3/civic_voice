@@ -93,7 +93,9 @@ enum ReportStatus {
     return switch (this) {
       ReportStatus.submitted => AppColors.statusSubmitted, // AA-safe as-is
       ReportStatus.underReview =>
-        isDark ? const Color(0xFFFBBF24) : const Color(0xFFB45309),
+        isDark
+            ? AppColors.statusUnderReviewTextDark
+            : AppColors.statusUnderReviewTextLight,
       ReportStatus.assigned =>
         isDark ? const Color(0xFFC4B5FD) : const Color(0xFF7C3AED),
       ReportStatus.inProgress =>

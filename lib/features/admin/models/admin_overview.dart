@@ -1,3 +1,4 @@
+import '../../../models/gideon.dart';
 import 'admin_alert_deletion.dart';
 import 'admin_system_activity_data.dart';
 
@@ -22,6 +23,7 @@ class AdminOverview {
     this.jobWarnings = const [],
     this.reportsWithoutDistrict = 0,
     this.activityAllowed = true,
+    this.gideon,
   });
 
   /// Rows on Home's Recent activity card.
@@ -39,6 +41,9 @@ class AdminOverview {
   /// Super Admins only: open reports no officer can see until their assembly
   /// is chosen.
   final int reportsWithoutDistrict;
+
+  /// Super Admins only: what Gideon has cost this month.
+  final GideonUsage? gideon;
   final bool collectionEnabled;
   final DateTime checkedAt;
   final List<ActivityItem> recent;
@@ -91,6 +96,7 @@ class AdminOverview {
       checkedAt: checkedAt,
       recent: List.unmodifiable(recent),
       activityAllowed: raw['activityAllowed'] != false,
+      gideon: GideonUsage.parse(raw['gideon']),
       reportsWithoutDistrict: adminCount(raw['reportsWithoutDistrict'])
           ? raw['reportsWithoutDistrict']
           : 0,

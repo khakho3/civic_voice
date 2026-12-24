@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../core/theme/app_theme.dart';
 import '../core/widgets/press_scale.dart';
+import 'choice_row.dart';
 import 'info_button.dart';
 import 'motion_feedback.dart';
 
@@ -899,12 +900,9 @@ class ToolbarMenu<T> extends StatelessWidget {
         for (final option in options.entries)
           MenuItemButton(
             onPressed: () => onSelected(option.key),
+            style: choiceMenuStyle(context, selected: option.key == value),
             trailingIcon: option.key == value
-                ? Icon(
-                    AppIcons.success,
-                    size: AppIconSize.sm,
-                    color: AppSemanticColors.of(context).actionText,
-                  )
+                ? const Icon(AppIcons.check, size: AppIconSize.md)
                 : null,
             child: Text(option.value),
           ),

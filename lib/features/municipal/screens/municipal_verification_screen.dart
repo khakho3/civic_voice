@@ -7,6 +7,7 @@ import '../../../models/report_status.dart';
 import '../../../utils/report_steps.dart';
 import '../../../utils/report_text.dart';
 import '../../../widgets/report_detail.dart';
+import '../../../widgets/gideon.dart';
 import '../../../widgets/report_rows.dart';
 import '../models/verification_data.dart';
 import '../services/municipal_report_directory.dart';
@@ -273,7 +274,17 @@ class _MunicipalVerificationScreenState
             ),
           ),
         ),
-        CitizenCard(report),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (live)
+              GideonNote(
+                reportId: report.apiId!,
+                padding: const EdgeInsets.only(bottom: AppSpacing.md),
+              ),
+            CitizenCard(report),
+          ],
+        ),
       ],
       actions: [
         ReportAction(

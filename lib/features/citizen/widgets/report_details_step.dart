@@ -4,9 +4,9 @@ import 'package:flutter/services.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../models/report_category.dart';
 import '../../../services/maintenance_status_service.dart';
-import '../../../widgets/civic_filter_chip.dart';
 import '../models/report_draft.dart';
 import 'create_report_frame.dart';
+import 'report_category_row.dart';
 import 'reports_paused_notice.dart';
 
 /// Limits the API enforces on report text (POST and PATCH /api/reports).
@@ -25,6 +25,7 @@ class ReportDetailsStep extends StatelessWidget {
     required this.title,
     required this.description,
     required this.category,
+    required this.categoryOrigin,
     required this.onCategory,
     required this.onChanged,
     required this.showErrors,
@@ -36,7 +37,10 @@ class ReportDetailsStep extends StatelessWidget {
 
   final TextEditingController title;
   final TextEditingController description;
-  final ReportCategory category;
+
+  /// Null until there are words to go by.
+  final ReportCategory? category;
+  final CategoryOrigin categoryOrigin;
   final ValueChanged<ReportCategory> onCategory;
   final VoidCallback onChanged;
   final bool showErrors;
@@ -63,7 +67,7 @@ class ReportDetailsStep extends StatelessWidget {
       builder: (context, intake, _) => CreateReportFrame(
         step: ReportDraftStep.details,
         heading: 'What is it?',
-        line: 'Give it a title and check the category.',
+        line: 'Give it a title. The category fills itself in.',
         onBack: onBack,
         actionLabel: intake.reportsPaused
             ? 'Check for an existing report'
@@ -89,23 +93,10 @@ class ReportDetailsStep extends StatelessWidget {
             onChanged: onChanged,
           ),
           const SizedBox(height: AppSpacing.md),
-          Text('Category', style: theme.textTheme.titleSmall),
-          Wrap(
-            spacing: AppSpacing.sm,
-            children: [
-              for (final value in const [
-                ReportCategory.infrastructure,
-                ReportCategory.sanitation,
-                ReportCategory.safety,
-                ReportCategory.other,
-              ])
-                CivicFilterChip(
-                  label: value.label,
-                  selected: value == category,
-                  showCheckmark: false,
-                  onTap: () => onCategory(value),
-                ),
-            ],
+          ReportCategoryRow(
+            category: category,
+            origin: categoryOrigin,
+            onPick: checking ? null : onCategory,
           ),
           const SizedBox(height: AppSpacing.md),
           Text.rich(

@@ -41,6 +41,19 @@ void main() {
       );
     });
   }
+  test("Gideon's notices open the focus summary and Admin Home", () async {
+    final focus = await resolveInboxNotification(
+      notification('/app/ministry/report-insights?summary=focus'),
+      AppRole.ministrySupervisor,
+    );
+    expect(focus.route, '/ministry/report-insights');
+    expect(focus.arguments, 'focus');
+    final budget = await resolveInboxNotification(
+      notification('/app/admin'),
+      AppRole.systemAdministrator,
+    );
+    expect(budget.route, '/admin/dashboard');
+  });
   test(
     'cross-role destination is rejected before looking up records',
     () async {

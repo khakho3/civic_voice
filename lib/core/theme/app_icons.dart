@@ -398,6 +398,18 @@ abstract final class AppIcons {
     0xe1c2,
     fontFamily: _lucide,
   ); // lightbulb
+  /// Gideon, the AI helper, everywhere it speaks.
+  static const IconData gideon = IconData(
+    0xe412,
+    fontFamily: _lucide,
+  ); // sparkles
+
+  /// Filled in by the automatic rules.
+  static const IconData autoDetected = IconData(
+    0xe1d0,
+    fontFamily: _lucide,
+  ); // list-checks
+  static const IconData check = IconData(0xe06c, fontFamily: _lucide); // check
   static const IconData pace = IconData(0xe1b4, fontFamily: _lucide); // zap
   static const IconData focusArea = IconData(
     0xe180,

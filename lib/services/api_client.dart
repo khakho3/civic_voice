@@ -923,6 +923,26 @@ class ApiClient {
   Future<Map<String, dynamic>> reportCategoryRules({required String idToken}) =>
       _get('/api/reports/category-rules', idToken: idToken);
 
+  /// Gideon's category for a draft, or the rules' when it can't answer.
+  Future<Map<String, dynamic>> reportCategorySuggestion({
+    required String idToken,
+    required String title,
+    required String description,
+  }) => _post('/api/reports/category-suggestion', {
+    'title': title,
+    'description': description,
+  }, idToken: idToken);
+
+  /// Gideon's one line for the officer reviewing report [id].
+  Future<Map<String, dynamic>> gideonNote(
+    String id, {
+    required String idToken,
+  }) => _get('/api/reports/$id/gideon-note', idToken: idToken);
+
+  /// The Ministry's latest morning summary.
+  Future<Map<String, dynamic>> gideonSummary({required String idToken}) =>
+      _get('/api/ministry/gideon-summary', idToken: idToken);
+
   Future<List<Map<String, dynamic>>> reportDuplicateCandidates({
     required String idToken,
     required Map<String, dynamic> issue,

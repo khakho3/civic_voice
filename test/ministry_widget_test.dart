@@ -1072,12 +1072,6 @@ void main() {
 
       expect(find.text('Strategic Focus'), findsOneWidget);
       expect(find.text('View focus summary'), findsOneWidget);
-      expect(
-        find.text(
-          'Focus Summary is unavailable until I06 provides a grounded AI insight.',
-        ),
-        findsOneWidget,
-      );
     },
   );
 
@@ -1364,34 +1358,6 @@ void main() {
 
     expect(backTapped, isTrue);
   });
-
-  testWidgets(
-    'Ministry Report Insights disables Focus Summary until I06 is available',
-    (WidgetTester tester) async {
-      tester.view.physicalSize = const Size(428, 2600);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
-
-      var focusSummaryTapped = false;
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.light,
-          home: MinistryReportInsightsScreen(
-            onViewFocusSummary: () => focusSummaryTapped = true,
-            data: ministryReportInsightsFixture(),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      final button = tester.widget<FilledButton>(
-        find.widgetWithText(FilledButton, 'View focus summary'),
-      );
-      expect(button.onPressed, isNull);
-      expect(focusSummaryTapped, isFalse);
-    },
-  );
 
   // ---------------------------------------------------------------------
   // MIN-006 Ministry Profile

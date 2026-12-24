@@ -317,8 +317,8 @@ class _DropdownMenuContent<T> extends StatelessWidget {
             if (selected) ...[
               const SizedBox(width: AppSpacing.sm),
               Icon(
-                AppIcons.success,
-                size: AppIconSize.sm,
+                AppIcons.check,
+                size: AppIconSize.md,
                 color: AppSemanticColors.of(context).actionText,
               ),
             ],

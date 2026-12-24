@@ -195,8 +195,9 @@ class ReportCrudService implements ReportsRepository {
                 'category': draft.category.trim().isEmpty
                     ? 'General'
                     : draft.category.trim(),
-                // Nobody picked it, so the API decides by its own rules.
-                if (!draft.categoryChosen) 'categoryDetected': 'true',
+                // The rules chose it, so the API decides by its own copy.
+                if (draft.categoryOrigin == CategoryOrigin.rules)
+                  'categoryDetected': 'true',
                 'location': draft.location.trim().isEmpty
                     ? 'Current GPS location'
                     : draft.location.trim(),

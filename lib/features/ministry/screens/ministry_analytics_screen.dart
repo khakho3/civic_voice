@@ -9,6 +9,7 @@ import '../../../models/report_status.dart';
 import '../../../widgets/app_state_message.dart';
 import '../../../widgets/chart_card.dart';
 import '../../../widgets/civic_filter_chip.dart';
+import '../../../widgets/gideon.dart';
 import '../../../widgets/glass_card.dart';
 import '../../../widgets/line_chart.dart';
 import '../../../widgets/ranked_bar.dart';
@@ -180,25 +181,33 @@ class _MinistryAnalyticsScreenState extends State<MinistryAnalyticsScreen> {
             ),
           ];
     return [
-      IntrinsicHeight(
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: AppSpacing.sm,
-          children: [
-            Expanded(
-              child: _Figure(
-                label: 'Total reports',
-                value: groupedNumber(data.totalReports),
-              ),
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const GideonSummaryCard(
+            padding: EdgeInsets.only(bottom: AppSpacing.md),
+          ),
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: AppSpacing.sm,
+              children: [
+                Expanded(
+                  child: _Figure(
+                    label: 'Total reports',
+                    value: groupedNumber(data.totalReports),
+                  ),
+                ),
+                Expanded(
+                  child: _Figure(
+                    label: 'Resolution rate',
+                    value: '${data.resolutionPercent}%',
+                  ),
+                ),
+              ],
             ),
-            Expanded(
-              child: _Figure(
-                label: 'Resolution rate',
-                value: '${data.resolutionPercent}%',
-              ),
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
       ...pair(byDay, overTime),
       ...pair(byCategory, resolved),

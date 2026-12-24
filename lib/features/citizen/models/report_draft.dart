@@ -1,8 +1,22 @@
+import 'package:flutter/widgets.dart';
+
+import '../../../core/theme/app_icons.dart';
 import '../../../models/region.dart';
 
 /// The four Create Report steps, in order. The names are saved with the draft,
 /// so a restarted app opens the same step.
 enum ReportDraftStep { photos, place, details, review }
+
+/// Who chose the category. The person's own pick always wins.
+enum CategoryOrigin {
+  picked('Your choice', AppIcons.check),
+  gideon('Suggested by Gideon', AppIcons.gideon),
+  rules('Auto-detected', AppIcons.autoDetected);
+
+  const CategoryOrigin(this.label, this.icon);
+  final String label;
+  final IconData icon;
+}
 
 class ReportDraft {
   const ReportDraft({
@@ -18,7 +32,8 @@ class ReportDraft {
     this.photoPaths = const <String>[],
     this.photoIsFromCamera = const <bool>[],
     this.submissionKey,
-    this.categoryChosen = false,
+    this.categoryOrigin = CategoryOrigin.rules,
+    this.gideonWords,
   });
 
   static const empty = ReportDraft(
@@ -42,9 +57,17 @@ class ReportDraft {
   final List<bool> photoIsFromCamera;
   final String? submissionKey;
 
-  /// True once the person picked [category] themselves. Until then it follows
-  /// their words.
-  final bool categoryChosen;
+  final CategoryOrigin categoryOrigin;
+
+  /// The words Gideon was last asked about, so it is asked once. New words
+  /// need a new answer.
+  final String? gideonWords;
+
+  static String wordsOf(String title, String description) =>
+      '${title.trim()}\n${description.trim()}';
+
+  /// True once the person picked [category] themselves.
+  bool get categoryChosen => categoryOrigin == CategoryOrigin.picked;
 
   int get photoCount => photoPaths.length;
 
@@ -67,7 +90,8 @@ class ReportDraft {
     List<String>? photoPaths,
     List<bool>? photoIsFromCamera,
     String? submissionKey,
-    bool? categoryChosen,
+    CategoryOrigin? categoryOrigin,
+    String? gideonWords,
   }) {
     return ReportDraft(
       title: title ?? this.title,
@@ -82,7 +106,8 @@ class ReportDraft {
       photoPaths: photoPaths ?? this.photoPaths,
       photoIsFromCamera: photoIsFromCamera ?? this.photoIsFromCamera,
       submissionKey: submissionKey ?? this.submissionKey,
-      categoryChosen: categoryChosen ?? this.categoryChosen,
+      categoryOrigin: categoryOrigin ?? this.categoryOrigin,
+      gideonWords: gideonWords ?? this.gideonWords,
     );
   }
 
@@ -110,7 +135,12 @@ class ReportDraft {
             ),
       assembly: map['assembly'] as String?,
       submissionKey: map['submissionKey'] as String?,
-      categoryChosen: map['categoryChosen'] == true,
+      // Drafts from before Gideon only say whether the person picked.
+      categoryOrigin: map['categoryChosen'] == true
+          ? CategoryOrigin.picked
+          : CategoryOrigin.values.asNameMap()[map['categoryOrigin']] ??
+                CategoryOrigin.rules,
+      gideonWords: map['gideonWords'] as String?,
       photoPaths: photoPaths,
       photoIsFromCamera: [
         for (var index = 0; index < photoPaths.length; index++)
@@ -136,7 +166,8 @@ class ReportDraft {
       'photoIsFromCamera': photoIsFromCamera,
       'photoCount': photoCount,
       'submissionKey': submissionKey,
-      'categoryChosen': categoryChosen,
+      'categoryOrigin': categoryOrigin.name,
+      'gideonWords': gideonWords,
     };
   }
 }

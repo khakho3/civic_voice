@@ -231,13 +231,15 @@ class _PhotoUploadScreenState extends State<PhotoUploadScreen> {
       heading: 'Add photos',
       line:
           'Add ${photoRange(_minPhotos, _maxPhotos)} clear photos. '
-          'Avoid faces, plates and private details.',
+          'Avoid faces, number plates and private details.',
       info: InfoButton(
         title: 'Good photos',
         message: 'Show the whole issue and a nearby landmark.',
         items: [
           'Keep it clear and well lit.',
           'Use more than one angle if it helps.',
+          'Wait for people to move, or step closer to the problem, so no '
+              'faces or number plates show.',
           'Up to ${_limits.maxPhotoSizeMb} MB each. Photos upload when you '
               'send the report.',
           'Your draft stays on this device until you send or discard it.',
