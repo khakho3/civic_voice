@@ -3,7 +3,7 @@ import 'package:civic_voice/features/maintenance/models/maintenance_task.dart';
 import 'package:civic_voice/features/maintenance/screens/dashboard_screen.dart';
 import 'package:civic_voice/features/maintenance/services/maintenance_task_directory.dart';
 import 'package:civic_voice/widgets/glass_card.dart';
-import 'package:civic_voice/widgets/status_badge.dart';
+import 'package:civic_voice/widgets/compact_records.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -69,7 +69,7 @@ void main() {
             );
             final badge = find.descendant(
               of: card,
-              matching: find.byType(TintedBadge),
+              matching: find.byType(CompactTag),
             );
             final label = find.descendant(
               of: badge,

@@ -387,12 +387,10 @@ class _TaskListTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
     final colorScheme = Theme.of(context).colorScheme;
-    final brightness = Theme.of(context).brightness;
 
-    final badge = TintedBadge(
+    final badge = ReportStatusPill(
       label: task.status.label,
       color: task.status.color,
-      textColor: task.status.badgeTextColor(brightness),
       maxLines: 2,
     );
     final taskInfo = Row(

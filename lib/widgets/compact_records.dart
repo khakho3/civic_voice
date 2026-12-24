@@ -30,32 +30,54 @@ enum CompactTone {
   }
 }
 
-/// A short word or two on a raised chip, e.g. "Critical" (Figma 5:3).
+/// The one badge of the app: a short word or two on a grey tag, with only the
+/// word in colour, e.g. "Critical" (Figma 5:3). Report stages use it through
+/// [ReportStatusPill]. Web's `.cv-record-tag` and `.cv-status` match it.
 class CompactTag extends StatelessWidget {
-  const CompactTag(this.label, {super.key, this.tone = CompactTone.neutral});
+  const CompactTag(
+    this.label, {
+    super.key,
+    this.tone = CompactTone.neutral,
+    this.ink,
+    this.maxLines = 2,
+  });
 
   final String label;
   final CompactTone tone;
 
-  @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.symmetric(
-      horizontal: AppSpacing.sm,
-      vertical: AppSpacing.xs / 2,
-    ),
-    decoration: BoxDecoration(
-      color: AppSemanticColors.of(context).iconBadgeSurface,
-      borderRadius: AppRadius.allXs,
-    ),
-    child: Text(
-      label,
-      maxLines: 2,
-      overflow: TextOverflow.ellipsis,
-      style: Theme.of(
-        context,
-      ).textTheme.labelMedium?.copyWith(color: tone.ink(context)),
-    ),
+  /// Replaces the [tone]'s colour, for hues that aren't a tone such as a
+  /// report's stage. A raw hue becomes its readable text variant.
+  final Color? ink;
+  final int maxLines;
+
+  static const padding = EdgeInsets.symmetric(
+    horizontal: AppSpacing.sm,
+    vertical: AppSpacing.xs / 2,
   );
+
+  static TextStyle? textStyle(BuildContext context) => Theme.of(
+    context,
+  ).textTheme.labelMedium?.copyWith(fontWeight: AppFontWeight.medium);
+
+  @override
+  Widget build(BuildContext context) {
+    final semantic = AppSemanticColors.of(context);
+    return Container(
+      padding: padding,
+      decoration: BoxDecoration(
+        color: semantic.iconBadgeSurface,
+        borderRadius: AppRadius.allXs,
+      ),
+      child: Text(
+        label,
+        maxLines: maxLines,
+        overflow: TextOverflow.ellipsis,
+        style: textStyle(context)?.copyWith(
+          color: ink == null ? tone.ink(context) : semantic.foregroundFor(ink!),
+        ),
+      ),
+    );
+  }
 }
 
 class CompactDot extends StatelessWidget {
