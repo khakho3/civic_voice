@@ -1,19 +1,24 @@
 import 'package:civic_voice/core/widgets/press_scale.dart';
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../core/theme/app_icons.dart';
 import '../core/theme/app_spacing.dart';
 import '../services/maintenance_status_service.dart';
+import 'announcement_banner.dart';
 import 'app_state_message.dart';
 import 'app_message.dart';
 
 /// Sits above the app's navigator. While maintenance mode is on, everyone
 /// but a Super Admin sees the maintenance page; a Super Admin keeps using
 /// the app under a banner. "Administrator sign-in" lets the sign-in screens
-/// through until the next 503 MAINTENANCE reply.
+/// through until someone else signs in or the next 503 MAINTENANCE reply.
+///
+/// The app stays loaded, hidden, behind the page: what someone was typing is
+/// still there when CivicVoice is back.
 class MaintenanceGate extends StatefulWidget {
   const MaintenanceGate({
     super.key,
@@ -21,6 +26,10 @@ class MaintenanceGate extends StatefulWidget {
     required this.isSuperAdmin,
     required this.onAdminSignIn,
     this.onOpenSettings,
+    this.settingsOpen,
+    this.isSignedIn,
+    this.isSigningIn,
+    this.onReopened,
     this.roleChanges,
     this.service,
   });
@@ -29,6 +38,18 @@ class MaintenanceGate extends StatefulWidget {
   final bool Function() isSuperAdmin;
   final Future<void> Function() onAdminSignIn;
   final VoidCallback? onOpenSettings;
+
+  /// True while System Settings is the open screen, where the banner's own
+  /// link to it would do nothing.
+  final ValueListenable<bool>? settingsOpen;
+  final bool Function()? isSignedIn;
+
+  /// True while a sign-in is running, so a status read that lands meanwhile
+  /// doesn't take the sign-in screen away from an administrator.
+  final bool Function()? isSigningIn;
+
+  /// Called when the maintenance page gives way to the app again.
+  final VoidCallback? onReopened;
   final Listenable? roleChanges;
   final MaintenanceStatusService? service;
 
@@ -40,6 +61,7 @@ class _MaintenanceGateState extends State<MaintenanceGate> {
   bool _signInAllowed = false;
   bool _checking = false;
   int _seenBlocks = 0;
+  bool _covered = false;
 
   MaintenanceStatusService get _service =>
       widget.service ?? MaintenanceStatusService.instance;
@@ -61,6 +83,30 @@ class _MaintenanceGateState extends State<MaintenanceGate> {
     unawaited(_service.loadDismissedNotice());
   }
 
+  /// Keeps the app at one place in the tree, shown or [covered].
+  Widget _withPage(Widget child, {Widget? page}) {
+    final covered = page != null;
+    if (_covered && !covered) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) widget.onReopened?.call();
+      });
+    }
+    _covered = covered;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        ExcludeFocus(
+          excluding: covered,
+          child: TickerMode(
+            enabled: !covered,
+            child: Offstage(offstage: covered, child: child),
+          ),
+        ),
+        ?page,
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
@@ -76,34 +122,48 @@ class _MaintenanceGateState extends State<MaintenanceGate> {
           _seenBlocks = _service.blockedCount.value;
           _signInAllowed = false;
         }
+        final signedIn = widget.isSignedIn?.call() ?? false;
+        if (!signedIn && (widget.isSigningIn?.call() ?? false)) {
+          _signInAllowed = true;
+        }
         if (!status.maintenanceMode) {
           _signInAllowed = false;
           final dismissed = _service.dismissedNotice.value;
           if (status.hasUpcoming &&
               (dismissed == null ||
                   !dismissed.isAtSameMomentAs(status.upcomingStartsAt!))) {
-            return _UpcomingNotice(
-              status: status,
-              onDismiss: () =>
-                  unawaited(_service.dismissNotice(status.upcomingStartsAt!)),
-              child: widget.child,
+            return _withPage(
+              _UpcomingNotice(
+                status: status,
+                onDismiss: () =>
+                    unawaited(_service.dismissNotice(status.upcomingStartsAt!)),
+                child: widget.child,
+              ),
             );
           }
-          return widget.child;
+          return _withPage(widget.child);
         }
         if (widget.isSuperAdmin()) {
-          return _SuperAdminBanner(
-            endsAt: status.endsAt,
-            onOpenSettings: widget.onOpenSettings,
-            child: widget.child,
+          return _withPage(
+            _SuperAdminBanner(
+              endsAt: status.endsAt,
+              onOpenSettings: widget.onOpenSettings,
+              settingsOpen: widget.settingsOpen,
+              child: widget.child,
+            ),
           );
         }
-        if (_signInAllowed) return widget.child;
-        return _MaintenancePage(
-          status: status,
-          checking: _checking,
-          onRetry: _retry,
-          onAdminSignIn: _adminSignIn,
+        // Signed in as anyone else: the page comes before their dashboard.
+        if (signedIn) _signInAllowed = false;
+        if (_signInAllowed) return _withPage(widget.child);
+        return _withPage(
+          widget.child,
+          page: _MaintenancePage(
+            status: status,
+            checking: _checking,
+            onRetry: _retry,
+            onAdminSignIn: _adminSignIn,
+          ),
         );
       },
     );
@@ -143,6 +203,7 @@ class _MaintenancePage extends StatelessWidget {
               constraints: const BoxConstraints(maxWidth: 480),
               child: AppStateMessage(
                 icon: AppIcons.maintenanceTeam,
+                breathing: true,
                 title: 'CivicVoice is under maintenance',
                 message:
                     '${status.message ?? 'CivicVoice is down for planned maintenance. Please try again soon.'}$startedText$endsText',
@@ -210,24 +271,28 @@ class _SupportContact extends StatelessWidget {
           spacing: AppSpacing.xs,
           children: [
             if (email != null)
-              PressScale(child: TextButton(
-                key: const ValueKey('maintenance-support-email'),
-                onPressed: () =>
-                    _launch(context, Uri(scheme: 'mailto', path: email)),
-                child: Text(email),
-              )),
-            if (phone != null)
-              PressScale(child: TextButton(
-                key: const ValueKey('maintenance-support-phone'),
-                onPressed: () => _launch(
-                  context,
-                  Uri(
-                    scheme: 'tel',
-                    path: phone.replaceAll(RegExp(r'[^\d+]'), ''),
-                  ),
+              PressScale(
+                child: TextButton(
+                  key: const ValueKey('maintenance-support-email'),
+                  onPressed: () =>
+                      _launch(context, Uri(scheme: 'mailto', path: email)),
+                  child: Text(email),
                 ),
-                child: Text(phone),
-              )),
+              ),
+            if (phone != null)
+              PressScale(
+                child: TextButton(
+                  key: const ValueKey('maintenance-support-phone'),
+                  onPressed: () => _launch(
+                    context,
+                    Uri(
+                      scheme: 'tel',
+                      path: phone.replaceAll(RegExp(r'[^\d+]'), ''),
+                    ),
+                  ),
+                  child: Text(phone),
+                ),
+              ),
           ],
         ),
       ],
@@ -255,80 +320,34 @@ class _UpcomingNotice extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     final message = status.message == null ? '' : ' ${status.message}';
-    return Column(
-      children: [
-        Material(
-          key: const ValueKey('maintenance-notice'),
-          color: scheme.secondaryContainer,
-          child: SafeArea(
-            bottom: false,
-            child: Padding(
-              padding: const EdgeInsets.only(
-                left: AppSpacing.md,
-                top: AppSpacing.xs,
-                bottom: AppSpacing.xs,
-              ),
-              child: Row(
-                children: [
-                  Icon(
-                    AppIcons.calendar,
-                    size: 18,
-                    color: scheme.onSecondaryContainer,
-                  ),
-                  const SizedBox(width: AppSpacing.sm),
-                  Expanded(
-                    child: Text(
-                      'Planned maintenance from ${_formatTime(context, status.upcomingStartsAt!)} to ${_formatTime(context, status.upcomingEndsAt!)}. CivicVoice will be unavailable then.$message',
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: scheme.onSecondaryContainer,
-                      ),
-                    ),
-                  ),
-                  // No tooltip: the gate sits above the navigator, so
-                  // there is no Overlay for one.
-                  Semantics(
-                    label: 'Dismiss maintenance notice',
-                    button: true,
-                    excludeSemantics: true,
-                    child: IconButton(
-                      key: const ValueKey('maintenance-notice-dismiss'),
-                      onPressed: onDismiss,
-                      icon: Icon(
-                        AppIcons.close,
-                        size: 18,
-                        color: scheme.onSecondaryContainer,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-        Expanded(
-          child: MediaQuery.removePadding(
-            context: context,
-            removeTop: true,
-            child: child,
-          ),
-        ),
-      ],
+    return NoticeBar(
+      key: const ValueKey('maintenance-notice'),
+      icon: AppIcons.calendar,
+      message:
+          'Planned maintenance from ${_formatTime(context, status.upcomingStartsAt!)} to ${_formatTime(context, status.upcomingEndsAt!)}. CivicVoice will be unavailable then.$message',
+      closeLabel: 'Close maintenance notice',
+      closeKey: const ValueKey('maintenance-notice-dismiss'),
+      onClose: onDismiss,
+      child: child,
     );
   }
 }
+
+final _settingsClosed = ValueNotifier(false);
 
 class _SuperAdminBanner extends StatelessWidget {
   const _SuperAdminBanner({
     required this.child,
     this.endsAt,
     this.onOpenSettings,
+    this.settingsOpen,
   });
 
   final Widget child;
   final DateTime? endsAt;
   final VoidCallback? onOpenSettings;
+  final ValueListenable<bool>? settingsOpen;
 
   @override
   Widget build(BuildContext context) {
@@ -363,10 +382,24 @@ class _SuperAdminBanner extends StatelessWidget {
                     ),
                   ),
                   if (onOpenSettings != null)
-                    PressScale(child: TextButton(
-                      onPressed: onOpenSettings,
-                      child: const Text('Settings'),
-                    )),
+                    ValueListenableBuilder(
+                      valueListenable: settingsOpen ?? _settingsClosed,
+                      builder: (context, open, child) =>
+                          // Keeps the bar the same height on every screen.
+                          Visibility(
+                            visible: !open,
+                            maintainState: true,
+                            maintainAnimation: true,
+                            maintainSize: true,
+                            child: child!,
+                          ),
+                      child: PressScale(
+                        child: TextButton(
+                          onPressed: onOpenSettings,
+                          child: const Text('Settings'),
+                        ),
+                      ),
+                    ),
                 ],
               ),
             ),

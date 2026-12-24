@@ -70,8 +70,7 @@ class PublicSharePayload {
   final String subject;
   final String text;
 
-  /// The canonical public case page, or null while no public origin is
-  /// configured (the public site/projection is a deployment dependency).
+  /// The canonical public case page. Null only without a valid origin.
   final Uri? url;
 
   /// Text plus link, as one message.
@@ -87,13 +86,14 @@ typedef PublicShareSender = Future<ShareResult> Function(ShareParams params);
 abstract final class PublicCaseShare {
   const PublicCaseShare._();
 
-  /// The approved public site origin, supplied at build time with
-  /// `--dart-define=PUBLIC_SITE_URL=https://…`. Empty means no public site is
-  /// live yet: shares then carry the summary without a link rather than a
-  /// guessed domain.
-  static const String configuredOrigin = String.fromEnvironment(
-    'PUBLIC_SITE_URL',
-  );
+  static const String _buildOrigin = String.fromEnvironment('PUBLIC_SITE_URL');
+
+  /// The public site a shared link opens. A test build points it elsewhere
+  /// with `--dart-define=PUBLIC_SITE_URL=https://…`; unset or empty is the
+  /// live site, so a share always carries a link.
+  static const String configuredOrigin = _buildOrigin == ''
+      ? 'https://civicvoice.eraaxis.com'
+      : _buildOrigin;
 
   static const Map<String, String> _statusLine = {
     'submitted': 'was just reported',

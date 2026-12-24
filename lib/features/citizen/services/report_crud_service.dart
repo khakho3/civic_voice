@@ -77,6 +77,13 @@ class ReportCrudService implements ReportsRepository {
       !_everLoaded &&
       (_everFailed || StartupConnection.instance.unreachable.value);
 
+  /// True during the first read of a session, when an empty list says
+  /// nothing yet.
+  bool get firstLoading =>
+      reports.value.isEmpty &&
+      !_everLoaded &&
+      load.value == ReportsLoad.loading;
+
   /// [quiet] keeps what is on screen, without a loader or an error.
   Future<void> refresh({bool quiet = false}) async {
     if (quiet) {

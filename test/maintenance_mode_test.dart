@@ -1,6 +1,7 @@
 import 'package:civic_voice/features/admin/models/admin_system_settings_data.dart';
 import 'package:civic_voice/features/admin/services/admin_system_settings_directory.dart';
 import 'package:civic_voice/services/maintenance_status_service.dart';
+import 'package:civic_voice/widgets/breathing_dot.dart';
 import 'package:civic_voice/widgets/maintenance_gate.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -15,15 +16,25 @@ Widget _app(
   MaintenanceStatusService service, {
   bool superAdmin = false,
   Future<void> Function()? onAdminSignIn,
+  ValueNotifier<bool>? signedIn,
+  bool signingIn = false,
+  ValueNotifier<bool>? settingsOpen,
+  VoidCallback? onReopened,
+  Widget home = const Scaffold(body: Text('App content')),
 }) => MaterialApp(
   builder: (context, child) => MaintenanceGate(
     service: service,
     isSuperAdmin: () => superAdmin,
     onAdminSignIn: onAdminSignIn ?? () async {},
     onOpenSettings: () {},
+    settingsOpen: settingsOpen,
+    isSignedIn: () => signedIn?.value ?? false,
+    isSigningIn: () => signingIn,
+    onReopened: onReopened,
+    roleChanges: signedIn,
     child: child!,
   ),
-  home: const Scaffold(body: Text('App content')),
+  home: home,
 );
 
 void main() {
@@ -70,8 +81,10 @@ void main() {
       expect(find.textContaining('Upgrading the database.'), findsOneWidget);
       expect(find.text('App content'), findsNothing);
 
+      // The rings around the wrench keep breathing, so this never settles.
       reply = {'maintenanceMode': false};
       await tester.tap(find.text('Retry'));
+      await tester.pump();
       await tester.pumpAndSettle();
       expect(find.text('App content'), findsOneWidget);
     },
@@ -94,7 +107,7 @@ void main() {
       expect(find.text('App content'), findsOneWidget);
 
       service.reportBlocked({'code': 'MAINTENANCE', 'maintenanceMode': true});
-      await tester.pumpAndSettle();
+      await tester.pump();
       expect(find.text('CivicVoice is under maintenance'), findsOneWidget);
     },
   );
@@ -109,6 +122,121 @@ void main() {
     expect(find.text('App content'), findsOneWidget);
     expect(find.text('Settings'), findsOneWidget);
   });
+
+  testWidgets('the banner drops its Settings link on System Settings', (
+    tester,
+  ) async {
+    final service = MaintenanceStatusService(
+      readStatus: () async => {'maintenanceMode': true},
+    );
+    await service.refresh();
+    final open = ValueNotifier(false);
+    await tester.pumpWidget(
+      _app(service, superAdmin: true, settingsOpen: open),
+    );
+    final bar = find.byKey(const ValueKey('maintenance-banner'));
+    final height = tester.getSize(bar).height;
+    expect(find.text('Settings').hitTestable(), findsOneWidget);
+    open.value = true;
+    await tester.pump();
+    expect(find.text('Settings').hitTestable(), findsNothing);
+    expect(find.bySemanticsLabel('Settings'), findsNothing);
+    expect(tester.getSize(bar).height, height);
+    open.value = false;
+    await tester.pump();
+    expect(find.text('Settings').hitTestable(), findsOneWidget);
+  });
+
+  testWidgets(
+    'an ordinary account signing in gets the page, never its dashboard',
+    (tester) async {
+      final service = MaintenanceStatusService(
+        readStatus: () async => {'maintenanceMode': true},
+      );
+      await service.refresh();
+      final signedIn = ValueNotifier(false);
+      await tester.pumpWidget(_app(service, signedIn: signedIn));
+      await tester.tap(find.text('Administrator sign-in'));
+      await tester.pump();
+      expect(find.text('App content'), findsOneWidget);
+      signedIn.value = true;
+      await tester.pump();
+      expect(find.text('App content'), findsNothing);
+      expect(find.byKey(const ValueKey('maintenance-page')), findsOneWidget);
+    },
+  );
+
+  testWidgets('a status read during sign-in leaves the sign-in screen up', (
+    tester,
+  ) async {
+    final service = MaintenanceStatusService(
+      readStatus: () async => {'maintenanceMode': true},
+    );
+    await tester.pumpWidget(_app(service, signingIn: true));
+    await service.refresh();
+    await tester.pump();
+    expect(find.text('App content'), findsOneWidget);
+  });
+
+  testWidgets('what was being typed survives maintenance', (tester) async {
+    var reply = {'maintenanceMode': false};
+    var reopened = 0;
+    final service = MaintenanceStatusService(readStatus: () async => reply);
+    await tester.pumpWidget(
+      _app(
+        service,
+        onReopened: () => reopened++,
+        home: const Scaffold(body: TextField()),
+      ),
+    );
+    await tester.enterText(find.byType(TextField), 'Broken pipe');
+    reply = {'maintenanceMode': true};
+    await service.refresh();
+    await tester.pump();
+    expect(find.text('Broken pipe'), findsNothing);
+    expect(reopened, 0);
+    reply = {'maintenanceMode': false};
+    await service.refresh();
+    await tester.pumpAndSettle();
+    expect(find.text('Broken pipe'), findsOneWidget);
+    expect(reopened, 1);
+  });
+
+  testWidgets('the wrench rings stand still with reduced motion', (
+    tester,
+  ) async {
+    final service = MaintenanceStatusService(
+      readStatus: () async => {'maintenanceMode': true},
+    );
+    await service.refresh();
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    await tester.pumpWidget(_app(service));
+    await tester.pumpAndSettle();
+    expect(find.byType(BreathingBadge), findsOneWidget);
+  });
+
+  test(
+    'a recent status read is not repeated, and one read is shared',
+    () async {
+      var reads = 0;
+      var now = DateTime(2026, 12, 24, 12);
+      final service = MaintenanceStatusService(
+        readStatus: () async {
+          reads++;
+          return {'maintenanceMode': false};
+        },
+        now: () => now,
+      );
+      await Future.wait([service.refresh(), service.refresh()]);
+      await service.refreshIfOlder(const Duration(seconds: 10));
+      expect(reads, 1);
+      now = now.add(const Duration(seconds: 11));
+      await service.refreshIfOlder(const Duration(seconds: 10));
+      expect(reads, 2);
+    },
+  );
 
   testWidgets('a failed status read keeps the app open', (tester) async {
     final service = MaintenanceStatusService(

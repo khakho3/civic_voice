@@ -189,6 +189,9 @@ class _ReportTrackingScreenState extends State<ReportTrackingScreen> {
                     ? 'Report'
                     : 'Report ${report.referenceNumber}',
                 showNotifications: false,
+                onShare: report != null && report.canShare
+                    ? () => _shareReport(context, report)
+                    : null,
                 onBack: () => Navigator.of(context).maybePop(),
               ),
             ),
@@ -296,6 +299,15 @@ class _ReportTrackingDetailsState extends State<ReportTrackingDetails> {
                     ? Theme.of(context).colorScheme.onSurfaceVariant
                     : status.color,
                 description: report.description,
+                // On its own page the bar has it.
+                action: report.canShare && !widget.onPage
+                    ? IconButton(
+                        key: const ValueKey('citizen-share-top'),
+                        tooltip: 'Share report',
+                        onPressed: () => _shareReport(context, report),
+                        icon: const Icon(AppIcons.share),
+                      )
+                    : null,
                 facts: [
                   if (!widget.onPage) report.referenceNumber,
                   report.category,
@@ -382,6 +394,18 @@ class _ReportTrackingDetailsState extends State<ReportTrackingDetails> {
   }
 }
 
+Future<void> _shareReport(BuildContext context, CivicReport report) =>
+    shareCase(
+      context,
+      PublicCaseSummary(
+        reference: report.referenceNumber,
+        title: report.title,
+        status: report.status.name,
+        locality: report.community,
+        assembly: report.assembly,
+      ),
+    );
+
 /// Takes the place of "Change this report" once an officer has started the
 /// review. The public page doesn't exist before that.
 class _ShareReportCard extends StatelessWidget {
@@ -402,16 +426,7 @@ class _ShareReportCard extends StatelessWidget {
         alignment: Alignment.centerRight,
         child: PressScale(
           child: OutlinedButton.icon(
-            onPressed: () => shareCase(
-              context,
-              PublicCaseSummary(
-                reference: report.referenceNumber,
-                title: report.title,
-                status: report.status.name,
-                locality: report.community,
-                assembly: report.assembly,
-              ),
-            ),
+            onPressed: () => _shareReport(context, report),
             icon: const Icon(AppIcons.share),
             label: const Text('Share'),
           ),

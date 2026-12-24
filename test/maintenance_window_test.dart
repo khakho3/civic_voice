@@ -115,7 +115,7 @@ void main() {
     reply = {'maintenanceMode': true, 'endsAt': _iso(end)};
     now = start;
     await tester.pump(const Duration(seconds: 62));
-    await tester.pumpAndSettle();
+    await tester.pump();
     expect(reads, 2);
     expect(find.text('CivicVoice is under maintenance'), findsOneWidget);
     expect(find.textContaining('Expected back'), findsOneWidget);

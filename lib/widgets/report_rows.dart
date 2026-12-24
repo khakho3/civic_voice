@@ -355,7 +355,13 @@ class _ReportTile extends StatelessWidget {
 
 /// A photo from the web or this phone, decoded near the size it is drawn at.
 class ReportPhoto extends StatelessWidget {
-  const ReportPhoto(this.path, {super.key, required this.size, this.missing});
+  const ReportPhoto(
+    this.path, {
+    super.key,
+    required this.size,
+    this.missing,
+    this.frame,
+  });
 
   final String path;
   final double size;
@@ -363,8 +369,13 @@ class ReportPhoto extends StatelessWidget {
   /// Drawn when the photo can't be read.
   final Widget? missing;
 
+  /// Wraps the photo, but not [missing].
+  final Widget Function(Widget image)? frame;
+
   @override
   Widget build(BuildContext context) {
+    Widget framed(BuildContext _, Widget image, int? _, bool _) =>
+        frame?.call(image) ?? image;
     final width = (size * MediaQuery.devicePixelRatioOf(context) * 2).round();
     Widget error(BuildContext context, Object _, StackTrace? _) =>
         missing ??
@@ -379,12 +390,14 @@ class ReportPhoto extends StatelessWidget {
             path,
             fit: BoxFit.cover,
             cacheWidth: width,
+            frameBuilder: framed,
             errorBuilder: error,
           )
         : Image.file(
             File(path),
             fit: BoxFit.cover,
             cacheWidth: width,
+            frameBuilder: framed,
             errorBuilder: error,
           );
   }

@@ -55,6 +55,7 @@ void main() {
 
     await show(ReportStatus.submitted, false);
     expect(find.text('Share this report'), findsNothing);
+    expect(find.byKey(const ValueKey('citizen-share-top')), findsNothing);
     expect(find.text('Change this report'), findsOneWidget);
 
     await show(ReportStatus.underReview, true);
@@ -67,6 +68,11 @@ void main() {
       contains('Loose drain cover in Madina is being reviewed'),
     );
     expect('$shared', isNot(contains('Private Lane')));
+    expect('$shared', contains('https://civicvoice.eraaxis.com/case/CV-1'));
+    // The same share from the top right of the report.
+    await tester.tap(find.byKey(const ValueKey('citizen-share-top')));
+    await tester.pumpAndSettle();
+    expect(shared, hasLength(2));
   });
 
   test('the server answer survives a kept copy and defaults to no', () {

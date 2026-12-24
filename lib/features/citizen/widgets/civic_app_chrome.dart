@@ -34,6 +34,7 @@ class CivicTopBar extends StatelessWidget {
     this.showNotifications = true,
     this.onBack,
     this.onNotificationsTap,
+    this.onShare,
     this.isHomeTab = false,
   });
 
@@ -41,6 +42,9 @@ class CivicTopBar extends StatelessWidget {
   final bool showNotifications;
   final VoidCallback? onBack;
   final VoidCallback? onNotificationsTap;
+
+  /// Puts Share at the top right, on a report that may be shared.
+  final VoidCallback? onShare;
   final bool isHomeTab;
 
   @override
@@ -51,6 +55,7 @@ class CivicTopBar extends StatelessWidget {
       return WideTopBar(
         title: isHomeTab ? 'Home' : title,
         onBack: onBack,
+        onShare: onShare,
         unread: _citizenUnread,
         onNotifications: () => nav(3),
         account: AccountName(
@@ -103,6 +108,13 @@ class CivicTopBar extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                         ),
                 ),
+                if (onShare != null)
+                  _ChromeIconButton(
+                    key: const ValueKey('citizen-share-top'),
+                    icon: AppIcons.share,
+                    tooltip: 'Share report',
+                    onPressed: onShare,
+                  ),
                 if (showNotifications)
                   AnimatedBuilder(
                     animation: Listenable.merge([
@@ -508,6 +520,7 @@ class _BottomNavItem extends StatelessWidget {
 
 class _ChromeIconButton extends StatelessWidget {
   const _ChromeIconButton({
+    super.key,
     required this.icon,
     required this.tooltip,
     this.onPressed,

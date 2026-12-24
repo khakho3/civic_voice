@@ -6,6 +6,7 @@ import '../../../widgets/trust_standing.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/ghana_refresh_indicator.dart';
 import '../../../services/api_client.dart';
+import '../../../services/maintenance_status_service.dart';
 import '../../../services/app_cache_service.dart';
 import '../../../services/nearby_reports_preference.dart';
 import '../../../utils/time_greeting.dart';
@@ -115,7 +116,11 @@ class _CitizenDashboardScreenState extends State<CitizenDashboardScreen>
       _startedLocationSetup = true;
       unawaited(_profileCrudService.refreshStanding());
       unawaited(NearbyReportsPreference.instance.sync());
-      await _checkLocationAccess(requestPermission: true);
+      // Behind the maintenance page Home doesn't ask for anything.
+      await _checkLocationAccess(
+        requestPermission:
+            !MaintenanceStatusService.instance.status.value.maintenanceMode,
+      );
       if (mounted && !_locationDialogVisible) {
         await widget.onLocationSetupFinished?.call();
       }
@@ -439,21 +444,25 @@ class _CitizenDashboardScreenState extends State<CitizenDashboardScreen>
             title: Text(title),
             content: Text(message),
             actions: [
-              PressScale(child: TextButton(
-                onPressed: () => Navigator.of(context).pop(),
-                child: const Text('Not Now'),
-              )),
-              PressScale(child: FilledButton(
-                onPressed: () async {
-                  continuing = true;
-                  Navigator.of(context).pop();
-                  await onAction();
-                  if (mounted && !_locationDialogVisible) {
-                    await widget.onLocationSetupFinished?.call();
-                  }
-                },
-                child: Text(actionLabel),
-              )),
+              PressScale(
+                child: TextButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  child: const Text('Not Now'),
+                ),
+              ),
+              PressScale(
+                child: FilledButton(
+                  onPressed: () async {
+                    continuing = true;
+                    Navigator.of(context).pop();
+                    await onAction();
+                    if (mounted && !_locationDialogVisible) {
+                      await widget.onLocationSetupFinished?.call();
+                    }
+                  },
+                  child: Text(actionLabel),
+                ),
+              ),
             ],
           ),
         );
@@ -528,7 +537,19 @@ class _CitizenDashboardScreenState extends State<CitizenDashboardScreen>
                               onReload: _reportCrudService.nothingLoaded
                                   ? _reportCrudService.refresh
                                   : null,
-                              state: dashboardState,
+                              // Not the new citizen's Home until it is known
+                              // that there are no reports.
+                              state:
+                                  _reportCrudService.firstLoading &&
+                                      (dashboardState ==
+                                              DashboardViewState.empty ||
+                                          dashboardState ==
+                                              DashboardViewState.content ||
+                                          dashboardState ==
+                                              DashboardViewState
+                                                  .permissionRequired)
+                                  ? DashboardViewState.loading
+                                  : dashboardState,
                               reports: _reportCrudService.reports.value,
                               displayName: profile.isGuest
                                   ? 'Guest'
@@ -1026,49 +1047,55 @@ class _ReportHeroCard extends StatelessWidget {
           const SizedBox(height: AppSpacing.lg),
           SizedBox(
             width: double.infinity,
-            child: PressScale(child: FilledButton(
-              onPressed: actionsDisabled ? null : onReportNow,
-              style: FilledButton.styleFrom(
-                backgroundColor: onPrimary,
-                foregroundColor: AppColors.primary,
-                // Without these, a disabled FilledButton falls back to the
-                // global theme's default (a near-transparent dark overlay)
-                // — legible on the app's usual light backgrounds, but
-                // unreadable against this card's gold gradient.
-                disabledBackgroundColor: onPrimary.withValues(alpha: 0.3),
-                disabledForegroundColor: AppColors.primary.withValues(
-                  alpha: 0.5,
+            child: PressScale(
+              child: FilledButton(
+                onPressed: actionsDisabled ? null : onReportNow,
+                style: FilledButton.styleFrom(
+                  backgroundColor: onPrimary,
+                  foregroundColor: AppColors.primary,
+                  // Without these, a disabled FilledButton falls back to the
+                  // global theme's default (a near-transparent dark overlay)
+                  // — legible on the app's usual light backgrounds, but
+                  // unreadable against this card's gold gradient.
+                  disabledBackgroundColor: onPrimary.withValues(alpha: 0.3),
+                  disabledForegroundColor: AppColors.primary.withValues(
+                    alpha: 0.5,
+                  ),
                 ),
+                child: const Text('Report Now'),
               ),
-              child: const Text('Report Now'),
-            )),
+            ),
           ),
           const SizedBox(height: AppSpacing.md),
           SizedBox(
             width: double.infinity,
-            child: PressScale(child: OutlinedButton(
-              onPressed: actionsDisabled ? null : onViewReports,
-              style:
-                  OutlinedButton.styleFrom(
-                    foregroundColor: onPrimary,
-                    side: BorderSide(color: onPrimary.withValues(alpha: 0.6)),
-                    // Same reasoning as FilledButton above — the global theme's
-                    // disabledForegroundColor is a dark slate, invisible on
-                    // this card's blue gradient.
-                    disabledForegroundColor: onPrimary.withValues(alpha: 0.45),
-                  ).copyWith(
-                    side: WidgetStateProperty.resolveWith(
-                      (states) => BorderSide(
-                        color: onPrimary.withValues(
-                          alpha: states.contains(WidgetState.disabled)
-                              ? 0.25
-                              : 0.6,
+            child: PressScale(
+              child: OutlinedButton(
+                onPressed: actionsDisabled ? null : onViewReports,
+                style:
+                    OutlinedButton.styleFrom(
+                      foregroundColor: onPrimary,
+                      side: BorderSide(color: onPrimary.withValues(alpha: 0.6)),
+                      // Same reasoning as FilledButton above — the global theme's
+                      // disabledForegroundColor is a dark slate, invisible on
+                      // this card's blue gradient.
+                      disabledForegroundColor: onPrimary.withValues(
+                        alpha: 0.45,
+                      ),
+                    ).copyWith(
+                      side: WidgetStateProperty.resolveWith(
+                        (states) => BorderSide(
+                          color: onPrimary.withValues(
+                            alpha: states.contains(WidgetState.disabled)
+                                ? 0.25
+                                : 0.6,
+                          ),
                         ),
                       ),
                     ),
-                  ),
-              child: const Text('View My Reports'),
-            )),
+                child: const Text('View My Reports'),
+              ),
+            ),
           ),
         ],
       ),
@@ -1307,7 +1334,12 @@ class _RecentReportsSection extends StatelessWidget {
             Expanded(
               child: Text('Recent Reports', style: theme.textTheme.titleLarge),
             ),
-            PressScale(child: TextButton(onPressed: onViewReports, child: const Text('View all'))),
+            PressScale(
+              child: TextButton(
+                onPressed: onViewReports,
+                child: const Text('View all'),
+              ),
+            ),
           ],
         ),
         const SizedBox(height: AppSpacing.md),
@@ -1317,7 +1349,9 @@ class _RecentReportsSection extends StatelessWidget {
             onTap: () {
               Navigator.of(context).push(
                 MaterialPageRoute<void>(
-                  settings: const RouteSettings(name: ReportTrackingScreen.routeName),
+                  settings: const RouteSettings(
+                    name: ReportTrackingScreen.routeName,
+                  ),
                   builder: (_) => ReportTrackingScreen(reportId: report.id),
                 ),
               );
@@ -1374,10 +1408,12 @@ class _EmptyRecentReportsCard extends StatelessWidget {
                     const SizedBox(height: AppSpacing.md),
                     Align(
                       alignment: Alignment.centerLeft,
-                      child: PressScale(child: FilledButton(
-                        onPressed: onCreateReport,
-                        child: const Text('Report Now'),
-                      )),
+                      child: PressScale(
+                        child: FilledButton(
+                          onPressed: onCreateReport,
+                          child: const Text('Report Now'),
+                        ),
+                      ),
                     ),
                   ],
                 ),
@@ -1514,11 +1550,13 @@ class _InlineStateBanner extends StatelessWidget {
                   const SizedBox(height: AppSpacing.sm),
                   Align(
                     alignment: Alignment.centerLeft,
-                    child: PressScale(child: TextButton(
-                      onPressed: onAction,
-                      style: TextButton.styleFrom(padding: EdgeInsets.zero),
-                      child: Text(actionLabel!),
-                    )),
+                    child: PressScale(
+                      child: TextButton(
+                        onPressed: onAction,
+                        style: TextButton.styleFrom(padding: EdgeInsets.zero),
+                        child: Text(actionLabel!),
+                      ),
+                    ),
                   ),
                 ],
               ],

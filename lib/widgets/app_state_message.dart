@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'dart:async';
 
 import '../core/theme/app_theme.dart';
+import 'breathing_dot.dart';
 import 'glass_card.dart';
 import 'async_action_button.dart';
 
@@ -32,6 +33,7 @@ class AppStateMessage extends StatelessWidget {
     this.onSecondaryAction,
     this.bordered = false,
     this.details,
+    this.breathing = false,
   });
 
   final IconData icon;
@@ -55,6 +57,9 @@ class AppStateMessage extends StatelessWidget {
   /// Optional extra content under the message, such as contact links.
   final Widget? details;
 
+  /// Strong gold rings breathing behind the icon, for work that is going on.
+  final bool breathing;
+
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
@@ -65,19 +70,22 @@ class AppStateMessage extends StatelessWidget {
     final content = Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Container(
-          width: 56,
-          height: 56,
-          decoration: BoxDecoration(
-            color: tint.withValues(alpha: 0.12),
-            shape: BoxShape.circle,
+        if (breathing)
+          BreathingBadge(icon: icon)
+        else
+          Container(
+            width: 56,
+            height: 56,
+            decoration: BoxDecoration(
+              color: tint.withValues(alpha: 0.12),
+              shape: BoxShape.circle,
+            ),
+            child: Icon(
+              icon,
+              size: AppIconSize.md,
+              color: semantic.foregroundFor(tint),
+            ),
           ),
-          child: Icon(
-            icon,
-            size: AppIconSize.md,
-            color: semantic.foregroundFor(tint),
-          ),
-        ),
         const SizedBox(height: AppSpacing.md),
         Text(title, style: textTheme.titleMedium, textAlign: TextAlign.center),
         const SizedBox(height: AppSpacing.sm),

@@ -98,6 +98,61 @@ void main() {
       expect(service.dismissedAnnouncement.value, '2026-12-18T10:00:00.000Z');
     });
 
+    testWidgets(
+      'sits above the app bar at the top, read out, with a full-size close',
+      (tester) async {
+        tester.view.padding = const FakeViewPadding(top: 90);
+        addTearDown(tester.view.resetPadding);
+        final semantics = tester.ensureSemantics();
+        await pumpBanner(
+          tester,
+          _posted('2026-12-18T10:00:00.000Z', 'Water works on Friday.'),
+        );
+        final bar = tester.getRect(
+          find.byKey(const ValueKey('announcement-banner')),
+        );
+        expect(bar.top, 0);
+        expect(
+          tester.getTopLeft(find.text('app body')).dy,
+          greaterThanOrEqualTo(
+            tester
+                .getBottomLeft(
+                  find.byKey(const ValueKey('announcement-dismiss')),
+                )
+                .dy,
+          ),
+        );
+        expect(
+          tester.getSemantics(find.text('Water works on Friday.')),
+          isSemantics(isLiveRegion: true, label: 'Water works on Friday.'),
+        );
+        expect(find.bySemanticsLabel('Close announcement'), findsOneWidget);
+        await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+        await expectLater(tester, meetsGuideline(textContrastGuideline));
+        semantics.dispose();
+      },
+    );
+
+    testWidgets('a long one in a large font leaves most of the screen', (
+      tester,
+    ) async {
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await pumpBanner(
+        tester,
+        _posted('2026-12-18T10:00:00.000Z', 'Water works on Friday. ' * 40),
+      );
+      expect(tester.takeException(), isNull);
+      expect(
+        tester.getSize(find.byType(Scaffold)).height,
+        greaterThan(tester.view.physicalSize.height * .6 / 3),
+      );
+      expect(
+        find.byKey(const ValueKey('announcement-dismiss')).hitTestable(),
+        findsOneWidget,
+      );
+    });
+
     testWidgets('a changed announcement shows again', (tester) async {
       SharedPreferences.setMockInitialValues({
         'announcement_dismissed': '2026-12-18T10:00:00.000Z',

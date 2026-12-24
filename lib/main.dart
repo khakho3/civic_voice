@@ -232,7 +232,27 @@ class _FreshnessRouteObserver extends NavigatorObserver {
     if (topRoute is! PageRoute || previousTopRoute == null) return;
     // After the page has built, so it never changes mid-build.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (topRoute.isCurrent) unawaited(_freshness.check());
+      if (!topRoute.isCurrent) return;
+      unawaited(_freshness.check());
+      unawaited(
+        MaintenanceStatusService.instance.refreshIfOlder(
+          const Duration(minutes: 1),
+        ),
+      );
+    });
+  }
+}
+
+/// Whether System Settings is the open screen.
+final _settingsOpen = ValueNotifier(false);
+
+class _SettingsRouteObserver extends NavigatorObserver {
+  @override
+  void didChangeTop(Route<dynamic> topRoute, Route<dynamic>? previousTopRoute) {
+    if (topRoute is! PageRoute) return;
+    final open = topRoute.settings.name == AppRoutes.adminSystemSettings;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (topRoute.isActive) _settingsOpen.value = open;
     });
   }
 }
@@ -349,6 +369,8 @@ InboxNotification? _verifiedPushRow(RemoteMessage message) {
 }
 
 void _handleOpenedPush(RemoteMessage message) {
+  // Opening an announcement's notification shows its banner in the app too.
+  unawaited(MaintenanceStatusService.instance.refresh());
   final owner = currentInboxOwner();
   if (owner == null || !_canOpenPush(message, owner.key)) return;
   unawaited(_openWorkflowPush(message, owner));
@@ -749,6 +771,7 @@ class _CivicVoiceAppState extends State<CivicVoiceApp>
     with WidgetsBindingObserver {
   final _draftRoutes = _CitizenDraftRouteObserver();
   final _freshRoutes = _FreshnessRouteObserver();
+  final _settingsRoutes = _SettingsRouteObserver();
   DateTime? _backgroundedAt;
   bool _biometricLockShowing = false;
   late bool _sessionRestoreComplete;
@@ -959,6 +982,9 @@ class _CivicVoiceAppState extends State<CivicVoiceApp>
       unawaited(NotificationInboxDirectory.instance.refresh());
     }
     unawaited(_freshness.check(force: true));
+    // An announcement or maintenance may have started meanwhile. The push for
+    // one reaches a closed app without the app hearing of it.
+    unawaited(MaintenanceStatusService.instance.refresh());
     final backgroundedAt = _backgroundedAt;
     _backgroundedAt = null;
     if (backgroundedAt == null) return;
@@ -1079,7 +1105,12 @@ class _CivicVoiceAppState extends State<CivicVoiceApp>
           onPointerDown: (_) => IdleSessionTimer.instance.registerActivity(),
           child: MaterialApp(
             navigatorKey: _navigatorKey,
-            navigatorObservers: [_pushRoutes, _draftRoutes, _freshRoutes],
+            navigatorObservers: [
+              _pushRoutes,
+              _draftRoutes,
+              _freshRoutes,
+              _settingsRoutes,
+            ],
             title: 'CivicVoice',
             debugShowCheckedModeBanner: false,
             scrollBehavior: const AppScrollBehavior(),
@@ -1098,6 +1129,15 @@ class _CivicVoiceAppState extends State<CivicVoiceApp>
                 onOpenSettings: () => _navigatorKey.currentState?.pushNamed(
                   AppRoutes.adminSystemSettings,
                 ),
+                settingsOpen: _settingsOpen,
+                isSignedIn: () => MockAuthService().getCurrentRole() != null,
+                isSigningIn: () => AuthTransitions.instance.active != null,
+                onReopened: () {
+                  final role = MockAuthService().getCurrentRole();
+                  if (role != null && Firebase.apps.isNotEmpty) {
+                    unawaited(SessionDataService.refreshForRole(role));
+                  }
+                },
                 child: AppUpdateGate(
                   installedVersion: ApiClient.appVersion,
                   storeUrl: _appStoreUrl,
@@ -1668,6 +1708,12 @@ Future<AppRole> _activateVerifiedSession(
   check();
   await NotificationDirectory.instance.activateAccount(uid);
   check();
+  // Maintenance shows its page before a dashboard, not after a glimpse of
+  // it. Sign-in started this read already, so there is little to wait for.
+  await MaintenanceStatusService.instance
+      .refreshIfOlder(const Duration(seconds: 10))
+      .timeout(const Duration(seconds: 3), onTimeout: () {});
+  check();
   await _selectSyncedRole(MockAuthService(), role, user);
   check();
   _primeRoleIdentity(role, user);
@@ -1721,6 +1767,7 @@ class _LoginRouteState extends State<_LoginRoute> {
   ) async {
     if (_state == LoginViewState.loading) return;
     setState(() => _state = LoginViewState.loading);
+    unawaited(MaintenanceStatusService.instance.refresh());
     _transition = null;
     try {
       await AuthTransitions.instance.run<void>((transition) async {
@@ -1837,17 +1884,30 @@ class _RegistrationRouteState extends State<_RegistrationRoute> {
   }
 
   @override
+  void initState() {
+    super.initState();
+    unawaited(
+      MaintenanceStatusService.instance.refreshIfOlder(
+        const Duration(seconds: 10),
+      ),
+    );
+  }
+
+  @override
   Widget build(BuildContext context) {
-    return RegistrationScreen(
-      state: _state,
-      errorMessage: _errorMessage,
-      onBack: Navigator.canPop(context)
-          ? () => Navigator.of(context).maybePop()
-          : null,
-      onCreateAccount: (fullName, phone, password) =>
-          _handleCreateAccount(context, fullName, phone, password),
-      onLogin: () =>
-          Navigator.of(context).pushReplacementNamed(AppRoutes.login),
+    return ValueListenableBuilder<bool>(
+      valueListenable: MaintenanceStatusService.instance.signupsPaused,
+      builder: (context, paused, _) => RegistrationScreen(
+        state: paused ? RegistrationViewState.paused : _state,
+        errorMessage: _errorMessage,
+        onBack: Navigator.canPop(context)
+            ? () => Navigator.of(context).maybePop()
+            : null,
+        onCreateAccount: (fullName, phone, password) =>
+            _handleCreateAccount(context, fullName, phone, password),
+        onLogin: () =>
+            Navigator.of(context).pushReplacementNamed(AppRoutes.login),
+      ),
     );
   }
 }
