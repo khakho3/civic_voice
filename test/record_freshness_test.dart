@@ -34,6 +34,21 @@ void main() {
     expect(reads.last, AppRole.citizen);
   });
 
+  test("a citizen's rating is read with their reports, for no one else, even "
+      'when the reports fail', () async {
+    var ratings = 0;
+    var role = AppRole.citizen;
+    final subject = RecordFreshness(
+      role: () => role,
+      readRating: () async => ratings++,
+    );
+    await subject.check(force: true);
+    expect(ratings, 1);
+    role = AppRole.ministrySupervisor;
+    await subject.check(force: true);
+    expect(ratings, 1);
+  });
+
   test('a failed read is quiet, and the next page tries again', () async {
     var reads = 0;
     final subject = RecordFreshness(

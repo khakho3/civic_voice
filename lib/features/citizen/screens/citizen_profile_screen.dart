@@ -62,33 +62,10 @@ class CitizenProfileScreen extends StatefulWidget {
   State<CitizenProfileScreen> createState() => _CitizenProfileScreenState();
 }
 
-class _CitizenProfileScreenState extends State<CitizenProfileScreen>
-    with WidgetsBindingObserver {
+class _CitizenProfileScreenState extends State<CitizenProfileScreen> {
   final ProfileCrudService _profileCrudService = ProfileCrudService.instance;
 
   bool _showSaveSuccess = false;
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addObserver(this);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) unawaited(_profileCrudService.refreshStanding());
-    });
-  }
-
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) {
-      unawaited(_profileCrudService.refreshStanding());
-    }
-  }
-
-  @override
-  void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
-    super.dispose();
-  }
 
   Future<void> _startEditing(CitizenProfile profile) async {
     final saved = await showProfileNameEditSheet(

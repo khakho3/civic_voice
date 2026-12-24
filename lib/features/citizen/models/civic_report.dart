@@ -39,6 +39,7 @@ class CivicReport {
     this.updatedAt,
     this.duplicateOfId,
     this.combinedInto,
+    this.canShare = false,
   });
 
   final String id;
@@ -94,6 +95,9 @@ class CivicReport {
   /// The original this reporter now follows, when the API sent it (report
   /// detail only). Carries nothing about who filed it.
   final CombinedOriginal? combinedInto;
+
+  /// The server's rule: only once an officer has started the review.
+  final bool canShare;
 
   bool get isCombined => duplicateOfId != null || combinedInto != null;
 
@@ -163,6 +167,7 @@ class CivicReport {
       hasMunicipalCoverage: map['hasMunicipalCoverage'] as bool?,
       duplicateOfId: map['duplicateOfId'] as String?,
       combinedInto: CombinedOriginal.fromApi(map['combinedInto']),
+      canShare: map['canShare'] == true,
     );
   }
 
@@ -202,6 +207,7 @@ class CivicReport {
       'hasMunicipalCoverage': hasMunicipalCoverage,
       'duplicateOfId': duplicateOfId,
       'combinedInto': combinedInto?.toMap(),
+      'canShare': canShare,
     };
   }
 
@@ -261,6 +267,7 @@ class CivicReport {
       hasMunicipalCoverage: hasMunicipalCoverage ?? this.hasMunicipalCoverage,
       duplicateOfId: duplicateOfId,
       combinedInto: combinedInto,
+      canShare: canShare,
     );
   }
 }

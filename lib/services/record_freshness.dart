@@ -1,3 +1,4 @@
+import '../features/citizen/services/profile_crud_service.dart';
 import '../features/citizen/services/report_crud_service.dart';
 import '../features/maintenance/services/maintenance_task_directory.dart';
 import '../features/municipal/services/municipal_report_directory.dart';
@@ -10,13 +11,17 @@ class RecordFreshness {
   RecordFreshness({
     required this.role,
     Future<void> Function(AppRole role)? read,
+    Future<void> Function()? readRating,
     DateTime Function()? now,
-  }) : _read = read ?? _readFor,
-       _now = now ?? DateTime.now;
+  }) : _now = now ?? DateTime.now {
+    final rating =
+        readRating ?? () => ProfileCrudService.instance.refreshStanding();
+    _read = read ?? (role) => _readFor(role, rating);
+  }
 
   /// Null while nobody is signed in.
   final AppRole? Function() role;
-  final Future<void> Function(AppRole role) _read;
+  late final Future<void> Function(AppRole role) _read;
   final DateTime Function() _now;
 
   /// Moving between pages reads at most this often.
@@ -47,8 +52,15 @@ class RecordFreshness {
     }
   }
 
-  static Future<void> _readFor(AppRole role) => switch (role) {
-    AppRole.citizen => ReportCrudService.instance.refresh(quiet: true),
+  static Future<void> _readFor(
+    AppRole role,
+    Future<void> Function() readRating,
+  ) => switch (role) {
+    // The rating moves with the reports. Home and Profile both show it.
+    AppRole.citizen => Future.wait([
+      ReportCrudService.instance.refresh(quiet: true),
+      readRating(),
+    ]),
     AppRole.municipalOfficer => MunicipalReportDirectory.instance.refresh(
       quiet: true,
     ),

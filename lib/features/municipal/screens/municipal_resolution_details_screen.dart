@@ -151,7 +151,10 @@ class MunicipalResolutionDetailsScreen extends StatelessWidget {
           FinishedWorkCard(title: 'Earlier submission', photos: photos.earlier),
       ],
       actions: [
-        ReportAction('Share', onPressed: () => shareReport(context, report)),
+        // A rejected report has nothing to show, and one rejected as false
+        // has no public page.
+        if (!rejected)
+          ReportAction('Share', onPressed: () => shareReport(context, report)),
       ],
     );
   }

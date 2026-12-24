@@ -191,9 +191,13 @@ class ProfileCrudService implements ProfileRepository {
           clearTrustRating: !valid || user.trustRating == null,
         ),
       );
-    } catch (_) {
+    } catch (error) {
       if (ownsRead()) {
-        _publishProfile(profile.value.copyWith(clearTrustRating: true));
+        // Unreachable: the last rating stays, like everything else on screen.
+        // Refused: this account has no rating to show.
+        if (error is ApiException && [401, 403].contains(error.statusCode)) {
+          _publishProfile(profile.value.copyWith(clearTrustRating: true));
+        }
       } else {
         hideChangedOwner();
       }

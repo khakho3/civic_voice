@@ -87,12 +87,14 @@ void main() {
     },
   );
   test(
-    'failed, missing and malformed standing hide the old value without losing identity',
+    'refused, missing and malformed standing hide the old value without losing identity',
     () async {
-      for (final mode in ['failed', 'missing', 'malformed']) {
+      for (final mode in ['refused', 'missing', 'malformed']) {
         service.loadSignedInUser(SyncedUser.fromJson(standingUser()));
         sync = (_) async {
-          if (mode == 'failed') throw StateError('service unavailable');
+          if (mode == 'refused') {
+            throw const ApiException(statusCode: 403, message: 'no');
+          }
           final raw = standingUser();
           raw['trustRating'] = mode == 'missing' ? null : {'stars': 5};
           return SyncedUser.fromJson(raw);
@@ -103,6 +105,16 @@ void main() {
       }
     },
   );
+  test('an unreachable server keeps the last standing', () async {
+    for (final error in [
+      StateError('offline'),
+      const ApiException(statusCode: 503, message: 'down'),
+    ]) {
+      sync = (_) async => throw error;
+      await service.refreshStanding();
+      expect(service.profile.value.trustRating!.stars, isNotNull);
+    }
+  });
   for (final changed in ['uid', 'id', 'role', 'guest', 'inactive']) {
     test('unverified $changed in a refresh cannot supply standing', () async {
       sync = (_) async => SyncedUser.fromJson(

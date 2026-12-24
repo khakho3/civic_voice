@@ -30,6 +30,9 @@ class PublicCaseSummary {
   /// `rejected`).
   final String status;
   final String? category;
+
+  /// The community, as on the public page. Never the typed address: it can be
+  /// someone's house.
   final String? locality;
   final String? assembly;
   final DateTime? submittedAt;
@@ -122,9 +125,11 @@ abstract final class PublicCaseShare {
   /// reference people quote.
   static String recipientText(PublicCaseSummary summary) {
     final what = _statusLine[summary.status] ?? 'has an update';
-    final where = summary.locality == null || summary.locality!.isEmpty
-        ? ''
-        : ' at ${summary.locality}';
+    final place = [
+      summary.locality,
+      summary.assembly,
+    ].map((value) => value?.trim() ?? '').where((v) => v.isNotEmpty);
+    final where = place.isEmpty ? '' : ' in ${place.first}';
     return '${summary.title}$where $what — reported on CivicVoice '
         '(${summary.reference}).';
   }
