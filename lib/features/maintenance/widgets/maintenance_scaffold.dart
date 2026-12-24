@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/widgets/steady_keyboard.dart';
 import '../../../widgets/account_menu_button.dart';
 import '../../../widgets/nav_selected_pill.dart';
 import '../../../widgets/count_badge.dart';
@@ -74,14 +75,14 @@ class MaintenanceScaffold extends StatelessWidget {
   /// The top/bottom inset every [body] must reserve in its own scrollable
   /// content so nothing sits permanently hidden behind the glass header/nav.
   static EdgeInsets contentPadding(BuildContext context) {
-    final viewPadding = MediaQuery.paddingOf(context);
-    final viewInsets = MediaQuery.viewInsetsOf(context);
+    final viewPadding = SteadyKeyboard.paddingOf(context);
+    final keyboard = SteadyKeyboard.insetOf(context);
     return EdgeInsets.only(
       top: viewPadding.top + AppDimensions.headerHeight,
       bottom:
           viewPadding.bottom +
-          (viewInsets.bottom > 0
-              ? viewInsets.bottom
+          (keyboard > 0
+              ? keyboard
               : RoleShellLayout.navReserve(
                   context,
                   AppDimensions.bottomNavHeight,
@@ -91,7 +92,7 @@ class MaintenanceScaffold extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final keyboardVisible = MediaQuery.viewInsetsOf(context).bottom > 0;
+    final keyboardVisible = SteadyKeyboard.isOpen(context);
     return Scaffold(
       // Header/nav are Align-positioned in a Stack, not real Scaffold slots
       // — the default (true) resize shrank the whole Stack a frame behind

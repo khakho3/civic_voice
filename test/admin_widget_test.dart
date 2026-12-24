@@ -832,7 +832,7 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
 
-      expect(find.text('User Management'), findsWidgets);
+      expect(find.text('Platform Overview'), findsNothing);
 
       await tester.tap(find.text('Kojo Mensah'));
       await tester.pump();

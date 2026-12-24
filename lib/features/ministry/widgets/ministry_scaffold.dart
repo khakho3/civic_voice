@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/widgets/steady_keyboard.dart';
 import '../../../widgets/account_menu_button.dart';
 import '../../../widgets/nav_selected_pill.dart';
 import '../../../widgets/count_badge.dart';
@@ -115,14 +116,14 @@ class MinistryScaffold extends StatelessWidget {
   /// content so nothing sits permanently hidden behind the glass header/nav
   /// — see the class doc comment.
   static EdgeInsets contentPadding(BuildContext context) {
-    final viewPadding = MediaQuery.paddingOf(context);
-    final viewInsets = MediaQuery.viewInsetsOf(context);
+    final viewPadding = SteadyKeyboard.paddingOf(context);
+    final keyboard = SteadyKeyboard.insetOf(context);
     return EdgeInsets.only(
       top: viewPadding.top + AppDimensions.headerHeight,
       bottom:
           viewPadding.bottom +
-          (viewInsets.bottom > 0
-              ? viewInsets.bottom
+          (keyboard > 0
+              ? keyboard
               : RoleShellLayout.navReserve(
                   context,
                   AppDimensions.bottomNavHeight,
@@ -145,7 +146,7 @@ class MinistryScaffold extends StatelessWidget {
     // Hide the bottom nav while the keyboard is up — matches Municipal
     // Officer's scaffold: the nav has nothing to do with text entry, and
     // leaving it pinned above the keyboard wastes scarce vertical space.
-    final keyboardVisible = MediaQuery.viewInsetsOf(context).bottom > 0;
+    final keyboardVisible = SteadyKeyboard.isOpen(context);
     return Scaffold(
       // Header/nav are Align-positioned in a Stack, not real Scaffold slots
       // — the default (true) resize shrank the whole Stack a frame behind

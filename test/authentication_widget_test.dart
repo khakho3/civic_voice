@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:civic_voice/core/theme/app_theme.dart';
+import 'package:civic_voice/core/widgets/steady_keyboard.dart';
 import 'package:civic_voice/features/admin/models/admin_role_management_data.dart';
 import 'package:civic_voice/features/admin/screens/admin_dashboard_screen.dart';
 import 'package:civic_voice/features/authentication/screens/forgot_password_screen.dart';
@@ -797,6 +798,19 @@ void main() {
     final scrollView = find.byType(SingleChildScrollView);
     final fullHeight = tester.getSize(scrollView).height;
     final heroSheet = find.byKey(const ValueKey('auth-hero-sheet'));
+    // The space the keyboard covers, kept free at the end of the scroll view.
+    double spaceUnderForm() => tester
+        .widget<Padding>(
+          find
+              .descendant(
+                of: find.byType(KeyboardFill),
+                matching: find.byType(Padding),
+              )
+              .first,
+        )
+        .padding
+        .resolve(TextDirection.ltr)
+        .bottom;
     final restingSheetTop = tester
         .widget<Padding>(heroSheet)
         .padding
@@ -815,11 +829,7 @@ void main() {
         .top;
     expect(raisedSheetTop, lessThan(restingSheetTop));
     expect(tester.getSize(scrollView).height, greaterThan(fullHeight));
-    final keyboardPadding = tester
-        .widget<SingleChildScrollView>(scrollView)
-        .padding!
-        .resolve(TextDirection.ltr);
-    expect(keyboardPadding.bottom, AppSpacing.lg + 340);
+    expect(spaceUnderForm(), 340);
 
     final finalField = find.byType(TextFormField).last;
     await tester.ensureVisible(finalField);
@@ -834,11 +844,7 @@ void main() {
     FocusManager.instance.primaryFocus?.unfocus();
     tester.view.resetViewInsets();
     await tester.pump();
-    final closedPadding = tester
-        .widget<SingleChildScrollView>(scrollView)
-        .padding!
-        .resolve(TextDirection.ltr);
-    expect(closedPadding.bottom, AppSpacing.lg);
+    expect(spaceUnderForm(), 0);
     expect(
       tester.widget<Padding>(heroSheet).padding.resolve(TextDirection.ltr).top,
       restingSheetTop,

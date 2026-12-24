@@ -29,7 +29,23 @@ class AdminActivityRepository {
                ApiClient.instance.adminActivityDetail(id, idToken: token));
 
   static final sessionChanges = ValueNotifier<int>(0);
-  static void invalidateSession() => sessionChanges.value++;
+  static void invalidateSession() {
+    _lastPage = null;
+    sessionChanges.value++;
+  }
+
+  /// The unfiltered first page the Activity tab last showed, and whose it was.
+  static ({String owner, AuditPage page})? _lastPage;
+  AuditPage? get lastPage {
+    final last = _lastPage;
+    return last != null && last.owner == owner() ? last.page : null;
+  }
+
+  void rememberPage(AuditPage page) {
+    final key = owner();
+    if (key != null) _lastPage = (owner: key, page: page);
+  }
+
   final String? Function() _owner;
   final DateTime Function() now;
   final Future<String?> Function() credential;

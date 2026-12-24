@@ -5,6 +5,7 @@ import '../../../widgets/wide_top_bar.dart';
 import '../../../widgets/nav_selected_pill.dart';
 import '../../../widgets/role_sidebar.dart';
 import 'package:flutter/material.dart';
+import '../../../core/widgets/steady_keyboard.dart';
 import '../../../widgets/account_menu_button.dart';
 import 'package:firebase_core/firebase_core.dart';
 
@@ -234,14 +235,14 @@ class AdminScaffold extends StatelessWidget {
   /// the (now-hidden) bottom nav while it's up, since [build] disables
   /// [Scaffold.resizeToAvoidBottomInset] — see that field's doc comment.
   static EdgeInsets contentPadding(BuildContext context) {
-    final viewPadding = MediaQuery.paddingOf(context);
-    final viewInsets = MediaQuery.viewInsetsOf(context);
+    final viewPadding = SteadyKeyboard.paddingOf(context);
+    final keyboard = SteadyKeyboard.insetOf(context);
     return EdgeInsets.only(
       top: viewPadding.top + AppDimensions.headerHeight,
       bottom:
           viewPadding.bottom +
-          (viewInsets.bottom > 0
-              ? viewInsets.bottom
+          (keyboard > 0
+              ? keyboard
               : RoleShellLayout.navReserve(
                   context,
                   AppDimensions.bottomNavHeight,
@@ -264,7 +265,7 @@ class AdminScaffold extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final keyboardVisible = MediaQuery.viewInsetsOf(context).bottom > 0;
+    final keyboardVisible = SteadyKeyboard.isOpen(context);
     final isSuperAdmin = AdminSession.instance.isSuperAdmin;
     final drawerPage = isDrawerPage(
       superAdmin: isSuperAdmin,
@@ -525,9 +526,8 @@ class _AdminPageState extends State<AdminPage> {
       body: Padding(
         padding: EdgeInsets.only(
           top: MediaQuery.paddingOf(context).top + AppDimensions.headerHeight,
-          bottom: MediaQuery.viewInsetsOf(context).bottom,
         ),
-        child: body,
+        child: KeyboardPadding(child: body),
       ),
     );
   }

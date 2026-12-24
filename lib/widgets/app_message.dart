@@ -202,8 +202,11 @@ class _AppMessageClearanceState extends State<AppMessageClearance> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    // Runs again when the text size, screen size or insets change.
-    MediaQuery.of(context);
+    // Runs again when the text size, screen size or system bars change. Not
+    // with the keyboard, which reports a new height on every frame.
+    MediaQuery.textScalerOf(context);
+    MediaQuery.sizeOf(context);
+    MediaQuery.viewPaddingOf(context);
     final scaffold = Scaffold.maybeOf(context);
     if (scaffold == null) return;
     final chrome = _chrome = _chromeOf(scaffold);

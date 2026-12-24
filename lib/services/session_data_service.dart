@@ -1,3 +1,4 @@
+import 'kept_read.dart';
 import 'package:flutter/foundation.dart';
 
 import '../features/admin/services/admin_overview_directory.dart';
@@ -98,5 +99,6 @@ abstract final class SessionDataService {
     NotificationDirectory.instance.clearSession();
     AppCacheService.instance.clearSession();
     AdminActivityRepository.invalidateSession();
+    KeptRead.forgetAll();
   }
 }

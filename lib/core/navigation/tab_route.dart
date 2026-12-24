@@ -1,35 +1,108 @@
 import 'package:flutter/material.dart';
 
+import '../theme/app_breakpoints.dart';
 import '../theme/app_motion.dart';
 
-/// The shared transition for bottom-nav tab switches — a soft, symmetric
-/// crossfade+scale with no directional slide, deliberately distinct from
-/// [AppMotion.pageTransitionsTheme]'s Fade-Forwards (which stays reserved
-/// for drill-down/back-button navigation, e.g. `pushNamed` to a details or
-/// notifications screen). Both the incoming and outgoing route use this
-/// same builder, so [Navigator.pushReplacement]/`pushAndRemoveUntil` play
-/// it forward on the way in and in reverse on the way out — tabs read as
-/// peers, with no destination feeling "further forward" than another.
-/// Every bottom-nav destination gets this exact same treatment, including
-/// Citizen's central Report action — deliberately not special-cased.
+/// Every role's bottom bar, left to right. A tab switch reads its direction
+/// from here.
+const _tabRows = [
+  [
+    '/citizen/dashboard',
+    '/citizen/reports',
+    '/citizen/create-report',
+    '/citizen/alerts',
+    '/citizen/profile',
+  ],
+  [
+    '/municipal/dashboard',
+    '/municipal/inbox',
+    '/municipal/active-reports',
+    '/municipal/resolved-reports',
+  ],
+  [
+    '/ministry/dashboard',
+    '/ministry/analytics',
+    '/ministry/municipal-performance',
+    '/ministry/reports',
+  ],
+  [
+    '/maintenance/dashboard',
+    '/maintenance/assigned-tasks',
+    '/maintenance/team',
+    '/maintenance/profile',
+  ],
+  [
+    '/admin/dashboard',
+    '/admin/user-management',
+    '/admin/system-activity',
+    '/admin/maintenance-teams',
+    '/admin/system-settings',
+  ],
+];
+
+/// 1 when the tab [to] sits to the right of [from], -1 to its left, and 0 when
+/// they aren't two tabs of one bar.
+@visibleForTesting
+int tabDirection(String? from, String? to) {
+  for (final row in _tabRows) {
+    final start = row.indexOf(from ?? ''), end = row.indexOf(to ?? '');
+    if (start >= 0 && end >= 0) return (end - start).sign;
+  }
+  return 0;
+}
+
+/// How far a page moves as it arrives, the same as on web.
+const double tabNudge = 14;
+
+/// The shared transition for bottom-nav tab switches: the page fades in with a
+/// small nudge from the side of the tab that was tapped, while the bar and its
+/// pill stay still (see `StillBottomNav`). Going back plays it in reverse.
+/// Matches the phone web app's tab switch.
+///
+/// Deliberately distinct from [AppMotion.pageTransitionsTheme], which stays
+/// for drilling into a page and coming back. Beside the sidebar, which is
+/// part of the page, and under reduced motion there is the fade alone.
 Route<T> tabRoute<T>(
   BuildContext context,
   WidgetBuilder builder, {
   String? routeName,
 }) {
-  final duration = AppMotion.duration(context, AppMotionDuration.moderate);
+  final reduced = AppMotion.reduceMotion(context);
+  final duration = reduced
+      ? AppMotionDuration.fast
+      : AppMotionDuration.standard;
+  // `settingsOf`, not `of`: that would rebuild the page being left as it stops
+  // being the current one, and its bar would take the pill back.
+  final from = ModalRoute.settingsOf(context)?.name;
+  final nudge = reduced || context.isTabletLayout
+      ? 0.0
+      : tabNudge * tabDirection(from, routeName);
   return PageRouteBuilder<T>(
     settings: RouteSettings(name: routeName),
     transitionDuration: duration,
     reverseTransitionDuration: duration,
     pageBuilder: (context, animation, secondaryAnimation) => builder(context),
     transitionsBuilder: (context, animation, secondaryAnimation, child) {
-      final scale = Tween<double>(begin: 0.96, end: 1.0).animate(
-        CurvedAnimation(parent: animation, curve: AppMotionCurve.decelerate),
+      final arrive = CurvedAnimation(
+        parent: animation,
+        curve: AppMotionCurve.tab,
+        reverseCurve: AppMotionCurve.tab.flipped,
       );
       return FadeTransition(
-        opacity: CurvedAnimation(parent: animation, curve: Curves.easeOut),
-        child: ScaleTransition(scale: scale, child: child),
+        opacity: arrive,
+        // The nudge uncovers a sliver at the edge. Without this the page
+        // being left would show there.
+        child: ColoredBox(
+          color: Theme.of(context).scaffoldBackgroundColor,
+          child: AnimatedBuilder(
+            animation: arrive,
+            builder: (context, child) => Transform.translate(
+              offset: Offset(nudge * (1 - arrive.value), 0),
+              child: child,
+            ),
+            child: child,
+          ),
+        ),
       );
     },
   );

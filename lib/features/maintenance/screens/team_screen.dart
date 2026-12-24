@@ -4,7 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/theme/app_theme.dart';
+import '../../../core/widgets/ghana_refresh_indicator.dart';
 import '../../../services/api_client.dart';
+import '../../../services/kept_read.dart';
 import '../widgets/maintenance_scaffold.dart';
 import '../widgets/team_status_card.dart';
 import '../../../widgets/compact_records.dart';
@@ -106,6 +108,7 @@ class TeamScreen extends StatefulWidget {
     this.onNotificationsTap,
     this.loader,
     this.saver,
+    this.kept,
   });
 
   final VoidCallback? onNavigateToDashboard;
@@ -115,13 +118,22 @@ class TeamScreen extends StatefulWidget {
   final CrewTeamLoader? loader;
   final CrewMemberRightsSaver? saver;
 
+  /// What the tab showed last time; the signed-in crew's own by default.
+  final KeptRead<CrewTeam>? kept;
+
+  static final _keptTeam = KeptRead<CrewTeam>();
+
   @override
   State<TeamScreen> createState() => _TeamScreenState();
 }
 
 class _TeamScreenState extends State<TeamScreen> {
-  CrewTeam? _team;
+  late final KeptRead<CrewTeam> _kept =
+      widget.kept ??
+      (widget.loader == null ? TeamScreen._keptTeam : KeptRead<CrewTeam>());
+  late CrewTeam? _team = _kept.value;
   bool _loading = true;
+  bool _refreshFailed = false;
   bool _saving = false;
   String? _error;
 
@@ -133,15 +145,19 @@ class _TeamScreenState extends State<TeamScreen> {
 
   Future<void> _load() async {
     setState(() => _loading = true);
+    final ticket = KeptRead.ticket;
     CrewTeam? team;
     try {
       team = await (widget.loader ?? _loadTeam)();
     } catch (_) {
       team = null;
     }
-    if (!mounted) return;
+    if (!mounted || ticket != KeptRead.ticket) return;
+    if (team != null) _kept.keep(team, ticket);
     setState(() {
-      _team = team;
+      // A failed check leaves the team that is already on screen.
+      _refreshFailed = team == null && _team != null;
+      _team = team ?? _team;
       _loading = false;
     });
   }
@@ -170,6 +186,7 @@ class _TeamScreenState extends State<TeamScreen> {
                   : m,
           ],
         );
+        _kept.keep(_team!, KeptRead.ticket);
       } else if (!ok) {
         _error = 'That change could not be saved. Try again.';
       }
@@ -189,8 +206,10 @@ class _TeamScreenState extends State<TeamScreen> {
     final colors = theme.colorScheme;
     final team = _team;
     final Widget content;
-    if (_loading) {
-      content = const Center(child: CircularProgressIndicator());
+    if (team == null && _loading) {
+      content = const Center(
+        child: GhanaLoadingIndicator(label: 'Loading your team…'),
+      );
     } else if (team == null) {
       content = Center(
         child: Padding(
@@ -220,6 +239,12 @@ class _TeamScreenState extends State<TeamScreen> {
           context,
         ).add(const EdgeInsets.symmetric(horizontal: AppSpacing.md)),
         children: [
+          if (_refreshFailed)
+            CompactNotice(
+              text: 'Could not refresh. Showing your team as it was.',
+              action: 'Try again',
+              onAction: _loading ? null : _load,
+            ),
           const MaintenanceTeamStatusCard(),
           KeyedSubtree(
             key: const ValueKey('crew-team-totals'),

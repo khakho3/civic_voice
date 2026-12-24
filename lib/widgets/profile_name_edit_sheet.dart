@@ -1,6 +1,7 @@
 import 'package:civic_voice/core/widgets/press_scale.dart';
 import 'validation_attention.dart';
 import 'package:flutter/material.dart';
+import '../core/widgets/steady_keyboard.dart';
 
 import '../core/theme/app_theme.dart';
 import '../services/app_haptics.dart';
@@ -153,7 +154,6 @@ class _ProfileNameEditSheetState extends State<ProfileNameEditSheet> {
     final textTheme = theme.textTheme;
     final colorScheme = theme.colorScheme;
     final semantic = AppSemanticColors.of(context);
-    final insets = MediaQuery.viewInsetsOf(context);
     final initials = _nameController.text
         .trim()
         .split(RegExp(r'\s+'))
@@ -169,8 +169,7 @@ class _ProfileNameEditSheetState extends State<ProfileNameEditSheet> {
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) _cancel();
       },
-      child: Padding(
-        padding: EdgeInsets.only(bottom: insets.bottom),
+      child: KeyboardPadding(
         child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(
             AppSpacing.md,

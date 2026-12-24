@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import '../../../core/widgets/steady_keyboard.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/ghana_refresh_indicator.dart';
@@ -117,7 +118,7 @@ class _ReportTrackingScreenState extends State<ReportTrackingScreen> {
     final edge = MediaQuery.sizeOf(context).width < 360
         ? AppSpacing.sm
         : AppSpacing.md;
-    final keyboardVisible = MediaQuery.viewInsetsOf(context).bottom > 0;
+    final keyboardVisible = SteadyKeyboard.isOpen(context);
     final chrome = civicContentPadding(context);
     final report = _report;
 

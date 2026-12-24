@@ -54,6 +54,10 @@ abstract final class AppMotionCurve {
   static const Curve decelerate = Curves.easeOut;
   static const Curve accelerate = Curves.easeIn;
   static const Curve emphasized = Curves.easeInOutCubicEmphasized;
+
+  /// Web's `--ease-emphasized`: moves at once and settles gently. A tab's page
+  /// and its pill share it.
+  static const Curve tab = Cubic(0.2, 0, 0, 1);
 }
 
 /// Motion helpers that honor the platform's "reduce motion" accessibility
@@ -81,7 +85,7 @@ abstract final class AppMotion {
   /// (entrances, shakes, looping indicators) must stop or hold a static
   /// frame when this is true.
   static bool reduceMotion(BuildContext context) =>
-      MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+      MediaQuery.maybeDisableAnimationsOf(context) ?? false;
 
   /// The one route-transition builder every platform target uses, wired
   /// into both [AppLightTheme] and [AppDarkTheme]. It picks the transition by

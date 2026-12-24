@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
+import '../../../core/widgets/steady_keyboard.dart';
 import 'package:flutter/services.dart';
 
 import 'package:civic_voice/core/theme/app_theme.dart';
@@ -302,49 +303,46 @@ class _StandardAuthLayout extends StatelessWidget {
     return SafeArea(
       child: LayoutBuilder(
         builder: (context, constraints) => SingleChildScrollView(
-          padding: EdgeInsets.fromLTRB(
-            AppSpacing.lg,
-            AppSpacing.lg,
-            AppSpacing.lg,
-            AppSpacing.lg + MediaQuery.viewInsetsOf(context).bottom,
-          ),
-          child: ConstrainedBox(
-            constraints: BoxConstraints(
-              minHeight: constraints.maxHeight - (AppSpacing.lg * 2),
-            ),
-            child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(
-                  maxWidth: AppBreakpoints.standardMobile,
-                ),
-                child: IntrinsicHeight(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      // No Back control at all when the screen has none
-                      // (the forced first-login step), never a disabled one.
-                      if (onBack != null) ...[
-                        Align(
-                          alignment: Alignment.centerLeft,
-                          child: AuthBackButton(onPressed: onBack!),
+          padding: const EdgeInsets.all(AppSpacing.lg),
+          child: KeyboardPadding(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                minHeight: constraints.maxHeight - (AppSpacing.lg * 2),
+              ),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(
+                    maxWidth: AppBreakpoints.standardMobile,
+                  ),
+                  child: IntrinsicHeight(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        // No Back control at all when the screen has none
+                        // (the forced first-login step), never a disabled one.
+                        if (onBack != null) ...[
+                          Align(
+                            alignment: Alignment.centerLeft,
+                            child: AuthBackButton(onPressed: onBack!),
+                          ),
+                          const SizedBox(height: AppSpacing.sm),
+                        ],
+                        AuthBrandHeader(
+                          title: title,
+                          supportingText: supportingText,
                         ),
-                        const SizedBox(height: AppSpacing.sm),
-                      ],
-                      AuthBrandHeader(
-                        title: title,
-                        supportingText: supportingText,
-                      ),
-                      const SizedBox(height: AppSpacing.lg),
-                      if (useRecoveryGlass)
-                        RecoveryAuthFormSurface(child: form)
-                      else
-                        AuthFormSurface(child: form),
-                      const Spacer(),
-                      if (footer != null) ...[
                         const SizedBox(height: AppSpacing.lg),
-                        footer!,
+                        if (useRecoveryGlass)
+                          RecoveryAuthFormSurface(child: form)
+                        else
+                          AuthFormSurface(child: form),
+                        const Spacer(),
+                        if (footer != null) ...[
+                          const SizedBox(height: AppSpacing.lg),
+                          footer!,
+                        ],
                       ],
-                    ],
+                    ),
                   ),
                 ),
               ),
@@ -403,23 +401,18 @@ class _GroupedAuthLayout extends StatelessWidget {
           Positioned.fill(
             child: LayoutBuilder(
               builder: (context, constraints) => SingleChildScrollView(
-                padding: EdgeInsets.fromLTRB(
+                padding: const EdgeInsets.fromLTRB(
                   AppSpacing.md,
                   AppSpacing.xxxxl + AppSpacing.md,
                   AppSpacing.md,
-                  AppSpacing.lg + MediaQuery.viewInsetsOf(context).bottom,
+                  AppSpacing.lg,
                 ),
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(
-                    minHeight: math.max(
-                      0,
+                child: KeyboardFill(
+                  minHeight:
                       constraints.maxHeight -
-                          AppSpacing.xxxxl -
-                          AppSpacing.md -
-                          AppSpacing.lg -
-                          MediaQuery.viewInsetsOf(context).bottom,
-                    ),
-                  ),
+                      AppSpacing.xxxxl -
+                      AppSpacing.md -
+                      AppSpacing.lg,
                   child: Center(
                     child: ConstrainedBox(
                       constraints: const BoxConstraints(maxWidth: 384),
@@ -454,6 +447,33 @@ class _GroupedAuthLayout extends StatelessWidget {
   }
 }
 
+/// Raises the form over the illustration as the keyboard comes up. Only this
+/// widget follows it; the form inside is moved, not built again.
+class _HeroSheetPosition extends StatelessWidget {
+  const _HeroSheetPosition({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final resting = MediaQuery.sizeOf(context).height * 3 / 8;
+    final highest =
+        MediaQuery.paddingOf(context).top +
+        AppDimensions.controlHeightStandard +
+        AppSpacing.xxl;
+    return Padding(
+      key: const ValueKey('auth-hero-sheet'),
+      padding: EdgeInsets.only(
+        top: math.min(
+          resting,
+          math.max(highest, resting - MediaQuery.viewInsetsOf(context).bottom),
+        ),
+      ),
+      child: child,
+    );
+  }
+}
+
 class _IllustrationAuthLayout extends StatelessWidget {
   const _IllustrationAuthLayout({
     required this.onBack,
@@ -472,17 +492,7 @@ class _IllustrationAuthLayout extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final semantic = Theme.of(context).extension<AppSemanticColors>()!;
-    final mediaQuery = MediaQuery.of(context);
     final backCallback = onBack;
-    final restingSheetTop = mediaQuery.size.height * 3 / 8;
-    final minimumSheetTop =
-        mediaQuery.padding.top +
-        AppDimensions.controlHeightStandard +
-        AppSpacing.xxl;
-    final sheetTop = math.min(
-      restingSheetTop,
-      math.max(minimumSheetTop, restingSheetTop - mediaQuery.viewInsets.bottom),
-    );
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.light,
@@ -491,9 +501,7 @@ class _IllustrationAuthLayout extends StatelessWidget {
         children: [
           const AuthIllustrationHero(dimmed: true),
           Positioned.fill(
-            child: Padding(
-              key: const ValueKey('auth-hero-sheet'),
-              padding: EdgeInsets.only(top: sheetTop),
+            child: _HeroSheetPosition(
               child: DecoratedBox(
                 decoration: BoxDecoration(
                   borderRadius: const BorderRadius.only(
@@ -522,33 +530,23 @@ class _IllustrationAuthLayout extends StatelessWidget {
                         children: [
                           LayoutBuilder(
                             builder: (context, sheetConstraints) {
-                              final bottomInset =
-                                  MediaQuery.paddingOf(context).bottom +
-                                  MediaQuery.viewInsetsOf(context).bottom;
-                              final availableContentHeight =
-                                  sheetConstraints.maxHeight -
-                                  AppSpacing.xl -
-                                  AppSpacing.lg -
-                                  bottomInset;
-
                               return SingleChildScrollView(
-                                padding: EdgeInsets.fromLTRB(
+                                padding: const EdgeInsets.fromLTRB(
                                   AppSpacing.lg,
                                   AppSpacing.xl,
                                   AppSpacing.lg,
-                                  AppSpacing.lg + bottomInset,
+                                  AppSpacing.lg,
                                 ),
                                 child: Center(
                                   child: ConstrainedBox(
                                     constraints: const BoxConstraints(
                                       maxWidth: AppBreakpoints.standardMobile,
                                     ),
-                                    child: ConstrainedBox(
-                                      constraints: BoxConstraints(
-                                        minHeight: availableContentHeight < 0
-                                            ? 0
-                                            : availableContentHeight,
-                                      ),
+                                    child: KeyboardFill(
+                                      minHeight:
+                                          sheetConstraints.maxHeight -
+                                          AppSpacing.xl -
+                                          AppSpacing.lg,
                                       child: IntrinsicHeight(
                                         child: Column(
                                           crossAxisAlignment:

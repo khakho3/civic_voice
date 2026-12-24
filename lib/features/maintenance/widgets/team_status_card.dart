@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../../../services/api_client.dart';
+import '../../../services/kept_read.dart';
 import '../../../utils/civic_date.dart';
 import '../../../widgets/info_button.dart';
 
@@ -103,6 +104,7 @@ class MaintenanceTeamStatusCard extends StatefulWidget {
 }
 
 class _MaintenanceTeamStatusCardState extends State<MaintenanceTeamStatusCard> {
+  static final _kept = KeptRead<CrewTeamStatus>();
   CrewTeamStatus? _status;
   bool _busy = false;
   String? _error;
@@ -110,10 +112,15 @@ class _MaintenanceTeamStatusCardState extends State<MaintenanceTeamStatusCard> {
   @override
   void initState() {
     super.initState();
+    if (_live) _status = _kept.value;
     _refresh();
   }
 
+  bool get _live =>
+      widget.loader == null && MaintenanceTeamStatusCard.debugLoader == null;
+
   Future<void> _refresh() async {
+    final ticket = KeptRead.ticket;
     CrewTeamStatus? status;
     try {
       status =
@@ -121,9 +128,12 @@ class _MaintenanceTeamStatusCardState extends State<MaintenanceTeamStatusCard> {
               MaintenanceTeamStatusCard.debugLoader ??
               loadCrewTeamStatus)();
     } catch (_) {
-      status = null;
+      // What is on screen was true a moment ago, so it stays.
+      return;
     }
-    if (mounted) setState(() => _status = status);
+    if (!mounted || ticket != KeptRead.ticket) return;
+    if (_live && status != null) _kept.keep(status, ticket);
+    setState(() => _status = status);
   }
 
   Future<void> _set(bool offDuty, DateTime? until) async {
@@ -142,6 +152,7 @@ class _MaintenanceTeamStatusCardState extends State<MaintenanceTeamStatusCard> {
       _busy = false;
       if (saved != null) {
         _status = saved;
+        if (_live) _kept.keep(saved, KeptRead.ticket);
       } else {
         _error = 'The team status could not be saved. Try again.';
       }

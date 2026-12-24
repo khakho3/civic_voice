@@ -25,7 +25,7 @@ class CivicFilterChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final reduced = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+    final reduced = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
     final animation = reduced
         ? ChipAnimationStyle(
             enableAnimation: AnimationStyle.noAnimation,

@@ -1,6 +1,7 @@
 import 'package:civic_voice/core/widgets/press_scale.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
+import '../../../core/widgets/steady_keyboard.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../../../widgets/account_deletion_section.dart';
@@ -149,7 +150,7 @@ class _CitizenProfileScreenState extends State<CitizenProfileScreen>
 
   @override
   Widget build(BuildContext context) {
-    final keyboardVisible = MediaQuery.viewInsetsOf(context).bottom > 0;
+    final keyboardVisible = SteadyKeyboard.isOpen(context);
     final chromeInset = civicContentPadding(context);
 
     final nav = CivicBottomNav(

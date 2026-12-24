@@ -15,6 +15,8 @@ import 'admin_resource.dart';
 class AdminActivityFeed extends ChangeNotifier {
   AdminActivityFeed(this.repository) : _initialOwner = repository.owner() {
     AdminActivityRepository.sessionChanges.addListener(notifyListeners);
+    // Opening the tab again starts from what it last showed.
+    if (repository.lastPage case final page?) _show(page);
     _create();
   }
 
@@ -243,12 +245,17 @@ class AdminActivityFeed extends ChangeNotifier {
     final data = head.data;
     if (data != null && !head.loading) {
       _dropMore();
-      _verified = data;
-      _verifiedOwner = repository.owner();
-      _nextCursor = data.nextCursor;
-      _remember(data.events);
+      _show(data);
+      if (!anyFilter) repository.rememberPage(data);
     }
     notifyListeners();
+  }
+
+  void _show(AuditPage data) {
+    _verified = data;
+    _verifiedOwner = repository.owner();
+    _nextCursor = data.nextCursor;
+    _remember(data.events);
   }
 
   void _remember(List<AuditEvent> events) {

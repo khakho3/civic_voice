@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/widgets/steady_keyboard.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/press_scale.dart';
@@ -130,13 +131,13 @@ class _ActivityFiltersState extends State<_ActivityFilters> {
       );
       const gap = SizedBox(height: AppSpacing.md);
       return SingleChildScrollView(
-        padding: EdgeInsets.fromLTRB(
+        padding: const EdgeInsets.fromLTRB(
           AppSpacing.md,
           0,
           AppSpacing.md,
-          AppSpacing.lg + MediaQuery.viewInsetsOf(context).bottom,
+          AppSpacing.lg,
         ),
-        child: Column(
+        child: KeyboardPadding(child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -276,7 +277,7 @@ class _ActivityFiltersState extends State<_ActivityFilters> {
               ),
             ),
           ],
-        ),
+        )),
       );
     },
   );

@@ -30,7 +30,7 @@ class _AdminApiStatusBadgeState extends State<AdminApiStatusBadge>
   );
 
   void _syncMotion() {
-    final reduced = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+    final reduced = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
     final online =
         !widget.sample &&
         !widget.offline &&
@@ -76,7 +76,7 @@ class _AdminApiStatusBadgeState extends State<AdminApiStatusBadge>
         ? AppSemanticColors.of(context).successText
         : AppSemanticColors.of(context).errorText;
     final reduceMotion =
-        MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+        MediaQuery.maybeDisableAnimationsOf(context) ?? false;
     return Material(
       color: color.withValues(alpha: 0.1),
       shape: StadiumBorder(
