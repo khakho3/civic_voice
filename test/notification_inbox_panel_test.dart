@@ -216,7 +216,7 @@ void main() {
     expect(find.textContaining('Could not load notifications'), findsOneWidget);
     expect(find.text('Report one'), findsNothing);
     load = (_, _) async => page(rows: [], unread: 0);
-    await tester.tap(find.text('Retry'));
+    await tester.tap(find.text('Try again'));
     await tester.pumpAndSettle();
     expect(find.text("You're all caught up"), findsOneWidget);
     expect(find.text('Mark all read'), findsNothing);

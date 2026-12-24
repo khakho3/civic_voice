@@ -27,6 +27,8 @@ import '../models/admin_report_routing.dart';
 import '../widgets/admin_scaffold.dart';
 import '../services/admin_resource.dart';
 import '../services/admin_routing_repository.dart';
+import '../../../widgets/service_problem_view.dart';
+import '../services/admin_read_failure.dart';
 
 /// Reports no officer can see yet because their region or assembly is missing
 /// (Figma 6:45, 6:130, 6:215 and 9:208). Wide screens show the queue beside
@@ -233,14 +235,13 @@ class _AdminReportRoutingScreenState extends State<AdminReportRoutingScreen> {
           children: [
             if (_source.loading && page == null)
               const GhanaLoadingIndicator(label: 'Loading report routing'),
-            if (_source.error != null)
-              AppStateMessage(
-                icon: AppIcons.warning,
-                badgeColor: AppColors.error,
+            if (_source.error != null && page == null)
+              LoadFailedMessage(
                 title: 'Unable to load reports',
                 message: 'Check your connection and try again.',
-                primaryActionLabel: 'Retry',
-                onPrimaryAction: _source.load,
+                problem: adminServiceProblem(_source.failure),
+                known: true,
+                onRetry: _source.load,
               ),
             if (page != null) ...[
               if (page.reports.isEmpty)
@@ -581,13 +582,12 @@ class _AdminRoutingReviewState extends State<AdminRoutingReview> {
     if (report == null) {
       return _source.loading
           ? const GhanaLoadingIndicator(label: 'Loading report')
-          : AppStateMessage(
-              icon: AppIcons.warning,
-              badgeColor: AppColors.error,
+          : LoadFailedMessage(
               title: 'Unable to load this report',
               message: 'Check your connection and try again.',
-              primaryActionLabel: 'Retry',
-              onPrimaryAction: _reload,
+              problem: adminServiceProblem(_source.failure),
+              known: true,
+              onRetry: _reload,
             );
     }
     return WideSplitLayout(

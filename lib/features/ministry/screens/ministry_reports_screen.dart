@@ -11,6 +11,7 @@ import '../../../widgets/report_rows.dart';
 import '../models/ministry_reports_data.dart';
 import '../widgets/ministry_scaffold.dart';
 import '../widgets/region_picker_chip.dart';
+import '../../../widgets/service_problem_view.dart';
 
 /// Every report in the country, read-only (Figma 63:580 and 62:576).
 enum MinistryReportsViewState {
@@ -86,13 +87,9 @@ class _MinistryReportsScreenState extends State<MinistryReportsScreen> {
   Future<void> _retry() async {
     final refresh = widget.onRefresh;
     if (refresh == null) return;
-    try {
-      await refresh();
-      // The parent owns authoritative state/data. A completed refresh request
-      // is not evidence that a new confirmed snapshot is available yet.
-    } catch (_) {
-      if (mounted) setState(() => _state = MinistryReportsViewState.error);
-    }
+    // The parent owns authoritative state/data. A completed refresh request
+    // is not evidence that a new confirmed snapshot is available yet.
+    await refreshOrSay(context, refresh, retry: _retry);
   }
 
   void _clearFilters() {
@@ -116,20 +113,12 @@ class _MinistryReportsScreenState extends State<MinistryReportsScreen> {
     setState(() => _region = selection.region);
   }
 
-  Future<void> _refresh() async {
-    try {
-      await widget.onRefresh!();
-    } catch (_) {
-      if (mounted) setState(() => _state = MinistryReportsViewState.error);
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final chrome = MinistryScaffold.contentPadding(context);
     final reports = _data?.reports ?? const <ReportSummaryItem>[];
     final retry = widget.onRefresh == null ? null : _retry;
-    Widget message(AppStateMessage message) =>
+    Widget message(Widget message) =>
         ReportListMessage(chrome: chrome, message: message);
     return MinistryScaffold(
       selectedTab: MinistryTab.reports,
@@ -174,14 +163,10 @@ class _MinistryReportsScreenState extends State<MinistryReportsScreen> {
           ),
         ),
         MinistryReportsViewState.error => message(
-          AppStateMessage(
-            icon: AppIcons.warning,
-            badgeColor: AppColors.error,
+          LoadFailedMessage(
             title: 'Unable to Load Reports',
             message: 'The reports could not be loaded. Try again.',
-            primaryActionLabel: 'Try again',
-            onPrimaryAction: retry,
-            primaryActionColor: AppColors.error,
+            onRetry: retry,
           ),
         ),
         MinistryReportsViewState.unauthorized => message(
@@ -243,7 +228,7 @@ class _MinistryReportsScreenState extends State<MinistryReportsScreen> {
           builder: (_) => _MinistryReportPage(report: byKey(key)),
         ),
       ),
-      onRefresh: widget.onRefresh == null ? null : _refresh,
+      onRefresh: widget.onRefresh,
       rowKey: 'ministry-report-card-',
       paneKey: 'ministry-report-pane-',
       chrome: chrome,

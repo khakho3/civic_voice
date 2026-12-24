@@ -31,6 +31,7 @@ import '../services/admin_session.dart';
 import '../services/admin_user_directory.dart';
 import '../widgets/admin_scaffold.dart';
 import '../../../widgets/app_message.dart';
+import '../../../widgets/service_problem_view.dart';
 
 enum AdminMaintenanceTeamsViewState {
   loading,
@@ -929,9 +930,7 @@ class _TeamListView extends StatelessWidget {
           ),
           children: [
             if (stale) ...[
-              const CompactNotice(
-                text: 'Could not refresh. This list may be out of date.',
-              ),
+              const RefreshFailedNote(stale: 'This list may be out of date.'),
               const SizedBox(height: AppSpacing.sm),
             ],
             if (teams.isEmpty)
@@ -1193,10 +1192,7 @@ class _TeamMemberDetails extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (staleSnapshot) ...[
-          Semantics(
-            liveRegion: true,
-            child: Text('Could not refresh. These details may be out of date.'),
-          ),
+          const RefreshFailedNote(stale: 'These details may be out of date.'),
           const SizedBox(height: AppSpacing.sm),
         ],
         if (unresolvedIds.isNotEmpty) ...[
@@ -1458,14 +1454,10 @@ class _StateMessage extends StatelessWidget {
           onPrimaryAction: onRetry,
           primaryActionColor: AppColors.error,
         ),
-        AdminMaintenanceTeamsViewState.error => AppStateMessage(
-          icon: AppIcons.warning,
-          badgeColor: AppColors.error,
+        AdminMaintenanceTeamsViewState.error => LoadFailedMessage(
           title: 'Unable to load teams',
           message: 'Check your connection and try again.',
-          primaryActionLabel: 'Retry',
-          onPrimaryAction: onRetry,
-          primaryActionColor: AppColors.error,
+          onRetry: onRetry,
         ),
         AdminMaintenanceTeamsViewState.unauthorized => const AppStateMessage(
           icon: AppIcons.permissionDenied,

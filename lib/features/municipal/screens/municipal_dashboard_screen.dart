@@ -14,6 +14,7 @@ import '../widgets/team_performance_card.dart';
 import '../../../widgets/app_state_message.dart';
 import '../widgets/municipal_report_heading.dart';
 import 'package:civic_voice/core/widgets/press_scale.dart';
+import '../../../widgets/service_problem_view.dart';
 
 /// MUN-001 — Municipal Dashboard.
 ///
@@ -94,6 +95,13 @@ class _MunicipalDashboardScreenState extends State<MunicipalDashboardScreen> {
     }
   }
 
+  /// What was loaded before stays; only a page that never had reports gives
+  /// way to the failure state.
+  void _failed() {
+    if (!mounted || MunicipalReportDirectory.instance.hasLiveSnapshot) return;
+    setState(() => _state = MunicipalDashboardViewState.error);
+  }
+
   Future<void> _retry() async {
     // Keep the retry view in place; its action owns busy feedback.
     try {
@@ -107,7 +115,7 @@ class _MunicipalDashboardScreenState extends State<MunicipalDashboardScreen> {
         });
       }
     } catch (_) {
-      if (mounted) setState(() => _state = MunicipalDashboardViewState.error);
+      _failed();
     }
   }
 
@@ -123,7 +131,8 @@ class _MunicipalDashboardScreenState extends State<MunicipalDashboardScreen> {
         });
       }
     } catch (_) {
-      if (mounted) setState(() => _state = MunicipalDashboardViewState.error);
+      _failed();
+      rethrow;
     }
   }
 
@@ -164,14 +173,10 @@ class _MunicipalDashboardScreenState extends State<MunicipalDashboardScreen> {
           ),
           MunicipalDashboardViewState.error => Padding(
             padding: MunicipalScaffold.contentPadding(context),
-            child: AppStateMessage(
-              icon: AppIcons.warning,
-              badgeColor: AppColors.error,
+            child: LoadFailedMessage(
               title: 'Unable to load dashboard',
               message: 'Refresh the dashboard or try again in a few minutes.',
-              primaryActionLabel: 'Try again',
-              onPrimaryAction: _retry,
-              primaryActionColor: AppColors.error,
+              onRetry: _retry,
               bordered: true,
             ),
           ),

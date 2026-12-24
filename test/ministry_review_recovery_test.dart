@@ -26,11 +26,9 @@ void main() {
     await tester.dragFrom(const Offset(150, 300), const Offset(0, 400));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
-    expect(find.text('Unable to Load Reports'), findsOneWidget);
-    expect(
-      tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
-      isNotNull,
-    );
+    expect(find.text('Unable to Load Reports'), findsNothing);
+    expect(find.text("Couldn't refresh. Showing saved data."), findsOneWidget);
+    expect(find.text('Try again'), findsOneWidget);
   });
   testWidgets(
     'Analytics retry handles failed refresh without an uncaught error',

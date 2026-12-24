@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_theme.dart';
@@ -7,16 +9,18 @@ import '../../../widgets/collapsible_list_header.dart';
 import '../../../widgets/report_rows.dart';
 import '../../../widgets/role_sidebar.dart';
 import 'ministry_scaffold.dart';
+import '../../../widgets/service_problem_view.dart';
+import '../../../services/service_reach.dart';
 
 /// What the national records are doing.
 enum MinistryPageState { loading, loaded, offline, error, unauthorized }
 
 /// The message for every state but loading and loaded. [noun] is what could
 /// not be loaded, such as "analytics".
-AppStateMessage ministryStateMessage(
+Widget ministryStateMessage(
   MinistryPageState state, {
   required String noun,
-  VoidCallback? onRetry,
+  FutureOr<void> Function()? onRetry,
 }) => switch (state) {
   MinistryPageState.unauthorized => const AppStateMessage(
     icon: AppIcons.permissionDenied,
@@ -24,18 +28,10 @@ AppStateMessage ministryStateMessage(
     title: 'Ministry only',
     message: 'You need a Ministry account to see this.',
   ),
-  _ => AppStateMessage(
-    icon: state == MinistryPageState.offline
-        ? AppIcons.offline
-        : AppIcons.warning,
-    badgeColor: AppColors.error,
-    title: state == MinistryPageState.offline
-        ? "You're offline"
-        : "Couldn't load $noun",
-    message: 'Check your connection and try again.',
-    primaryActionLabel: 'Try again',
-    onPrimaryAction: onRetry,
-    primaryActionColor: AppColors.error,
+  _ => LoadFailedMessage(
+    title: "Couldn't load $noun",
+    problem: state == MinistryPageState.offline ? ServiceProblem.offline : null,
+    onRetry: onRetry,
   ),
 };
 
@@ -71,17 +67,19 @@ class MinistryTabPage extends StatelessWidget {
   final VoidCallback? onProfileTap;
   final VoidCallback? onNotificationsTap;
 
-  /// The records' own state says how a refresh went.
-  Future<void> _refresh() async {
-    try {
-      await onRefresh?.call();
-    } catch (_) {}
-  }
+  static Future<void> _retry(
+    BuildContext context,
+    Future<void> Function() refresh,
+  ) => refreshOrSay(context, refresh, retry: () => _retry(context, refresh));
 
   @override
   Widget build(BuildContext context) {
     final chrome = MinistryScaffold.contentPadding(context);
-    final retry = onRefresh == null ? null : _refresh;
+    final refresh = onRefresh;
+    // From a button: the page or the message bar says how it went.
+    final Future<void> Function()? retry = refresh == null
+        ? null
+        : () => _retry(context, refresh);
     final message = state != MinistryPageState.loaded
         ? ministryStateMessage(state, noun: noun, onRetry: retry)
         : empty != null
@@ -108,9 +106,9 @@ class MinistryTabPage extends StatelessWidget {
           ? ReportListMessage(
               chrome: chrome,
               message: message,
-              onRefresh: retry,
+              onRefresh: refresh,
             )
-          : _body(context, chrome, retry),
+          : _body(context, chrome, refresh),
     );
   }
 

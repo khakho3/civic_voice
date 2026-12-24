@@ -117,6 +117,13 @@ class MinistryDataDirectory {
 
   void _publishFailure(int session, int refresh, Object exception) {
     if (!_isCurrent(session, refresh)) return;
+    // The screens keep the last snapshot through a failure, but not once the
+    // server says this account may not read it.
+    if (exception is ApiException &&
+        (exception.statusCode == 401 || exception.statusCode == 403)) {
+      hasLiveSnapshot = false;
+      _sourceSnapshotPublisher(false);
+    }
     error.value = exception.toString();
     state.value = hasLiveSnapshot
         ? MinistryDataDirectoryState.failed

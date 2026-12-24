@@ -36,17 +36,17 @@ enum AppMessageTone {
 ///
 /// A message with an [action] stays until it is used, replaced or swiped
 /// away. Does nothing when there is no [ScaffoldMessenger] above [context].
-void showAppMessage(
+/// Returns the bar, to close it early once it no longer holds.
+ScaffoldFeatureController<SnackBar, SnackBarClosedReason>? showAppMessage(
   BuildContext context,
   String message, {
   required AppMessageTone tone,
   SnackBarAction? action,
 }) {
-  ScaffoldMessenger.maybeOf(context)
-    ?..clearSnackBars()
-    ..showSnackBar(
-      _AppMessageBar(message: message, tone: tone, action: action),
-    );
+  final messenger = ScaffoldMessenger.maybeOf(context)?..clearSnackBars();
+  return messenger?.showSnackBar(
+    _AppMessageBar(message: message, tone: tone, action: action),
+  );
 }
 
 /// A [SnackBar] whose margin is worked out where it is displayed, not where

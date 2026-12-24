@@ -31,6 +31,8 @@ import 'citizen_tab_routes.dart';
 import 'report_tracking_screen.dart';
 import 'package:civic_voice/core/widgets/press_scale.dart';
 import '../../../widgets/app_message.dart';
+import '../../../services/startup_connection.dart';
+import '../../../widgets/service_problem_view.dart';
 
 typedef NearbySecondingLoader =
     Future<List<NearbySecondingReport>> Function(
@@ -516,12 +518,19 @@ class _CitizenDashboardScreenState extends State<CitizenDashboardScreen>
                     return ValueListenableBuilder<CitizenProfile>(
                       valueListenable: _profileCrudService.profile,
                       builder: (context, profile, _) {
-                        return ValueListenableBuilder<List<CivicReport>>(
-                          valueListenable: _reportCrudService.reports,
-                          builder: (context, reports, _) {
+                        return ListenableBuilder(
+                          listenable: Listenable.merge([
+                            _reportCrudService.reports,
+                            _reportCrudService.load,
+                            StartupConnection.instance.unreachable,
+                          ]),
+                          builder: (context, _) {
                             return _DashboardBody(
+                              onReload: _reportCrudService.nothingLoaded
+                                  ? _reportCrudService.refresh
+                                  : null,
                               state: dashboardState,
-                              reports: reports,
+                              reports: _reportCrudService.reports.value,
                               displayName: profile.isGuest
                                   ? 'Guest'
                                   : profile.fullName,
@@ -564,6 +573,7 @@ class _CitizenDashboardScreenState extends State<CitizenDashboardScreen>
 class _DashboardBody extends StatelessWidget {
   const _DashboardBody({
     required this.state,
+    required this.onReload,
     required this.reports,
     required this.displayName,
     required this.onReset,
@@ -579,6 +589,9 @@ class _DashboardBody extends StatelessWidget {
 
   final Widget? nearYou;
   final DashboardViewState state;
+
+  /// Set when the reports never came, so Home must not say there are none.
+  final Future<void> Function()? onReload;
   final List<CivicReport> reports;
   final String displayName;
   final VoidCallback onReset;
@@ -616,6 +629,19 @@ class _DashboardBody extends StatelessWidget {
           secondingBusy: secondingBusy,
           onConfirmNearby: onConfirmNearby,
           onDismissNearby: onDismissNearby,
+        ),
+        DashboardViewState.empty when onReload != null => ListView(
+          key: const ValueKey('dashboard-load-failed'),
+          padding:
+              civicContentPadding(context) +
+              const EdgeInsets.symmetric(vertical: AppSpacing.xxl),
+          children: [
+            LoadFailedMessage(
+              title: 'Reports could not load',
+              message: 'Try again. No data was changed.',
+              onRetry: onReload,
+            ),
+          ],
         ),
         DashboardViewState.empty => _DashboardEmptyContent(
           displayName: displayName,

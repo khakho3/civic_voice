@@ -1,4 +1,3 @@
-import 'package:civic_voice/core/widgets/press_scale.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -11,6 +10,7 @@ import '../widgets/maintenance_scaffold.dart';
 import '../widgets/team_status_card.dart';
 import '../../../widgets/compact_records.dart';
 import '../../../widgets/stat_cell.dart';
+import '../../../widgets/service_problem_view.dart';
 
 /// One person on the crew's own team (API #17).
 class CrewMember {
@@ -211,26 +211,9 @@ class _TeamScreenState extends State<TeamScreen> {
         child: GhanaLoadingIndicator(label: 'Loading your team…'),
       );
     } else if (team == null) {
-      content = Center(
-        child: Padding(
-          padding: const EdgeInsets.all(AppSpacing.lg),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                'Unable to load your team',
-                style: theme.textTheme.titleMedium,
-              ),
-              const SizedBox(height: AppSpacing.sm),
-              PressScale(
-                child: FilledButton(
-                  onPressed: _load,
-                  child: const Text('Try again'),
-                ),
-              ),
-            ],
-          ),
-        ),
+      content = LoadFailedMessage(
+        title: 'Unable to load your team',
+        onRetry: _load,
       );
     } else {
       final lead = team.status.isLead;
@@ -245,10 +228,9 @@ class _TeamScreenState extends State<TeamScreen> {
         ).add(const EdgeInsets.symmetric(horizontal: AppSpacing.md)),
         children: [
           if (_refreshFailed)
-            CompactNotice(
-              text: 'Could not refresh. Showing your team as it was.',
-              action: 'Try again',
-              onAction: _loading ? null : _load,
+            RefreshFailedNote(
+              stale: 'Showing your team as it was.',
+              onRetry: _loading ? null : _load,
             ),
           const MaintenanceTeamStatusCard(),
           KeyedSubtree(

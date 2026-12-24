@@ -26,6 +26,8 @@ import '../services/admin_overview_directory.dart';
 import '../services/admin_resource.dart';
 import '../services/admin_session.dart';
 import 'admin_activity_detail_screen.dart';
+import '../../../widgets/service_problem_view.dart';
+import '../services/admin_read_failure.dart';
 
 typedef AlertPageFactory =
     AdminResource<AdminAlertPage> Function(
@@ -366,14 +368,13 @@ class _AdminAlertsScreenState extends State<AdminAlertsScreen> {
               const GhanaLoadingIndicator(label: 'Loading alerts'),
             if (_source.owner() == null)
               const _AccessRequired()
-            else if (_source.error != null)
-              AppStateMessage(
-                icon: AppIcons.warning,
-                badgeColor: AppColors.error,
+            else if (_source.error != null && page == null)
+              LoadFailedMessage(
                 title: 'Unable to load alerts',
                 message: 'Check your connection and try again.',
-                primaryActionLabel: 'Retry',
-                onPrimaryAction: () {
+                problem: adminServiceProblem(_source.failure),
+                known: true,
+                onRetry: () {
                   setState(() => _changingView = false);
                   unawaited(_source.load());
                 },
@@ -632,13 +633,12 @@ class _AdminAlertReviewState extends State<AdminAlertReview> {
         return const GhanaLoadingIndicator(label: 'Loading alert');
       }
       if (_source.owner() == null) return const _AccessRequired();
-      return AppStateMessage(
-        icon: AppIcons.warning,
-        badgeColor: AppColors.error,
+      return LoadFailedMessage(
         title: 'Unable to load this alert',
         message: 'Check your connection and try again.',
-        primaryActionLabel: 'Retry',
-        onPrimaryAction: _source.load,
+        problem: adminServiceProblem(_source.failure),
+        known: true,
+        onRetry: _source.load,
       );
     }
     return WideSplitLayout(

@@ -101,7 +101,7 @@ void main() {
   );
   for (final dark in [false, true]) {
     testWidgets(
-      'health outage hides cached Home cards, shows API Offline and centred Retry, then recovers both reads dark=$dark',
+      'health outage keeps cached Home cards, shows API Offline, then pull to refresh recovers both reads dark=$dark',
       (tester) async {
         tester.view.physicalSize = const Size(412, 900);
         tester.view.devicePixelRatio = 1;
@@ -142,20 +142,17 @@ void main() {
         await health.refreshHealth();
         await tester.pump();
         expect(source.data?.totalUsers, 1234);
-        expect(find.text('1234'), findsNothing);
+        expect(find.text('1234'), findsOneWidget);
         expect(find.text('API: Offline'), findsOneWidget);
-        expect(find.text('Cannot reach CivicVoice'), findsOneWidget);
-        expect(find.byType(AppStateMessage), findsOneWidget);
-        expect(
-          tester.getCenter(find.byType(AppStateMessage)).dy,
-          inInclusiveRange(250, 750),
-        );
+        expect(find.byType(AppStateMessage), findsNothing);
         expect(find.text("You're offline"), findsNothing);
         expect(find.textContaining('private fixture'), findsNothing);
         final beforeOverview = overviewCalls, beforeHealth = healthCalls;
         stopped = false;
-        await tester.tap(find.text('Retry'));
-        await tester.pump(const Duration(milliseconds: 200));
+        await tester.fling(find.text('1234'), const Offset(0, 400), 1000);
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
+        await tester.pump(const Duration(seconds: 1));
         expect(overviewCalls, beforeOverview + 1);
         expect(healthCalls, beforeHealth + 1);
         expect(find.text('99'), findsOneWidget);
@@ -168,7 +165,7 @@ void main() {
   for (final entry in [
     (
       const ApiException(statusCode: 0, message: 'private fixture'),
-      'Cannot reach CivicVoice',
+      "Can't reach CivicVoice",
       'Offline',
     ),
     (
@@ -246,9 +243,9 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
       expect(find.text('API: Online'), findsOneWidget);
       expect(find.text('Unable to load dashboard'), findsOneWidget);
-      expect(find.text('Cannot reach CivicVoice'), findsNothing);
+      expect(find.text("Can't reach CivicVoice"), findsNothing);
       expect(find.byKey(const ValueKey('admin-overview-stats')), findsNothing);
-      await tester.tap(find.text('Retry'));
+      await tester.tap(find.text('Try again'));
       await tester.pump(const Duration(milliseconds: 200));
       expect(find.text('1234'), findsOneWidget);
       expect(find.byType(AppStateMessage), findsNothing);

@@ -4,6 +4,7 @@ import 'package:firebase_core/firebase_core.dart';
 
 import '../../../models/report_status.dart';
 import '../../../services/api_client.dart';
+import '../../../services/startup_connection.dart';
 import '../../../utils/report_deadline.dart';
 import '../models/incoming_report.dart';
 import '../models/verification_data.dart';
@@ -27,6 +28,15 @@ class MunicipalReportDirectory {
   final ValueNotifier<bool> loading = ValueNotifier(false);
   final ValueNotifier<String?> error = ValueNotifier(null);
   bool hasLiveSnapshot = false;
+
+  /// True when an empty list means the reports never came, not that there
+  /// are none.
+  bool get nothingLoaded =>
+      !hasLiveSnapshot &&
+      (error.value != null || StartupConnection.instance.unreachable.value);
+
+  /// True while the first read is on its way.
+  bool get firstLoad => !hasLiveSnapshot && loading.value && !nothingLoaded;
   final Set<String> changedReferences = {};
   final Map<String, Set<int>> verificationDrafts = {};
   int _sessionRevision = 0;
@@ -47,13 +57,15 @@ class MunicipalReportDirectory {
     if (Firebase.apps.isEmpty || (quiet && loading.value)) return;
     final revision = _sessionRevision, refresh = ++_refreshRevision;
     final identity = FirebaseAuth.instance.currentUser;
-    final token = await FirebaseAuth.instance.currentUser?.getIdToken();
-    if (token == null) throw StateError('A signed-in officer is required');
     if (!quiet) {
       loading.value = true;
-      error.value = null;
+      // With nothing on screen, the failure stays up until a read works.
+      if (hasLiveSnapshot) error.value = null;
     }
     try {
+      // Without internet, a new token can fail as well as the read.
+      final token = await identity?.getIdToken();
+      if (token == null) throw StateError('A signed-in officer is required');
       final response = await ApiClient.instance.listReports(idToken: token);
       if (revision != _sessionRevision ||
           refresh != _refreshRevision ||

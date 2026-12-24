@@ -14,6 +14,7 @@ import 'notification_list_view.dart' show NotificationDeviceSettings;
 import 'confirm_dialog.dart';
 import 'notification_card.dart';
 import '../utils/time_ago.dart';
+import 'service_problem_view.dart';
 
 /// All five live roles use the same verified inbox, independent of push permission.
 class NotificationInboxPanel extends StatefulWidget {
@@ -170,15 +171,9 @@ class _NotificationInboxPanelState extends State<NotificationInboxPanel>
                 child: GhanaLoadingIndicator(label: 'Loading notifications'),
               )
             else if (!ready) ...[
-              const _InboxState(
-                icon: AppIcons.warning,
-                message: 'Could not load notifications. Please try again.',
-              ),
-              PressScale(
-                child: TextButton(
-                  onPressed: busy ? null : () => _inbox.refresh(reset: true),
-                  child: const Text('Retry'),
-                ),
+              LoadFailedMessage(
+                title: 'Could not load notifications',
+                onRetry: busy ? null : () => _inbox.refresh(reset: true),
               ),
             ] else ...[
               if (page.rows.isNotEmpty)
@@ -354,14 +349,9 @@ class _NotificationInboxPanelState extends State<NotificationInboxPanel>
 }
 
 class _InboxState extends StatelessWidget {
-  const _InboxState({
-    required this.message,
-    this.detail,
-    this.icon = AppIcons.notifications,
-  });
+  const _InboxState({required this.message, this.detail});
   final String message;
   final String? detail;
-  final IconData icon;
   @override
   Widget build(BuildContext context) => SizedBox(
     height: 280,
@@ -379,7 +369,7 @@ class _InboxState extends StatelessWidget {
               ).colorScheme.onSurfaceVariant.withValues(alpha: .08),
             ),
             child: Icon(
-              icon,
+              AppIcons.notifications,
               size: 22,
               color: Theme.of(context).colorScheme.onSurfaceVariant,
             ),

@@ -15,13 +15,14 @@ import '../models/admin_audit.dart';
 import '../models/admin_system_activity_data.dart';
 import '../services/admin_activity_feed.dart';
 import '../services/admin_activity_repository.dart';
-import '../services/admin_read_failure.dart';
 import '../services/admin_session.dart';
 import '../services/admin_system_activity_directory.dart';
 import '../widgets/activity_filter_sheet.dart';
 import '../widgets/admin_scaffold.dart';
 import '../widgets/audit_event_tags.dart';
 import 'admin_activity_detail_screen.dart';
+import '../../../widgets/service_problem_view.dart';
+import '../services/admin_read_failure.dart';
 
 /// ADM-006 System Activity: the audit history (Figma 5:3 and 8:137).
 ///
@@ -323,22 +324,18 @@ class _AdminSystemActivityScreenState extends State<AdminSystemActivityScreen> {
       if (_feed.loading && page == null)
         const GhanaLoadingIndicator(label: 'Loading activity'),
       if (_feed.failed && page == null)
-        AppStateMessage(
-          icon: AppIcons.warning,
-          badgeColor: AppColors.error,
-          title: adminServiceOffline(_feed.failure)
-              ? 'Cannot reach CivicVoice'
-              : 'Unable to load activity',
+        LoadFailedMessage(
+          title: 'Unable to load activity',
           message: 'Check your connection and try again.',
-          primaryActionLabel: 'Retry',
-          onPrimaryAction: _feed.retry,
+          problem: adminServiceProblem(_feed.failure),
+          known: true,
+          onRetry: _feed.retry,
         ),
       if (page != null) ...[
         _feed.failed
-            ? CompactNotice(
-                text: 'Could not refresh. Showing the last loaded events.',
-                action: 'Retry',
-                onAction: _feed.retry,
+            ? RefreshFailedNote(
+                stale: 'Showing the last loaded events.',
+                onRetry: _feed.retry,
               )
             : none,
         page.collectionEnabled

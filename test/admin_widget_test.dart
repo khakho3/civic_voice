@@ -1552,7 +1552,7 @@ void main() {
     await tester.pump();
 
     expect(find.text('Unable to load users'), findsOneWidget);
-    expect(find.text('Retry'), findsOneWidget);
+    expect(find.text('Try again'), findsOneWidget);
   });
 
   testWidgets('Admin User Management marks a failed empty refresh as stale', (
@@ -1741,7 +1741,7 @@ void main() {
   ) async {
     await pumpAdminUserManagement(tester, AdminUserManagementViewState.error);
     expect(find.text('Unable to load users'), findsOneWidget);
-    expect(find.text('Retry'), findsOneWidget);
+    expect(find.text('Try again'), findsOneWidget);
   });
 
   testWidgets(
@@ -2837,7 +2837,7 @@ void main() {
       await tester.pump();
 
       final retry = tester.widget<FilledButton>(
-        find.widgetWithText(FilledButton, 'Retry'),
+        find.widgetWithText(FilledButton, 'Try again'),
       );
       expect(retry.onPressed, isNull);
       expect(find.text('Something went wrong'), findsOneWidget);
@@ -3994,7 +3994,7 @@ void main() {
     );
     await tester.pump();
 
-    await tester.tap(find.text('Retry'));
+    await tester.tap(find.text('Try again'));
     await tester.pumpAndSettle();
 
     expect(find.text('Team data unavailable'), findsOneWidget);

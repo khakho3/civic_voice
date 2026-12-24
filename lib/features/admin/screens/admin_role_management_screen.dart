@@ -15,6 +15,7 @@ import '../services/admin_read_failure.dart';
 import '../services/admin_resource.dart';
 import '../widgets/admin_scaffold.dart';
 import '../widgets/assembly_admin_powers_card.dart';
+import '../../../widgets/service_problem_view.dart';
 
 /// What GET /api/admin/roles says: the two levels and the Assembly Admin
 /// switches.
@@ -136,17 +137,12 @@ class _AdminRoleManagementScreenState extends State<AdminRoleManagementScreen> {
               child: const GhanaLoadingIndicator(label: 'Loading roles'),
             )
           : _state(
-              AppStateMessage(
-                icon: failure == AdminReadFailure.unreachable
-                    ? AppIcons.offline
-                    : AppIcons.warning,
-                badgeColor: AppColors.error,
-                title: failure == AdminReadFailure.unreachable
-                    ? 'You\'re offline'
-                    : 'Unable to load roles',
+              LoadFailedMessage(
+                title: 'Unable to load roles',
                 message: 'Check your connection and try again.',
-                primaryActionLabel: 'Retry',
-                onPrimaryAction: _source.load,
+                problem: adminServiceProblem(failure),
+                known: true,
+                onRetry: _source.load,
               ),
             );
     }

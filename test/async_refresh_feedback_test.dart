@@ -125,7 +125,7 @@ void main() {
         );
         await tester.pumpAndSettle();
         expect(find.text(dashboard ? 'Unable to load dashboard' : 'Unable to load tasks'), findsOneWidget);
-        await tester.tap(find.text('Retry'));
+        await tester.tap(find.text('Try again'));
         await tester.pump();
         expect(find.text(dashboard ? 'Unable to load dashboard' : 'Unable to load tasks'), findsOneWidget);
         expect(find.byType(GhanaLoadingIndicator), findsNothing);

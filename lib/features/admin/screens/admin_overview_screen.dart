@@ -19,6 +19,7 @@ import '../services/admin_system_activity_directory.dart';
 import '../widgets/admin_scaffold.dart';
 import '../widgets/admin_api_status_badge.dart';
 import '../widgets/admin_dashboard_greeting.dart';
+import '../../../widgets/service_problem_view.dart';
 
 /// Live Home uses server totals, never counts a bounded cached directory.
 class AdminOverviewScreen extends StatefulWidget {
@@ -154,22 +155,6 @@ class _AdminOverviewScreenState extends State<AdminOverviewScreen>
     EdgeInsets inset,
     AdminReadFailure failure,
   ) {
-    final title = switch (failure) {
-      AdminReadFailure.unreachable => 'Cannot reach CivicVoice',
-      AdminReadFailure.service => 'Service unavailable',
-      AdminReadFailure.unauthorized => 'Administrative access required',
-      AdminReadFailure.unverified => 'Unable to load dashboard',
-    };
-    final message = switch (failure) {
-      AdminReadFailure.unreachable =>
-        "We couldn't reach the CivicVoice service. Check your connection or try again shortly.",
-      AdminReadFailure.service =>
-        'The CivicVoice service could not load the dashboard. Please try again shortly.',
-      AdminReadFailure.unauthorized =>
-        'Your account needs administrative access and a configured jurisdiction.',
-      AdminReadFailure.unverified =>
-        'The dashboard data could not be verified. Please try again.',
-    };
     return GhanaRefreshIndicator(
       topOffset: inset.top,
       onRefresh: _refresh,
@@ -189,19 +174,24 @@ class _AdminOverviewScreenState extends State<AdminOverviewScreen>
             hasScrollBody: false,
             child: Padding(
               padding: EdgeInsets.only(bottom: inset.bottom),
-              child: Semantics(
-                liveRegion: true,
-                child: AppStateMessage(
-                  icon: failure == AdminReadFailure.unauthorized
-                      ? AppIcons.permissionDenied
-                      : AppIcons.warning,
-                  badgeColor: AppColors.error,
-                  title: title,
-                  message: message,
-                  primaryActionLabel: 'Retry',
-                  onPrimaryAction: _refresh,
-                ),
-              ),
+              child: failure == AdminReadFailure.unauthorized
+                  ? AppStateMessage(
+                      icon: AppIcons.permissionDenied,
+                      badgeColor: AppColors.error,
+                      title: 'Administrative access required',
+                      message:
+                          'Your account needs administrative access and a configured jurisdiction.',
+                      primaryActionLabel: 'Try again',
+                      onPrimaryAction: _refresh,
+                    )
+                  : LoadFailedMessage(
+                      title: 'Unable to load dashboard',
+                      message:
+                          'The dashboard data could not be verified. Please try again.',
+                      problem: adminServiceProblem(failure),
+                      known: true,
+                      onRetry: _refresh,
+                    ),
             ),
           ),
         ],
@@ -262,9 +252,12 @@ class _AdminOverviewScreenState extends State<AdminOverviewScreen>
             adminServiceOffline(_health.healthFailure.value) ||
             verifiedHealth != null &&
                 (!verifiedHealth.apiOnline || !verifiedHealth.databaseOnline);
-        if (_source.error != null ||
-            healthFailed ||
-            _requested && data == null && !_source.loading) {
+        // A dashboard read before stays through an outage; the status badge
+        // and the message bar say the service isn't answering.
+        if (data == null &&
+            (_source.error != null ||
+                healthFailed ||
+                _requested && !_source.loading)) {
           final failure = _source.failure == AdminReadFailure.unauthorized
               ? AdminReadFailure.unauthorized
               : healthFailed

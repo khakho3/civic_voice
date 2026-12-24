@@ -5,6 +5,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import '../models/app_role.dart';
 import '../models/notification_inbox.dart';
 import 'api_client.dart';
+import 'service_reach.dart';
 import 'app_cache_service.dart';
 import 'mock_auth_service.dart';
 import '../features/maintenance/services/maintenance_session.dart';
@@ -59,6 +60,9 @@ class NotificationInboxDirectory extends ChangeNotifier {
   write;
   InboxOwner? _snapshotOwner;
   InboxPage? _page;
+
+  /// Where [_page] starts, to tell it from the page being asked for.
+  String? _pageCursor;
   InboxStatus _status = InboxStatus.idle;
   int _revision = 0;
   bool _writing = false, _uncertain = false;
@@ -92,7 +96,10 @@ class NotificationInboxDirectory extends ChangeNotifier {
       owner()?.key == key &&
       _snapshotOwner?.key == key &&
       revision == _revision;
-  Future<void> refresh({bool reset = false}) async {
+
+  /// A page read before stays when the service doesn't answer. [keep] is off
+  /// after a change, which has to be seen in a fresh page.
+  Future<void> refresh({bool reset = false, bool keep = true}) async {
     final identity = owner();
     if (identity == null) {
       clearSession();
@@ -115,14 +122,23 @@ class NotificationInboxDirectory extends ChangeNotifier {
       final data = await list(credential, _cursors.last);
       if (!_owns(identity.key, revision)) return;
       _page = InboxPage.parse(data, identity.role);
+      _pageCursor = _cursors.last;
       _status = InboxStatus.ready;
       _uncertain = false;
-    } catch (_) {
+    } catch (error) {
       if (!_owns(identity.key, revision)) return;
-      _page = null;
-      _status = InboxStatus.error;
-      _error =
-          'Your inbox could not be verified. Please refresh and try again.';
+      if (keep &&
+          _page != null &&
+          !_uncertain &&
+          _pageCursor == _cursors.last &&
+          serviceProblemOf(error) != null) {
+        _status = InboxStatus.ready;
+      } else {
+        _page = null;
+        _status = InboxStatus.error;
+        _error =
+            'Your inbox could not be verified. Please refresh and try again.';
+      }
     }
     if (_owns(identity.key, revision)) notifyListeners();
   }
@@ -173,7 +189,7 @@ class NotificationInboxDirectory extends ChangeNotifier {
         throw const FormatException('Unverified write');
       }
       _writing = false;
-      await refresh();
+      await refresh(keep: false);
       return current &&
           owner()?.key == identity.key &&
           status == InboxStatus.ready &&

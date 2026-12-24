@@ -16,6 +16,7 @@ import '../services/admin_session.dart';
 import '../services/admin_user_directory.dart';
 import '../widgets/admin_scaffold.dart';
 import 'admin_user_details_screen.dart';
+import '../../../widgets/service_problem_view.dart';
 
 /// ADM-002 Users (Figma 67:171): one compact row per account. Wide screens
 /// keep the open account beside the list, phones open it as a page.
@@ -375,8 +376,8 @@ class _AdminUserManagementScreenState extends State<AdminUserManagementScreen> {
                     AppSpacing.md,
                     AppSpacing.sm,
                   ),
-                  child: CompactNotice(
-                    text: 'Could not refresh. This list may be out of date.',
+                  child: RefreshFailedNote(
+                    stale: 'This list may be out of date.',
                   ),
                 ),
               Expanded(
@@ -462,14 +463,10 @@ class _AdminUserManagementScreenState extends State<AdminUserManagementScreen> {
               ),
               AdminUserManagementViewState.error => Padding(
                 padding: const EdgeInsets.all(AppSpacing.md),
-                child: AppStateMessage(
-                  icon: AppIcons.warning,
-                  badgeColor: AppColors.error,
+                child: LoadFailedMessage(
                   title: 'Unable to load users',
                   message: 'Check your connection and try again.',
-                  primaryActionLabel: 'Retry',
-                  onPrimaryAction: _retry,
-                  primaryActionColor: AppColors.error,
+                  onRetry: _retry,
                 ),
               ),
               AdminUserManagementViewState.unauthorized => Padding(

@@ -1,4 +1,5 @@
 import 'package:civic_voice/core/widgets/press_scale.dart';
+import 'services/service_reach.dart';
 import 'services/startup_connection.dart';
 import 'services/maintenance_status_service.dart';
 import 'widgets/role_sidebar.dart';
@@ -15,7 +16,7 @@ import 'models/notification_inbox.dart';
 import 'services/notification_inbox_directory.dart';
 import 'services/notification_navigation.dart';
 import 'dart:async';
-import 'dart:io' show HandshakeException, SocketException;
+import 'dart:io' show HandshakeException, HttpOverrides, SocketException;
 
 import 'package:http/http.dart' as http;
 import 'package:firebase_auth/firebase_auth.dart';
@@ -147,6 +148,8 @@ Uri? _appStoreUrl;
 
 Future<void> main() async {
   final binding = WidgetsFlutterBinding.ensureInitialized();
+  HttpOverrides.global = ConnectTimeoutOverrides();
+  ServiceReach.isOnline = phoneIsOnline;
   // The bundled Inter font's SIL OFL notice, shown on the licenses page.
   LicenseRegistry.addLicense(() async* {
     yield LicenseEntryWithLineBreaks(const [
@@ -778,6 +781,8 @@ class _CivicVoiceAppState extends State<CivicVoiceApp>
     IdleSessionTimer.instance.onExpire = () {
       unawaited(_handleIdleTimeout());
     };
+    StartupConnection.instance.onReachable = () =>
+        unawaited(_retryConnection());
     if (_sessionRestoreComplete) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         _promptForNotificationPermission();
@@ -2871,10 +2876,9 @@ Widget _ministryDashboard(BuildContext context) {
       context,
       MinistryDashboardScreen(
         initialState: switch (directory.state.value) {
+          _ when directory.hasLiveSnapshot => MinistryDashboardViewState.loaded,
           MinistryDataDirectoryState.loading =>
             MinistryDashboardViewState.loading,
-          MinistryDataDirectoryState.loaded when directory.hasLiveSnapshot =>
-            MinistryDashboardViewState.loaded,
           _ => MinistryDashboardViewState.error,
         },
         data: directory.hasLiveSnapshot ? directory.dashboard : null,
@@ -2921,9 +2925,8 @@ Widget _withMinistryRecords(
     builder: (context, _) => builder(
       directory,
       switch (directory.state.value) {
+        _ when directory.hasLiveSnapshot => MinistryPageState.loaded,
         MinistryDataDirectoryState.loading => MinistryPageState.loading,
-        MinistryDataDirectoryState.loaded when directory.hasLiveSnapshot =>
-          MinistryPageState.loaded,
         _ => MinistryPageState.error,
       },
       Firebase.apps.isEmpty || FirebaseAuth.instance.currentUser == null
@@ -3010,9 +3013,8 @@ Widget _ministryReports(BuildContext context) {
     ]),
     builder: (context, _) => MinistryReportsScreen(
       initialState: switch (directory.state.value) {
+        _ when directory.hasLiveSnapshot => MinistryReportsViewState.loaded,
         MinistryDataDirectoryState.loading => MinistryReportsViewState.loading,
-        MinistryDataDirectoryState.loaded when directory.hasLiveSnapshot =>
-          MinistryReportsViewState.loaded,
         _ => MinistryReportsViewState.error,
       },
       data: directory.hasLiveSnapshot ? directory.reportOverview : null,
@@ -3046,10 +3048,10 @@ Widget _ministryReportInsights(BuildContext context) {
     ]),
     builder: (context, _) => MinistryReportInsightsScreen(
       initialState: switch (directory.state.value) {
+        _ when directory.hasLiveSnapshot =>
+          MinistryReportInsightsViewState.loaded,
         MinistryDataDirectoryState.loading =>
           MinistryReportInsightsViewState.loading,
-        MinistryDataDirectoryState.loaded when directory.hasLiveSnapshot =>
-          MinistryReportInsightsViewState.loaded,
         _ => MinistryReportInsightsViewState.error,
       },
       data: directory.hasLiveSnapshot ? directory.insights : null,
@@ -3248,14 +3250,15 @@ Widget _municipalDashboard(BuildContext context) {
       directory.reports,
       directory.loading,
       directory.error,
+      StartupConnection.instance.unreachable,
     ]),
     builder: (context, _) => _withSwitchRoleButton(
       context,
       MunicipalDashboardScreen(
         data: MunicipalDashboardData.current(),
-        initialState: directory.loading.value && !directory.hasLiveSnapshot
+        initialState: directory.firstLoad
             ? MunicipalDashboardViewState.loading
-            : directory.error.value != null && !directory.hasLiveSnapshot
+            : directory.nothingLoaded
             ? MunicipalDashboardViewState.error
             : directory.reports.value.isEmpty
             ? MunicipalDashboardViewState.empty
