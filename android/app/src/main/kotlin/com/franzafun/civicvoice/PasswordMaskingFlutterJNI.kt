@@ -1,4 +1,4 @@
-package com.example.civic_voice
+package com.franzafun.civicvoice
 
 import io.flutter.embedding.engine.FlutterJNI
 import io.flutter.embedding.engine.systemchannels.SettingsChannel

@@ -18,7 +18,7 @@
 
     <application
         android:label="Civic Voice"
-        android:name="com.example.civic_voice.CivicVoiceApplication"
+        android:name="com.franzafun.civicvoice.CivicVoiceApplication"
         android:icon="@mipmap/ic_launcher">
         <activity
             android:name=".MainActivity"

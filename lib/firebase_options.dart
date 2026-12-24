@@ -51,7 +51,7 @@ class DefaultFirebaseOptions {
 
   static const FirebaseOptions android = FirebaseOptions(
     apiKey: 'AIzaSyBDWSkWbz9AkQFtWr91WXlB6_8O6DF0Z6s',
-    appId: '1:1055672475314:android:145b306c86d000f32b33ab',
+    appId: '1:1055672475314:android:80a2460940ef1f212b33ab',
     messagingSenderId: '1055672475314',
     projectId: 'civic-voice-1cf5b',
     storageBucket: 'civic-voice-1cf5b.firebasestorage.app',
