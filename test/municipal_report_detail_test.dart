@@ -545,6 +545,33 @@ void main() {
       expect(find.text('Resolution'), findsNothing);
     });
 
+    testWidgets('a combined report can be put back for 7 days', (tester) async {
+      Future<void> open(int daysAgo) async {
+        final at = DateTime.now().subtract(Duration(days: daysAgo));
+        seed({
+          'status': 'REJECTED',
+          'rejectedAt': at.toUtc().toIso8601String(),
+          'rejectionCategory': 'DUPLICATE_REPORT',
+          'duplicateOfId': 'original',
+          'combinedAt': at.toUtc().toIso8601String(),
+        });
+        await show(
+          tester,
+          MunicipalResolutionDetailsScreen(
+            key: ValueKey(daysAgo),
+            data: ResolvedReportItem.fromReport(directory.reports.value.single),
+          ),
+        );
+      }
+
+      await open(1);
+      expect(find.textContaining('Combined with'), findsOneWidget);
+      expect(find.text('Undo combine'), findsOneWidget);
+      await open(8);
+      expect(find.textContaining('Combined with'), findsOneWidget);
+      expect(find.text('Undo combine'), findsNothing);
+    });
+
     test('how long it took is plain', () {
       final from = DateTime.utc(2026, 12);
       String? took(Duration after) =>

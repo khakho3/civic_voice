@@ -1,5 +1,6 @@
 import 'package:civic_voice/features/municipal/widgets/duplicate_suggestions_panel.dart';
 import 'package:civic_voice/services/api_client.dart';
+import 'package:civic_voice/widgets/report_rows.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
@@ -92,7 +93,9 @@ void main() {
       findsOneWidget,
     );
     expect(
-      find.textContaining('CV-FIXD · 110 m apart · 20 days apart · Fixed on'),
+      find.textContaining(
+        'CV-FIXD · 110 m apart · 20 days apart · Fixed on 12 Dec',
+      ),
       findsOneWidget,
     );
     expect(find.text('Rejected one'), findsNothing);
@@ -144,6 +147,26 @@ void main() {
       expect(find.byKey(const ValueKey('duplicate-suggestions')), findsNothing);
     },
   );
+
+  testWidgets('shows the other report\'s first photo when it has one', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _host(
+        DuplicateSuggestionsPanel(
+          reportId: 'mine',
+          canAct: false,
+          loader: (_) async => [
+            {...rows.first, 'firstPhotoUrl': 'https://example.test/one.jpg'},
+            rows[1],
+          ],
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(ReportPhoto), findsOneWidget);
+    expect(find.bySemanticsLabel('First photo of CV-ORIG'), findsOneWidget);
+  });
 
   testWidgets('any officer can open one map at a time', (tester) async {
     await tester.pumpWidget(

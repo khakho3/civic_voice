@@ -6,9 +6,11 @@ import '../../../core/theme/app_radius.dart';
 import '../../../core/theme/app_spacing.dart';
 import '../../../models/report_status.dart';
 import '../../../services/api_client.dart';
+import '../../../utils/civic_date.dart';
 import '../../../widgets/confirm_dialog.dart';
 import '../../../widgets/report_detail.dart';
 import '../../../widgets/report_location_map_screen.dart';
+import '../../../widgets/report_rows.dart';
 
 /// One possible original for the report under review (API #20).
 class DuplicateSuggestion {
@@ -22,6 +24,7 @@ class DuplicateSuggestion {
     this.resolvedAt,
     this.latitude,
     this.longitude,
+    this.photoUrl,
   });
 
   final String id, reference, title;
@@ -30,6 +33,9 @@ class DuplicateSuggestion {
   final int? daysApart;
   final DateTime? resolvedAt;
   final double? latitude, longitude;
+
+  /// The other report's first photo.
+  final String? photoUrl;
 
   static DuplicateSuggestion? fromApi(Map<String, dynamic> raw) {
     final id = raw['id'], reference = raw['publicReference'];
@@ -51,6 +57,7 @@ class DuplicateSuggestion {
     if (status == ReportStatus.rejected) return null;
     final days = raw['daysApart'];
     final resolved = raw['resolvedAt'];
+    final photo = raw['firstPhotoUrl'];
     return DuplicateSuggestion(
       id: id,
       reference: reference,
@@ -58,11 +65,10 @@ class DuplicateSuggestion {
       status: status,
       distanceMeters: distance.round(),
       daysApart: days is int ? days : null,
-      resolvedAt: resolved is String
-          ? DateTime.tryParse(resolved)?.toLocal()
-          : null,
+      resolvedAt: resolved is String ? DateTime.tryParse(resolved) : null,
       latitude: _number(raw['latitude']),
       longitude: _number(raw['longitude']),
+      photoUrl: photo is String && photo.startsWith('http') ? photo : null,
     );
   }
 
@@ -78,27 +84,12 @@ class DuplicateSuggestion {
       );
     }
     final fixed = resolvedAt;
-    parts.add(fixed != null ? 'Fixed on ${_shortDate(fixed)}' : status.label);
+    parts.add(
+      fixed != null ? 'Fixed on ${formatCivicShortDay(fixed)}' : status.label,
+    );
     return parts.join(' · ');
   }
 }
-
-const _months = [
-  'Jan',
-  'Feb',
-  'Mar',
-  'Apr',
-  'May',
-  'Jun',
-  'Jul',
-  'Aug',
-  'Sep',
-  'Oct',
-  'Nov',
-  'Dec',
-];
-
-String _shortDate(DateTime date) => '${date.day} ${_months[date.month - 1]}';
 
 typedef DuplicateLoader =
     Future<List<Map<String, dynamic>>> Function(String id);
@@ -266,6 +257,21 @@ class _DuplicateSuggestionsPanelState extends State<DuplicateSuggestionsPanel> {
                       item.meta,
                       style: theme.textTheme.bodySmall?.copyWith(color: muted),
                     ),
+                    if (item.photoUrl case final photo?)
+                      Padding(
+                        padding: const EdgeInsets.only(top: AppSpacing.sm),
+                        child: Semantics(
+                          image: true,
+                          label: 'First photo of ${item.reference}',
+                          child: ClipRRect(
+                            borderRadius: AppRadius.allSm,
+                            child: SizedBox(
+                              height: 140,
+                              child: ReportPhoto(photo, size: 200),
+                            ),
+                          ),
+                        ),
+                      ),
                     const SizedBox(height: AppSpacing.sm),
                     Wrap(
                       spacing: AppSpacing.sm,
@@ -434,7 +440,7 @@ class _CombinedNoticeState extends State<CombinedNotice> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final at = widget.combinedAt?.toLocal();
+    final at = widget.combinedAt;
     final canUndo = at != null && DateTime.now().difference(at) <= _undoFor;
     final style = theme.textTheme.bodyMedium;
     return Semantics(
@@ -462,7 +468,7 @@ class _CombinedNoticeState extends State<CombinedNotice> {
                     ),
                     TextSpan(
                       text:
-                          '${at == null ? '' : ' on ${_shortDate(at)}'}. '
+                          '${at == null ? '' : ' on ${formatCivicShortDay(at)}'}. '
                           'Its reporter follows that report.',
                     ),
                   ],

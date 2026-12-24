@@ -63,6 +63,12 @@ String formatCivicDay(DateTime value, {DateTime? now}) {
   return date.year == today.year ? day : '$day ${date.year}';
 }
 
+/// `12 Dec` in Ghana time, for a recent day inside a sentence.
+String formatCivicShortDay(DateTime value) {
+  final date = value.toUtc();
+  return '${date.day} ${_months[date.month - 1]}';
+}
+
 /// A date with its year, e.g. `2 Mar 2026`, for a record's facts.
 String formatCivicFullDay(DateTime value) {
   final date = value.toUtc();
