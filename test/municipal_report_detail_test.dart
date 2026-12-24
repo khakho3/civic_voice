@@ -413,6 +413,56 @@ void main() {
       expect(find.text('Unit Alpha'), findsNothing);
     });
 
+    testWidgets('with no teams the way out leads, and the review is kept', (
+      tester,
+    ) async {
+      teams.teams.value = const [];
+      seed({
+        'status': 'UNDER_REVIEW',
+        'reviewedByCurrentUser': true,
+        'verifiedAt': '2026-12-02T09:00:00.000Z',
+      });
+      var left = 0;
+      await show(
+        tester,
+        MunicipalAssignTeamScreen(
+          referenceId: 'CV-1',
+          initialState: MunicipalAssignTeamViewState.empty,
+          onBackToList: () => left++,
+        ),
+      );
+      expect(find.text('No teams yet'), findsOneWidget);
+      expect(find.text('Try again'), findsOneWidget);
+      await tester.tap(find.text('Back to incoming reports'));
+      await tester.pumpAndSettle();
+      expect(left, 1);
+      final kept = directory.byReferenceId('CV-1')!;
+      expect(kept.status, ReportStatus.underReview);
+      expect(kept.verifiedAt, isNotNull);
+    });
+
+    testWidgets('a team list that failed to load is not called empty', (
+      tester,
+    ) async {
+      teams.teams.value = const [];
+      seed({
+        'status': 'UNDER_REVIEW',
+        'reviewedByCurrentUser': true,
+        'verifiedAt': '2026-12-02T09:00:00.000Z',
+      });
+      // No Firebase here, so the read on opening fails.
+      await show(
+        tester,
+        const MunicipalAssignTeamScreen(
+          referenceId: 'CV-1',
+          initialState: MunicipalAssignTeamViewState.loading,
+        ),
+      );
+      expect(find.text("Couldn't load the teams"), findsOneWidget);
+      expect(find.text('Try again'), findsOneWidget);
+      expect(find.text('No teams yet'), findsNothing);
+    });
+
     testWidgets('a job moves to another team, without the one that has it', (
       tester,
     ) async {

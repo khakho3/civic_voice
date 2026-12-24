@@ -117,6 +117,11 @@ class MaintenanceTeamDirectory {
 
   bool _hasConfirmedAdminSnapshot = false;
 
+  /// Whether the officer's list has been read since sign-in. An empty [teams]
+  /// only means the assembly has none once this is true.
+  bool _hasMunicipalSnapshot = false;
+  bool get hasMunicipalSnapshot => _hasMunicipalSnapshot;
+
   /// Last-started Admin list read wins. A confirmed mutation advances this
   /// revision so an earlier (or in-flight) read cannot restore stale rows.
   int _listReadRevision = 0;
@@ -183,6 +188,7 @@ class MaintenanceTeamDirectory {
     _teamMutationRevisions.clear();
     teams.value = const <MaintenanceTeam>[];
     _hasConfirmedAdminSnapshot = false;
+    _hasMunicipalSnapshot = false;
     state.value = MaintenanceTeamDirectoryState.unavailable;
   }
 
@@ -226,6 +232,7 @@ class MaintenanceTeamDirectory {
       idToken: token,
     );
     if (!_isCurrentListRead(revision, sessionGeneration)) return;
+    _hasMunicipalSnapshot = true;
     teams.value = [
       for (final row in rows)
         if (_assemblyFromApi(row) != null) MaintenanceTeam.fromApi(row),
