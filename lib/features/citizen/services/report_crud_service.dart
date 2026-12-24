@@ -409,6 +409,7 @@ class ReportCrudService implements ReportsRepository {
       hasMunicipalCoverage: json['hasMunicipalCoverage'] as bool?,
       duplicateOfId: json['duplicateOfId'] as String?,
       combinedInto: CombinedOriginal.fromApi(json['combinedInto']),
+      canShare: json['canShare'] == true,
     );
   }
 }

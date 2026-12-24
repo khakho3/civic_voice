@@ -7,6 +7,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/ghana_refresh_indicator.dart';
 import '../../../core/widgets/press_scale.dart';
 import '../../../services/api_client.dart';
+import '../../../services/public_case_share.dart';
 import '../../../utils/report_steps.dart';
 import '../../../widgets/app_state_message.dart';
 import '../../../widgets/busy_indicator.dart';
@@ -15,6 +16,7 @@ import '../../../widgets/journey_history.dart';
 import '../../../widgets/pending_coverage_notice.dart';
 import '../../../widgets/report_detail.dart';
 import '../../../widgets/report_rows.dart';
+import '../../../widgets/share_case.dart';
 import '../../../widgets/status_badge.dart';
 import '../models/civic_report.dart';
 import '../services/report_crud_service.dart';
@@ -364,6 +366,7 @@ class _ReportTrackingDetailsState extends State<ReportTrackingDetails> {
                   report: report,
                   onDeleted: widget.onDeleted ?? () {},
                 ),
+              if (report.canShare) _ShareReportCard(report),
             ],
             side: [
               ReportPhotosCard(report.photoPaths),
@@ -378,6 +381,45 @@ class _ReportTrackingDetailsState extends State<ReportTrackingDetails> {
       ],
     );
   }
+}
+
+/// Takes the place of "Change this report" once an officer has started the
+/// review. The public page doesn't exist before that.
+class _ShareReportCard extends StatelessWidget {
+  const _ShareReportCard(this.report);
+
+  final CivicReport report;
+
+  @override
+  Widget build(BuildContext context) => PaneCard(
+    key: const ValueKey('citizen-share-report'),
+    icon: AppIcons.share,
+    title: 'Share this report',
+    info:
+        'Anyone with the link sees the title, first photo, area and progress. '
+        'Your name, number, description and exact address are never shown.',
+    children: [
+      Align(
+        alignment: Alignment.centerRight,
+        child: PressScale(
+          child: OutlinedButton.icon(
+            onPressed: () => shareCase(
+              context,
+              PublicCaseSummary(
+                reference: report.referenceNumber,
+                title: report.title,
+                status: report.status.name,
+                locality: report.community,
+                assembly: report.assembly,
+              ),
+            ),
+            icon: const Icon(AppIcons.share),
+            label: const Text('Share'),
+          ),
+        ),
+      ),
+    ],
+  );
 }
 
 /// The original a combined report now follows: its reference, status and

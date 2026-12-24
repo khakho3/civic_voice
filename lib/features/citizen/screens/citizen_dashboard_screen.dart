@@ -158,7 +158,6 @@ class _CitizenDashboardScreenState extends State<CitizenDashboardScreen>
   }
 
   Future<void> _resumeLocationSetup() async {
-    unawaited(_profileCrudService.refreshStanding());
     unawaited(NearbyReportsPreference.instance.sync());
     await _checkLocationAccess(requestPermission: false);
     if (mounted && !_locationDialogVisible) {

@@ -18,7 +18,7 @@ void main() {
   test('recipient copy is status-aware and leads with what happened', () {
     expect(
       PublicCaseShare.recipientText(_summary),
-      'Broken streetlight at Adum is being worked on right now — reported '
+      'Broken streetlight in Adum is being worked on right now — reported '
       'on CivicVoice (CV-2026-000123).',
     );
     for (final status in [
@@ -34,6 +34,21 @@ void main() {
       );
       expect(text, isNot(contains('has an update')), reason: status);
     }
+  });
+
+  test('without a community the assembly is named', () {
+    expect(
+      PublicCaseShare.recipientText(
+        const PublicCaseSummary(
+          reference: 'R',
+          title: 'T',
+          status: 'resolved',
+          locality: ' ',
+          assembly: 'Ga Central',
+        ),
+      ),
+      startsWith('T in Ga Central has been fixed'),
+    );
   });
 
   test('no public origin means no guessed link', () {

@@ -84,6 +84,7 @@ class IncomingReportItem {
     this.rejectedAt,
     this.maintenanceFailureNotes,
     this.maintenanceFailedAt,
+    this.community,
     this.assembly,
     this.region,
     this.reviewerName,
@@ -196,6 +197,7 @@ class IncomingReportItem {
 
   final String? maintenanceFailureNotes;
   final DateTime? maintenanceFailedAt;
+  final String? community;
   final String? assembly;
   final Region? region;
   final String? reviewerName;
@@ -276,6 +278,7 @@ class IncomingReportItem {
       maintenanceFailedAt: DateTime.tryParse(
         json['maintenanceFailedAt'] as String? ?? '',
       ),
+      community: json['community'] as String?,
       assembly: json['assembly'] as String?,
       region: Region.values.cast<Region?>().firstWhere(
         (item) => item?.name == json['region'],
@@ -381,6 +384,7 @@ class IncomingReportItem {
       rejectionCategory: rejectionCategory,
       maintenanceFailureNotes: maintenanceFailureNotes,
       maintenanceFailedAt: maintenanceFailedAt,
+      community: community,
       assembly: assembly,
       region: region,
       reviewerName: reviewerName,
@@ -468,6 +472,7 @@ class IncomingReportItem {
       photoUrls: from?.photoUrls ?? const [],
       latitude: from?.latitude,
       longitude: from?.longitude,
+      community: from?.community,
       assembly: from?.assembly,
       region: from?.region,
       deadline: from?.deadline,
