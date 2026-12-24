@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../widgets/glass_bar.dart';
 import '../../../models/report_status.dart';
+import '../../../widgets/compact_records.dart';
 import '../../../widgets/status_badge.dart';
 
 /// Shared glass header for single-report drill-down screens (Report Review,
@@ -71,16 +72,8 @@ class MunicipalDetailHeader extends StatelessWidget {
     }
 
     final titleSize = measure(title, textTheme.titleMedium);
-    final badgeSize = measure(
-      status!.label,
-      textTheme.labelSmall?.copyWith(fontWeight: AppFontWeight.semiBold),
-    );
-    const border = AppDimensions.borderWidthThin * 2;
-    final badgeWidth =
-        badgeSize.width +
-        TintedBadge.dotWidth +
-        TintedBadge.contentPadding.horizontal +
-        border;
+    final badgeSize = measure(status!.label, CompactTag.textStyle(context));
+    final badgeWidth = badgeSize.width + CompactTag.padding.horizontal;
     final controls = kMinInteractiveDimension * (trailing == null ? 1 : 2);
     final statusBelow =
         controls + AppSpacing.xs * 2 + titleSize.width + badgeWidth > width;
@@ -89,20 +82,13 @@ class MunicipalDetailHeader extends StatelessWidget {
     if (!statusBelow) return (height: baseHeight, statusBelow: false);
     final wrapped = measure(
       status!.label,
-      textTheme.labelSmall?.copyWith(fontWeight: AppFontWeight.semiBold),
-      maxWidth: math.max(
-        0,
-        width -
-            TintedBadge.dotWidth -
-            TintedBadge.contentPadding.horizontal -
-            border,
-      ),
+      CompactTag.textStyle(context),
+      maxWidth: math.max(0, width - CompactTag.padding.horizontal),
     );
     final height =
         baseHeight +
         wrapped.height +
-        TintedBadge.contentPadding.vertical +
-        border +
+        CompactTag.padding.vertical +
         AppSpacing.sm;
     wrapped.dispose();
     return (height: height, statusBelow: true);

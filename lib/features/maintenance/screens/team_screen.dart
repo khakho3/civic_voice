@@ -222,7 +222,12 @@ class _TeamScreenState extends State<TeamScreen> {
                 style: theme.textTheme.titleMedium,
               ),
               const SizedBox(height: AppSpacing.sm),
-              PressScale(child: FilledButton(onPressed: _load, child: const Text('Try again'))),
+              PressScale(
+                child: FilledButton(
+                  onPressed: _load,
+                  child: const Text('Try again'),
+                ),
+              ),
             ],
           ),
         ),
@@ -303,11 +308,12 @@ class _TeamScreenState extends State<TeamScreen> {
               title: Text(member.fullName),
               subtitle: Wrap(
                 spacing: AppSpacing.xs,
+                runSpacing: AppSpacing.xs,
                 children: [
-                  if (member.isLead) const _Tag('Lead', strong: true),
+                  if (member.isLead) const CompactTag('Lead'),
                   if (!member.isLead && member.canUpdate)
-                    const _Tag('Can update reports'),
-                  if (member.isYou) const _Tag('You'),
+                    const CompactTag('Can update reports'),
+                  if (member.isYou) const CompactTag('You'),
                 ],
               ),
               trailing: Row(
@@ -350,31 +356,6 @@ class _TeamScreenState extends State<TeamScreen> {
         if (tab == MaintenanceTab.profile) widget.onNavigateToProfile?.call();
       },
       body: content,
-    );
-  }
-}
-
-class _Tag extends StatelessWidget {
-  const _Tag(this.text, {this.strong = false});
-  final String text;
-  final bool strong;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Container(
-      margin: const EdgeInsets.only(top: AppSpacing.xs / 2),
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.sm,
-        vertical: 2,
-      ),
-      decoration: BoxDecoration(
-        color: strong
-            ? theme.colorScheme.primaryContainer
-            : theme.colorScheme.surfaceContainer,
-        borderRadius: AppRadius.allXl,
-      ),
-      child: Text(text, style: theme.textTheme.labelSmall),
     );
   }
 }

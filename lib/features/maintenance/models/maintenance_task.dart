@@ -43,25 +43,6 @@ enum MaintenanceTaskStatus {
     completed => ReportStatus.resolved,
     failed => ReportStatus.rejected,
   };
-
-  /// Text color for [color] rendered on its own low-alpha tint (badges) —
-  /// mirrors [ReportStatus.badgeTextColor] exactly for the three states
-  /// this shares the same underlying [AppColors] token with.
-  Color badgeTextColor(Brightness brightness) {
-    final isDark = brightness == Brightness.dark;
-    return switch (this) {
-      MaintenanceTaskStatus.assigned =>
-        isDark ? const Color(0xFFC4B5FD) : const Color(0xFF7C3AED),
-      MaintenanceTaskStatus.inProgress =>
-        isDark ? const Color(0xFF7DD3FC) : const Color(0xFF0284C7),
-      MaintenanceTaskStatus.pendingApproval =>
-        isDark
-            ? AppColors.statusPendingApprovalTextDark
-            : AppColors.statusPendingApprovalTextLight,
-      MaintenanceTaskStatus.completed => AppColors.statusResolved,
-      MaintenanceTaskStatus.failed => AppColors.statusRejected,
-    };
-  }
 }
 
 /// One assigned maintenance task, threaded by [id] through the whole MNT

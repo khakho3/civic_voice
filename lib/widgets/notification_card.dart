@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../core/theme/app_theme.dart';
+import 'compact_records.dart';
 
 /// One notification card for every inbox (Dec 22, Franz picked Option B):
 /// icon, title, time and unread dot on the first line, the report line
@@ -138,23 +139,7 @@ class NotificationCard extends StatelessWidget {
                       ),
                       if (category != null) ...[
                         const SizedBox(height: AppSpacing.xs),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: AppSpacing.sm,
-                            vertical: 2,
-                          ),
-                          decoration: BoxDecoration(
-                            color: tint.withValues(alpha: .12),
-                            borderRadius: AppRadius.allXl,
-                          ),
-                          child: Text(
-                            category!,
-                            style: theme.textTheme.labelSmall?.copyWith(
-                              color: foreground,
-                              fontWeight: AppFontWeight.semiBold,
-                            ),
-                          ),
-                        ),
+                        CompactTag(category!, ink: foreground),
                       ],
                     ],
                   ),

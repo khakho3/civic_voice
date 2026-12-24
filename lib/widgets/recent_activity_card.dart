@@ -5,6 +5,7 @@ import '../core/theme/app_colors.dart';
 import '../core/theme/app_spacing.dart';
 import '../features/admin/models/admin_system_activity_data.dart';
 import '../utils/time_ago.dart';
+import 'compact_records.dart';
 import 'info_button.dart';
 
 const _roles = {
@@ -63,7 +64,12 @@ class RecentActivityCard extends StatelessWidget {
               ),
             ),
             if (onSeeAll != null)
-              PressScale(child: TextButton(onPressed: onSeeAll, child: const Text('See all'))),
+              PressScale(
+                child: TextButton(
+                  onPressed: onSeeAll,
+                  child: const Text('See all'),
+                ),
+              ),
           ],
         ),
         if (note != null) ...[
@@ -158,23 +164,7 @@ class _Row extends StatelessWidget {
           ),
           if (label != null) ...[
             const SizedBox(width: AppSpacing.sm),
-            Container(
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppSpacing.sm,
-                vertical: 2,
-              ),
-              decoration: BoxDecoration(
-                color: tone.withValues(alpha: 0.14),
-                borderRadius: BorderRadius.circular(999),
-              ),
-              child: Text(
-                label,
-                style: theme.textTheme.labelSmall?.copyWith(
-                  color: ink,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
+            CompactTag(label, ink: ink),
           ],
         ],
       ),

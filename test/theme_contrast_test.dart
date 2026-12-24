@@ -138,12 +138,16 @@ void main() {
           ];
           for (final hue in hues) {
             final ink = semantic.foregroundFor(hue);
-            // TintedBadge: 12% hue over the surface.
-            final badge = _over(hue.withValues(alpha: 0.12), scheme.surface);
+            final tint = _over(hue.withValues(alpha: 0.12), scheme.surface);
             expect(
-              _contrast(ink, badge),
+              _contrast(ink, tint),
               greaterThanOrEqualTo(_text),
-              reason: 'ink for $hue on its badge tint',
+              reason: 'ink for $hue on its own tint',
+            );
+            expect(
+              _contrast(ink, semantic.iconBadgeSurface),
+              greaterThanOrEqualTo(_text),
+              reason: 'ink for $hue on the badge',
             );
             expect(
               _contrast(ink, theme.scaffoldBackgroundColor),
@@ -352,12 +356,8 @@ void main() {
         );
         for (final status in ReportStatus.values) {
           final label = tester.widget<Text>(find.text(status.label));
-          final badge = _over(
-            status.color.withValues(alpha: 0.12),
-            scheme.surface,
-          );
           expect(
-            _contrast(label.style!.color!, badge),
+            _contrast(label.style!.color!, semantic.iconBadgeSurface),
             greaterThanOrEqualTo(_text),
             reason: status.name,
           );
