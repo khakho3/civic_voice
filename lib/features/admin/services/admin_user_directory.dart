@@ -84,7 +84,9 @@ class AdminUserDirectory {
     return null;
   }
 
-  Future<void> refresh() async {
+  /// [quiet] keeps what is on screen, without a loader or an error.
+  Future<void> refresh({bool quiet = false}) async {
+    if (quiet && (!hasLiveSnapshot || loading.value)) return;
     final sessionGeneration = _sessionGeneration;
     final revision = ++_listReadRevision;
     if (!canRefresh) {
@@ -93,9 +95,11 @@ class AdminUserDirectory {
       );
       throw StateError('User data is unavailable without Firebase');
     }
-    loading.value = true;
-    state.value = AdminUserDirectoryState.loading;
-    error.value = null;
+    if (!quiet) {
+      loading.value = true;
+      state.value = AdminUserDirectoryState.loading;
+      error.value = null;
+    }
     try {
       final token = await _idToken();
       if (!_isCurrentListRead(revision, sessionGeneration)) return;
@@ -108,12 +112,13 @@ class AdminUserDirectory {
       hasLiveSnapshot = true;
       state.value = AdminUserDirectoryState.loaded;
     } catch (exception) {
+      if (quiet) rethrow;
       if (!_isCurrentListRead(revision, sessionGeneration)) return;
       error.value = exception.toString();
       state.value = AdminUserDirectoryState.failed;
       rethrow;
     } finally {
-      if (_isCurrentListRead(revision, sessionGeneration)) {
+      if (!quiet && _isCurrentListRead(revision, sessionGeneration)) {
         loading.value = false;
       }
     }

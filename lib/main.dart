@@ -134,6 +134,9 @@ import 'features/citizen/models/report_draft.dart';
 import 'services/idle_session_timer.dart';
 import 'services/mock_auth_service.dart';
 import 'services/record_freshness.dart';
+import 'services/live_records.dart';
+import 'services/live_updates.dart';
+import 'services/screen_hold.dart';
 import 'services/session_actions.dart';
 import 'services/session_data_service.dart';
 import 'services/notification_directory.dart';
@@ -538,6 +541,59 @@ bool _isNetworkFailure(Object error) =>
             error.statusCode >= 500) ||
     error is FirebaseAuthException && error.code == 'network-request-failed';
 
+/// The server, or Firebase, says this account may not be used here.
+bool _isDenied(Object error) =>
+    error is ApiException && [401, 403, 404].contains(error.statusCode) ||
+    error is FirebaseAuthException &&
+        [
+          'user-disabled',
+          'user-token-expired',
+          'invalid-user-token',
+          'user-not-found',
+        ].contains(error.code);
+
+/// Different for every sign-in. Null while nobody is signed in, or a new
+/// password has to be set first.
+Object? _liveSession() {
+  if (Firebase.apps.isEmpty) return null;
+  final uid = FirebaseAuth.instance.currentUser?.uid;
+  final auth = MockAuthService();
+  if (uid == null ||
+      auth.getCurrentRole() == null ||
+      auth.mustChangePasswordOnFirstLogin()) {
+    return null;
+  }
+  return (
+    uid,
+    AppCacheService.instance.sessionGeneration,
+    auth.getCurrentRole(),
+    auth.getCurrentAdminTier(),
+    auth.getCurrentAssembly()?.fullName,
+  );
+}
+
+/// Whether [user] still has the role and place this phone signed in with.
+bool _sameAccess(SyncedUser user) {
+  final auth = MockAuthService(), role = _appRoleForBackendRole(user.role);
+  if (!user.active ||
+      user.mustChangePassword != auth.mustChangePasswordOnFirstLogin() ||
+      role != auth.getCurrentRole()) {
+    return false;
+  }
+  return switch (role) {
+    AppRole.systemAdministrator =>
+      (user.adminTier != 'admin') == auth.isSuperAdmin &&
+          (auth.isSuperAdmin ||
+              _placeOf(user).assembly == auth.getCurrentAssembly()),
+    AppRole.municipalOfficer =>
+      user.publicId == MunicipalSession.instance.profile.value.employeeId &&
+          _assemblyName(user) ==
+              MunicipalSession.instance.profile.value.department,
+    // Their team and assembly are read with their tasks.
+    _ => true,
+  };
+}
+
 /// Longest any single startup call (token refresh) may take.
 const _startupCallTimeout = Duration(seconds: 10);
 
@@ -587,15 +643,7 @@ Future<void> _restorePersistedSession(bool Function() isCurrent) async {
       await endSession();
     }
   } catch (error) {
-    final denied =
-        error is ApiException && [401, 403, 404].contains(error.statusCode) ||
-        error is FirebaseAuthException &&
-            [
-              'user-disabled',
-              'user-token-expired',
-              'invalid-user-token',
-              'user-not-found',
-            ].contains(error.code);
+    final denied = _isDenied(error);
     if (denied &&
         transition?.isLatest == true &&
         isCurrent() &&
@@ -772,6 +820,8 @@ class _CivicVoiceAppState extends State<CivicVoiceApp>
   final _draftRoutes = _CitizenDraftRouteObserver();
   final _freshRoutes = _FreshnessRouteObserver();
   final _settingsRoutes = _SettingsRouteObserver();
+  final _live = LiveRecords();
+  bool _recheckingAccount = false;
   DateTime? _backgroundedAt;
   bool _biometricLockShowing = false;
   late bool _sessionRestoreComplete;
@@ -801,6 +851,12 @@ class _CivicVoiceAppState extends State<CivicVoiceApp>
         widget.initialRoute != null ||
         (_releaseLaunchFrame == null && Firebase.apps.isEmpty);
     WidgetsBinding.instance.addObserver(this);
+    if (Firebase.apps.isNotEmpty) {
+      ScreenHold.instance.watch();
+      LiveUpdates.instance.recheckAccount = _recheckAccount;
+      _live.start();
+      MockAuthService().changes.addListener(_followSession);
+    }
     IdleSessionTimer.instance.onExpire = () {
       unawaited(_handleIdleTimeout());
     };
@@ -933,6 +989,7 @@ class _CivicVoiceAppState extends State<CivicVoiceApp>
   void _runOpenHooks() {
     if (_openHooksRan) return;
     _openHooksRan = true;
+    _followSession();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final navigator = _navigatorKey.currentState;
@@ -945,6 +1002,56 @@ class _CivicVoiceAppState extends State<CivicVoiceApp>
       _deliverPendingPushTap();
       unawaited(_finishRestoredNotifications());
     });
+  }
+
+  /// Live updates are for whoever is signed in, once the app is open.
+  void _followSession() {
+    if (_sessionRestoreComplete) _live.follow(_liveSession());
+  }
+
+  /// The server said that this account changed, or refused it. Someone who is
+  /// no longer allowed in is signed out; a new role or assembly opens afresh.
+  Future<void> _recheckAccount() async {
+    if (_recheckingAccount || AuthTransitions.instance.isBusy) return;
+    _recheckingAccount = true;
+    try {
+      final scope = SessionScope.capture();
+      SyncedUser? user;
+      var denied = false;
+      try {
+        final token = await FirebaseAuth.instance.currentUser?.getIdToken();
+        if (token == null) return;
+        user = await ApiClient.instance.syncUser(idToken: token);
+      } catch (error) {
+        denied = _isDenied(error);
+      }
+      if (!mounted || !scope.isCurrent) return;
+      if (denied) {
+        await _handleIdleTimeout();
+        final context = _navigatorKey.currentContext;
+        if (context != null && context.mounted) {
+          showAppMessage(
+            context,
+            'You were signed out. Sign in again to continue.',
+            tone: AppMessageTone.warning,
+          );
+        }
+        return;
+      }
+      if (user == null || _sameAccess(user)) return;
+      final auth = MockAuthService(), revision = auth.changes.value;
+      await widget._restoreSession(() => mounted);
+      final context = _navigatorKey.currentContext;
+      if (context == null ||
+          !context.mounted ||
+          auth.changes.value == revision) {
+        return;
+      }
+      _roleAtOpen = auth.getCurrentRole();
+      _completeSignIn(context);
+    } finally {
+      _recheckingAccount = false;
+    }
   }
 
   Future<void> _finishRestoredNotifications() async {
@@ -967,6 +1074,11 @@ class _CivicVoiceAppState extends State<CivicVoiceApp>
     _startupBudgetTimer?.cancel();
     _releaseNativeSplash();
     WidgetsBinding.instance.removeObserver(this);
+    if (Firebase.apps.isNotEmpty) {
+      MockAuthService().changes.removeListener(_followSession);
+      LiveUpdates.instance.recheckAccount = null;
+      _live.dispose();
+    }
     IdleSessionTimer.instance.onExpire = null;
     IdleSessionTimer.instance.cancel();
     super.dispose();
@@ -974,6 +1086,10 @@ class _CivicVoiceAppState extends State<CivicVoiceApp>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    // The notification shade or a call banner leaves the app in view.
+    if (state != AppLifecycleState.inactive) {
+      _live.setVisible(state == AppLifecycleState.resumed);
+    }
     if (state != AppLifecycleState.resumed) {
       _backgroundedAt ??= DateTime.now();
       return;
@@ -1110,6 +1226,7 @@ class _CivicVoiceAppState extends State<CivicVoiceApp>
               _draftRoutes,
               _freshRoutes,
               _settingsRoutes,
+              ScreenHold.instance.observer,
             ],
             title: 'CivicVoice',
             debugShowCheckedModeBanner: false,
@@ -1147,7 +1264,10 @@ class _CivicVoiceAppState extends State<CivicVoiceApp>
                           MockAuthService().getCurrentRole() != null,
                       onRetry: _retryConnection,
                       child: SteadyKeyboard(
-                        child: child ?? const SizedBox.shrink(),
+                        child: NotificationListener<ScrollNotification>(
+                          onNotification: ScreenHold.instance.scrolled,
+                          child: child ?? const SizedBox.shrink(),
+                        ),
                       ),
                     ),
                   ),
@@ -1600,23 +1720,30 @@ AppRole? _appRoleForBackendRole(String role) {
   };
 }
 
+/// The known region and assembly behind the names [user] carries.
+({Region? region, Assembly? assembly}) _placeOf(SyncedUser user) {
+  final region = Region.values
+      .where((item) => item.name == user.region)
+      .firstOrNull;
+  return (
+    region: region,
+    assembly: ghanaAssemblies[region]
+        ?.where((item) => item.name == user.assembly)
+        .firstOrNull,
+  );
+}
+
+String _assemblyName(SyncedUser user) =>
+    _placeOf(user).assembly?.fullName ??
+    user.assembly ??
+    'Assembly not assigned';
+
 Future<void> _selectSyncedRole(
   MockAuthService auth,
   AppRole role,
   SyncedUser user,
 ) async {
-  final region = user.region == null
-      ? null
-      : Region.values.cast<Region?>().firstWhere(
-          (item) => item?.name == user.region,
-          orElse: () => null,
-        );
-  final assembly = region == null || user.assembly == null
-      ? null
-      : ghanaAssemblies[region]?.cast<Assembly?>().firstWhere(
-          (item) => item?.name == user.assembly,
-          orElse: () => null,
-        );
+  final (:region, :assembly) = _placeOf(user);
   final tier = role == AppRole.systemAdministrator
       ? user.adminTier == 'admin'
             ? AdminTier.admin
@@ -1628,7 +1755,7 @@ Future<void> _selectSyncedRole(
       fullName: user.fullName,
       phone: user.phone ?? 'Phone unavailable',
       region: region?.label ?? user.region ?? 'Region not assigned',
-      assembly: assembly?.fullName ?? user.assembly ?? 'Assembly not assigned',
+      assembly: _assemblyName(user),
     );
   }
   if (role == AppRole.maintenanceTeam) {
@@ -1637,7 +1764,7 @@ Future<void> _selectSyncedRole(
       fullName: user.fullName,
       phone: user.phone ?? 'Phone unavailable',
       region: region?.label ?? user.region ?? 'Region not assigned',
-      assembly: assembly?.fullName ?? user.assembly ?? 'Assembly not assigned',
+      assembly: _assemblyName(user),
       teamId: user.maintenanceTeamId,
       teamName: user.maintenanceTeamName,
       teamLeadUserId: user.maintenanceTeamLeadUserId,
@@ -3510,11 +3637,24 @@ Widget _municipalResolutionDetails(
       returnRoute: AppRoutes.municipalResolvedReports,
     );
   }
-  return MunicipalResolutionDetailsScreen(
-    data: report,
-    onReopened: () => _openReportInReview(context, report.referenceId),
-    onBack: () =>
-        _popOrReplaceWith(context, AppRoutes.municipalResolvedReports),
+  final directory = MunicipalReportDirectory.instance;
+  return ValueListenableBuilder(
+    valueListenable: directory.reports,
+    builder: (context, _, _) {
+      final current = directory.byReferenceId(report.referenceId);
+      // Reopened, here or on another device: its review page takes over.
+      if (current?.apiId != null && !current!.status.isClosed) {
+        return _municipalReportReview(context, current);
+      }
+      return MunicipalResolutionDetailsScreen(
+        data: current?.apiId == null
+            ? report
+            : ResolvedReportItem.fromReport(current!),
+        onReopened: () => _openReportInReview(context, report.referenceId),
+        onBack: () =>
+            _popOrReplaceWith(context, AppRoutes.municipalResolvedReports),
+      );
+    },
   );
 }
 

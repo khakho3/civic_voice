@@ -7,6 +7,7 @@ import 'startup_connection.dart';
 import 'app_cache_service.dart';
 import 'auth_transitions.dart';
 import 'idle_session_timer.dart';
+import 'live_updates.dart';
 import 'api_client.dart';
 import 'mock_auth_service.dart';
 import 'session_data_service.dart';
@@ -70,6 +71,8 @@ Future<void> clearFailedAuthTransition(AuthTransitionLease lease) async {
 }
 
 Future<void> _performEndSession() async {
+  // First, so nothing more is heard for this account.
+  LiveUpdates.instance.stop();
   // Signed out: the "can't reach CivicVoice" banner no longer applies.
   StartupConnection.instance.markReached();
   try {

@@ -222,6 +222,27 @@ class AdminSystemSettingsDirectory {
     }
   }
 
+  /// Reads the settings again for a change made elsewhere, without a loader or
+  /// an error. A save or a normal refresh started meanwhile wins.
+  Future<void> check() async {
+    if (!hasLiveSnapshot || loading.value || !_firebaseAvailable()) return;
+    final refresh = _latestFullRefreshOperation, save = _latestSaveOperation;
+    final revision = _settingsRevision, snapshot = _fullSnapshotGeneration;
+    final token = await _tokenProvider();
+    if (token == null) return;
+    final fresh = SystemSettingsData.fromApi(await _settingsFetcher(token));
+    if (!hasLiveSnapshot ||
+        refresh != _latestFullRefreshOperation ||
+        save != _latestSaveOperation ||
+        revision != _settingsRevision ||
+        snapshot != _fullSnapshotGeneration) {
+      return;
+    }
+    settings.value = fresh;
+    _fullSnapshotGeneration += 1;
+    state.value = AdminSystemSettingsDirectoryState.loaded;
+  }
+
   /// Fetches the one setting every authenticated role needs without
   /// exposing the Super Admin-only settings endpoint or its other values.
   Future<void> refreshSessionTimeout() async {

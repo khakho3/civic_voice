@@ -1,8 +1,10 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../core/theme/app_theme.dart';
 import '../models/gideon.dart';
 import '../services/gideon_service.dart';
+import '../services/live_reads.dart';
 import 'civic_bottom_sheet.dart';
 import 'report_rows.dart';
 
@@ -71,8 +73,19 @@ class GideonSummaryCard extends StatefulWidget {
   State<GideonSummaryCard> createState() => _GideonSummaryCardState();
 }
 
-class _GideonSummaryCardState extends State<GideonSummaryCard> {
-  final _summary = GideonService.instance.summary();
+class _GideonSummaryCardState extends State<GideonSummaryCard> with LiveScreen {
+  late Future<GideonSummary?> _summary = GideonService.instance.summary();
+
+  @override
+  LiveRead get liveRead => LiveRead(
+    topics: const {'summary'},
+    read: () async {
+      final summary = await GideonService.instance.summary();
+      if (summary != null && mounted) {
+        setState(() => _summary = SynchronousFuture(summary));
+      }
+    },
+  );
 
   @override
   Widget build(BuildContext context) => FutureBuilder(

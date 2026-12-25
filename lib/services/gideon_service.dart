@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import '../models/gideon.dart';
 import '../models/report_category.dart';
 import 'api_client.dart';
+import 'screen_hold.dart';
 
 typedef CategorySuggester =
     Future<ReportCategory?> Function(String title, String description);
@@ -54,6 +55,8 @@ class GideonService {
     try {
       final token = await _token();
       return token == null ? null : await request(token);
+    } on ScreenBusy {
+      rethrow;
     } catch (_) {
       return null;
     }

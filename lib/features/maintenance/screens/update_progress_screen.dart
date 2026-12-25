@@ -16,6 +16,7 @@ import '../../../widgets/detail_header.dart';
 import '../../../widgets/glass_dialog_backdrop.dart';
 import '../../../widgets/busy_indicator.dart';
 import '../../../services/app_haptics.dart';
+import '../../../services/screen_hold.dart';
 import '../../../services/api_client.dart';
 import '../widgets/returned_work_notice.dart';
 import '../models/maintenance_task.dart';
@@ -89,8 +90,21 @@ class _UpdateProgressScreenState extends State<UpdateProgressScreen> {
 
   static const int _minNotesLength = 10;
 
+  /// Taken back or moved while they write: the task goes away once their text
+  /// is sent or discarded, not from under it.
+  late final _release = ScreenHold.instance.holdWhile(
+    () => _hasUnsavedChanges || _pickingPhoto,
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    _release;
+  }
+
   @override
   void dispose() {
+    _release();
     _notesFocus.dispose();
     _notesController.dispose();
     super.dispose();

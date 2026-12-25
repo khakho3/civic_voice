@@ -143,6 +143,26 @@ class NotificationInboxDirectory extends ChangeNotifier {
     if (_owns(identity.key, revision)) notifyListeners();
   }
 
+  int _checks = 0;
+
+  /// Reads the page that is open again, without a loader or an error, for a
+  /// change made elsewhere. Skipped while something here is loading or saving.
+  Future<void> check() async {
+    if (status == InboxStatus.idle) return refresh();
+    if (status != InboxStatus.ready || _writing || _uncertain) return;
+    final identity = _snapshotOwner!, revision = _revision, check = ++_checks;
+    final cursor = _cursors.last;
+    bool stands() =>
+        _owns(identity.key, revision) && !_writing && check == _checks;
+    final credential = await token();
+    if (credential == null || !stands()) return;
+    final data = await list(credential, cursor);
+    if (!stands()) return;
+    _page = InboxPage.parse(data, identity.role);
+    _pageCursor = cursor;
+    notifyListeners();
+  }
+
   Future<void> next() async {
     if (writing || uncertain || status != InboxStatus.ready || !canNext) return;
     if (_cursors.contains(page!.nextCursor)) {

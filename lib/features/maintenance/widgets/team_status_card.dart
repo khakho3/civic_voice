@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../services/api_client.dart';
 import '../../../services/kept_read.dart';
+import '../../../services/live_reads.dart';
+import '../../../services/screen_hold.dart';
 import '../../../utils/civic_date.dart';
 import '../../../widgets/info_button.dart';
 
@@ -103,7 +105,16 @@ class MaintenanceTeamStatusCard extends StatefulWidget {
       _MaintenanceTeamStatusCardState();
 }
 
-class _MaintenanceTeamStatusCardState extends State<MaintenanceTeamStatusCard> {
+class _MaintenanceTeamStatusCardState extends State<MaintenanceTeamStatusCard>
+    with LiveScreen {
+  @override
+  LiveRead get liveRead => LiveRead(
+    topics: const {'team', 'reports'},
+    busy: () => _busy,
+    read: _refresh,
+  );
+
+
   static final _kept = KeptRead<CrewTeamStatus>();
   CrewTeamStatus? _status;
   bool _busy = false;
@@ -127,11 +138,13 @@ class _MaintenanceTeamStatusCardState extends State<MaintenanceTeamStatusCard> {
           await (widget.loader ??
               MaintenanceTeamStatusCard.debugLoader ??
               loadCrewTeamStatus)();
+    } on ScreenBusy {
+      rethrow;
     } catch (_) {
       // What is on screen was true a moment ago, so it stays.
       return;
     }
-    if (!mounted || ticket != KeptRead.ticket) return;
+    if (!mounted || _busy || ticket != KeptRead.ticket) return;
     if (_live && status != null) _kept.keep(status, ticket);
     setState(() => _status = status);
   }

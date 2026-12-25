@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/ghana_refresh_indicator.dart';
 import '../../../core/widgets/press_scale.dart';
+import '../../../services/live_reads.dart';
 import '../../../utils/civic_date.dart';
 import '../../../widgets/app_state_message.dart';
 import '../../../widgets/civic_filter_chip.dart';
@@ -70,7 +71,15 @@ class AdminSystemActivityScreen extends StatefulWidget {
       _AdminSystemActivityScreenState();
 }
 
-class _AdminSystemActivityScreenState extends State<AdminSystemActivityScreen> {
+class _AdminSystemActivityScreenState extends State<AdminSystemActivityScreen>
+    with LiveScreen {
+  @override
+  LiveRead get liveRead => LiveRead(
+    topics: const {'activity'},
+    busy: () => _feed.busy,
+    read: _feed.check,
+  );
+
   late final AdminActivityRepository _repo =
       widget.repository ?? AdminActivityRepository();
   late final AdminActivityFeed _feed = AdminActivityFeed(_repo);

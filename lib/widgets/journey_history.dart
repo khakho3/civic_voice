@@ -261,7 +261,8 @@ class _ReportHistoryState extends State<ReportHistory> {
     try {
       steps = await loader(id);
     } catch (_) {
-      steps = const [];
+      // A failed check leaves the steps that are already on screen.
+      steps = _steps;
     }
     if (!mounted || request != _request) return;
     setState(() => _steps = steps);

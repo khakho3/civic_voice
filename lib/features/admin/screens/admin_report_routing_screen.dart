@@ -9,6 +9,9 @@ import '../../../models/ghana_assemblies_data.dart';
 import '../../../models/region.dart';
 import '../../../models/report_status.dart';
 import '../../../services/api_client.dart';
+import '../../../services/live_reads.dart';
+import '../../../services/screen_hold.dart';
+
 import '../../../utils/civic_date.dart';
 import '../../../widgets/app_dropdown_field.dart';
 import '../../../widgets/app_state_message.dart';
@@ -41,7 +44,15 @@ class AdminReportRoutingScreen extends StatefulWidget {
       _AdminReportRoutingScreenState();
 }
 
-class _AdminReportRoutingScreenState extends State<AdminReportRoutingScreen> {
+class _AdminReportRoutingScreenState extends State<AdminReportRoutingScreen>
+    with LiveScreen {
+  @override
+  LiveRead get liveRead => LiveRead(
+    topics: const {'routing'},
+    busy: () => _source.loading || _more != null,
+    read: _check,
+  );
+
   late final _repo = widget.repository ?? AdminRoutingRepository();
   late AdminResource<RoutingPage> _source;
   String _query = '';
@@ -68,6 +79,43 @@ class _AdminReportRoutingScreenState extends State<AdminReportRoutingScreen> {
   void _create() {
     _source = _repo.queue(_query, null);
     unawaited(_source.load());
+  }
+
+  /// Reads as many pages as are open again, quietly, because a report came in
+  /// or was routed somewhere else.
+  Future<void> _check() async {
+    final source = _source, query = _query, open = 1 + _seenCursors.length;
+    if (source.data == null || open > livePagesMax) return;
+    final pages = await readPagesAgain(
+      open,
+      (cursor) => _repo.queue(query, cursor),
+      (page) => page.nextCursor,
+    );
+    if (pages == null) return;
+    if (!mounted || source != _source || _more != null || source.loading) {
+      for (final page in pages) {
+        page.dispose();
+      }
+      return;
+    }
+    setState(() {
+      _source = pages.first;
+      _dropMore();
+      _moreOwner = _repo.owner();
+      final ids = {for (final report in _source.data!.reports) report.id};
+      var cursor = _source.data!.nextCursor;
+      for (final page in pages.skip(1)) {
+        _appended.addAll(
+          page.data!.reports.where((report) => ids.add(report.id)),
+        );
+        _seenCursors.add(cursor!);
+        cursor = page.data!.nextCursor;
+        page.dispose();
+      }
+      _continued = pages.length > 1;
+      _nextCursor = cursor;
+    });
+    source.dispose();
   }
 
   void _dropMore() {
@@ -405,7 +453,27 @@ class AdminRoutingReview extends StatefulWidget {
   State<AdminRoutingReview> createState() => _AdminRoutingReviewState();
 }
 
-class _AdminRoutingReviewState extends State<AdminRoutingReview> {
+class _AdminRoutingReviewState extends State<AdminRoutingReview>
+    with LiveScreen {
+  @override
+  LiveRead get liveRead => LiveRead(
+    topics: const {'routing'},
+    busy: () => _source.loading || _source.writing,
+    read: _source.check,
+  );
+
+  /// A place picked or a reason typed, and not saved yet.
+  bool get _started {
+    final report = _source.data;
+    return _reason.text.trim().isNotEmpty ||
+        report != null &&
+            _seeded &&
+            (_region != routingRegion(report.region) ||
+                _assembly != null && _assembly != report.assembly);
+  }
+
+  late final VoidCallback _release;
+
   late final _repo = widget.repository ?? AdminRoutingRepository();
   late final _source = _repo.report(widget.id);
   final _reason = TextEditingController();
@@ -418,6 +486,9 @@ class _AdminRoutingReviewState extends State<AdminRoutingReview> {
   @override
   void initState() {
     super.initState();
+    _release = ScreenHold.instance.holdWhile(
+      () => _confirming || _saved == null && _started,
+    );
     _viewOwner = _repo.owner();
     final draft = widget.drafts?[widget.id];
     if (draft != null) {
@@ -439,6 +510,7 @@ class _AdminRoutingReviewState extends State<AdminRoutingReview> {
 
   @override
   void dispose() {
+    _release();
     final drafts = widget.drafts;
     if (_saved != null || _viewOwner != _repo.owner()) {
       drafts?.remove(widget.id);

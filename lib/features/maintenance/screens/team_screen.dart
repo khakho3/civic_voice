@@ -6,6 +6,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/ghana_refresh_indicator.dart';
 import '../../../services/api_client.dart';
 import '../../../services/kept_read.dart';
+import '../../../services/live_reads.dart';
 import '../widgets/maintenance_scaffold.dart';
 import '../widgets/team_status_card.dart';
 import '../../../widgets/compact_records.dart';
@@ -127,7 +128,24 @@ class TeamScreen extends StatefulWidget {
   State<TeamScreen> createState() => _TeamScreenState();
 }
 
-class _TeamScreenState extends State<TeamScreen> {
+class _TeamScreenState extends State<TeamScreen> with LiveScreen {
+  @override
+  LiveRead get liveRead => LiveRead(
+    topics: const {'team', 'reports'},
+    busy: () => _loading || _saving,
+    read: () async {
+      final ticket = KeptRead.ticket;
+      final team = await (widget.loader ?? _loadTeam)();
+      if (team == null || !mounted || ticket != KeptRead.ticket) return;
+      if (_loading || _saving) return;
+      _kept.keep(team, ticket);
+      setState(() {
+        _team = team;
+        _refreshFailed = false;
+      });
+    },
+  );
+
   late final KeptRead<CrewTeam> _kept =
       widget.kept ??
       (widget.loader == null ? TeamScreen._keptTeam : KeptRead<CrewTeam>());
