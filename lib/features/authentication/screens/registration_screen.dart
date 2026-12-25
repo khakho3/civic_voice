@@ -30,15 +30,23 @@ const privacyPoints = <(String, String)>[
   ),
   (
     'Your reports',
-    'The location, photos and details you send go to the civic teams handling the issue, and only to them.',
+    'The location, photos and details you send go to the civic teams for its area. Others can see its title and progress, and its first photo once a review starts. They never see who sent it.',
+  ),
+  (
+    'Photo details',
+    'Photos can hold where and when they were taken. We use that to check the report, then remove it from the photo we store.',
   ),
   (
     'Your location',
-    'Read only when you allow it: to place a report, or to show nearby reports while Nearby Reports is on.',
+    'Read only when you allow it: to place a report, once when you send it, and to show nearby reports while Nearby Reports is on.',
   ),
   (
     'Duplicate check',
     'When you file, we look for the same issue near the pin you placed. It uses the pin, not your location, and never shows who sent the other report.',
+  ),
+  (
+    'AI helper',
+    'Gideon, powered by Google Gemini, reads the title and description you type and suggests a category. People make the decisions.',
   ),
   (
     'On this device',
@@ -469,7 +477,7 @@ class _RegistrationScreenState extends State<RegistrationScreen>
                         crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
                           Text(
-                            'I agree to the',
+                            'I am 18 or older and agree to the',
                             style: theme.textTheme.labelSmall,
                           ),
                           PressScale(
