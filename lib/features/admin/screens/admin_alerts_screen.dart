@@ -6,6 +6,9 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/ghana_refresh_indicator.dart';
 import '../../../core/widgets/press_scale.dart';
 import '../../../services/api_client.dart';
+import '../../../services/live_reads.dart';
+import '../../../services/screen_hold.dart';
+
 import '../../../utils/civic_date.dart';
 import '../../../widgets/app_state_message.dart';
 import '../../../widgets/busy_indicator.dart';
@@ -53,7 +56,14 @@ class AdminAlertsScreen extends StatefulWidget {
   State<AdminAlertsScreen> createState() => _AdminAlertsScreenState();
 }
 
-class _AdminAlertsScreenState extends State<AdminAlertsScreen> {
+class _AdminAlertsScreenState extends State<AdminAlertsScreen> with LiveScreen {
+  @override
+  LiveRead get liveRead => LiveRead(
+    topics: const {'alerts'},
+    busy: () => _source.loading || _more != null,
+    read: _check,
+  );
+
   String _state = 'ACTIVE', _query = '';
   bool _changingView = false;
   final List<AdminAlert> _appended = [];
@@ -78,11 +88,9 @@ class _AdminAlertsScreenState extends State<AdminAlertsScreen> {
     _create();
   }
 
-  void _create() {
+  AdminResource<AdminAlertPage> _page(String? cursor) {
     final state = _state, query = _query;
-    const String? cursor = null;
-    _source =
-        widget.resourceFactory?.call(state, query, cursor) ??
+    return widget.resourceFactory?.call(state, query, cursor) ??
         AdminResource<AdminAlertPage>(
           fetch: (token) => ApiClient.instance.adminAlerts(
             idToken: token,
@@ -92,7 +100,45 @@ class _AdminAlertsScreenState extends State<AdminAlertsScreen> {
           ),
           parse: AdminAlertPage.parse,
         );
+  }
+
+  void _create() {
+    _source = _page(null);
     unawaited(_source.load());
+  }
+
+  /// Reads as many pages as are open again, quietly, because an alert was
+  /// added or followed up somewhere else.
+  Future<void> _check() async {
+    final source = _source, open = 1 + _seenCursors.length;
+    if (source.data == null || open > livePagesMax) return;
+    final pages = await readPagesAgain(open, _page, (page) => page.nextCursor);
+    if (pages == null) return;
+    if (!mounted || source != _source || _more != null || source.loading) {
+      for (final page in pages) {
+        page.dispose();
+      }
+      return;
+    }
+    setState(() {
+      _source = pages.first;
+      _changingView = false;
+      _moreFailed = false;
+      _appended.clear();
+      _seenCursors.clear();
+      _appendedOwner = _source.owner();
+      final ids = {for (final alert in _source.data!.alerts) alert.id};
+      var cursor = _source.data!.nextCursor;
+      for (final page in pages.skip(1)) {
+        _appended.addAll(page.data!.alerts.where((alert) => ids.add(alert.id)));
+        _seenCursors.add(cursor!);
+        cursor = page.data!.nextCursor;
+        page.dispose();
+      }
+      _continued = pages.length > 1;
+      _nextCursor = cursor;
+    });
+    source.dispose();
   }
 
   void _change(VoidCallback change) {
@@ -157,18 +203,7 @@ class _AdminAlertsScreenState extends State<AdminAlertsScreen> {
       setState(() => _moreFailed = true);
       return;
     }
-    final state = _state, query = _query;
-    final resource =
-        widget.resourceFactory?.call(state, query, cursor) ??
-        AdminResource<AdminAlertPage>(
-          fetch: (token) => ApiClient.instance.adminAlerts(
-            idToken: token,
-            state: state,
-            query: query,
-            cursor: cursor,
-          ),
-          parse: AdminAlertPage.parse,
-        );
+    final resource = _page(cursor);
     setState(() {
       _more = resource;
       _moreFailed = false;
@@ -501,7 +536,17 @@ class AdminAlertReview extends StatefulWidget {
   State<AdminAlertReview> createState() => _AdminAlertReviewState();
 }
 
-class _AdminAlertReviewState extends State<AdminAlertReview> {
+class _AdminAlertReviewState extends State<AdminAlertReview> with LiveScreen {
+  @override
+  LiveRead get liveRead => LiveRead(
+    topics: const {'alerts'},
+    busy: () => _source.loading || _source.writing,
+    read: _source.check,
+  );
+  late final _release = ScreenHold.instance.holdWhile(
+    () => _confirming || _note.text.trim().isNotEmpty,
+  );
+
   late final AdminResource<AdminAlertDetail> _source =
       widget.resource ??
       widget.resourceFactory?.call(widget.id) ??
@@ -526,11 +571,13 @@ class _AdminAlertReviewState extends State<AdminAlertReview> {
   @override
   void initState() {
     super.initState();
+    _release;
     unawaited(_source.load());
   }
 
   @override
   void dispose() {
+    _release();
     widget.drafts?[widget.id] = _note.text;
     _note.dispose();
     if (widget.resource == null) _source.dispose();

@@ -9,6 +9,7 @@ import '../../../models/report_status.dart';
 import '../../../models/gideon.dart';
 import '../../../services/gideon_service.dart';
 import '../../../services/kept_read.dart';
+import '../../../services/live_reads.dart';
 import '../../../widgets/app_state_message.dart';
 import '../../../widgets/brief_wait.dart';
 import '../../../widgets/chart_card.dart';
@@ -59,7 +60,12 @@ class MinistryAnalyticsScreen extends StatefulWidget {
       _MinistryAnalyticsScreenState();
 }
 
-class _MinistryAnalyticsScreenState extends State<MinistryAnalyticsScreen> {
+class _MinistryAnalyticsScreenState extends State<MinistryAnalyticsScreen>
+    with LiveScreen {
+  @override
+  LiveRead get liveRead =>
+      LiveRead(topics: const {'summary'}, read: _readSummary);
+
   AnalyticsPeriod _period = AnalyticsPeriod.month;
 
   /// Null means every region.

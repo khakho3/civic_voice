@@ -238,6 +238,7 @@ class MaintenanceStatusService {
   }
 
   Future<void>? _reading;
+  bool get reading => _reading != null;
   DateTime? _readAt;
 
   /// Reads the status unless that was done, or started, within [age].

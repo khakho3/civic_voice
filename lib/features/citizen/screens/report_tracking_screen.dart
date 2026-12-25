@@ -7,7 +7,9 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/ghana_refresh_indicator.dart';
 import '../../../core/widgets/press_scale.dart';
 import '../../../services/api_client.dart';
+import '../../../services/live_reads.dart';
 import '../../../services/public_case_share.dart';
+import '../../../services/screen_hold.dart';
 import '../../../utils/report_steps.dart';
 import '../../../widgets/app_state_message.dart';
 import '../../../widgets/busy_indicator.dart';
@@ -36,7 +38,24 @@ class ReportTrackingScreen extends StatefulWidget {
   State<ReportTrackingScreen> createState() => _ReportTrackingScreenState();
 }
 
-class _ReportTrackingScreenState extends State<ReportTrackingScreen> {
+class _ReportTrackingScreenState extends State<ReportTrackingScreen>
+    with LiveScreen {
+  /// The list brings most changes. This one is for a report that isn't in it.
+  @override
+  LiveRead get liveRead => LiveRead(
+    topics: const {'reports'},
+    concerns: (changes) => switch (changes['reports']) {
+      final List<Object?> ids => ids.contains(widget.reportId),
+      _ => true,
+    },
+    busy: () => _loading,
+    read: () async {
+      if (_listed() != null) return;
+      final report = await _service.getReport(widget.reportId);
+      if (mounted) setState(() => _report = report);
+    },
+  );
+
   final _service = ReportCrudService.instance;
   late CivicReport? _report = _listed();
   bool _loading = true;
@@ -490,6 +509,18 @@ class _ChangeReportCard extends StatefulWidget {
 }
 
 class _ChangeReportCardState extends State<_ChangeReportCard> {
+  /// The card goes away once an officer starts the review. Not while its text
+  /// is being changed: saving then says so.
+  late final _release = ScreenHold.instance.holdWhile(
+    () => _editing && _changed,
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    _release;
+  }
+
   late final TextEditingController _title = TextEditingController(
     text: widget.report.title,
   );
@@ -513,6 +544,7 @@ class _ChangeReportCardState extends State<_ChangeReportCard> {
 
   @override
   void dispose() {
+    _release();
     _title.dispose();
     _description.dispose();
     super.dispose();

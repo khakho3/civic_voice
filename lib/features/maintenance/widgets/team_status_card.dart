@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../services/api_client.dart';
 import '../../../services/kept_read.dart';
+import '../../../services/live_reads.dart';
 import '../../../utils/civic_date.dart';
 import '../../../widgets/info_button.dart';
 
@@ -109,14 +110,25 @@ class CrewStatusRead extends ChangeNotifier {
   /// Nothing to show yet, but there may be soon.
   bool get waiting => _asking && status == null;
 
+  Future<CrewTeamStatus?> _ask() =>
+      (_loader ??
+      MaintenanceTeamStatusCard.debugLoader ??
+      loadCrewTeamStatus)();
+
+  /// Reads it again for a change made elsewhere. What is on screen stays when
+  /// that fails, or when [unless] says that a newer change was made here.
+  Future<void> again({required bool Function() unless}) async {
+    final status = await _ask();
+    if (_disposed || _ticket != KeptRead.ticket || unless()) return;
+    _asking = false;
+    show(status);
+  }
+
   Future<void> _load() async {
     CrewTeamStatus? status;
     var answered = true;
     try {
-      status =
-          await (_loader ??
-              MaintenanceTeamStatusCard.debugLoader ??
-              loadCrewTeamStatus)();
+      status = await _ask();
     } catch (_) {
       // What is on screen was true a moment ago, so it stays.
       answered = false;
@@ -164,7 +176,15 @@ class MaintenanceTeamStatusCard extends StatefulWidget {
       _MaintenanceTeamStatusCardState();
 }
 
-class _MaintenanceTeamStatusCardState extends State<MaintenanceTeamStatusCard> {
+class _MaintenanceTeamStatusCardState extends State<MaintenanceTeamStatusCard>
+    with LiveScreen {
+  @override
+  LiveRead get liveRead => LiveRead(
+    topics: const {'team', 'reports'},
+    busy: () => _busy,
+    read: () => _read.again(unless: () => _busy),
+  );
+
   late final CrewStatusRead _read =
       widget.read ?? CrewStatusRead(widget.loader);
   bool _busy = false;

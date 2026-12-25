@@ -41,8 +41,16 @@ mixin MunicipalRecord<T extends StatefulWidget> on State<T> {
   }
 
   void _changed() {
-    if (mounted) setState(() => report = _read());
+    if (!mounted) return;
+    setState(() {
+      report = _read();
+      reportChanged();
+    });
   }
+
+  /// [report] was read again.
+  @protected
+  void reportChanged() {}
 
   IncomingReportItem _read() {
     final found = _directory.byReferenceId(referenceId);

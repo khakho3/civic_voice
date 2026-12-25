@@ -2,11 +2,13 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:firebase_auth/firebase_auth.dart' show FirebaseAuth;
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:http/http.dart' as http;
 import 'package:http_parser/http_parser.dart';
 import '../models/trust_standing.dart';
 import 'maintenance_status_service.dart';
+import 'screen_hold.dart';
 import 'service_reach.dart';
 import 'report_rows.dart';
 
@@ -187,12 +189,15 @@ class ApiClient {
     message: 'Could not reach CivicVoice. Check your connection and try again.',
   );
 
+  /// Unless it only [reads], live changes wait until the request is done.
   Future<T> _bounded<T>(
     Future<T> request, {
     Duration timeout = _requestTimeout,
+    bool reads = false,
   }) async {
     try {
-      return await request.timeout(timeout);
+      final answer = request.timeout(timeout);
+      return await (reads ? answer : ScreenHold.instance.during(() => answer));
     } on TimeoutException {
       await ServiceReach.instance.noAnswer();
       throw const ApiException(
@@ -230,24 +235,38 @@ class ApiClient {
         },
         body: jsonEncode(body),
       ),
+      // Says who is signed in; it is read again with the records.
+      reads: path == '/api/auth/sync',
     );
 
     return _decode(response);
   }
 
-  Future<Map<String, dynamic>> _get(
-    String path, {
-    required String idToken,
-  }) async {
-    return _decode(
-      await _bounded(
-        http.get(
-          Uri.parse('$baseUrl$path'),
-          headers: {..._versionHeader, 'Authorization': 'Bearer $idToken'},
+  Future<Map<String, dynamic>> _get(String path, {required String idToken}) =>
+      ScreenHold.instance.duringLiveRead(
+        () async => _decode(
+          await _bounded(
+            http.get(
+              Uri.parse('$baseUrl$path'),
+              headers: {..._versionHeader, 'Authorization': 'Bearer $idToken'},
+            ),
+            timeout: readTimeout,
+            reads: true,
+          ),
         ),
-        timeout: readTimeout,
-      ),
-    );
+      );
+
+  /// The connection that says when something changed (see `LiveUpdates`).
+  /// [gapSeconds] is how long this phone has heard nothing.
+  Future<http.Request> liveRequest(int gapSeconds) async {
+    final token = await FirebaseAuth.instance.currentUser?.getIdToken();
+    if (token == null) throw StateError('Sign in required');
+    return http.Request('GET', Uri.parse('$baseUrl/api/live?gap=$gapSeconds'))
+      ..headers.addAll({
+        ..._versionHeader,
+        'Accept': 'text/event-stream',
+        'Authorization': 'Bearer $token',
+      });
   }
 
   Future<Map<String, dynamic>> _patch(
@@ -1177,6 +1196,7 @@ class ApiClient {
     await _bounded(
       http.get(Uri.parse('$baseUrl/api/status'), headers: _versionHeader),
       timeout: const Duration(seconds: 8),
+      reads: true,
     ),
   );
 

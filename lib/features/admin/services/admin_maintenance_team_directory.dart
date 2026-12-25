@@ -192,7 +192,13 @@ class MaintenanceTeamDirectory {
     state.value = MaintenanceTeamDirectoryState.unavailable;
   }
 
-  Future<void> refreshForAdmin() async {
+  /// [quiet] keeps what is on screen, without a loader or an error.
+  Future<void> refreshForAdmin({bool quiet = false}) async {
+    if (quiet &&
+        (!_hasConfirmedAdminSnapshot ||
+            state.value == MaintenanceTeamDirectoryState.loading)) {
+      return;
+    }
     final revision = ++_listReadRevision;
     final sessionGeneration = _sessionGeneration;
     if (!canRefreshForAdmin) {
@@ -201,7 +207,7 @@ class MaintenanceTeamDirectory {
       }
       throw StateError('Maintenance team data is unavailable without Firebase');
     }
-    state.value = MaintenanceTeamDirectoryState.loading;
+    if (!quiet) state.value = MaintenanceTeamDirectoryState.loading;
     try {
       final token = await _tokenProvider();
       if (!_isCurrentListRead(revision, sessionGeneration)) return;
@@ -212,7 +218,7 @@ class MaintenanceTeamDirectory {
       _hasConfirmedAdminSnapshot = true;
       state.value = MaintenanceTeamDirectoryState.loaded;
     } catch (_) {
-      if (!_isCurrentListRead(revision, sessionGeneration)) rethrow;
+      if (quiet || !_isCurrentListRead(revision, sessionGeneration)) rethrow;
       // Keep a prior confirmed snapshot visible, but never relabel a failed
       // request as loaded or replace it with preview data.
       state.value = _hasConfirmedAdminSnapshot

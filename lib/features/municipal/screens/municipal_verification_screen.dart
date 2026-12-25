@@ -74,7 +74,23 @@ class _MunicipalVerificationScreenState
   int get _requiredDone =>
       _checked.where((index) => index < requiredVerificationChecks).length;
 
+  /// What the server had when the ticks were last taken from it.
+  late Set<int> _known = _savedChecks;
+
   bool get _dirty => !setEquals(_checked, _savedChecks);
+
+  /// Ticks saved on another device show here too, unless some made here
+  /// aren't saved yet.
+  @override
+  void reportChanged() {
+    final saved = _savedChecks;
+    if (setEquals(_checked, _known)) {
+      _checked
+        ..clear()
+        ..addAll(saved);
+    }
+    _known = saved;
+  }
 
   bool get _usable =>
       _state == MunicipalVerificationViewState.loaded &&

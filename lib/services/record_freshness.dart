@@ -16,7 +16,7 @@ class RecordFreshness {
   }) : _now = now ?? DateTime.now {
     final rating =
         readRating ?? () => ProfileCrudService.instance.refreshStanding();
-    _read = read ?? (role) => _readFor(role, rating);
+    _read = read ?? (role) => readFor(role, readRating: rating);
   }
 
   /// Null while nobody is signed in.
@@ -52,14 +52,14 @@ class RecordFreshness {
     }
   }
 
-  static Future<void> _readFor(
-    AppRole role,
-    Future<void> Function() readRating,
-  ) => switch (role) {
+  static Future<void> readFor(
+    AppRole role, {
+    Future<void> Function()? readRating,
+  }) => switch (role) {
     // The rating moves with the reports. Home and Profile both show it.
     AppRole.citizen => Future.wait([
       ReportCrudService.instance.refresh(quiet: true),
-      readRating(),
+      (readRating ?? ProfileCrudService.instance.refreshStanding)(),
     ]),
     AppRole.municipalOfficer => MunicipalReportDirectory.instance.refresh(
       quiet: true,

@@ -6,6 +6,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/ghana_refresh_indicator.dart';
 import '../../../core/widgets/press_scale.dart';
 import '../../../services/api_client.dart';
+import '../../../services/live_reads.dart';
 import '../../../widgets/app_state_message.dart';
 import '../../../widgets/compact_records.dart';
 import '../../../widgets/record_page.dart';
@@ -67,7 +68,19 @@ class AdminRoleManagementScreen extends StatefulWidget {
       _AdminRoleManagementScreenState();
 }
 
-class _AdminRoleManagementScreenState extends State<AdminRoleManagementScreen> {
+class _AdminRoleManagementScreenState extends State<AdminRoleManagementScreen>
+    with LiveScreen {
+  @override
+  LiveRead get liveRead => LiveRead(
+    topics: const {'settings'},
+    busy: () => _source.loading,
+    read: () async {
+      final before = _source.data;
+      await _source.check();
+      if (mounted && _source.data != before) setState(() => _saved = null);
+    },
+  );
+
   late final AdminResource<AdminRoles> _source =
       widget.source ??
       AdminResource(

@@ -110,12 +110,15 @@ class ReportCrudService implements ReportsRepository {
     final identity = _account(), generation = _sessionGeneration;
     final token = await _token();
     if (identity != _account() || generation != _sessionGeneration) return;
-    final before = reports.value;
+    final before = _ownChanges, read = ++_reads;
     final raw = await ApiClient.instance.listReports(idToken: token);
     if (identity != _account() || generation != _sessionGeneration) return;
     // A report sent or deleted meanwhile is newer than this list.
-    if (quiet && !identical(before, reports.value)) return;
-    _publishReports(parseReportRows(raw, _fromApi));
+    if (quiet && before != _ownChanges) return;
+    // So is a list that was asked for later and came first.
+    if (read < _lastRead) return;
+    _lastRead = read;
+    _publishReports(parseReportRows(raw, _fromApi), read: true);
   }
 
   void clearSession() {
@@ -364,7 +367,12 @@ class ReportCrudService implements ReportsRepository {
     }
   }
 
-  void _publishReports(List<CivicReport> updatedReports) {
+  /// Counts what this phone changed itself, the reads that were started, and
+  /// which of them is on screen.
+  int _ownChanges = 0, _reads = 0, _lastRead = 0;
+
+  void _publishReports(List<CivicReport> updatedReports, {bool read = false}) {
+    if (!read) _ownChanges++;
     final immutableReports = List<CivicReport>.unmodifiable(updatedReports);
     reports.value = immutableReports;
     _reportsController.add(immutableReports);

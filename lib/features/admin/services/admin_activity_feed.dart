@@ -268,6 +268,45 @@ class AdminActivityFeed extends ChangeNotifier {
     }
   }
 
+  /// Reads as many pages as are open again, quietly, because something was
+  /// recorded meanwhile.
+  Future<void> check() async {
+    final head = _head, open = 1 + _usedCursors.length;
+    if (busy || head.data == null || open > livePagesMax) return;
+    final query = {..._values, ..._window()};
+    final pages = await readPagesAgain(
+      open,
+      (cursor) => repository.page({...query, 'cursor': ?cursor}),
+      (page) => page.nextCursor,
+    );
+    if (pages == null) return;
+    if (_disposed || !identical(head, _head) || busy) {
+      for (final page in pages) {
+        page.dispose();
+      }
+      return;
+    }
+    final next = _head = pages.first;
+    head.dispose();
+    next.addListener(() => _onHead(next));
+    _query = query;
+    _dropMore();
+    _show(next.data!);
+    if (!anyFilter) repository.rememberPage(next.data!);
+    final known = {for (final event in next.data!.events) event.id};
+    for (final page in pages.skip(1)) {
+      _usedCursors.add(_nextCursor!);
+      _nextCursor = page.data!.nextCursor;
+      _appended.addAll(page.data!.events.where((e) => known.add(e.id)));
+      _remember(page.data!.events);
+      page.dispose();
+    }
+    notifyListeners();
+  }
+
+  /// A page is on its way.
+  bool get busy => loading || loadingMore;
+
   Future<void> retry() => _head.load();
 
   Future<void> refresh() => _create();

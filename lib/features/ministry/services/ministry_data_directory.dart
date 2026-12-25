@@ -130,12 +130,16 @@ class MinistryDataDirectory {
         : MinistryDataDirectoryState.unavailable;
   }
 
-  Future<void> refresh() async {
+  /// [quiet] keeps what is on screen, without a loader or an error.
+  Future<void> refresh({bool quiet = false}) async {
+    if (quiet && (loading.value || !hasLiveSnapshot)) return;
     final session = _sessionRevision;
     final refresh = ++_refreshRevision;
-    loading.value = true;
-    state.value = MinistryDataDirectoryState.loading;
-    error.value = null;
+    if (!quiet) {
+      loading.value = true;
+      state.value = MinistryDataDirectoryState.loading;
+      error.value = null;
+    }
     try {
       if (!_firebaseAvailable()) {
         throw StateError('Ministry data is unavailable without Firebase');
@@ -183,10 +187,10 @@ class MinistryDataDirectory {
       error.value = null;
       revision.value++;
     } catch (exception) {
-      _publishFailure(session, refresh, exception);
+      if (!quiet) _publishFailure(session, refresh, exception);
       rethrow;
     } finally {
-      if (_isCurrent(session, refresh)) loading.value = false;
+      if (!quiet && _isCurrent(session, refresh)) loading.value = false;
     }
   }
 
