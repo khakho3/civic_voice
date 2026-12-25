@@ -60,6 +60,7 @@ class _MinistryNotificationsScreenState
                 if (Firebase.apps.isNotEmpty) {
                   return NotificationInboxPanel(
                     role: AppRole.ministrySupervisor,
+                    topOffset: DetailHeader.topInset(context),
                     padding: EdgeInsets.fromLTRB(
                       AppSpacing.md,
                       DetailHeader.topInset(context) + AppSpacing.md,

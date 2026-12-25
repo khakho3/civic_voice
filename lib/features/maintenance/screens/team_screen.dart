@@ -9,6 +9,7 @@ import '../../../services/kept_read.dart';
 import '../../../services/live_reads.dart';
 import '../widgets/maintenance_scaffold.dart';
 import '../widgets/team_status_card.dart';
+import '../../../widgets/brief_wait.dart';
 import '../../../widgets/compact_records.dart';
 import '../../../widgets/stat_cell.dart';
 import '../../../widgets/service_problem_view.dart';
@@ -151,6 +152,10 @@ class _TeamScreenState extends State<TeamScreen> with LiveScreen {
       (widget.loader == null ? TeamScreen._keptTeam : KeptRead<CrewTeam>());
   late CrewTeam? _team = _kept.value;
   bool _loading = true;
+  final _status = CrewStatusRead();
+
+  /// Opened before: what it last showed comes back at once.
+  late final bool _seen;
   bool _refreshFailed = false;
   bool _saving = false;
   String? _error;
@@ -158,7 +163,14 @@ class _TeamScreenState extends State<TeamScreen> with LiveScreen {
   @override
   void initState() {
     super.initState();
+    _seen = _kept.value != null;
     _load();
+  }
+
+  @override
+  void dispose() {
+    _status.dispose();
+    super.dispose();
   }
 
   Future<void> _load() async {
@@ -219,12 +231,20 @@ class _TeamScreenState extends State<TeamScreen> with LiveScreen {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: _status,
+    builder: (context, _) => BriefWait(
+      waiting: !_seen && _team != null && _status.waiting,
+      builder: _page,
+    ),
+  );
+
+  Widget _page(BuildContext context, bool hold) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final team = _team;
     final Widget content;
-    if (team == null && _loading) {
+    if (hold || (team == null && _loading)) {
       content = const Center(
         child: GhanaLoadingIndicator(label: 'Loading your team…'),
       );
@@ -250,7 +270,7 @@ class _TeamScreenState extends State<TeamScreen> with LiveScreen {
               stale: 'Showing your team as it was.',
               onRetry: _loading ? null : _load,
             ),
-          const MaintenanceTeamStatusCard(),
+          MaintenanceTeamStatusCard(read: _status),
           KeyedSubtree(
             key: const ValueKey('crew-team-totals'),
             child: StatCellGrid(

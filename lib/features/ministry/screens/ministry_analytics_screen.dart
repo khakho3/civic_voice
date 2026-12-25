@@ -6,7 +6,12 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/press_scale.dart';
 import '../../../models/region.dart';
 import '../../../models/report_status.dart';
+import '../../../models/gideon.dart';
+import '../../../services/gideon_service.dart';
+import '../../../services/kept_read.dart';
+import '../../../services/live_reads.dart';
 import '../../../widgets/app_state_message.dart';
+import '../../../widgets/brief_wait.dart';
 import '../../../widgets/chart_card.dart';
 import '../../../widgets/civic_filter_chip.dart';
 import '../../../widgets/gideon.dart';
@@ -55,11 +60,40 @@ class MinistryAnalyticsScreen extends StatefulWidget {
       _MinistryAnalyticsScreenState();
 }
 
-class _MinistryAnalyticsScreenState extends State<MinistryAnalyticsScreen> {
+class _MinistryAnalyticsScreenState extends State<MinistryAnalyticsScreen>
+    with LiveScreen {
+  @override
+  LiveRead get liveRead =>
+      LiveRead(topics: const {'summary'}, read: _readSummary);
+
   AnalyticsPeriod _period = AnalyticsPeriod.month;
 
   /// Null means every region.
   Region? _region;
+
+  /// What Gideon last said, for opening the page again.
+  static final _kept = KeptRead<({GideonSummary? summary})>();
+  late ({GideonSummary? summary})? _summary = _kept.value;
+
+  /// Whether the page opened with the summary. It sits above the charts, so it
+  /// comes with them or not at all: a late one would push down what is being
+  /// read. It is there the next time.
+  bool? _openedWithSummary;
+
+  @override
+  void initState() {
+    super.initState();
+    _readSummary();
+  }
+
+  Future<void> _readSummary() async {
+    final ticket = KeptRead.ticket;
+    final summary = await GideonService.instance.summary();
+    // No answer never replaces an earlier one.
+    if (summary == null && _kept.value != null) return;
+    _kept.keep((summary: summary), ticket);
+    if (mounted) setState(() => _summary = (summary: summary));
+  }
 
   Future<void> _pickRegion() async {
     final selection = await pickRegion(
@@ -75,9 +109,14 @@ class _MinistryAnalyticsScreenState extends State<MinistryAnalyticsScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => MinistryTabPage(
+  Widget build(BuildContext context) => BriefWait(
+    waiting: widget.state == MinistryPageState.loaded && _summary == null,
+    builder: (context, hold) => _page(hold),
+  );
+
+  Widget _page(bool hold) => MinistryTabPage(
     tab: MinistryTab.analytics,
-    state: widget.state,
+    state: hold ? MinistryPageState.loading : widget.state,
     noun: 'analytics',
     empty: widget.reports.isEmpty
         ? 'Charts appear here once reports come in.'
@@ -103,6 +142,8 @@ class _MinistryAnalyticsScreenState extends State<MinistryAnalyticsScreen> {
   );
 
   List<Widget> _charts(BuildContext context, double width) {
+    _openedWithSummary ??= _summary?.summary != null;
+    final summary = _openedWithSummary! ? _summary?.summary : null;
     final data = ministryAnalytics(
       widget.reports,
       period: _period,
@@ -181,42 +222,39 @@ class _MinistryAnalyticsScreenState extends State<MinistryAnalyticsScreen> {
             ),
           ];
     return [
-      Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const GideonSummaryCard(
-            padding: EdgeInsets.only(bottom: AppSpacing.md),
-          ),
-          IntrinsicHeight(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              spacing: AppSpacing.sm,
-              children: [
-                Expanded(
-                  child: _Figure(
-                    label: 'Total reports',
-                    value: groupedNumber(data.totalReports),
-                  ),
-                ),
-                Expanded(
-                  child: _Figure(
-                    label: 'Resolution rate',
-                    value: '${data.resolutionPercent}%',
-                  ),
-                ),
-              ],
+      _TrendInsights(text: data.insight, onTap: widget.onOpenInsights),
+      IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: AppSpacing.sm,
+          children: [
+            Expanded(
+              child: _Figure(
+                label: 'Total reports',
+                value: groupedNumber(data.totalReports),
+              ),
             ),
-          ),
-        ],
+            Expanded(
+              child: _Figure(
+                label: 'Resolution rate',
+                value: '${data.resolutionPercent}%',
+              ),
+            ),
+          ],
+        ),
       ),
+      if (summary != null) GideonSummaryCard(summary: summary),
       ...pair(byDay, overTime),
       ...pair(byCategory, resolved),
       ChartCard(
         title: 'Report status',
+        // The stages count the reports of the period, not what happened in it.
+        takeaway: _period.days == null
+            ? 'Every report sent so far'
+            : 'Sent in the last ${_period.days} days',
         icon: AppIcons.chartBreakdown,
         child: _StatusBreakdown(data.statuses),
       ),
-      _TrendInsights(text: data.insight, onTap: widget.onOpenInsights),
     ];
   }
 }
@@ -366,7 +404,7 @@ class _StatusRingPainter extends CustomPainter {
   bool shouldRepaint(_StatusRingPainter old) => old.statuses != statuses;
 }
 
-/// Leads to Report Insights.
+/// Leads to Report Insights and the focus summary, so it comes first.
 class _TrendInsights extends StatelessWidget {
   const _TrendInsights({required this.text, required this.onTap});
 

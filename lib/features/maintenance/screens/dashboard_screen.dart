@@ -5,6 +5,7 @@ import 'package:civic_voice/core/theme/app_theme.dart';
 
 import '../../../core/widgets/ghana_refresh_indicator.dart';
 import '../../../utils/time_greeting.dart';
+import '../../../widgets/brief_wait.dart';
 import '../../../widgets/deadline_tag.dart';
 import '../../../widgets/chart_card.dart';
 import '../../../widgets/glass_card.dart';
@@ -55,6 +56,15 @@ class DashboardScreen extends StatefulWidget {
 class _DashboardScreenState extends State<DashboardScreen> {
   AppScreenState _state = AppScreenState.success;
   bool _manualRefresh = false;
+
+  /// The team status opens with the page. None is asked for without a team.
+  CrewStatusRead? _team;
+
+  @override
+  void dispose() {
+    _team?.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -116,6 +126,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   Widget _buildBody(BuildContext context, List<MaintenanceTask> tasks) {
+    if (!MaintenanceTaskDirectory.instance.unassigned) {
+      _team ??= CrewStatusRead();
+    }
     final loading = Padding(
       padding: MaintenanceScaffold.contentPadding(context),
       child: const GhanaLoadingIndicator(label: 'Loading dashboard…'),
@@ -147,13 +160,23 @@ class _DashboardScreenState extends State<DashboardScreen> {
         final dashboardData = _MaintenanceDashboardData.fromTasks(
           unassigned ? [] : tasks,
         );
-        return _DashboardContent(
+        final team = _team;
+        Widget content(BuildContext context) => _DashboardContent(
           data: dashboardData,
           disabled: _state == AppScreenState.disabled,
           onViewAllTasks: widget.onNavigateToTasks,
           onOpenTaskDetails: widget.onOpenTaskDetails,
           unassigned: unassigned,
           onRetry: _retry,
+          team: team,
+        );
+        if (unassigned || team == null) return content(context);
+        return ListenableBuilder(
+          listenable: team,
+          builder: (context, _) => BriefWait(
+            waiting: team.waiting,
+            builder: (context, hold) => hold ? loading : content(context),
+          ),
         );
     }
   }
@@ -167,8 +190,10 @@ class _DashboardContent extends StatelessWidget {
     required this.onOpenTaskDetails,
     required this.unassigned,
     required this.onRetry,
+    this.team,
   });
 
+  final CrewStatusRead? team;
   final _MaintenanceDashboardData data;
   final bool disabled;
   final VoidCallback? onViewAllTasks;
@@ -315,7 +340,7 @@ class _DashboardContent extends StatelessWidget {
                       children: statCards,
                     ),
                     const SizedBox(height: AppSpacing.xl),
-                    const MaintenanceTeamStatusCard(),
+                    MaintenanceTeamStatusCard(read: team),
                     if (wide)
                       Row(
                         key: const ValueKey('maintenance-home-split'),

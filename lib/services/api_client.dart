@@ -988,7 +988,7 @@ class ApiClient {
     required String idToken,
   }) => _get('/api/reports/$id/gideon-note', idToken: idToken);
 
-  /// The Ministry's latest morning summary.
+  /// The Ministry's latest summary.
   Future<Map<String, dynamic>> gideonSummary({required String idToken}) =>
       _get('/api/ministry/gideon-summary', idToken: idToken);
 

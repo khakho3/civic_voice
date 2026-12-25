@@ -26,6 +26,7 @@ class AdminNotificationsScreen extends StatelessWidget {
             child: Firebase.apps.isNotEmpty
                 ? NotificationInboxPanel(
                     role: AppRole.systemAdministrator,
+                    topOffset: DetailHeader.topInset(context),
                     padding: EdgeInsets.fromLTRB(
                       AppSpacing.md,
                       DetailHeader.topInset(context) + AppSpacing.md,

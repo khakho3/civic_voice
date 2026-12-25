@@ -54,7 +54,7 @@ class LiveCancel {
 /// record reads it again through the normal API. When the connection can't be
 /// made, everything on screen is read again about once a minute instead.
 ///
-/// The web's `liveUpdates.js` follows the same rules; change both together.
+/// The web follows the same rules; change both together.
 class LiveUpdates {
   LiveUpdates({
     Future<LiveReply> Function(int gapSeconds, LiveCancel cancel)? open,

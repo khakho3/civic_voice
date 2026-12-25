@@ -247,12 +247,12 @@ void main() {
         dark: scale == 2,
       );
       for (final title in [
+        'Trend Insights',
         'Reports by day',
         'Reports per week',
         'Reports by category',
         'Resolution rate by category',
         'Report status',
-        'Trend Insights',
       ]) {
         await tester.scrollUntilVisible(
           find.text(title),

@@ -170,6 +170,22 @@ class _CollapsibleListHeaderState extends State<CollapsibleListHeader>
   // list runs behind the frosted rail.
   double get _travel => _expandedHeight.clamp(1.0, 10000.0);
 
+  /// Height a short list gives up at the bottom when folded, so that what it
+  /// can scroll is enough for the whole fold.
+  double _shortBy = 0;
+
+  /// Whether the list scrolls far enough to fold: past the part of the header
+  /// that goes away, as on the web. The rail itself stays on screen.
+  bool _canFold(ScrollMetrics metrics) {
+    final value = _railOverlay.value;
+    if (value == 0) {
+      _shortBy = (_travel - metrics.maxScrollExtent).clamp(0.0, _railHeight);
+    }
+    // What it could scroll before the fold began.
+    final range = metrics.maxScrollExtent + (_travel - _shortBy) * value;
+    return range > 0 && range >= _travel - _railHeight;
+  }
+
   void _revealRailAtTop() {
     final notification = _lastRailScroll;
     final context = notification?.context;
@@ -267,9 +283,8 @@ class _CollapsibleListHeaderState extends State<CollapsibleListHeader>
           position != null &&
           !position.isScrollingNotifier.value;
       if (delta > 0) {
-        // Keep short lists expanded: reclaiming header height must not
-        // erase their scroll range and strand the person in the rail.
-        if (_railOverlay.value < 1 && metrics.maxScrollExtent > _travel) {
+        // Lists too short to fold keep the full search.
+        if (_railOverlay.value < 1 && _canFold(metrics)) {
           if (jumped) {
             _anchorDuringSnap = true;
             _snapRail(1);
@@ -401,7 +416,7 @@ class _CollapsibleListHeaderState extends State<CollapsibleListHeader>
                 delegate: _SearchRailLayout(
                   _railOverlay,
                   _correctRailOrigin,
-                  () => (_expandedHeight, _railHeight),
+                  () => (_expandedHeight, _railHeight, _shortBy),
                 ),
                 children: [
                   LayoutId(id: _RailSlot.list, child: widget.child),
@@ -481,14 +496,14 @@ class _SearchRailLayout extends MultiChildLayoutDelegate {
     : super(relayout: progress);
   final Animation<double> progress;
   final ValueChanged<double> correctOrigin;
-  final (double, double) Function() heights;
+  final (double, double, double) Function() heights;
 
   @override
   void performLayout(Size size) {
     final width = BoxConstraints.tightFor(width: size.width);
     layoutChild(_RailSlot.expanded, width);
     layoutChild(_RailSlot.rail, width);
-    final (expanded, rail) = heights();
+    final (expanded, rail, shortBy) = heights();
     final t = progress.value;
     // The list's top follows the finger the whole header height, ending
     // behind the frosted rail; the visible chrome eases to the rail height.
@@ -497,7 +512,7 @@ class _SearchRailLayout extends MultiChildLayoutDelegate {
     correctOrigin(top);
     layoutChild(
       _RailSlot.list,
-      BoxConstraints.tight(Size(size.width, size.height - top)),
+      BoxConstraints.tight(Size(size.width, size.height - top - shortBy * t)),
     );
     positionChild(_RailSlot.list, Offset(0, top));
     layoutChild(

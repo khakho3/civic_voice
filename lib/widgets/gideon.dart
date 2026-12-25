@@ -1,10 +1,8 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../core/theme/app_theme.dart';
 import '../models/gideon.dart';
 import '../services/gideon_service.dart';
-import '../services/live_reads.dart';
 import 'civic_bottom_sheet.dart';
 import 'report_rows.dart';
 
@@ -62,54 +60,23 @@ class _GideonNoteState extends State<GideonNote> {
   );
 }
 
-/// The morning summary on Ministry Analytics. The page's filters don't change
+/// The summary on Ministry Analytics. The page's filters don't change
 /// it.
-class GideonSummaryCard extends StatefulWidget {
-  const GideonSummaryCard({super.key, this.padding = EdgeInsets.zero});
+class GideonSummaryCard extends StatelessWidget {
+  const GideonSummaryCard({super.key, required this.summary});
 
-  final EdgeInsets padding;
-
-  @override
-  State<GideonSummaryCard> createState() => _GideonSummaryCardState();
-}
-
-class _GideonSummaryCardState extends State<GideonSummaryCard> with LiveScreen {
-  late Future<GideonSummary?> _summary = GideonService.instance.summary();
+  final GideonSummary summary;
 
   @override
-  LiveRead get liveRead => LiveRead(
-    topics: const {'summary'},
-    read: () async {
-      final summary = await GideonService.instance.summary();
-      if (summary != null && mounted) {
-        setState(() => _summary = SynchronousFuture(summary));
-      }
-    },
-  );
-
-  @override
-  Widget build(BuildContext context) => FutureBuilder(
-    future: _summary,
-    builder: (context, snapshot) {
-      final summary = snapshot.data;
-      if (summary == null) return const SizedBox.shrink();
-      return Padding(
-        padding: widget.padding,
-        child: PaneCard(
-          icon: AppIcons.gideon,
-          title: "Gideon's summary",
-          info:
-              "Written each morning by CivicVoice's AI helper, from report totals only. It can be wrong, so check the figures below. The filters on this page don't change it.",
-          children: [
-            Text(
-              summary.summary,
-              style: Theme.of(context).textTheme.bodyMedium,
-            ),
-            Text(summary.scope(), style: _small(context)),
-          ],
-        ),
-      );
-    },
+  Widget build(BuildContext context) => PaneCard(
+    icon: AppIcons.gideon,
+    title: "Gideon's summary",
+    info:
+        "Written by CivicVoice's AI helper, from report totals only, and updated when they change, at most once an hour. It can be wrong, so check the figures on this page. The filters don't change it.",
+    children: [
+      Text(summary.summary, style: Theme.of(context).textTheme.bodyMedium),
+      Text(summary.scope(), style: _small(context)),
+    ],
   );
 }
 

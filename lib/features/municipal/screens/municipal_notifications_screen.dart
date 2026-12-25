@@ -58,6 +58,7 @@ class _MunicipalNotificationsScreenState
                 if (Firebase.apps.isNotEmpty) {
                   return NotificationInboxPanel(
                     role: AppRole.municipalOfficer,
+                    topOffset: DetailHeader.topInset(context),
                     padding: EdgeInsets.fromLTRB(
                       AppSpacing.md,
                       DetailHeader.topInset(context) + AppSpacing.md,
