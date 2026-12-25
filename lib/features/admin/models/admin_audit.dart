@@ -175,6 +175,9 @@ Map<String, Object?> safeAuditContext(String action, Object? source) {
       'requiredChecksComplete': 'boolean',
     };
   }
+  if (action == 'REPORT_PAGE_HIDDEN' || action == 'REPORT_PAGE_SHOWN') {
+    fields = {'reason': 'string'};
+  }
   if (action == 'REPORT_LOCALITY_RESOLVED') {
     fields = {
       'previousRegion': 'string',

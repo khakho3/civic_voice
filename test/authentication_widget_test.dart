@@ -940,7 +940,9 @@ void main() {
       const ValueKey('registration-policy-acknowledgement'),
     );
     expect(tester.widget(policy), isA<SizedBox>());
-    final agree = tester.widget<Text>(find.text('I agree to the'));
+    final agree = tester.widget<Text>(
+      find.text('I am 18 or older and agree to the'),
+    );
     expect(
       agree.style?.fontSize,
       Theme.of(tester.element(policy)).textTheme.labelSmall?.fontSize,
@@ -967,7 +969,9 @@ void main() {
         'Your account',
         'Your reports',
         'Your location',
+        'Photo details',
         'Duplicate check',
+        'AI helper',
       ]) {
         expect(find.text(label), findsOneWidget);
       }

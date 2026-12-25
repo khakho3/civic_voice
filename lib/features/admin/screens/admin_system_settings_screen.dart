@@ -20,6 +20,7 @@ import '../../../widgets/motion_feedback.dart';
 import '../models/admin_system_settings_data.dart';
 import '../services/admin_system_settings_directory.dart';
 import '../widgets/admin_scaffold.dart';
+import '../widgets/public_pages_panel.dart';
 import '../../../widgets/service_problem_view.dart';
 
 /// Content width at which the open section sits beside the section list.
@@ -1317,6 +1318,36 @@ class _SettingsFormState extends State<_SettingsForm> {
           changed: original.gideonEnabled != draft.gideonEnabled,
           section: gideon,
         ),
+      // Not a setting: it acts on one report at once, outside Save Changes.
+      const _SettingsSectionEntry(
+        id: 'pages',
+        title: 'Public report pages',
+        icon: AppIcons.globe,
+        summary: 'Hide one, or show it again',
+        changed: false,
+        section: _SystemPreferencesSection(
+          title: 'Public report pages',
+          children: [
+            _SettingsDisclosure(
+              id: 'pages',
+              label: 'Hide a public page',
+              summary: 'When it shows something personal',
+              info: ProfileInfoButton(
+                title: 'Public report pages',
+                message:
+                    'Every reviewed report has a page anyone with the link can open. Hide it when its title or photo shows something personal.',
+                items: [
+                  'The page, its photo and the Share button go. The report itself stays.',
+                  'You can show the page again.',
+                  'Copies people saved, or that Google and WhatsApp still hold, can stay up for a while.',
+                  'Each change is recorded in Activity with your reason.',
+                ],
+              ),
+              children: [PublicPagesPanel()],
+            ),
+          ],
+        ),
+      ),
     ];
 
     final showActions = dirty || isSaving;

@@ -1113,6 +1113,28 @@ class ApiClient {
     idToken: idToken,
   );
 
+  /// The report pages a Super Admin has hidden.
+  Future<Map<String, dynamic>> hiddenPublicPages({required String idToken}) =>
+      _get('/api/admin/public-pages', idToken: idToken);
+
+  Future<Map<String, dynamic>> publicPage(
+    String reference, {
+    required String idToken,
+  }) => _get(
+    '/api/admin/public-pages/${Uri.encodeComponent(reference)}',
+    idToken: idToken,
+  );
+
+  Future<Map<String, dynamic>> setPublicPageHidden(
+    String reference, {
+    required String idToken,
+    required bool hidden,
+    required String reason,
+  }) => _patch('/api/admin/public-pages/${Uri.encodeComponent(reference)}', {
+    'hidden': hidden,
+    'reason': reason,
+  }, idToken: idToken);
+
   Future<Map<String, dynamic>> adminAlerts({
     required String idToken,
     String state = 'ACTIVE',
