@@ -59,6 +59,9 @@ class MaintenanceGate extends StatefulWidget {
 
 class _MaintenanceGateState extends State<MaintenanceGate> {
   bool _signInAllowed = false;
+
+  /// Sign-in is being opened behind the page, which stays until it is there.
+  bool _opening = false;
   bool _checking = false;
   int _seenBlocks = 0;
   bool _covered = false;
@@ -73,8 +76,18 @@ class _MaintenanceGateState extends State<MaintenanceGate> {
   }
 
   Future<void> _adminSignIn() async {
-    setState(() => _signInAllowed = true);
-    await widget.onAdminSignIn();
+    setState(() => _opening = true);
+    try {
+      await widget.onAdminSignIn();
+      // Only now: until the session is closed, someone is signed in, and the
+      // sign-out itself may be answered with "under maintenance". Either would
+      // take this permission back.
+      _seenBlocks = _service.blockedCount.value;
+      _signInAllowed = true;
+    } finally {
+      _opening = false;
+      if (mounted) setState(() {});
+    }
   }
 
   @override
@@ -98,7 +111,7 @@ class _MaintenanceGateState extends State<MaintenanceGate> {
         ExcludeFocus(
           excluding: covered,
           child: TickerMode(
-            enabled: !covered,
+            enabled: !covered || _opening,
             child: Offstage(offstage: covered, child: child),
           ),
         ),

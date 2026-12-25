@@ -1020,11 +1020,31 @@ class _CivicVoiceAppState extends State<CivicVoiceApp>
   /// that isn't a Super Admin's and open Login.
   Future<void> _maintenanceAdminSignIn() async {
     if (MockAuthService().getCurrentRole() != null) await endSession();
-    if (!mounted) return;
-    _navigatorKey.currentState?.pushNamedAndRemoveUntil(
-      AppRoutes.login,
-      (_) => false,
-    );
+    final navigator = _navigatorKey.currentState;
+    if (!mounted || navigator == null) return;
+    navigator.pushNamedAndRemoveUntil(AppRoutes.login, (_) => false);
+    // Done once Login fully covers the screen before it, so the maintenance
+    // page never gives way to that one. A new page counts as open in its first
+    // frame, while heroes are measured, so skip that frame.
+    await WidgetsBinding.instance.endOfFrame;
+    if (!navigator.mounted) return;
+    Route<dynamic>? login;
+    navigator.popUntil((route) {
+      login = route;
+      return true;
+    });
+    if (login case TransitionRoute(
+      :final animation?,
+    ) when !animation.isCompleted) {
+      final shown = Completer<void>();
+      void onStatus(AnimationStatus status) {
+        if (!status.isAnimating && !shown.isCompleted) shown.complete();
+      }
+
+      animation.addStatusListener(onStatus);
+      await shown.future.timeout(const Duration(seconds: 1), onTimeout: () {});
+      animation.removeStatusListener(onStatus);
+    }
   }
 
   /// Fires when [IdleSessionTimer] expires with no activity — real
