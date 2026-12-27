@@ -33,7 +33,7 @@ void main() {
   });
 
   test('maps an assigned team UUID into a live maintenance task', () {
-    ApiClient.baseUrl = 'http://192.168.100.8:4000';
+    ApiClient.baseUrl = 'http://192.0.2.10:4000';
     final task = MaintenanceTask.fromApi({
       'id': 'internal-report-id',
       'publicReference': 'CV-2026-TASK01',
@@ -62,7 +62,7 @@ void main() {
     expect(task.reportPhotoCount, 1);
     expect(
       task.reportPhotoUrls.single,
-      'http://192.168.100.8:4000/uploads/reports/drain.jpg',
+      'http://192.0.2.10:4000/uploads/reports/drain.jpg',
     );
   });
 
