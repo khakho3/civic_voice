@@ -87,7 +87,7 @@ void main() {
       MaterialApp(
         theme: AppTheme.light,
         home: OtpVerificationScreen(
-          phoneNumber: '0554624062',
+          phoneNumber: '0241234567',
           purpose: OtpPurpose.registration,
           onVerify: (_) async => true,
           expiresAt: DateTime.now().add(const Duration(minutes: 10)),
