@@ -21,7 +21,8 @@ class QuickAction {
 
 /// A row of shortcut tiles: a tinted icon badge with a short label under it,
 /// for destinations that aren't on the bottom bar. The tiles share the row
-/// equally. Same layout as the web's QuickActions.
+/// equally; four on a phone sit two by two, so their labels keep whole words.
+/// Same layout as the web's QuickActions.
 class QuickActions extends StatelessWidget {
   const QuickActions({
     super.key,
@@ -44,20 +45,37 @@ class QuickActions extends StatelessWidget {
           child: Text(title, style: theme.textTheme.titleMedium),
         ),
         const SizedBox(height: AppSpacing.sm),
-        IntrinsicHeight(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              for (var i = 0; i < items.length; i++) ...[
-                if (i > 0) const SizedBox(width: AppSpacing.sm),
-                Expanded(child: _Tile(item: items[i])),
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final perRow = items.length > 3 && constraints.maxWidth < 480
+                ? 2
+                : items.length;
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (var start = 0; start < items.length; start += perRow) ...[
+                  if (start > 0) const SizedBox(height: AppSpacing.sm),
+                  _row(items.skip(start).take(perRow).toList()),
+                ],
               ],
-            ],
-          ),
+            );
+          },
         ),
       ],
     );
   }
+
+  Widget _row(List<QuickAction> row) => IntrinsicHeight(
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (var i = 0; i < row.length; i++) ...[
+          if (i > 0) const SizedBox(width: AppSpacing.sm),
+          Expanded(child: _Tile(item: row[i])),
+        ],
+      ],
+    ),
+  );
 }
 
 class _Tile extends StatelessWidget {

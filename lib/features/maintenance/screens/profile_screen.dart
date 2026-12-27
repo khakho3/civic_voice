@@ -7,6 +7,7 @@ import '../../../widgets/confirm_dialog.dart';
 import '../../../widgets/haptics_preference_row.dart';
 import '../../../widgets/language_preference_row.dart';
 import '../../../widgets/profile_action_row.dart';
+import '../../help/widgets/help_profile_row.dart';
 import '../../../widgets/profile_field_row.dart';
 import '../../../widgets/profile_header_card.dart';
 import '../../../widgets/profile_layout.dart';
@@ -351,6 +352,7 @@ class _ProfileContent extends StatelessWidget {
             ProfileSection(
               title: 'Help and security',
               children: [
+                const HelpProfileRow(),
                 ProfileActionRow(
                   icon: AppIcons.info,
                   label: 'About CivicVoice',

@@ -7,7 +7,6 @@ import 'package:civic_voice/features/maintenance/screens/profile_screen.dart'
     as maintenance;
 import 'package:civic_voice/features/ministry/screens/ministry_profile_screen.dart';
 import 'package:civic_voice/features/municipal/screens/municipal_profile_screen.dart';
-import 'package:civic_voice/services/maintenance_status_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -54,9 +53,9 @@ void main() {
     expect(find.text('Privacy Notice'), findsOneWidget);
     expect(find.textContaining('\u2014'), findsNothing);
     expect(find.text('Team and thanks'), findsOneWidget);
-    // With no support contact set, Help uses CivicVoice's own address.
-    expect(find.text('Contact support'), findsOneWidget);
-    expect(find.text('Call support'), findsNothing);
+    // Help moved to its own page, reached from Profile.
+    expect(find.text('Contact support'), findsNothing);
+    expect(find.text('Report a problem'), findsNothing);
     expect(find.text('Version 1.2.3 (45)'), findsOneWidget);
     expect(find.textContaining('https://'), findsNothing);
 
@@ -75,63 +74,6 @@ void main() {
     }
     expect(find.text('With thanks to'), findsOneWidget);
     expect(find.textContaining('\u2014'), findsNothing);
-  });
-
-  Future<List<Uri>> pumpAboutHelp(WidgetTester tester) async {
-    tester.view.physicalSize = const Size(428, 3000);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    final launched = <Uri>[];
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: AppTheme.light,
-        home: AboutScreen(
-          packageInfoLoader: () async => loadPackageInfo(),
-          linkLauncher: (uri) async {
-            launched.add(uri);
-            return true;
-          },
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    return launched;
-  }
-
-  testWidgets('Support email setting overrides the fallback; no Call row', (
-    tester,
-  ) async {
-    final support = MaintenanceStatusService.instance.supportContact;
-    support.value = (email: 'help@example.com', phone: '+233 30 000 0000');
-    addTearDown(() => support.value = null);
-    final launched = await pumpAboutHelp(tester);
-
-    expect(find.text('Call support'), findsNothing);
-    await tester.tap(find.text('Contact support'));
-    await tester.tap(find.text('Report a problem'));
-    await tester.pumpAndSettle();
-
-    expect(launched[0], Uri(scheme: 'mailto', path: 'help@example.com'));
-    expect(launched[1].scheme, 'mailto');
-    expect(launched[1].path, 'help@example.com');
-    expect(launched[1].query, contains('1.2.3'));
-  });
-
-  testWidgets('Help falls back to civicvoice@eraaxis.com with no setting', (
-    tester,
-  ) async {
-    MaintenanceStatusService.instance.supportContact.value = null;
-    final launched = await pumpAboutHelp(tester);
-
-    expect(find.text('civicvoice@eraaxis.com'), findsOneWidget);
-    expect(find.text('Call support'), findsNothing);
-    await tester.tap(find.text('Contact support'));
-    await tester.tap(find.text('Report a problem'));
-    await tester.pumpAndSettle();
-
-    expect(launched[0], Uri(scheme: 'mailto', path: 'civicvoice@eraaxis.com'));
-    expect(launched[1].path, 'civicvoice@eraaxis.com');
   });
 
   testWidgets('About links launch their clean public URLs', (tester) async {

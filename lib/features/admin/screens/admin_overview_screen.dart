@@ -441,6 +441,14 @@ class _AdminOverviewScreenState extends State<AdminOverviewScreen>
                                     context,
                                   ).pushNamed('/admin/report-routing'),
                                 ),
+                                QuickAction(
+                                  id: 'help',
+                                  label: 'Help Desk',
+                                  icon: AppIcons.help,
+                                  onTap: () => Navigator.of(
+                                    context,
+                                  ).pushNamed('/admin/help-desk'),
+                                ),
                               ],
                             )
                           else ...[

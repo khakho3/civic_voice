@@ -1152,6 +1152,90 @@ class ApiClient {
     return _get('/api/admin/alerts?$params', idToken: idToken);
   }
 
+  // Help: the signed-in person's own requests.
+  Future<Map<String, dynamic>> helpRequests({required String idToken}) =>
+      _get('/api/help', idToken: idToken);
+
+  Future<Map<String, dynamic>> helpRequest(
+    String id, {
+    required String idToken,
+  }) => _get('/api/help/${Uri.encodeComponent(id)}', idToken: idToken);
+
+  Future<Map<String, dynamic>> askForHelp({
+    required String idToken,
+    required String topic,
+    required String message,
+    String? email,
+    String? client,
+  }) => _post('/api/help', {
+    'topic': topic,
+    'message': message,
+    'email': ?email,
+    'client': ?client,
+  }, idToken: idToken);
+
+  Future<Map<String, dynamic>> addHelpMessage(
+    String id, {
+    required String idToken,
+    required String message,
+  }) => _post('/api/help/${Uri.encodeComponent(id)}/messages', {
+    'message': message,
+  }, idToken: idToken);
+
+  // The Help Desk, for Super Admins.
+  Future<Map<String, dynamic>> helpDesk({
+    required String idToken,
+    String state = 'WAITING',
+    String query = '',
+    String? cursor,
+  }) {
+    final params = Uri(
+      queryParameters: {
+        'state': state,
+        'limit': '25',
+        if (query.isNotEmpty) 'q': query,
+        'cursor': ?cursor,
+      },
+    ).query;
+    return _get('/api/admin/help?$params', idToken: idToken);
+  }
+
+  Future<Map<String, dynamic>> helpDeskRequest(
+    String id, {
+    required String idToken,
+  }) => _get('/api/admin/help/${Uri.encodeComponent(id)}', idToken: idToken);
+
+  Future<Map<String, dynamic>> answerHelp(
+    String id, {
+    required String idToken,
+    required String message,
+    required String expectedUpdatedAt,
+  }) => _post('/api/admin/help/${Uri.encodeComponent(id)}/messages', {
+    'message': message,
+    'expectedUpdatedAt': expectedUpdatedAt,
+  }, idToken: idToken);
+
+  Future<Map<String, dynamic>> setHelpState(
+    String id, {
+    required String idToken,
+    required String state,
+    required String expectedUpdatedAt,
+  }) => _patch('/api/admin/help/${Uri.encodeComponent(id)}', {
+    'state': state,
+    'expectedUpdatedAt': expectedUpdatedAt,
+  }, idToken: idToken);
+
+  Future<Map<String, dynamic>> resendHelpEmail(
+    String id,
+    String messageId, {
+    required String idToken,
+  }) => _post(
+    '/api/admin/help/${Uri.encodeComponent(id)}/messages/'
+    '${Uri.encodeComponent(messageId)}/email',
+    const {},
+    idToken: idToken,
+  );
+
   Future<Map<String, dynamic>> adminAlert(
     String id, {
     required String idToken,

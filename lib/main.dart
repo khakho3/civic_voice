@@ -40,6 +40,8 @@ import 'features/admin/models/admin_maintenance_team_data.dart';
 import 'features/admin/screens/admin_create_user_screen.dart';
 import 'features/admin/screens/admin_dashboard_screen.dart';
 import 'features/admin/screens/admin_maintenance_teams_screen.dart';
+import 'features/admin/screens/admin_help_desk_screen.dart';
+import 'features/help/screens/help_screen.dart';
 import 'features/admin/screens/admin_profile_screen.dart' as admin;
 import 'features/admin/screens/admin_role_management_screen.dart';
 import 'features/admin/screens/admin_system_activity_screen.dart';
@@ -1347,6 +1349,24 @@ class _CivicVoiceAppState extends State<CivicVoiceApp>
                     ? () => Navigator.of(context).maybePop()
                     : null,
               ),
+              HelpScreen.routeName: (_) => const HelpScreen(),
+              // Notifications open one request; the id is the argument.
+              HelpRequestScreen.routeName: (context) => switch (ModalRoute.of(
+                context,
+              )?.settings.arguments) {
+                final String id when inboxId(id) => HelpRequestScreen(id: id),
+                _ => const HelpScreen(),
+              },
+              AdminHelpDeskScreen.routeName: (_) => const AdminHelpDeskScreen(),
+              AdminHelpRequestScreen.routeName: (context) => switch (ModalRoute
+                  .of(context)
+                  ?.settings
+                  .arguments) {
+                final String id when inboxId(id) => AdminHelpRequestScreen(
+                  id: id,
+                ),
+                _ => const AdminHelpDeskScreen(),
+              },
               AppRoutes.forcePasswordReset: (context) => _forcedPasswordReset(
                 context,
                 widget.passwordSessions ?? PasswordSessionService.instance,

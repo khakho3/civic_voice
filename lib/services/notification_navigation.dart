@@ -23,9 +23,19 @@ Future<InboxNavigation> resolveInboxNotification(
   Future<List<MaintenanceTask>> Function()? maintenanceTasks,
   Future<List<IncomingReportItem>> Function()? municipalReports,
   bool? canOpenReportRouting,
+  bool? canOpenHelpDesk,
 }) async {
   if (!inboxDestination(item.destination, role)) {
     throw StateError('Notification access changed');
+  }
+  // Help notices keep the role's usual destination for older apps and say
+  // which request they are about.
+  final helpId = item.helpId;
+  if (helpId != null) {
+    if (!item.helpDesk) return InboxNavigation('/help/request', helpId);
+    if (canOpenHelpDesk ?? verifiedSuperAdmin) {
+      return InboxNavigation('/admin/help-desk/request', helpId);
+    }
   }
   final id = item.reportId;
   switch (role) {

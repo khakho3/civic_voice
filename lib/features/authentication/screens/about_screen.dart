@@ -3,7 +3,6 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../core/theme/app_theme.dart';
-import '../../../services/maintenance_status_service.dart';
 import '../../../widgets/detail_header.dart';
 import '../../../widgets/profile_action_row.dart';
 import '../../../widgets/profile_section.dart';
@@ -11,21 +10,12 @@ import 'about_team_screen.dart';
 import 'registration_screen.dart' show openPrivacyNotice, privacyNoticeUrl;
 import '../../../widgets/app_message.dart';
 
-/// Support email when the Super Admin's Support email setting is empty.
-/// Override with --dart-define=SUPPORT_EMAIL_FALLBACK=...
-const supportEmailFallback = String.fromEnvironment(
-  'SUPPORT_EMAIL_FALLBACK',
-  defaultValue: 'civicvoice@eraaxis.com',
-);
-
 typedef AboutLinkLauncher = Future<bool> Function(Uri uri);
 typedef PackageInfoLoader = Future<PackageInfo> Function();
 
 /// Shared app information for every authenticated role: a short hub with
-/// what CivicVoice is, where to get help, and a row to Team and thanks.
-///
-/// The Help rows only show what exists: the support contact a Super Admin
-/// set in System Settings, read from the latest status check.
+/// what CivicVoice is, how it works and a row to Team and thanks. Help has its
+/// own page, reached from Profile.
 class AboutScreen extends StatefulWidget {
   const AboutScreen({
     super.key,
@@ -82,22 +72,6 @@ class _AboutScreenState extends State<AboutScreen> {
         tone: AppMessageTone.error,
       );
     }
-  }
-
-  Future<void> _reportProblem(String email) async {
-    final info = await _packageInfo;
-    final body =
-        'What happened:\n\nWhat you expected:\n\n'
-        'App version: ${info.version} (${info.buildNumber})\n';
-    await _openLink(
-      Uri(
-        scheme: 'mailto',
-        path: email,
-        query:
-            'subject=${Uri.encodeComponent('CivicVoice problem report')}'
-            '&body=${Uri.encodeComponent(body)}',
-      ),
-    );
   }
 
   void _openTeam() {
@@ -214,39 +188,6 @@ class _AboutScreenState extends State<AboutScreen> {
                     ),
                     const SizedBox(height: AppSpacing.lg),
                     const _HowItWorks(),
-                    // Help always has an email: the Super Admin's Support
-                    // email setting, or CivicVoice's own address when that's
-                    // empty. Call support stays hidden until CivicVoice has
-                    // its own number (Franz, Dec 22).
-                    ValueListenableBuilder(
-                      valueListenable:
-                          MaintenanceStatusService.instance.supportContact,
-                      builder: (context, support, _) {
-                        final email = support?.email ?? supportEmailFallback;
-                        return Padding(
-                          padding: const EdgeInsets.only(top: AppSpacing.lg),
-                          child: ProfileSection(
-                            title: 'Help',
-                            children: [
-                              ProfileActionRow(
-                                icon: AppIcons.email,
-                                label: 'Contact support',
-                                caption: email,
-                                onTap: () => _openLink(
-                                  Uri(scheme: 'mailto', path: email),
-                                ),
-                              ),
-                              ProfileActionRow(
-                                icon: AppIcons.bug,
-                                label: 'Report a problem',
-                                caption: 'Tell us what went wrong in the app',
-                                onTap: () => _reportProblem(email),
-                              ),
-                            ],
-                          ),
-                        );
-                      },
-                    ),
                     const SizedBox(height: AppSpacing.lg),
                     ProfileSection(
                       title: 'More',
