@@ -29,7 +29,3 @@ Answers to your questions:
 Not for this PR (noted for later):
 
 - <item>, <where it was noted>.
-
-<!-- Merge or finish: the squash commit ends with one line per contributor:
-Co-authored-by: Name <id+login@users.noreply.github.com>
--->

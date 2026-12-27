@@ -56,9 +56,7 @@ Rules freeze, as in [CONTRIBUTING.md](../CONTRIBUTING.md) section 6.
 
 ## Merging
 
-- `gh pr merge <N> --squash`, titled `<type>: <summary> (#N)`.
-- The body ends with `Co-authored-by: Name <id+login@users.noreply.github.com>` for every person whose
-  commits are in it. `gh api users/<login> --jq .id` gives the id.
+- `gh pr merge <N> --merge`. Never `--squash` or `--rebase`: everyone's commits stay as they made them.
 - Delete the branch.
 - Francis copies the deploy steps into the release runbook.
 

@@ -87,10 +87,11 @@ Protected: native folders and build files, packages, the repository tools, app s
 - Two review rounds, then we finish it: a `finish/<their-branch>` from their latest commit and a new
   PR titled "<title> (finished)" saying "Finishes #N". Their PR is closed with "Finished in #M,
   thanks".
-- Credit always stays. The squash commit carries a `Co-authored-by` line for everyone who wrote part
-  of it.
+- Credit always stays. Every commit keeps its author. A `Co-authored-by` line is only needed when
+  someone's work is copied into another person's commit.
 - Nobody pushes to another person's branch.
-- Merging is "Squash and merge", titled `<type>: <summary> (#N)`.
+- Merging is "Create a merge commit". Never squash or rebase: every commit on your branch goes into
+  `develop` as it is, so keep them small and well named.
 - Rules freeze for open PRs: a PR is judged by the rules as they were when it was opened. Francis
   applies later rules at merge. Exceptions: security, data safety, contrast (AA) and build breaks.
 - Francis copies the deploy steps into the release runbook.
