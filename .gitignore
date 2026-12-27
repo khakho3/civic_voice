@@ -69,3 +69,7 @@ app.*.map.json
 SCREEN_AUDIT_CHECKLIST.md
 ROUTING_AND_SCREEN_CONNECTIVITY_PLAN.md
 CONTEXT_HANDOFF.md
+
+# Local agent files and review drafts
+/.agent/
+/reports/

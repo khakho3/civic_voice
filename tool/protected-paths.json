@@ -1,0 +1,37 @@
+{
+  "_about": "Files only Francis changes unless the task allows them. Read by tool/check_scope.dart. A match is a question for the PR, not a verdict. Patterns are repo-relative: * stays inside one folder, ** crosses folders, a trailing / means everything inside. In neverCommit a pattern with no / matches the file name anywhere, and ! is an exception.",
+  "large": { "files": 40, "lines": 1500 },
+  "lockFiles": ["pubspec.lock"],
+  "packageFiles": ["pubspec.yaml"],
+  "looksPrivate": true,
+  "appId": "com.franzafun.civicvoice",
+  "appIdFile": "android/app/build.gradle.kts",
+  "localFiles": ["lib/firebase_options.dart", "**/google-services.json"],
+  "neverCommit": [".env", ".env.*", "!.env.example", "secrets/*.json", "*.jks", "*.keystore", "key.properties", "*.pem", "*.p12", "*.p8", "*.symbols"],
+  "protected": [
+    {
+      "paths": ["android/", "ios/", "macos/", "linux/", "windows/", "web/", "firebase.json", "lib/firebase_options.dart"],
+      "reason": "Native folders, build files and Firebase settings."
+    },
+    { "paths": ["pubspec.yaml", "pubspec.lock"], "reason": "A new package needs Francis's OK. Versions change only at release." },
+    { "paths": ["analysis_options.yaml", "tool/"], "reason": "Checks and the repository tools." },
+    { "paths": ["lib/main.dart"], "reason": "App start." },
+    { "paths": ["lib/core/", "lib/widgets/", "lib/models/"], "reason": "Shared code. Change it in its own PR." },
+    { "paths": ["assets/branding/"], "reason": "Branding." },
+    {
+      "paths": [
+        "lib/services/api_client.dart", "lib/services/app_check_service.dart", "lib/services/password_session_service.dart",
+        "lib/services/password_change_session.dart", "lib/services/session_*.dart", "lib/services/biometric_auth_service.dart"
+      ],
+      "reason": "Sign-in and API access."
+    },
+    { "paths": ["lib/services/notification_push_registration.dart"], "reason": "Push notifications." },
+    { "paths": ["lib/services/public_case_share.dart"], "reason": "Public links." },
+    { "paths": ["docs/DESIGN_SYSTEM.md"], "reason": "The design source." },
+    { "paths": [".github/", ".githooks/", ".gitattributes", ".gitignore"], "reason": "Repository set-up." },
+    {
+      "paths": ["AGENTS.md", "CLAUDE.md", "CONTRIBUTING.md", "docs/SETUP.md", "docs/REVIEWING.md", "docs/templates/", "docs/tasks/"],
+      "reason": "The rules."
+    }
+  ]
+}
