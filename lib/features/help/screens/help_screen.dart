@@ -237,8 +237,11 @@ class _HelpScreenState extends State<HelpScreen> with LiveScreen {
             decoration: InputDecoration(
               hintText: 'Tell us what happened',
               errorText: _messageError,
+              errorMaxLines: 2,
             ),
           ),
+          const SizedBox(height: AppSpacing.sm),
+          Text('Email (optional)', style: theme.textTheme.labelLarge),
           const SizedBox(height: AppSpacing.sm),
           TextField(
             key: const ValueKey('help-email'),
@@ -249,8 +252,6 @@ class _HelpScreenState extends State<HelpScreen> with LiveScreen {
             autofillHints: const [AutofillHints.email],
             onChanged: (_) => setState(() => _emailError = null),
             decoration: InputDecoration(
-              labelText: 'Email (optional)',
-              floatingLabelBehavior: FloatingLabelBehavior.always,
               hintText: 'To get our answer by email too',
               errorText: _emailError,
               counterText: '',
@@ -445,6 +446,8 @@ class _HelpRequestScreenState extends State<HelpRequestScreen> with LiveScreen {
         ),
       ),
       const SizedBox(height: AppSpacing.lg),
+      Text('Reply', style: Theme.of(context).textTheme.labelLarge),
+      const SizedBox(height: AppSpacing.sm),
       TextField(
         controller: _reply,
         enabled: !_busy,
@@ -454,8 +457,6 @@ class _HelpRequestScreenState extends State<HelpRequestScreen> with LiveScreen {
         textCapitalization: TextCapitalization.sentences,
         onChanged: (_) => setState(() {}),
         decoration: const InputDecoration(
-          labelText: 'Reply',
-          floatingLabelBehavior: FloatingLabelBehavior.always,
           hintText: 'Add something or ask again',
         ),
       ),

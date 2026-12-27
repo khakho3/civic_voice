@@ -210,6 +210,7 @@ class _LoginScreenState extends State<LoginScreen> with SecureScreenMixin {
                 ),
               ),
             ),
+            const Center(child: NeedHelpLink()),
             if (_shouldShowStatusPanel) ...[
               const SizedBox(height: AppSpacing.md),
               _LoginStatusPanel(state: widget.state),
@@ -217,25 +218,20 @@ class _LoginScreenState extends State<LoginScreen> with SecureScreenMixin {
           ],
         ),
       ),
-      footer: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Wrap(
-            alignment: WrapAlignment.center,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              Text("Don't have an account?", style: theme.textTheme.bodySmall),
-              PressScale(
-                child: TextButton(
-                  onPressed: _isDisabled ? null : widget.onRegister,
-                  style: authLinkStyle(context),
-                  child: const Text('Register'),
-                ),
+      footer: Center(
+        child: Wrap(
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Text("Don't have an account?", style: theme.textTheme.bodySmall),
+            PressScale(
+              child: TextButton(
+                onPressed: _isDisabled ? null : widget.onRegister,
+                style: authLinkStyle(context),
+                child: const Text('Register'),
               ),
-            ],
-          ),
-          const NeedHelpLink(),
-        ],
+            ),
+          ],
+        ),
       ),
     );
   }

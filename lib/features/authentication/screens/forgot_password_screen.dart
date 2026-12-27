@@ -156,12 +156,12 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
       footer: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
+          const NeedHelpLink(),
           PressScale(child: TextButton(
             onPressed: widget.onBackToLogin,
             style: authLinkStyle(context),
             child: const Text('Back to Login'),
           )),
-          const NeedHelpLink(),
         ],
       ),
     );

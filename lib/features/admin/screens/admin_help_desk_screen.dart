@@ -543,6 +543,8 @@ class _AdminHelpDetailState extends State<AdminHelpDetail> with LiveScreen {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (request.canReply) ...[
+          Text('Your reply', style: theme.textTheme.labelLarge),
+          const SizedBox(height: AppSpacing.sm),
           TextField(
             controller: _note,
             enabled: !_locked,
@@ -551,10 +553,6 @@ class _AdminHelpDetailState extends State<AdminHelpDetail> with LiveScreen {
             maxLength: 2000,
             textCapitalization: TextCapitalization.sentences,
             onChanged: (_) => setState(() {}),
-            decoration: const InputDecoration(
-              labelText: 'Your reply',
-              floatingLabelBehavior: FloatingLabelBehavior.always,
-            ),
           ),
           Text(_goesTo(request), style: muted),
         ] else if (request.emailOff) ...[
@@ -616,7 +614,8 @@ class _AdminHelpDetailState extends State<AdminHelpDetail> with LiveScreen {
             AppSpacing.md,
             AppSpacing.xl,
           ),
-          child: _content(context, constraints.maxWidth >= 640),
+          // Also true in the pane beside the list on a laptop.
+          child: _content(context, constraints.maxWidth >= 520),
         ),
       ),
     ),
