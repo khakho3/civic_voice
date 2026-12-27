@@ -15,6 +15,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../widgets/glass_bar.dart';
 import '../services/admin_overview_directory.dart';
 import '../services/admin_session.dart';
+import '../services/help_desk_count.dart';
 import '../services/admin_resource.dart' show verifiedSuperAdmin;
 
 /// Primary bottom-navigation destinations for the System Administrator
@@ -69,6 +70,7 @@ enum AdminTab {
 enum AdminDrawerDestination {
   alerts,
   reportRouting,
+  helpDesk,
   roleManagement,
   maintenanceTeams,
   adminProfile,
@@ -115,6 +117,7 @@ class AdminScaffold extends StatelessWidget {
     this.onOpenRoleManagement,
     this.onOpenAlerts,
     this.onOpenRouting,
+    this.onOpenHelpDesk,
     this.onOpenMaintenanceTeams,
     this.onOpenProfile,
     this.onBack,
@@ -164,6 +167,9 @@ class AdminScaffold extends StatelessWidget {
   final VoidCallback? onOpenRoleManagement;
   final VoidCallback? onOpenAlerts;
   final VoidCallback? onOpenRouting;
+
+  /// Super Admin only, like Report Routing.
+  final VoidCallback? onOpenHelpDesk;
   final VoidCallback? onOpenMaintenanceTeams;
 
   /// Opens ADM-008 Admin Profile from Super Admin's drawer or regular Admin's
@@ -198,6 +204,11 @@ class AdminScaffold extends StatelessWidget {
   static final _openAlertCount = LiveCount(
     AdminOverviewDirectory.instance,
     () => AdminOverviewDirectory.instance.data?.openAlerts ?? 0,
+  );
+
+  static final _waitingHelpCount = LiveCount(
+    HelpDeskCount.instance,
+    () => HelpDeskCount.instance.waiting,
   );
 
   /// The bar beside the sidebar. The sidebar already leads back from the
@@ -295,6 +306,13 @@ class AdminScaffold extends StatelessWidget {
         (verifiedSuperAdmin
             ? () => Navigator.of(context).pushNamed('/admin/report-routing')
             : null);
+    final openHelpDesk =
+        onOpenHelpDesk ??
+        (verifiedSuperAdmin
+            ? () => Navigator.of(context).pushNamed('/admin/help-desk')
+            : null);
+    // Only the sidebar shows the number.
+    if (RoleSidebar.showsFor(context)) HelpDeskCount.instance.ensure();
     return Scaffold(
       // The header/nav are Align-positioned in a Stack below, not real
       // Scaffold slots, so the default (true) resize made the *whole* Stack
@@ -312,6 +330,7 @@ class AdminScaffold extends StatelessWidget {
               onOpenAlerts: openAlerts,
               onOpenMaintenanceTeams: onOpenMaintenanceTeams,
               onOpenRouting: openRouting,
+              onOpenHelpDesk: openHelpDesk,
               onOpenProfile: onOpenProfile,
             )
           : null,
@@ -342,6 +361,7 @@ class AdminScaffold extends StatelessWidget {
             isSuperAdmin: isSuperAdmin,
             openAlerts: openAlerts,
             openRouting: openRouting,
+            openHelpDesk: openHelpDesk,
           ),
         ),
       ),
@@ -355,6 +375,7 @@ class AdminScaffold extends StatelessWidget {
     required bool isSuperAdmin,
     required VoidCallback? openAlerts,
     required VoidCallback? openRouting,
+    required VoidCallback? openHelpDesk,
   }) {
     RoleSidebarItem tab(AdminTab t, String group, {String? label}) =>
         RoleSidebarItem(
@@ -408,6 +429,15 @@ class AdminScaffold extends StatelessWidget {
           'Overview',
           openRouting,
           destination: AdminDrawerDestination.reportRouting,
+        ),
+      if (isSuperAdmin && openHelpDesk != null)
+        drawer(
+          AppIcons.help,
+          'Help Desk',
+          'Overview',
+          openHelpDesk,
+          destination: AdminDrawerDestination.helpDesk,
+          count: _waitingHelpCount,
         ),
       tab(AdminTab.users, 'People'),
       if (isSuperAdmin)
@@ -520,6 +550,7 @@ class _AdminPageState extends State<AdminPage> {
       }),
       onOpenAlerts: () => _push('/admin/alerts'),
       onOpenRouting: () => _push('/admin/report-routing'),
+      onOpenHelpDesk: () => _push('/admin/help-desk'),
       onOpenRoleManagement: () => _push('/admin/role-management'),
       onOpenMaintenanceTeams: () => _push('/admin/maintenance-teams'),
       onOpenProfile: () => _push('/admin/profile'),
@@ -748,6 +779,7 @@ class _AdminDrawer extends StatelessWidget {
     this.onOpenRoleManagement,
     this.onOpenAlerts,
     this.onOpenRouting,
+    this.onOpenHelpDesk,
     this.onOpenMaintenanceTeams,
     this.onOpenProfile,
   });
@@ -756,6 +788,7 @@ class _AdminDrawer extends StatelessWidget {
   final VoidCallback? onOpenRoleManagement;
   final VoidCallback? onOpenAlerts;
   final VoidCallback? onOpenRouting;
+  final VoidCallback? onOpenHelpDesk;
   final VoidCallback? onOpenMaintenanceTeams;
   final VoidCallback? onOpenProfile;
 
@@ -803,6 +836,18 @@ class _AdminDrawer extends StatelessWidget {
                       onTap: () {
                         Navigator.of(context).pop();
                         onOpenRouting!();
+                      },
+                    ),
+                  if (AdminSession.instance.isSuperAdmin &&
+                      onOpenHelpDesk != null)
+                    _DrawerItem(
+                      icon: AppIcons.help,
+                      label: 'Help Desk',
+                      selected:
+                          activeDestination == AdminDrawerDestination.helpDesk,
+                      onTap: () {
+                        Navigator.of(context).pop();
+                        onOpenHelpDesk!();
                       },
                     ),
                   // Role Management is a Super Admin-only concern — so the item is

@@ -200,6 +200,7 @@ abstract final class AppIcons {
     fontFamily: _lucide,
   ); // circle-alert
   static const IconData info = IconData(0xe0f9, fontFamily: _lucide); // info
+  static const IconData help = IconData(0xe101, fontFamily: _lucide); // life-buoy
   static const IconData reportsPaused = IconData(
     0xe07f,
     fontFamily: _lucide,

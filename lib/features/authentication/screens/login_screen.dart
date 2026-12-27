@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import 'package:civic_voice/core/theme/app_theme.dart';
 import 'package:civic_voice/features/authentication/widgets/auth_presentation.dart';
+import 'package:civic_voice/features/authentication/widgets/need_help_link.dart';
 import 'package:civic_voice/widgets/busy_indicator.dart';
 import '../../../services/screen_privacy_service.dart';
 
@@ -216,20 +217,25 @@ class _LoginScreenState extends State<LoginScreen> with SecureScreenMixin {
           ],
         ),
       ),
-      footer: Center(
-        child: Wrap(
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            Text("Don't have an account?", style: theme.textTheme.bodySmall),
-            PressScale(
-              child: TextButton(
-                onPressed: _isDisabled ? null : widget.onRegister,
-                style: authLinkStyle(context),
-                child: const Text('Register'),
+      footer: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Wrap(
+            alignment: WrapAlignment.center,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text("Don't have an account?", style: theme.textTheme.bodySmall),
+              PressScale(
+                child: TextButton(
+                  onPressed: _isDisabled ? null : widget.onRegister,
+                  style: authLinkStyle(context),
+                  child: const Text('Register'),
+                ),
               ),
-            ),
-          ],
-        ),
+            ],
+          ),
+          const NeedHelpLink(),
+        ],
       ),
     );
   }

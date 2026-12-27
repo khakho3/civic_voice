@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import 'package:civic_voice/core/theme/app_theme.dart';
 import 'package:civic_voice/features/authentication/widgets/auth_presentation.dart';
+import 'package:civic_voice/features/authentication/widgets/need_help_link.dart';
 import 'package:civic_voice/widgets/busy_indicator.dart';
 import 'package:civic_voice/core/widgets/press_scale.dart';
 
@@ -152,13 +153,16 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
           ],
         ),
       ),
-      footer: Align(
-        alignment: Alignment.center,
-        child: PressScale(child: TextButton(
-          onPressed: widget.onBackToLogin,
-          style: authLinkStyle(context),
-          child: const Text('Back to Login'),
-        )),
+      footer: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          PressScale(child: TextButton(
+            onPressed: widget.onBackToLogin,
+            style: authLinkStyle(context),
+            child: const Text('Back to Login'),
+          )),
+          const NeedHelpLink(),
+        ],
       ),
     );
   }

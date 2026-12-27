@@ -34,9 +34,16 @@ class InboxNotification {
     required this.read,
     required this.destination,
     this.coverageGapReportId,
+    this.helpId,
+    this.helpDesk = false,
   });
   final String id, title, body, destination;
   final String? coverageGapReportId;
+
+  /// The help request this is about. [helpDesk] means it opens on the Help
+  /// Desk; otherwise it is the sender's own request.
+  final String? helpId;
+  final bool helpDesk;
   final DateTime createdAt;
   final bool read;
   String? get reportId {
@@ -71,6 +78,11 @@ class InboxNotification {
             inboxId(data['reportId'])
         ? data['reportId'] as String
         : null;
+    final type = data is Map<String, dynamic> && inboxId(data['helpId'])
+        ? data['type']
+        : null;
+    final helpDesk =
+        type == 'help-new' && role == AppRole.systemAdministrator;
     return InboxNotification(
       id: value['id'],
       title: value['title'],
@@ -79,6 +91,10 @@ class InboxNotification {
       read: value['readAt'] != null,
       destination: value['destination'],
       coverageGapReportId: coverageGapId,
+      helpId: helpDesk || type == 'help-reply'
+          ? (data as Map<String, dynamic>)['helpId'] as String
+          : null,
+      helpDesk: helpDesk,
     );
   }
 }

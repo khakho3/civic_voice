@@ -77,7 +77,7 @@ void main() {
   });
 
   for (final dark in [false, true]) {
-    testWidgets('Super Admin home: three quick actions dark=$dark', (
+    testWidgets('Super Admin home: four quick actions dark=$dark', (
       tester,
     ) async {
       final opened = await _pump(tester, superAdmin: true, dark: dark);
@@ -90,6 +90,7 @@ void main() {
         'Role Management',
         'Maintenance Teams',
         'Report Routing',
+        'Help Desk',
       ]) {
         expect(
           find.descendant(
@@ -107,6 +108,18 @@ void main() {
       expect(find.text('Routing'), findsOneWidget);
     });
   }
+
+  testWidgets('four tiles sit two by two on a phone, one row when wide', (
+    tester,
+  ) async {
+    double top(String label) => tester.getTopLeft(find.text(label)).dy;
+    await _pump(tester, superAdmin: true);
+    expect(top('Role Management'), top('Maintenance Teams'));
+    expect(top('Help Desk'), greaterThan(top('Role Management')));
+    await tester.pumpWidget(const SizedBox());
+    await _pump(tester, superAdmin: true, width: 700);
+    expect(top('Help Desk'), top('Role Management'));
+  });
 
   testWidgets('Assembly Admin home keeps the Management list', (tester) async {
     await _pump(tester, superAdmin: false);
