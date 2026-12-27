@@ -81,6 +81,27 @@ Future<void> clearFailedAuthTransition(AuthTransitionLease lease) async {
   }
 }
 
+/// The longest "Signing out" waits for the server. A request already sent
+/// carries on by itself after this.
+const _tellServerLimit = Duration(seconds: 5);
+
+/// Records the sign-out and stops push messages to this device.
+Future<void> _tellServer() async {
+  final idToken = await FirebaseAuth.instance.currentUser?.getIdToken();
+  if (idToken == null) return;
+  try {
+    await ApiClient.instance.reportSignOut(idToken: idToken);
+  } catch (_) {
+    // An unavailable audit service must never prevent local logout.
+  }
+  final pushToken = await FirebaseMessaging.instance.getToken();
+  if (pushToken == null) return;
+  await ApiClient.instance.unregisterPushToken(
+    idToken: idToken,
+    token: pushToken,
+  );
+}
+
 Future<void> _performEndSession() async {
   // First, so nothing more is heard for this account.
   LiveUpdates.instance.stop();
@@ -94,24 +115,7 @@ Future<void> _performEndSession() async {
   IdleSessionTimer.instance.cancel();
   if (Firebase.apps.isNotEmpty) {
     try {
-      final user = FirebaseAuth.instance.currentUser;
-      final idToken = await user?.getIdToken();
-      if (idToken != null) {
-        try {
-          await ApiClient.instance.reportSignOut(idToken: idToken);
-        } catch (_) {
-          // An unavailable audit service must never prevent local logout.
-        }
-      }
-      if (idToken != null) {
-        final pushToken = await FirebaseMessaging.instance.getToken();
-        if (pushToken != null) {
-          await ApiClient.instance.unregisterPushToken(
-            idToken: idToken,
-            token: pushToken,
-          );
-        }
-      }
+      await _tellServer().timeout(_tellServerLimit);
     } catch (_) {
       // Logout must still complete when the device is offline.
     }
