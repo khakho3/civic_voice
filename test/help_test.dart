@@ -4,6 +4,7 @@ import 'package:civic_voice/core/theme/app_theme.dart';
 import 'package:civic_voice/features/admin/screens/admin_help_desk_screen.dart';
 import 'package:civic_voice/features/admin/services/admin_resource.dart';
 import 'package:civic_voice/features/authentication/screens/forgot_password_screen.dart';
+import 'package:civic_voice/features/authentication/screens/login_screen.dart';
 import 'package:civic_voice/features/authentication/widgets/need_help_link.dart';
 import 'package:civic_voice/features/citizen/screens/citizen_profile_screen.dart';
 import 'package:civic_voice/features/help/models/help.dart';
@@ -324,6 +325,18 @@ void main() {
       _phone(tester);
       await _pump(tester, ForgotPasswordScreen(onBackToLogin: () {}));
       expect(find.text('Need help?'), findsOneWidget);
+    });
+
+    testWidgets('sign-in offers the website form, below Register', (
+      tester,
+    ) async {
+      _phone(tester);
+      await _pump(tester, LoginScreen(onRegister: () {}));
+      final register = tester.getRect(find.text('Register'));
+      expect(
+        tester.getTopLeft(find.text('Need help?')).dy,
+        greaterThan(register.bottom),
+      );
     });
 
     testWidgets('Need help? opens the form on Something else', (tester) async {
