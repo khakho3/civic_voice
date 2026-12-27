@@ -1169,21 +1169,9 @@ class _CivicVoiceAppState extends State<CivicVoiceApp>
   /// or already signed out) — there's no session to time out of.
   Future<void> _handleIdleTimeout() async {
     if (MockAuthService().getCurrentRole() == null) return;
-    final transitions = AuthTransitions.instance;
-    final closing = endSession();
-    final revision = transitions.revision;
-    await closing;
-    if (!mounted || transitions.revision != revision || transitions.isBusy) {
-      return;
-    }
-    // Straight to Login, not the onboarding carousel — this device has
-    // been used before, so re-showing onboarding (and letting them scroll
-    // back through slides they've already seen) is exactly the confusing
-    // dead end this used to be.
-    _navigatorKey.currentState?.pushNamedAndRemoveUntil(
-      AppRoutes.login,
-      (_) => false,
-    );
+    final navigator = _navigatorKey.currentState;
+    if (navigator == null) return endSession();
+    await signOutFrom(navigator);
   }
 
   @override

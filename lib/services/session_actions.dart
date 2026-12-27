@@ -8,6 +8,7 @@ import 'app_cache_service.dart';
 import 'auth_transitions.dart';
 import 'idle_session_timer.dart';
 import 'live_updates.dart';
+import '../widgets/signing_out_view.dart';
 import 'api_client.dart';
 import 'mock_auth_service.dart';
 import 'session_data_service.dart';
@@ -23,18 +24,28 @@ const String _loginRoute = '/login';
 /// the exact same teardown (idle timer, Firebase, MockAuthService,
 /// keepSignedIn) instead of two copies drifting apart.
 Future<void> signOut(BuildContext context) async {
-  final transitions = AuthTransitions.instance;
+  if (!context.mounted) return endSession();
+  return signOutFrom(Navigator.of(context));
+}
+
+/// [signOut] for a caller that holds the navigator instead of a screen.
+///
+/// Every account screen is replaced before the records are cleared. A screen
+/// left in place reads cleared records as a failed load and flashes an error.
+/// A device that's already had an account signed in on it goes to Login, never
+/// back through the onboarding carousel.
+Future<void> signOutFrom(NavigatorState navigator) async {
   final closing = endSession();
-  final revision = transitions.revision;
-  await closing;
-  if (!context.mounted ||
-      transitions.revision != revision ||
-      transitions.isBusy) {
-    return;
+  final cover = SigningOutView.route();
+  navigator.pushAndRemoveUntil(cover, (_) => false);
+  try {
+    await closing;
+  } finally {
+    // Unless something else has already taken its place.
+    if (navigator.mounted && cover.isActive) {
+      navigator.pushNamedAndRemoveUntil(_loginRoute, (_) => false);
+    }
   }
-  // A device that's already had an account signed in on it should never
-  // see the onboarding carousel again on sign-out.
-  Navigator.of(context).pushNamedAndRemoveUntil(_loginRoute, (_) => false);
 }
 
 Future<void> endSession() => AuthTransitions.instance.close(_performEndSession);
