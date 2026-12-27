@@ -118,6 +118,11 @@ The code map is in [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ---
 
+## Smoke check
+
+`flutter test test/smoke_test.dart` takes a few seconds: do sign-in and create account open, and does
+each role still reach its Home? Sign-in is faked and nothing leaves your computer.
+
 ## Getting Started
 
 Full steps: [docs/SETUP.md](docs/SETUP.md). In short:
