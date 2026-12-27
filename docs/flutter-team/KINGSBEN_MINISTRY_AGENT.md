@@ -25,7 +25,7 @@ The human brief uses the original contributor pack's charcoal/gold palette. Its
 Old `codex/flutter-kingsbeng-maintenance-municipal` is deleted after PR21. Do not
 recreate it or resume an old module/integration/main branch. Determine actual
 checkout paths on your computer; never assume Francis's paths or device details.
-Read applicable AGENTS.md, this guide, DESIGN_SYSTEM.md and DEVELOPMENT_RULES.md.
+Read applicable AGENTS.md, this guide, DESIGN_SYSTEM.md.
 This owner's current branch/ownership packet supersedes older main-first or
 feature-branch instructions. Preserve all existing/untracked work.
 

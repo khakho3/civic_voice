@@ -4,7 +4,7 @@ Handoff for the GitHub-only cloud sessions, 13 December 2026. This branch carrie
 
 ## Start in Flutter
 
-Use `pubspec.lock` with `flutter pub get`, `flutter analyze` and `flutter test --concurrency=4`. The local baseline used Flutter 3.47.7 and Dart 3.13.5. Read [design system](DESIGN_SYSTEM.md) and [development rules](DEVELOPMENT_RULES.md). Apply the newer loading and visual direction in this handoff during the queued redesigns. The owner provides the companion Web and API repo links and any DEV access separately. Never launch a live cloud smoke test against this checkout's release defaults.
+Use `pubspec.lock` with `flutter pub get`, `flutter analyze` and `flutter test --concurrency=4`. The local baseline used Flutter 3.47.7 and Dart 3.13.5. Read [design system](DESIGN_SYSTEM.md) and [development rules](../AGENTS.md). Apply the newer loading and visual direction in this handoff during the queued redesigns. The owner provides the companion Web and API repo links and any DEV access separately. Never launch a live cloud smoke test against this checkout's release defaults.
 
 ## Working agreement
 

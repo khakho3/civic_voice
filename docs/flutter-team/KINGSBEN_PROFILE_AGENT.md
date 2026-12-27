@@ -16,7 +16,7 @@ navigation and live data.
 | Progress and handoff | [KINGSBEN_PROFILE_PROGRESS.md](../flutter-alignment/KINGSBEN_PROFILE_PROGRESS.md) |
 | One-page brief | [Kingsben's Profile assignment](../../output/pdf/kingsben-profile-assignment.pdf) |
 
-Read applicable AGENTS.md, DEVELOPMENT_RULES.md and DESIGN_SYSTEM.md. This
+Read applicable AGENTS.md and DESIGN_SYSTEM.md. This
 assignment specifies the working branch and scope in place of older main-first
 instructions. From a clean checkout, fetch the task and target branches and use
 the published task branch. If it already exists locally, inspect its status and
