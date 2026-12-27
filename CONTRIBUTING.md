@@ -41,7 +41,7 @@ develop   where reviewed work comes together. Pull requests go here, unless the 
 - Make small Conventional Commits.
 - Packages: get them with `flutter pub get`. Adding one needs Francis's OK in the issue first.
   A newer Flutter may rewrite `pubspec.lock`: don't commit that.
-- The API and its database live elsewhere. If the task needs an API change, say so in the issue.
+- The API is not part of this repository. If the task needs an API change, say so in the issue.
 - New settings go in the build command (`--dart-define`), documented in docs/SETUP.md, and in the deploy steps.
 - Data: made-up people only, in code, tests and screenshots.
 - You answer for what your AI agent writes. Name the agent in the PR.
