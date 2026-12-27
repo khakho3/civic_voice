@@ -7,10 +7,7 @@ import 'auth_presentation.dart';
 
 /// The website's contact form, on "Something else". Help itself needs a
 /// signed-in account, so someone locked out writes from here.
-const helpFormUrl = String.fromEnvironment(
-  'HELP_FORM_URL',
-  defaultValue: 'https://civicvoice.eraaxis.com/?contact=other#contact',
-);
+const helpFormUrl = 'https://civicvoice.eraaxis.com/?contact=other#contact';
 
 /// "Need help?" under sign-in and password reset, opened like the Privacy
 /// Notice in an in-app browser tab.
