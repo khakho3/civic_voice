@@ -1,0 +1,2 @@
+# The push guard runs under sh, also on Windows.
+.githooks/* text eol=lf

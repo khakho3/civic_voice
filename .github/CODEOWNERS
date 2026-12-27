@@ -1,0 +1,4 @@
+# Francis reviews every change; GitHub asks him on every pull request.
+# CONTRIBUTING.md is the agreement. The push guard in .githooks stops direct pushes.
+# Protected paths: tool/protected-paths.json
+*       @FranzAfun

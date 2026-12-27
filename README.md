@@ -1,13 +1,13 @@
 # CivicVoice
 
-![Status](https://img.shields.io/badge/Status-Release%20Ready-16A34A)
 ![Platform](https://img.shields.io/badge/Platform-Android-3DDC84)
 ![Flutter](https://img.shields.io/badge/Flutter-3.x-54C5F8)
-![API](https://img.shields.io/badge/API-Production-16A34A)
 
 CivicVoice is a Flutter-based civic issue reporting platform for Ghana. It connects citizens, municipal authorities, maintenance teams, and government agencies through a transparent, accountable digital pipeline — from issue submission to resolution.
 
-The integrated Android application is complete and connected to the production API at [`https://api.civicvoice.eraaxis.com`](https://api.civicvoice.eraaxis.com). The API is hosted on AWS and all application traffic uses HTTPS.
+Current version: 1.0.4+5
+
+The app talks to the CivicVoice API at [`https://api.civicvoice.eraaxis.com`](https://api.civicvoice.eraaxis.com). The API is hosted on AWS and all application traffic uses HTTPS.
 
 ---
 
@@ -44,7 +44,7 @@ Each report captures location (GPS), photographic evidence, a description, and a
 | Authentication | Firebase Authentication |
 | Backend API | Node.js / Express |
 | Database | PostgreSQL / Prisma |
-| API Hosting | AWS VM (`api.civicvoice.eraaxis.com`) |
+| API Hosting | AWS (`api.civicvoice.eraaxis.com`) |
 | File Uploads | Backend-managed report and profile uploads |
 | Push Notifications | Firebase Cloud Messaging |
 | Location Services | Geolocator |
@@ -102,57 +102,7 @@ Admin Dashboard, User Management, Create Account, Edit Account, Deactivate Accou
 
 ## Repository Structure
 
-```text
-civic_voice/
-├── lib/
-│   ├── core/
-│   │   ├── constants/          # App-wide constants and enums
-│   │   ├── routes/             # Route definitions and navigation
-│   │   └── theme/              # Civic Glass theme tokens and styles
-│   ├── features/               # Feature-first modules
-│   │   ├── authentication/
-│   │   │   ├── screens/
-│   │   │   ├── widgets/
-│   │   │   ├── models/
-│   │   │   └── services/
-│   │   ├── reporting/          # Citizen reporting module
-│   │   │   ├── screens/
-│   │   │   ├── widgets/
-│   │   │   ├── models/
-│   │   │   └── services/
-│   │   ├── municipal/          # Municipal officer module
-│   │   │   ├── screens/
-│   │   │   ├── widgets/
-│   │   │   ├── models/
-│   │   │   └── services/
-│   │   ├── maintenance/        # Maintenance team module
-│   │   │   ├── screens/
-│   │   │   ├── widgets/
-│   │   │   ├── models/
-│   │   │   └── services/
-│   │   ├── ministry/           # Ministry oversight module
-│   │   │   ├── screens/
-│   │   │   ├── widgets/
-│   │   │   ├── models/
-│   │   │   └── services/
-│   │   └── admin/              # System administration module
-│   │       ├── screens/
-│   │       ├── widgets/
-│   │       ├── models/
-│   │       └── services/
-│   ├── models/                 # Shared data models
-│   ├── services/               # Shared Firebase and platform services
-│   ├── shared/                 # Shared UI components
-│   ├── utils/                  # Utility functions and helpers
-│   ├── widgets/                # Global reusable widgets
-│   └── main.dart
-├── assets/
-│   ├── fonts/
-│   ├── icons/
-│   └── images/
-├── test/
-└── android/
-```
+The code map is in [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ---
 
@@ -160,61 +110,35 @@ civic_voice/
 
 | Branch | Purpose |
 |---|---|
-| `main` | Stable, reviewed releases only |
-| `test` | Integration and QA testing |
-| `feature/*` | Individual feature development |
+| `main` | Released code only |
+| `develop` | Where reviewed work comes together |
+| `<type>/<area>-<short-description>` | One task, one pull request into `develop` |
 
-**Workflow:** Feature work is developed on a `feature/*` branch, merged into `test` for integration testing, then promoted to `main` after review and successful automated checks. Release APKs are built from `main`.
+`develop` was called `test` until December 2026. The full agreement is in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ---
 
 ## Getting Started
 
-### Prerequisites
-
-- Flutter SDK 3.x ([install guide](https://docs.flutter.dev/get-started/install))
-- Android Studio or VS Code with Flutter extension
-- Access to the configured Firebase project
-- Google Maps API key
-
-### Setup
-
-1. Clone the repository:
-   ```bash
-   git clone https://github.com/<org>/civic_voice.git
-   cd civic_voice
-   ```
-
-2. Install dependencies:
-   ```bash
-   flutter pub get
-   ```
-
-3. Add your Firebase configuration file:
-   - `android/app/google-services.json`
-
-4. Add `GOOGLE_MAPS_API_KEY=<key>` to `android/local.properties`, export it as an environment variable, or pass it with `--dart-define`.
-
-5. Run the application:
-   ```bash
-   flutter run
-   ```
-
-The production API URL is built in. To target another backend during development, override it explicitly:
+Full steps: [docs/SETUP.md](docs/SETUP.md). In short:
 
 ```bash
-flutter run --dart-define=API_BASE_URL=http://<host>:<port>
+flutter pub get
+dart run tool/install_git_hooks.dart
+flutter run --dart-define=API_BASE_URL=http://10.0.2.2:4000
 ```
+
+The production API address is built in, so always pass `API_BASE_URL` for local work.
 
 ### Build the Android APK
 
-Build release artifacts from `main` only:
+Francis makes release builds, from `main` only:
 
 ```bash
 git switch main
 flutter pub get
 flutter analyze
-flutter test
+flutter test --concurrency=4
 flutter build appbundle --release --split-debug-info=../civic_voice_symbols/<version>
 flutter build apk --release --split-per-abi --split-debug-info=../civic_voice_symbols/<version>
 ```
@@ -227,10 +151,8 @@ flutter build apk --release --split-per-abi --split-debug-info=../civic_voice_sy
 
 ## Contributing
 
-1. Check out a new branch from `test`: `git checkout -b feature/<your-feature> test`
-2. Implement your changes following the feature-first folder structure under `lib/features/`.
-3. Open a pull request targeting the `test` branch — never target `main` directly.
-4. At least one reviewer must approve before merging.
+Read [AGENTS.md](AGENTS.md) (the rules) and [CONTRIBUTING.md](CONTRIBUTING.md) (the process). Pull
+requests go to `develop`, never to `main`.
 
 ---
 

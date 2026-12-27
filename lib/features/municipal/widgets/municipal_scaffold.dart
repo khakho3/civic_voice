@@ -18,7 +18,7 @@ import '../services/municipal_session.dart';
 /// Primary bottom-navigation destinations for the Municipal Officer module —
 /// exactly the four shown in the approved Figma frames. Do not add
 /// destinations that aren't in the approved navigation architecture
-/// (see docs/DEVELOPMENT_RULES.md — Navigation).
+/// (see AGENTS.md, rule 25).
 enum MunicipalTab {
   dashboard(label: 'Home', icon: AppIcons.home, headerTitle: 'CivicVoice'),
   inbox(label: 'Inbox', icon: AppIcons.inbox, headerTitle: 'Incoming Reports'),

@@ -1,0 +1,30 @@
+#!/bin/sh
+# Push guard (CONTRIBUTING.md, "Branches"). main and develop change only through
+# reviewed pull requests, so pushing to them (or deleting them) is refused.
+# The old name "test" is refused too, so an old clone can't bring it back.
+# Francis releases with ALLOW_MAIN_PUSH=1 (CONTRIBUTING.md, "Releases").
+# Installed by `dart run tool/install_git_hooks.dart`. It is a
+# local guard: GitHub does not protect these branches yet.
+
+if [ "${ALLOW_MAIN_PUSH:-}" = "1" ]; then
+  exit 0
+fi
+
+while read -r local_ref local_oid remote_ref remote_oid
+do
+  case "$remote_ref" in
+    refs/heads/main|refs/heads/develop)
+      branch=${remote_ref#refs/heads/}
+      printf '%s\n' "Push refused: $branch only changes through a reviewed pull request (CONTRIBUTING.md)." >&2
+      printf '%s\n' "Push your own branch instead: git push -u origin HEAD" >&2
+      exit 1
+      ;;
+    refs/heads/test)
+      printf '%s\n' "Push refused: \`test\` is now \`develop\` (CONTRIBUTING.md)." >&2
+      printf '%s\n' "Push your own branch instead: git push -u origin HEAD" >&2
+      exit 1
+      ;;
+  esac
+done
+
+exit 0
