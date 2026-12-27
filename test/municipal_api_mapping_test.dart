@@ -53,7 +53,7 @@ void main() {
   });
 
   test('maps a backend report without exposing its internal id', () {
-    ApiClient.baseUrl = 'http://192.168.100.8:4000';
+    ApiClient.baseUrl = 'http://192.0.2.10:4000';
     final report = IncomingReportItem.fromApi({
       'id': 'internal-cuid',
       'publicReference': 'CV-2026-A1B2C3D4E5',
@@ -83,7 +83,7 @@ void main() {
     expect(report.status, ReportStatus.underReview);
     expect(
       report.photoUrl,
-      'http://192.168.100.8:4000/uploads/reports/photo.jpg',
+      'http://192.0.2.10:4000/uploads/reports/photo.jpg',
     );
     expect(report.citizenName, 'Victoria Akosua');
     expect(report.assembly, 'Ga Central');

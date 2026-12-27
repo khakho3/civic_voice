@@ -295,7 +295,7 @@ List<AdminUserItem> mockAdminUsers() {
     ),
     AdminUserItem(
       name: 'Kwame Nyarko',
-      email: 'kwame.nyarko@gmail.com',
+      email: 'kwame.nyarko@example.com',
       phone: '+233 54 999 0000',
       role: AppRole.citizen,
       status: AdminUserStatus.review,
