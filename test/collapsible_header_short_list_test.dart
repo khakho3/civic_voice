@@ -68,6 +68,38 @@ void main() {
     }, variant: platforms);
   }
 
+  // Longer, so the header does hide. A finger moves in many small steps and is
+  // still down when the list runs out; on letting go the list glides back.
+  for (final over in [90.0, 120.0, 200.0]) {
+    testWidgets('letting go past the end of a list $over over keeps the end', (
+      tester,
+    ) async {
+      await _pump(tester, 520 + over);
+      double open() => tester
+          .getSize(find.byKey(const ValueKey('collapsible_header')))
+          .height;
+      for (var swipe = 0; swipe < 3; swipe++) {
+        final finger = await tester.startGesture(const Offset(200, 400));
+        for (var step = 0; step < 14; step++) {
+          await finger.moveBy(const Offset(0, -20));
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+        await tester.pump(const Duration(milliseconds: 200));
+        await finger.up();
+        await tester.pumpAndSettle();
+        expect(open(), 0);
+        expect(
+          tester.getBottomLeft(find.text('Last')).dy,
+          moreOrLessEquals(600, epsilon: 1),
+        );
+      }
+      // Scrolling up on purpose still brings the header back.
+      await tester.drag(find.byType(ListView), const Offset(0, 100));
+      await tester.pumpAndSettle();
+      expect(open(), 80);
+    }, variant: platforms);
+  }
+
   testWidgets('a long list still hides the header and brings it back', (
     tester,
   ) async {

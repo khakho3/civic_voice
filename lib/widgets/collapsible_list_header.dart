@@ -363,6 +363,17 @@ class _CollapsibleListHeaderState extends State<CollapsibleListHeader>
       final animatingOwnTransition = _animController?.isAnimating ?? false;
       if (!isRealDrag && animatingOwnTransition) return false;
 
+      // Let go past the end, where hiding the header or an iOS bounce can
+      // leave the list, it glides back by itself. That isn't the person
+      // scrolling up: showing the header then would cut off the end again.
+      if (!isRealDrag &&
+          delta < 0 &&
+          notification.metrics.pixels >=
+              notification.metrics.maxScrollExtent - 1) {
+        _accumulated = 0;
+        return false;
+      }
+
       _applyDelta(delta, notification.metrics);
       return false;
     }
