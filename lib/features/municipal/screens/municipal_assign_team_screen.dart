@@ -308,9 +308,15 @@ class _MunicipalAssignTeamScreenState extends State<MunicipalAssignTeamScreen>
               team.availability == TeamAvailability.available,
         )
         .toList();
-    return ReportPage(
+    // Once a team has the job the checklist is over, so Back skips it and
+    // shows the report as it stands now.
+    final checklistOver =
+        _state == MunicipalAssignTeamViewState.assigned &&
+        !_changing &&
+        widget.onBackToReport != null;
+    final page = ReportPage(
       title: _changing ? 'Change team' : 'Assign a team',
-      onBack: widget.onBack,
+      onBack: checklistOver ? widget.onBackToReport : widget.onBack,
       state: _view,
       main: [
         if (_state == MunicipalAssignTeamViewState.offline)
@@ -428,6 +434,13 @@ class _MunicipalAssignTeamScreenState extends State<MunicipalAssignTeamScreen>
               : null,
         ),
       ],
+    );
+    return PopScope(
+      canPop: !checklistOver,
+      onPopInvokedWithResult: (popped, _) {
+        if (!popped) widget.onBackToReport?.call();
+      },
+      child: page,
     );
   }
 }

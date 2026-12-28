@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/ghana_refresh_indicator.dart';
 import '../../../core/widgets/press_scale.dart';
+import '../../../core/widgets/steady_keyboard.dart';
 import '../../../models/report_status.dart';
 import '../../../utils/report_deadline.dart';
 import '../../../utils/report_steps.dart';
@@ -35,6 +36,7 @@ class MunicipalReportProgressScreen extends StatefulWidget {
     this.status = ReportStatus.inProgress,
     this.initialState = MunicipalReportProgressViewState.loaded,
     this.onBack,
+    this.onBackToActive,
     this.onOpenClosed,
     this.onChangeTeam,
     this.onOpenReview,
@@ -44,8 +46,11 @@ class MunicipalReportProgressScreen extends StatefulWidget {
   final ReportStatus status;
   final MunicipalReportProgressViewState initialState;
 
-  /// To Active Reports.
+  /// The header's arrow: to the page this one was opened from.
   final VoidCallback? onBack;
+
+  /// To the Active Reports list, wherever this page was opened from.
+  final VoidCallback? onBackToActive;
 
   /// Opens the closed report, when it closed while this page was open.
   final VoidCallback? onOpenClosed;
@@ -245,7 +250,7 @@ class _MunicipalReportProgressScreenState
         title: 'Report not found',
         message: 'It may have been removed or moved to another assembly.',
         actionLabel: 'Back to active reports',
-        onAction: widget.onBack,
+        onAction: widget.onBackToActive,
       );
     }
     switch (_state) {
@@ -262,7 +267,10 @@ class _MunicipalReportProgressScreenState
               style: ReportActionStyle.secondary,
               onPressed: () => shareReport(context, report),
             ),
-            ReportAction('Back to active reports', onPressed: widget.onBack),
+            ReportAction(
+              'Back to active reports',
+              onPressed: widget.onBackToActive,
+            ),
           ],
         );
       case MunicipalReportProgressViewState.sentBack:
@@ -276,7 +284,10 @@ class _MunicipalReportProgressScreenState
           message: 'It is In Progress again, and the team has your reason.',
           reference: 'Report $referenceId',
           actions: [
-            ReportAction('Back to active reports', onPressed: widget.onBack),
+            ReportAction(
+              'Back to active reports',
+              onPressed: widget.onBackToActive,
+            ),
           ],
           children: [
             PaneCard(
@@ -321,7 +332,12 @@ class _MunicipalReportProgressScreenState
                 actions: [
                   ReportAction(
                     'See how it closed',
+                    style: ReportActionStyle.secondary,
                     onPressed: widget.onOpenClosed,
+                  ),
+                  ReportAction(
+                    'Back to active reports',
+                    onPressed: widget.onBackToActive,
                   ),
                 ],
               );
@@ -507,80 +523,82 @@ class _SendBackFormState extends State<_SendBackForm> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final reason = _reason.text.trim();
-    return SafeArea(
-      top: false,
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(
-          AppSpacing.md,
-          AppSpacing.sm,
-          AppSpacing.md,
-          AppSpacing.md,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Semantics(
-              header: true,
-              child: Text(
-                'Send back to the team?',
-                style: theme.textTheme.titleLarge,
-              ),
-            ),
-            const SizedBox(height: AppSpacing.xs),
-            Text(
-              'The report returns to In Progress.',
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
-            const SizedBox(height: AppSpacing.md),
-            TextField(
-              controller: _reason,
-              minLines: 3,
-              maxLines: 5,
-              maxLength: 1000,
-              textCapitalization: TextCapitalization.sentences,
-              decoration: const InputDecoration(
-                labelText: 'What needs to change',
-              ),
-            ),
-            if (widget.deadline != null) ...[
-              const SizedBox(height: AppSpacing.sm),
-              DeadlineField(
-                label: 'New deadline (optional)',
-                noneLabel: _keptNote == null ? null : 'Keep current',
-                note: _keptNote,
-                value: _deadline,
-                onChanged: (value) => setState(() => _deadline = value),
-              ),
-            ],
-            const SizedBox(height: AppSpacing.md),
-            OverflowBar(
-              alignment: MainAxisAlignment.end,
-              overflowAlignment: OverflowBarAlignment.end,
-              spacing: AppSpacing.sm,
-              overflowSpacing: AppSpacing.sm,
-              children: [
-                PressScale(
-                  child: TextButton(
-                    onPressed: () => Navigator.of(context).pop(),
-                    child: const Text('Cancel'),
-                  ),
+    return KeyboardPadding(
+      child: SafeArea(
+        top: false,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.md,
+            AppSpacing.sm,
+            AppSpacing.md,
+            AppSpacing.md,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Semantics(
+                header: true,
+                child: Text(
+                  'Send back to the team?',
+                  style: theme.textTheme.titleLarge,
                 ),
-                PressScale(
-                  child: FilledButton(
-                    onPressed: reason.isEmpty || !_deadline.ready()
-                        ? null
-                        : () => Navigator.of(
-                            context,
-                          ).pop((reason: reason, deadline: _deadline)),
-                    child: const Text('Send back'),
-                  ),
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              Text(
+                'The report returns to In Progress.',
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: AppSpacing.md),
+              TextField(
+                controller: _reason,
+                minLines: 3,
+                maxLines: 5,
+                maxLength: 1000,
+                textCapitalization: TextCapitalization.sentences,
+                decoration: const InputDecoration(
+                  labelText: 'What needs to change',
+                ),
+              ),
+              if (widget.deadline != null) ...[
+                const SizedBox(height: AppSpacing.sm),
+                DeadlineField(
+                  label: 'New deadline (optional)',
+                  noneLabel: _keptNote == null ? null : 'Keep current',
+                  note: _keptNote,
+                  value: _deadline,
+                  onChanged: (value) => setState(() => _deadline = value),
                 ),
               ],
-            ),
-          ],
+              const SizedBox(height: AppSpacing.md),
+              OverflowBar(
+                alignment: MainAxisAlignment.end,
+                overflowAlignment: OverflowBarAlignment.end,
+                spacing: AppSpacing.sm,
+                overflowSpacing: AppSpacing.sm,
+                children: [
+                  PressScale(
+                    child: TextButton(
+                      onPressed: () => Navigator.of(context).pop(),
+                      child: const Text('Cancel'),
+                    ),
+                  ),
+                  PressScale(
+                    child: FilledButton(
+                      onPressed: reason.isEmpty || !_deadline.ready()
+                          ? null
+                          : () => Navigator.of(
+                              context,
+                            ).pop((reason: reason, deadline: _deadline)),
+                      child: const Text('Send back'),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     );

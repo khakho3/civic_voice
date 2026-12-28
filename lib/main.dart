@@ -3574,6 +3574,7 @@ Widget _municipalVerification(
     status: report.status,
     onBack: () => _popOrReplaceWith(context, AppRoutes.municipalReportReview),
     onBackToInbox: () => _backTo(context, AppRoutes.municipalInbox),
+    onBackToReport: () => _backToMunicipalReport(context, report),
     onAssignTeam: () => Navigator.of(context).pushNamed(
       _reportRoute(AppRoutes.municipalAssignTeam, report.referenceId),
       arguments: report,
@@ -3630,6 +3631,7 @@ Widget _municipalReportProgress(
     referenceId: report.referenceId,
     status: report.status,
     onBack: () => _popOrReplaceWith(context, AppRoutes.municipalActiveReports),
+    onBackToActive: () => _backTo(context, AppRoutes.municipalActiveReports),
     onChangeTeam: () => Navigator.of(context).pushNamed(
       _reportRoute(AppRoutes.municipalAssignTeam, report.referenceId),
       arguments:
@@ -3642,9 +3644,10 @@ Widget _municipalReportProgress(
           MunicipalReportDirectory.instance.byReferenceId(report.referenceId) ??
           report,
     ),
-    onOpenClosed: () => _pushMunicipalResolutionDetails(
-      context,
-      ResolvedReportItem.fromReport(
+    // In place of this page, so Back doesn't walk through a finished step.
+    onOpenClosed: () => Navigator.of(context).pushReplacementNamed(
+      _reportRoute(AppRoutes.municipalResolutionDetails, report.referenceId),
+      arguments: ResolvedReportItem.fromReport(
         MunicipalReportDirectory.instance.byReferenceId(report.referenceId) ??
             report,
       ),
@@ -3679,6 +3682,8 @@ Widget _municipalResolutionDetails(
         onReopened: () => _openReportInReview(context, report.referenceId),
         onBack: () =>
             _popOrReplaceWith(context, AppRoutes.municipalResolvedReports),
+        onBackToClosed: () =>
+            _backTo(context, AppRoutes.municipalResolvedReports),
       );
     },
   );
