@@ -1132,7 +1132,7 @@ class _CivicVoiceAppState extends State<CivicVoiceApp>
     );
   }
 
-  /// "Administrator sign-in" on the maintenance page: end any session
+  /// "Go to sign-in" on the maintenance page: end any session
   /// that isn't a Super Admin's and open Login.
   Future<void> _maintenanceAdminSignIn() async {
     if (MockAuthService().getCurrentRole() != null) await endSession();

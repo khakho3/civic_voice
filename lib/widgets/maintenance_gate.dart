@@ -14,7 +14,7 @@ import 'app_message.dart';
 
 /// Sits above the app's navigator. While maintenance mode is on, everyone
 /// but a Super Admin sees the maintenance page; a Super Admin keeps using
-/// the app under a banner. "Administrator sign-in" lets the sign-in screens
+/// the app under a banner. "Go to sign-in" lets the sign-in screens
 /// through until someone else signs in or the next 503 MAINTENANCE reply.
 ///
 /// The app stays loaded, hidden, behind the page: what someone was typing is
@@ -222,7 +222,7 @@ class _MaintenancePage extends StatelessWidget {
                     '${status.message ?? 'CivicVoice is down for planned maintenance. Please try again soon.'}$startedText$endsText',
                 primaryActionLabel: checking ? 'Checking' : 'Retry',
                 onPrimaryAction: checking ? null : onRetry,
-                secondaryActionLabel: 'Administrator sign-in',
+                secondaryActionLabel: 'Go to sign-in',
                 onSecondaryAction: onAdminSignIn,
                 details: status.hasSupport
                     ? _SupportContact(
