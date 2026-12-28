@@ -14,7 +14,7 @@ import 'features/admin/screens/admin_report_routing_screen.dart';
 import 'services/notification_push_registration.dart';
 import 'models/notification_inbox.dart';
 import 'services/notification_inbox_directory.dart';
-import 'services/notification_navigation.dart';
+import 'services/notification_open.dart';
 import 'dart:async';
 import 'dart:io' show HandshakeException, HttpOverrides, SocketException;
 
@@ -390,32 +390,26 @@ bool _canOpenPush(RemoteMessage message, String owner) {
   return true;
 }
 
-Future<void> _openWorkflowPush(RemoteMessage message, InboxOwner owner) async {
-  final inbox = NotificationInboxDirectory.instance;
-  await inbox.refresh(reset: true);
-  if (!_canOpenPush(message, owner.key)) return;
-  final verified = _verifiedPushRow(message);
-  if (verified != null) {
-    try {
-      if (!await inbox.act([verified.id], 'read')) {
-        throw StateError('Unconfirmed update');
-      }
-      if (!_canOpenPush(message, owner.key)) return;
-      final target = await resolveInboxNotification(verified, owner.role);
-      if (!_canOpenPush(message, owner.key)) return;
-      _navigatorKey.currentState?.pushNamed(
-        target.route,
-        arguments: target.arguments,
-      );
-      return;
-    } catch (_) {
-      // Unavailable records and older-page pushes open the current owner's inbox.
-    }
-  }
-  if (!_canOpenPush(message, owner.key)) return;
-  final route = _notificationsRouteForRole(owner.role);
-  if (route != null) _navigatorKey.currentState?.pushNamed(route);
-}
+Future<void> _openWorkflowPush(RemoteMessage message, InboxOwner owner) =>
+    _openNotification(
+      message.data['notificationId'],
+      owner.role,
+      () => _canOpenPush(message, owner.key),
+    );
+
+Future<void> _openNotification(
+  Object? id,
+  AppRole role,
+  bool Function() canOpen,
+) => openNotification(
+  inbox: NotificationInboxDirectory.instance,
+  id: id,
+  role: role,
+  fallback: _notificationsRouteForRole(role),
+  canOpen: canOpen,
+  push: (route, arguments) =>
+      _navigatorKey.currentState?.pushNamed(route, arguments: arguments),
+);
 
 void _deliverPendingPushTap() {
   final pending = _pendingOpenedPush;
@@ -440,11 +434,15 @@ void _showInAppBannerFor(InboxNotification item, String owner) {
     icon: AppIcons.notifications,
     color: AppColors.primary,
     onTap: () {
-      if (_pushRoutes.locked || currentInboxOwner()?.key != owner) return;
-      final route = _notificationsRouteForRole(
-        MockAuthService().getCurrentRole(),
+      final current = currentInboxOwner();
+      if (_pushRoutes.locked || current?.key != owner) return;
+      unawaited(
+        _openNotification(
+          item.id,
+          current!.role,
+          () => !_pushRoutes.locked && currentInboxOwner()?.key == owner,
+        ),
       );
-      if (route != null) _navigatorKey.currentState?.pushNamed(route);
     },
   );
 }
