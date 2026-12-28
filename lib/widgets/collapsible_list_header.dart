@@ -318,7 +318,15 @@ class _CollapsibleListHeaderState extends State<CollapsibleListHeader>
     if (notification is ScrollStartNotification) {
       if (notification.dragDetails != null) _railOverlay.stop();
     } else if (notification is ScrollUpdateNotification) {
-      final delta = notification.scrollDelta ?? 0;
+      var delta = notification.scrollDelta ?? 0;
+      // An iOS bounce on its way back is not a scroll the other way.
+      if (delta > 0) {
+        final past = metrics.pixels - metrics.minScrollExtent;
+        delta = delta.clamp(0.0, past < 0 ? 0.0 : past);
+      } else if (delta < 0) {
+        final left = metrics.pixels - metrics.maxScrollExtent;
+        delta = delta.clamp(left > 0 ? 0.0 : left, 0.0);
+      }
       final position = Scrollable.maybeOf(notification.context!)?.position;
       // A programmatic jump (no drag, no fling) eases the fold instead of
       // cutting it, keeping the content where the jump put it.
@@ -455,23 +463,24 @@ class _CollapsibleListHeaderState extends State<CollapsibleListHeader>
     )?.position.drag(details, () => _headerDrag = null);
   }
 
+  /// A drag that starts on the search or the chips moves the list under them,
+  /// as one that starts on the list does.
+  Widget _draggable(Widget header) => GestureDetector(
+    behavior: HitTestBehavior.translucent,
+    excludeFromSemantics: true,
+    supportedDevices: ScrollConfiguration.of(context).dragDevices,
+    onVerticalDragStart: _startHeaderDrag,
+    onVerticalDragUpdate: (details) => _headerDrag?.update(details),
+    onVerticalDragEnd: (details) => _headerDrag?.end(details),
+    onVerticalDragCancel: () => _headerDrag?.cancel(),
+    child: header,
+  );
+
   @override
   Widget build(BuildContext context) =>
       NotificationListener<ScrollMetricsNotification>(
         onNotification: _onListMetrics,
-        // A drag that starts on the search or the chips moves the list under
-        // them, as one that starts on the list does. On the list itself, the
-        // list's own recognizer comes first.
-        child: GestureDetector(
-          behavior: HitTestBehavior.translucent,
-          excludeFromSemantics: true,
-          supportedDevices: ScrollConfiguration.of(context).dragDevices,
-          onVerticalDragStart: _startHeaderDrag,
-          onVerticalDragUpdate: (details) => _headerDrag?.update(details),
-          onVerticalDragEnd: (details) => _headerDrag?.end(details),
-          onVerticalDragCancel: () => _headerDrag?.cancel(),
-          child: _content(context),
-        ),
+        child: _content(context),
       );
 
   Widget _content(BuildContext context) {
@@ -547,7 +556,10 @@ class _CollapsibleListHeaderState extends State<CollapsibleListHeader>
                     child: FadeTransition(
                       opacity: ReverseAnimation(_railOverlay),
                       child: layer(
-                        KeyedSubtree(key: _expandedKey, child: widget.header),
+                        KeyedSubtree(
+                          key: _expandedKey,
+                          child: _draggable(widget.header),
+                        ),
                         active: !collapsed,
                         key: const ValueKey('expanded_header'),
                         onHeight: (h) => _expandedHeight = h,
@@ -559,7 +571,10 @@ class _CollapsibleListHeaderState extends State<CollapsibleListHeader>
                     child: FadeTransition(
                       opacity: _railOverlay,
                       child: layer(
-                        KeyedSubtree(key: _railChildKey, child: rail),
+                        KeyedSubtree(
+                          key: _railChildKey,
+                          child: _draggable(rail),
+                        ),
                         active: collapsed,
                         key: const ValueKey('collapsed_rail'),
                         onHeight: (h) => _railHeight = h,
@@ -584,7 +599,7 @@ class _CollapsibleListHeaderState extends State<CollapsibleListHeader>
               heightFactor: _openFraction,
               child: _MeasureHeight(
                 onHeight: (h) => _expandedHeight = h,
-                child: widget.header,
+                child: _draggable(widget.header),
               ),
             ),
           ),

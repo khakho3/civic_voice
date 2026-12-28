@@ -9,6 +9,7 @@ import 'package:civic_voice/services/app_cache_service.dart';
 import 'package:civic_voice/services/mock_auth_service.dart';
 import 'package:civic_voice/widgets/search_filter_list.dart';
 import 'package:custom_refresh_indicator/custom_refresh_indicator.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -49,7 +50,7 @@ class _Page {
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
       MaterialApp(
-        theme: AppTheme.light,
+        theme: AppTheme.light.copyWith(platform: defaultTargetPlatform),
         scrollBehavior: const AppScrollBehavior(),
         home: Scaffold(body: body),
       ),
@@ -170,6 +171,8 @@ void main() {
       final page = _Page(tester);
       await page.show(rows: rows);
       await page.drag(-300);
+      // Folds only where there is enough to scroll, and then stays folded.
+      expect(page.header, rows == 12 ? page.open : 64);
       await page.drag(90);
       page.expectOpenAtTop();
       expect(page.refreshes, 0);
