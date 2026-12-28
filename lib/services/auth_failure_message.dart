@@ -54,6 +54,13 @@ AuthFailureNotice codeRequestFailure(Object error) {
       tone: AuthFailureTone.error,
     );
   }
+  if (error is ApiException && error.code == 'PHONE_NOT_OWN') {
+    return (
+      title: 'Check Your Number',
+      message: error.message,
+      tone: AuthFailureTone.error,
+    );
+  }
   if (error is ApiException) {
     final status = error.statusCode;
     if (status == 429) {

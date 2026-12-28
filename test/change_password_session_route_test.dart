@@ -148,6 +148,15 @@ void main() {
       'Session Expired',
     ),
     (
+      'another number',
+      const ApiException(
+        statusCode: 403,
+        message: 'Enter the phone number you sign in with.',
+        code: 'PHONE_NOT_OWN',
+      ),
+      'Check Your Number',
+    ),
+    (
       '403',
       const ApiException(statusCode: 403, message: 'private'),
       'Account Unavailable',
