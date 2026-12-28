@@ -989,7 +989,7 @@ class ApiClient {
   }) => _get('/api/reports/$id/gideon-note', idToken: idToken);
 
   /// The Ministry's latest summary.
-  Future<Map<String, dynamic>> gideonSummary({required String idToken}) =>
+  Future<Map<String, dynamic>> ministrySummary({required String idToken}) =>
       _get('/api/ministry/gideon-summary', idToken: idToken);
 
   /// `{region, assembly}` for an issue pin, both null when none covers it.

@@ -18,7 +18,6 @@ class GideonService {
     Future<Object?> Function(String token, String title, String description)?
     category,
     Future<Object?> Function(String token, String reportId)? note,
-    Future<Object?> Function(String token)? summary,
     this.wait = const Duration(seconds: 4),
   }) : _token =
            token ??
@@ -33,10 +32,7 @@ class GideonService {
                )),
        _note =
            note ??
-           ((token, id) => ApiClient.instance.gideonNote(id, idToken: token)),
-       _summary =
-           summary ??
-           ((token) => ApiClient.instance.gideonSummary(idToken: token));
+           ((token, id) => ApiClient.instance.gideonNote(id, idToken: token));
 
   static GideonService instance = GideonService();
 
@@ -46,7 +42,6 @@ class GideonService {
   final Future<String?> Function() _token;
   final Future<Object?> Function(String, String, String) _category;
   final Future<Object?> Function(String, String) _note;
-  final Future<Object?> Function(String) _summary;
 
   /// The longest a person waits for a category.
   final Duration wait;
@@ -77,7 +72,4 @@ class GideonService {
 
   Future<String?> note(String reportId) async =>
       gideonNote(await _ask((token) => _note(token, reportId)));
-
-  Future<GideonSummary?> summary() async =>
-      GideonSummary.parse(await _ask(_summary));
 }
