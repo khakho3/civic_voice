@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import '../models/app_role.dart';
 import '../models/notification_inbox.dart';
 import 'notification_inbox_directory.dart';
@@ -20,6 +22,7 @@ Future<void> openNotification({
       resolveInboxNotification,
 }) async {
   await inbox.refresh(reset: true);
+  await _settled(inbox);
   if (!canOpen()) return;
   final matches = inbox.page?.rows.where((row) => row.id == id);
   if (matches != null && matches.isNotEmpty) {
@@ -39,4 +42,23 @@ Future<void> openNotification({
   }
   if (!canOpen()) return;
   if (fallback != null) push(fallback, null);
+}
+
+/// Waits for the inbox to stop reading. Coming back to the app reads it too,
+/// and that newer read replaces the one asked for here, which then returns
+/// with the old page still in place.
+Future<void> _settled(NotificationInboxDirectory inbox) async {
+  bool busy() => inbox.status == InboxStatus.loading || inbox.writing;
+  if (!busy()) return;
+  final done = Completer<void>();
+  void listen() {
+    if (!busy() && !done.isCompleted) done.complete();
+  }
+
+  inbox.addListener(listen);
+  try {
+    await done.future.timeout(const Duration(seconds: 20), onTimeout: () {});
+  } finally {
+    inbox.removeListener(listen);
+  }
 }

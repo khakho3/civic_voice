@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:civic_voice/models/app_role.dart';
 import 'package:civic_voice/services/notification_inbox_directory.dart';
 import 'package:civic_voice/services/notification_navigation.dart';
@@ -70,6 +72,52 @@ void main() {
       _row('/app/ministry/reports', {'type': 'help-reply', 'helpId': 'help1'}),
     );
     expect(opened, [('/help/request', 'help1')]);
+  });
+
+  // Tapping the phone's notification also brings the app to the front, which
+  // reads the inbox again while the tap's own read is still out.
+  test('the read made on coming back doesn’t lose the tapped item', () async {
+    final reads = <Completer<Map<String, dynamic>>>[];
+    final inbox = NotificationInboxDirectory(
+      owner: () => const InboxOwner('owner', AppRole.systemAdministrator),
+      token: () async => 'token',
+      list: (token, cursor) {
+        reads.add(Completer());
+        return reads.last.future;
+      },
+      write: (token, ids, action) async => {'updated': 1},
+    );
+    final page = <String, dynamic>{
+      'notifications': [
+        _row('/app/admin/activity', {'type': 'help-new', 'helpId': 'help1'}),
+      ],
+      'unreadCount': 1,
+      'nextCursor': null,
+    };
+    final done = openNotification(
+      inbox: inbox,
+      id: 'n1',
+      role: AppRole.systemAdministrator,
+      fallback: '/notifications',
+      canOpen: () => true,
+      push: (route, arguments) => opened.add((route, arguments)),
+      resolve: (item, role) =>
+          resolveInboxNotification(item, role, canOpenHelpDesk: true),
+    );
+    await pumpEventQueue();
+    final resumed = inbox.refresh();
+    await pumpEventQueue();
+    reads[0].complete(page);
+    await pumpEventQueue();
+    reads[1].complete(page);
+    await pumpEventQueue();
+    // The read after marking it read.
+    for (final read in reads.skip(2)) {
+      read.complete(page);
+    }
+    await resumed;
+    await done;
+    expect(opened, [('/admin/help-desk/request', 'help1')]);
   });
 
   test('a row that isn’t in the inbox opens the notifications page', () async {
