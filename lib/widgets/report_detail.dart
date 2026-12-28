@@ -310,8 +310,8 @@ class _ActionBar extends StatelessWidget {
   }
 }
 
-/// Title, place and status. [facts] is one quiet line; what isn't recorded is
-/// left out.
+/// Title, place and status. [facts] is one quiet line, each said once; what
+/// isn't recorded is left out.
 class ReportHead extends StatelessWidget {
   const ReportHead({
     super.key,
@@ -390,7 +390,7 @@ class ReportHead extends StatelessWidget {
           ],
           if (facts.any((fact) => fact?.isNotEmpty ?? false)) ...[
             const SizedBox(height: AppSpacing.sm),
-            PaneFacts(facts),
+            PaneFacts(facts.toSet().toList()),
           ],
         ],
       ),
