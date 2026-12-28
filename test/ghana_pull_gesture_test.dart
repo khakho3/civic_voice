@@ -177,6 +177,91 @@ void main() {
     });
   }
 
+  group('letting go and pulling again', () {
+    const panel = ValueKey('ghana-refresh-panel');
+    double height(WidgetTester tester) => find.byKey(panel).evaluate().isEmpty
+        ? 0
+        : tester.getSize(find.byKey(panel)).height;
+
+    testWidgets('the panel keeps following past the threshold, both ways', (
+      tester,
+    ) async {
+      final h = _Harness(tester);
+      await h.pump();
+      final g = await h.grab();
+      await h.move(g, 260);
+      final open = height(tester);
+      expect(open, greaterThan(GhanaRefreshIndicator.indicatorHeight));
+      await h.move(g, -20, steps: 2);
+      expect(height(tester), lessThan(open));
+      await g.up();
+      await tester.pumpAndSettle();
+      expect(h.refreshes, 1);
+    }, variant: platforms);
+
+    testWidgets('a small pull settles softly, not at once', (tester) async {
+      final h = _Harness(tester);
+      await h.pump();
+      final g = await h.grab();
+      await h.move(g, 60);
+      final open = height(tester);
+      await g.up();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(height(tester), inExclusiveRange(0, open));
+      await tester.pumpAndSettle();
+      expect(height(tester), 0);
+      expect(h.refreshes, 0);
+    }, variant: platforms);
+
+    testWidgets('it can be caught on the way back, from where it got to', (
+      tester,
+    ) async {
+      final h = _Harness(tester);
+      await h.pump();
+      var g = await h.grab();
+      await h.move(g, 120);
+      await g.up();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 60));
+      expect(h.controller.isIdle, isTrue, reason: 'ready for the next pull');
+
+      g = await h.grab();
+      // Past the touch slop, a few pixels of pull.
+      await g.moveBy(const Offset(0, 24));
+      await tester.pump();
+      final caught = height(tester);
+      expect(caught, greaterThan(20), reason: 'not from nothing again');
+      // It stays under the finger instead of carrying on closing.
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(height(tester), caught);
+      await h.move(g, 200);
+      expect(h.controller.isArmed, isTrue);
+      await g.up();
+      await tester.pumpAndSettle();
+      expect(h.refreshes, 1);
+    }, variant: platforms);
+
+    testWidgets('a new pull works as soon as a refresh is done', (tester) async {
+      final h = _Harness(tester);
+      await h.pump();
+      var g = await h.grab();
+      await h.move(g, 260);
+      await g.up();
+      // Settle (200 ms) and the refresh, not the flag bar leaving.
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 220));
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(h.refreshes, 1);
+      expect(h.controller.isIdle, isTrue);
+      g = await h.grab();
+      await h.move(g, 260);
+      await g.up();
+      await tester.pumpAndSettle();
+      expect(h.refreshes, 2);
+    }, variant: platforms);
+  });
+
   testWidgets('reduced motion: no spin, cancel lands in one frame', (
     tester,
   ) async {

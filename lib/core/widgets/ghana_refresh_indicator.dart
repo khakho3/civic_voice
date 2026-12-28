@@ -14,9 +14,12 @@ import '../theme/app_theme.dart';
 ///
 /// * The star and its Ghana-gold disc track the finger frame for frame,
 ///   through a rubber-band resistance ([GhanaPullPhysics.pullForFinger]), in
-///   both directions. Pulling back up shrinks the reveal continuously instead
-///   of snapping it away, and the list itself stays put until the pull is
-///   fully given back.
+///   both directions, also past the threshold. Pulling back up shrinks the
+///   reveal continuously instead of snapping it away, and the list itself
+///   stays put until the pull is fully given back.
+/// * Letting go below the threshold settles the panel softly. It can be
+///   caught again on the way, from the height it has reached, and nothing
+///   keeps a new pull waiting after a cancel or a finished refresh.
 /// * Releasing while armed (the disc turns solid gold, completing the flag's
 ///   star-on-gold center) starts exactly one refresh. Slowly returning below
 ///   the threshold before release disarms it, and that release cancels
@@ -54,12 +57,22 @@ class GhanaRefreshIndicator extends StatefulWidget {
   State<GhanaRefreshIndicator> createState() => _GhanaRefreshIndicatorState();
 }
 
-class _GhanaRefreshIndicatorState extends State<GhanaRefreshIndicator> {
+class _GhanaRefreshIndicatorState extends State<GhanaRefreshIndicator>
+    with SingleTickerProviderStateMixin {
   static const double _indicatorHeight = GhanaRefreshIndicator.indicatorHeight;
 
   final IndicatorController _controller = IndicatorController();
   final _indicator = GlobalKey<CustomRefreshIndicatorState>();
   RefreshMessage? _message;
+
+  /// The pull still showing after a release that didn't refresh, as the
+  /// controller counts it (1 is the threshold). The package is told to cancel
+  /// at once, so that it takes the next pull straight away, and the panel
+  /// settles here instead.
+  late final AnimationController _rest = AnimationController(
+    vsync: this,
+    upperBound: 1.5,
+  );
 
   ScrollBehavior? _inheritedBehavior;
   Type? _inheritedPhysicsType;
@@ -81,9 +94,36 @@ class _GhanaRefreshIndicatorState extends State<GhanaRefreshIndicator> {
         physics: GhanaPullPhysics(
           controller: _controller,
           offsetToArmed: _indicatorHeight,
+          rest: _rest,
           parent: inheritedPhysics,
         ),
       );
+    }
+  }
+
+  void _onStateChanged(IndicatorStateChange change) {
+    switch (change.newState) {
+      // Caught on the way back: the panel holds where it is.
+      case IndicatorState.dragging:
+        _rest.stop();
+      case IndicatorState.canceling:
+        final from = math.max(_controller.value.clamp(0.0, 1.5), _rest.value);
+        _rest.value = from;
+        if (AppMotion.reduceMotion(context)) {
+          _rest.value = 0;
+        } else {
+          unawaited(
+            _rest.animateTo(
+              0,
+              duration: Duration(milliseconds: 260 + (160 * from).round()),
+              curve: Curves.easeOutCubic,
+            ),
+          );
+        }
+      case IndicatorState.settling || IndicatorState.loading:
+        _rest.value = 0;
+      case _:
+        break;
     }
   }
 
@@ -126,6 +166,7 @@ class _GhanaRefreshIndicatorState extends State<GhanaRefreshIndicator> {
   void dispose() {
     if (_message != null) scheduleMicrotask(_closeMessage);
     _controller.dispose();
+    _rest.dispose();
     super.dispose();
   }
 
@@ -139,25 +180,23 @@ class _GhanaRefreshIndicatorState extends State<GhanaRefreshIndicator> {
       controller: _controller,
       onRefresh: _refresh,
       offsetToArmed: _indicatorHeight,
-      durations: reduceMotion
-          ? const RefreshIndicatorDurations(
-              cancelDuration: Duration.zero,
-              settleDuration: Duration.zero,
-              finalizeDuration: Duration.zero,
-            )
-          // Soft, Snapchat-style: a slower cancel, and a gentle fade of the
-          // flag bar once the refresh is done. No "complete" pause: its
-          // timer would outlive a screen that swaps the list for an error
-          // state.
-          : const RefreshIndicatorDurations(
-              cancelDuration: Duration(milliseconds: 350),
-              settleDuration: Duration(milliseconds: 200),
-              finalizeDuration: Duration(milliseconds: 250),
-            ),
+      onStateChanged: _onStateChanged,
+      // Cancelling and finishing take no time here: the package ignores a new
+      // pull until both are over. [_PullStage] and [_rest] animate them
+      // instead. No "complete" pause either: its timer would outlive a screen
+      // that swaps the list for an error state.
+      durations: RefreshIndicatorDurations(
+        cancelDuration: Duration.zero,
+        settleDuration: reduceMotion
+            ? Duration.zero
+            : const Duration(milliseconds: 200),
+        finalizeDuration: Duration.zero,
+      ),
       builder:
           (BuildContext context, Widget child, IndicatorController controller) {
             return _PullStage(
               controller: controller,
+              rest: _rest,
               topOffset: topOffset,
               reduceMotion: reduceMotion,
               child: _GhanaRefreshScope(controller: controller, child: child),
@@ -187,15 +226,21 @@ class _GhanaRefreshIndicatorState extends State<GhanaRefreshIndicator> {
 ///   reversal scrolled the list and snapped the indicator away.
 /// * A release with pull showing never starts a fling, so the indicator's
 ///   state at the moment of release alone decides refresh or cancel.
+/// * A pull that catches the panel while it settles starts from the height it
+///   had reached ([rest]).
 class GhanaPullPhysics extends ScrollPhysics {
   const GhanaPullPhysics({
     required this.controller,
     required this.offsetToArmed,
+    this.rest,
     super.parent,
   });
 
   final IndicatorController controller;
   final double offsetToArmed;
+
+  /// The pull still showing after a cancel, in thresholds.
+  final AnimationController? rest;
 
   /// The largest pull the rubber band approaches. 1.5× the threshold matches
   /// the package's own value cap, so the indicator value stays proportional
@@ -206,6 +251,7 @@ class GhanaPullPhysics extends ScrollPhysics {
   GhanaPullPhysics applyTo(ScrollPhysics? ancestor) => GhanaPullPhysics(
     controller: controller,
     offsetToArmed: offsetToArmed,
+    rest: rest,
     parent: buildParent(ancestor),
   );
 
@@ -233,17 +279,21 @@ class GhanaPullPhysics extends ScrollPhysics {
     if (!_tracking(position) || position.pixels > position.minScrollExtent) {
       return super.applyPhysicsToUserOffset(position, offset);
     }
-    final pull = _pull;
+    // What the list has been told so far, and what is on screen. They differ
+    // only on the first move of a pull that caught the panel settling.
+    final told = _pull;
+    final pull = math.max(told, (rest?.value ?? 0) * offsetToArmed);
+    if (offset != 0 && (rest?.value ?? 0) > 0) rest!.value = 0;
     if (offset > 0) {
       final finger = fingerForPull(pull, maxPull) + offset;
-      return pullForFinger(finger, maxPull) - pull;
+      return pullForFinger(finger, maxPull) - told;
     }
     if (offset < 0 && pull > 0) {
       final finger = fingerForPull(pull, maxPull) + offset;
       // Past the starting point: give back all of the pull and let the rest
       // of the move scroll the list 1:1, as it would have without a pull.
-      if (finger <= 0) return finger - pull;
-      return pullForFinger(finger, maxPull) - pull;
+      if (finger <= 0) return finger - told;
+      return pullForFinger(finger, maxPull) - told;
     }
     return super.applyPhysicsToUserOffset(position, offset);
   }
@@ -290,12 +340,14 @@ class GhanaPullPhysics extends ScrollPhysics {
 class _PullStage extends StatefulWidget {
   const _PullStage({
     required this.controller,
+    required this.rest,
     required this.topOffset,
     required this.reduceMotion,
     required this.child,
   });
 
   final IndicatorController controller;
+  final Animation<double> rest;
   final double topOffset;
   final bool reduceMotion;
   final Widget child;
@@ -304,14 +356,20 @@ class _PullStage extends StatefulWidget {
   State<_PullStage> createState() => _PullStageState();
 }
 
-class _PullStageState extends State<_PullStage>
-    with SingleTickerProviderStateMixin {
+class _PullStageState extends State<_PullStage> with TickerProviderStateMixin {
   static const _returnDuration = Duration(milliseconds: 350);
+  static const _leaveDuration = Duration(milliseconds: 250);
   static const double _height = GhanaRefreshIndicator.indicatorHeight;
 
   late final AnimationController _back = AnimationController(
     vsync: this,
     duration: widget.reduceMotion ? Duration.zero : _returnDuration,
+  );
+
+  /// The flag bar shrinking away once a refresh is done.
+  late final AnimationController _leave = AnimationController(
+    vsync: this,
+    duration: widget.reduceMotion ? Duration.zero : _leaveDuration,
   );
   bool _loading = false;
 
@@ -324,11 +382,14 @@ class _PullStageState extends State<_PullStage>
   void didUpdateWidget(_PullStage old) {
     super.didUpdateWidget(old);
     _back.duration = widget.reduceMotion ? Duration.zero : _returnDuration;
+    _leave.duration = widget.reduceMotion ? Duration.zero : _leaveDuration;
     final running = _running;
     if (running && !_loading) {
+      _leave.value = 0;
       _back.forward(from: 0);
     } else if (!running && _loading) {
       _back.value = 0;
+      _leave.reverse(from: 1);
     }
     _loading = running;
   }
@@ -336,33 +397,32 @@ class _PullStageState extends State<_PullStage>
   @override
   void dispose() {
     _back.dispose();
+    _leave.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final c = widget.controller;
-    final pull = c.value.clamp(0.0, 1.0);
     final released = c.isSettling || _running;
     return AnimatedBuilder(
-      animation: _back,
+      animation: Listenable.merge([_back, _leave, widget.rest]),
       child: widget.child,
       builder: (context, content) {
         final back = _running
             ? Curves.easeOutCubic.transform(_back.value)
             : 0.0;
-        final open = _running ? 1.0 - back : pull;
+        // Past the threshold the panel keeps stretching with the finger, so
+        // that it never stands still under one that is moving.
+        final pull = math.max(c.value, widget.rest.value);
+        final open = _running ? 1.0 - back : pull.clamp(0.0, 1.5);
         final height = _height * open;
-        // The bar grows in as the content returns, then shrinks away with
-        // the package's finalize step once the refresh is done.
-        final bar = !_running
-            ? 0.0
-            : c.isFinalizing
-            ? c.value.clamp(0.0, 1.0)
-            : back;
+        // The bar grows in as the content returns, then shrinks away once
+        // the refresh is done.
+        final bar = _running ? back : _leave.value;
         return Stack(
           children: [
-            if (!c.isIdle && height > 0.5)
+            if (height > 0.5)
               Positioned(
                 key: const ValueKey('ghana-refresh-panel'),
                 top: widget.topOffset,
@@ -370,8 +430,8 @@ class _PullStageState extends State<_PullStage>
                 right: 0,
                 height: height,
                 child: _PullPanel(
-                  progress: open,
-                  rawValue: c.value,
+                  progress: math.min(open, 1.0),
+                  rawValue: pull,
                   armed: c.isArmed || released,
                   spinning: released,
                   reduceMotion: widget.reduceMotion,
@@ -382,7 +442,7 @@ class _PullStageState extends State<_PullStage>
               offset: Offset(0, height),
               child: content,
             ),
-            if (_running)
+            if (_running || _leave.value > 0)
               Positioned(
                 top: widget.topOffset,
                 left: 0,
