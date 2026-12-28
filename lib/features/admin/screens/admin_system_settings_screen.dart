@@ -9,6 +9,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../services/app_version.dart';
 import '../../../core/widgets/ghana_refresh_indicator.dart';
 import '../../../widgets/app_dropdown_field.dart';
+import '../../../widgets/app_message.dart';
 import '../../../widgets/app_state_message.dart';
 import '../../../widgets/coming_soon_badge.dart';
 import '../../../widgets/compact_records.dart';
@@ -16,7 +17,6 @@ import '../../../widgets/list_detail_layout.dart';
 import '../../../widgets/role_sidebar.dart';
 import '../../../widgets/confirm_dialog.dart';
 import '../../../widgets/profile_info_button.dart';
-import '../../../widgets/motion_feedback.dart';
 import '../models/admin_system_settings_data.dart';
 import '../services/admin_system_settings_directory.dart';
 import '../widgets/admin_scaffold.dart';
@@ -77,6 +77,9 @@ enum AdminSystemSettingsViewState {
   error,
   unauthorized,
 }
+
+const _saveFailedMessage =
+    'The save could not be confirmed. Reload saved settings before trying again.';
 
 class AdminSystemSettingsScreen extends StatefulWidget {
   const AdminSystemSettingsScreen({
@@ -351,9 +354,16 @@ class _AdminSystemSettingsScreenState extends State<AdminSystemSettingsScreen> {
         _draft = _original;
         _saveState = SystemSettingsSaveState.saved;
       });
+      // The message bar, so it is seen wherever the page is scrolled to.
+      showAppMessage(
+        context,
+        'Configuration saved',
+        tone: AppMessageTone.success,
+      );
     } catch (_) {
       if (!mounted) return;
       setState(() => _saveState = SystemSettingsSaveState.failed);
+      showAppMessage(context, _saveFailedMessage, tone: AppMessageTone.error);
     }
   }
 
@@ -1352,27 +1362,16 @@ class _SettingsFormState extends State<_SettingsForm> {
 
     final showActions = dirty || isSaving;
     final notices = [
-      ...switch (saveState) {
-        SystemSettingsSaveState.saved => const [
-          _Banner(
-            icon: AppIcons.success,
-            color: AppColors.statusResolved,
-            title: 'Configuration saved',
-          ),
-          SizedBox(height: AppSpacing.md),
-        ],
-        SystemSettingsSaveState.failed => const [
-          _Banner(
-            icon: AppIcons.warning,
-            color: AppColors.error,
-            title: 'Update Failed',
-            message:
-                'The save could not be confirmed. Reload saved settings before trying again.',
-          ),
-          SizedBox(height: AppSpacing.md),
-        ],
-        _ => const <Widget>[],
-      },
+      // A failed save also stays on the page, until something is changed.
+      if (saveState == SystemSettingsSaveState.failed) ...const [
+        _Banner(
+          icon: AppIcons.warning,
+          color: AppColors.error,
+          title: 'Update Failed',
+          message: _saveFailedMessage,
+        ),
+        SizedBox(height: AppSpacing.md),
+      ],
       if (showStaleSettings) ...const [
         _SettingsStaleNotice(),
         SizedBox(height: AppSpacing.md),
@@ -1998,10 +1997,7 @@ class _Banner extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (icon == AppIcons.success)
-            const SuccessCheck()
-          else
-            Icon(icon, color: color, size: AppIconSize.md),
+          Icon(icon, color: color, size: AppIconSize.md),
           const SizedBox(width: AppSpacing.sm),
           Expanded(
             child: Column(

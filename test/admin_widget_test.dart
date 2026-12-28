@@ -2630,6 +2630,14 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Update Failed'), findsOneWidget);
+      // Also in the message bar, which shows wherever the page is scrolled.
+      expect(
+        find.descendant(
+          of: find.byType(SnackBar),
+          matching: find.textContaining('could not be confirmed'),
+        ),
+        findsOneWidget,
+      );
       // The failed save doesn't clear the dirty state — the draft is
       // still unsaved, so Save/Reset stay available to retry.
       expect(find.text('Save Changes'), findsOneWidget);
