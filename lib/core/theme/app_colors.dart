@@ -156,7 +156,7 @@ abstract final class AppColorsLight {
 ///
 /// Neutral near-black ramp (ERA Store, Dec 2026 refactor): #0A0A0A canvas,
 /// #141414 surface, #1C1C1C raised, #262626 selected. See the Figma
-/// Foundations frame linked in docs/REFACTOR_STATUS.md.
+/// Foundations frame linked in docs/DESIGN_SYSTEM.md.
 abstract final class AppColorsDark {
   const AppColorsDark._();
 

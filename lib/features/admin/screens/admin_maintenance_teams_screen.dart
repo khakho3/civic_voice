@@ -1261,7 +1261,7 @@ class _MemberPicker extends StatelessWidget {
           controller: controller,
           enabled: queryEnabled,
           onChanged: onQueryChanged,
-          // Glass — see MunicipalSearchField's doc comment.
+          // Glass, like the other search fields.
           decoration: InputDecoration(
             filled: true,
             fillColor: semantic.glassSurface,

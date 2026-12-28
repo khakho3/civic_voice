@@ -575,6 +575,21 @@ Never hardcode a design value — every one of the snippets above resolves throu
 
 ---
 
+## Shared UI design (Figma)
+
+The frames for navigation, dark surfaces and the Admin screens are in the [CivicVoice shared UI refactor file](https://www.figma.com/design/RMaVZGgj4ImwuwChjTyvwd/CivicVoice?node-id=1-22), in Francis Afun's Figma team.
+
+- **Dark ramp:** `#0a0a0a` page, `#141414` card, `#1c1c1c` raised, `#262626` selected, `#fafafa` / `#a3a3a3` text, `#2e2e2e` hairlines, `#737373` control borders. Gold `#ffd84d` stays the action and focus colour. Every pair is measured in the Foundations frame; `#a3a3a3` is the lowest text colour allowed on `#262626`.
+- **Ghana accents:** full-strength `#006b3f` and `#ce1126` are decorative only in dark mode (under 3:1). Where green or red carries meaning, dark mode uses `#3fbf7f` and `#f0525f`; the brand mark keeps a three-colour stripe.
+- **Navigation:** one bar pattern for every role, selected tab as a pill with the gold icon (dark gold `#765400` in light mode for 3:1), Create as the centre gold pill on the Citizen bar, badges in lifted red with dark text. Admin Super desktop links are grouped into Overview, People and Account with the same routes. The pill slides between tabs following the Transitions.dev "Tabs sliding" pattern and holds still under reduced motion. The bar surface is neutral frosted glass at 88% opacity; the WebGL liquid-glass effect is left out of always-on bars.
+- **Admin screens:** filters move into one sheet (mobile) or a toolbar plus More filters (desktop) with applied filters shown as removable chips; activity is grouped by day; severity, outcome and follow-up show as short tags. Routing and Alerts keep the confirm dialogs, required reason or note, revision or conflict handling and Back; desktop shows list and detail side by side.
+- **Desktop top bar:** a sticky 64 px bar across the content column replaces the floating pill header. It holds Back on detail pages, the page title, an authority chip that says whose data the page shows (role tier and jurisdiction), optional page search, notifications with a count, and the account menu. The count badge sits inside the 40 px bell button so it never clips. On desktop the account moves from the sidebar foot into this bar. [Frames](https://www.figma.com/design/RMaVZGgj4ImwuwChjTyvwd/CivicVoice?node-id=15-24)
+- **Desktop content layout:** 240 px sidebar (72 px icon rail from 768 to 1023 px), content left-aligned with 40 px side padding up to 1200 px, tables for multi-column lists, list and detail side by side for queues, 2:1 detail pages with actions on the right, forms in one 720 px column. The four Admin desktop frames use the top bar and these rules. [Rules](https://www.figma.com/design/RMaVZGgj4ImwuwChjTyvwd/CivicVoice?node-id=16-38)
+- **Admin Super sidebar:** Report Routing is listed under Overview (it was only in the drawer).
+- **Shared Figma building blocks (reuse, don't redraw):** colour variables in the `CivicVoice / Color` collection with Light and Dark modes (canvas, surface-primary, surface-raised, surface-selected, text-primary, text-secondary, border-subtle, control-border, primary, on-primary, focus, primary-text, status text colours, Ghana accents); 24 px line icons on the Foundations page; role bottom bars and desktop sidebars on the Navigation page; `TopBar/*` frames on the Desktop shell page. Set a frame's mode to Dark rather than hard-coding colours.
+
+---
+
 ## Future Expansion
 
 The following are intentionally out of scope for this foundation pass and reserved for later work:
