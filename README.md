@@ -23,7 +23,7 @@ The app talks to the CivicVoice API at [`https://api.civicvoice.eraaxis.com`](ht
 
 ## Project Overview
 
-CivicVoice is developed as a semester project for Mobile Computing & Mobile Application Development. The platform allows citizens to report civic issues including:
+CivicVoice allows citizens to report civic issues including:
 
 - Potholes and damaged roads
 - Flooding and blocked drains
