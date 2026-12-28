@@ -6,9 +6,10 @@ import 'app_cache_service.dart';
 /// The single entry point for optional action haptics (F09).
 ///
 /// Call [activate] when the user deliberately activates an action — a
-/// confirm button, a navigation destination, a menu choice, a toggle. Never
-/// call it for typing, scrolling, loading, completion, or a disabled
-/// control; feedback describes the tap, not the result.
+/// confirm button, a navigation destination, a menu choice, a toggle, a pull
+/// that has gone far enough to refresh. Never call it for typing, any other
+/// scrolling, loading, completion, or a disabled control; feedback describes
+/// what the finger did, not the result.
 ///
 /// The device-local opt-out lives in [AppCacheService.hapticFeedbackEnabled]
 /// (edited from every Profile's Haptic feedback row). The OS still decides

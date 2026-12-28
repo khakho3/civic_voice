@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:custom_refresh_indicator/custom_refresh_indicator.dart';
 import 'package:flutter/material.dart';
 
+import '../../services/app_haptics.dart';
 import '../../widgets/service_problem_view.dart';
 import '../theme/app_theme.dart';
 
@@ -114,6 +115,10 @@ class _GhanaRefreshIndicatorState extends State<GhanaRefreshIndicator>
 
   void _onStateChanged(IndicatorStateChange change) {
     switch (change.newState) {
+      // Far enough: letting go now refreshes. Not for a refresh started by a
+      // button, which was felt already.
+      case IndicatorState.armed:
+        if (_fingerDown) AppHaptics.activate();
       // Caught on the way back: the panel holds where it is.
       case IndicatorState.dragging:
         _pullsAgain = false;
