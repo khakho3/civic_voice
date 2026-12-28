@@ -55,7 +55,7 @@ void main() {
       }
 
       if (role != null) MockAuthService().changes.addListener(refuseSignOut);
-      await tester.tap(find.text('Administrator sign-in'));
+      await tester.tap(find.text('Go to sign-in'));
       for (var frame = 0; frame < 90; frame++) {
         await tester.pump(const Duration(milliseconds: 16));
         if (page.evaluate().isEmpty) break;

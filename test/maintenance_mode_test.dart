@@ -91,7 +91,7 @@ void main() {
   );
 
   testWidgets(
-    'Administrator sign-in lets the app through until the next 503 MAINTENANCE',
+    'Go to sign-in lets the app through until the next 503 MAINTENANCE',
     (tester) async {
       final service = MaintenanceStatusService(
         readStatus: () async => {'maintenanceMode': true},
@@ -101,7 +101,7 @@ void main() {
       await tester.pumpWidget(
         _app(service, onAdminSignIn: () async => signIns++),
       );
-      await tester.tap(find.text('Administrator sign-in'));
+      await tester.tap(find.text('Go to sign-in'));
       await tester.pumpAndSettle();
       expect(signIns, 1);
       expect(find.text('App content'), findsOneWidget);
@@ -156,7 +156,7 @@ void main() {
       await service.refresh();
       final signedIn = ValueNotifier(false);
       await tester.pumpWidget(_app(service, signedIn: signedIn));
-      await tester.tap(find.text('Administrator sign-in'));
+      await tester.tap(find.text('Go to sign-in'));
       await tester.pump();
       expect(find.text('App content'), findsOneWidget);
       signedIn.value = true;
