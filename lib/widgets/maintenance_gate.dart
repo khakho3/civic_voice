@@ -15,7 +15,8 @@ import 'app_message.dart';
 /// Sits above the app's navigator. While maintenance mode is on, everyone
 /// but a Super Admin sees the maintenance page; a Super Admin keeps using
 /// the app under a banner. "Go to sign-in" lets the sign-in screens
-/// through until someone else signs in or the next 503 MAINTENANCE reply.
+/// through, under a banner too, until someone else signs in or the next 503
+/// MAINTENANCE reply.
 ///
 /// The app stays loaded, hidden, behind the page: what someone was typing is
 /// still there when CivicVoice is back.
@@ -158,8 +159,9 @@ class _MaintenanceGateState extends State<MaintenanceGate> {
         }
         if (widget.isSuperAdmin()) {
           return _withPage(
-            _SuperAdminBanner(
-              endsAt: status.endsAt,
+            _MaintenanceBar(
+              message:
+                  'Maintenance mode is on${_until(context, status.endsAt)}. Only Super Admins can use CivicVoice.',
               onOpenSettings: widget.onOpenSettings,
               settingsOpen: widget.settingsOpen,
               child: widget.child,
@@ -168,7 +170,16 @@ class _MaintenanceGateState extends State<MaintenanceGate> {
         }
         // Signed in as anyone else: the page comes before their dashboard.
         if (signedIn) _signInAllowed = false;
-        if (_signInAllowed) return _withPage(widget.child);
+        if (_signInAllowed) {
+          return _withPage(
+            _MaintenanceBar(
+              // It doesn't say who can still get in.
+              message:
+                  "Under maintenance${_until(context, status.endsAt)}. You can't sign in or report yet.",
+              child: widget.child,
+            ),
+          );
+        }
         return _withPage(
           widget.child,
           page: _MaintenancePage(
@@ -349,16 +360,20 @@ class _UpcomingNotice extends StatelessWidget {
 
 final _settingsClosed = ValueNotifier(false);
 
-class _SuperAdminBanner extends StatelessWidget {
-  const _SuperAdminBanner({
+String _until(BuildContext context, DateTime? endsAt) =>
+    endsAt == null ? '' : ' until ${_formatTime(context, endsAt)}';
+
+/// Stays above the app for as long as maintenance lasts. It can't be closed.
+class _MaintenanceBar extends StatelessWidget {
+  const _MaintenanceBar({
+    required this.message,
     required this.child,
-    this.endsAt,
     this.onOpenSettings,
     this.settingsOpen,
   });
 
+  final String message;
   final Widget child;
-  final DateTime? endsAt;
   final VoidCallback? onOpenSettings;
   final ValueListenable<bool>? settingsOpen;
 
@@ -386,11 +401,15 @@ class _SuperAdminBanner extends StatelessWidget {
                   ),
                   const SizedBox(width: AppSpacing.sm),
                   Expanded(
-                    child: Text(
-                      'Maintenance mode is on${endsAt == null ? '' : ' until ${_formatTime(context, endsAt!)}'}. Only Super Admins can use CivicVoice.',
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: scheme.onTertiaryContainer,
-                        fontWeight: FontWeight.w600,
+                    child: Semantics(
+                      container: true,
+                      liveRegion: true,
+                      child: Text(
+                        message,
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: scheme.onTertiaryContainer,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                     ),
                   ),

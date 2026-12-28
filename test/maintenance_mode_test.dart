@@ -105,10 +105,14 @@ void main() {
       await tester.pumpAndSettle();
       expect(signIns, 1);
       expect(find.text('App content'), findsOneWidget);
+      const notice = "Under maintenance. You can't sign in or report yet.";
+      expect(find.text(notice), findsOneWidget);
+      expect(find.text('Settings'), findsNothing);
 
       service.reportBlocked({'code': 'MAINTENANCE', 'maintenanceMode': true});
       await tester.pump();
       expect(find.text('CivicVoice is under maintenance'), findsOneWidget);
+      expect(find.text(notice), findsNothing);
     },
   );
 
