@@ -64,6 +64,14 @@ void main() {
       expect(MockAuthService().getCurrentRole(), isNull);
       expect(find.byType(Scaffold), findsOneWidget);
       expect(find.byType(LoginScreen).hitTestable(), findsOneWidget);
+      const notice = "Under maintenance. You can't sign in or report yet.";
+      expect(find.text(notice), findsOneWidget);
+
+      // It goes by itself when CivicVoice is back; sign-in stays.
+      status.status.value = const MaintenanceStatus(maintenanceMode: false);
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(find.text(notice), findsNothing);
+      expect(find.byType(LoginScreen).hitTestable(), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
     });
   }
