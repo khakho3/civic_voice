@@ -30,7 +30,9 @@ import '../core/theme/app_theme.dart';
 /// does not re-expand it, so the header never flickers open and shut while
 /// reading. Search from the rail opens the focused mode explicitly.
 /// Without [collapsedHeader] the original reveal-on-reverse behavior is
-/// kept, so existing screens are unchanged until they adopt the rail.
+/// kept, so existing screens are unchanged until they adopt the rail. There
+/// the header stays when hiding it would leave a cut-off list unable to
+/// scroll.
 class CollapsibleListHeader extends StatefulWidget {
   const CollapsibleListHeader({
     super.key,
@@ -131,9 +133,21 @@ class _CollapsibleListHeaderState extends State<CollapsibleListHeader>
     _animateTo(hidden ? 0.0 : 1.0);
   }
 
+  /// Whether hiding the header leaves the list usable. Hiding it gives the
+  /// list that much more height. If that would take away all there is to
+  /// scroll, the list jumps back to the top, the header returns and the end of
+  /// the list can never be read. A list with nothing to scroll has nothing cut
+  /// off, so it may hide as before.
+  bool _canHide(ScrollMetrics metrics) {
+    final range = metrics.maxScrollExtent - metrics.minScrollExtent;
+    return range <= 0 || range - _expandedHeight * _openFraction > _topBand;
+  }
+
+  static const double _topBand = 4;
+
   /// Shared by both the ordinary scroll path and the overscroll path
   /// below — same accumulate-then-threshold rule either way.
-  void _applyDelta(double delta) {
+  void _applyDelta(double delta, ScrollMetrics metrics) {
     // A direction reversal starts the accumulator fresh rather than
     // needing to "cancel out" whatever ran up before it. Both directions
     // share the same threshold — an asymmetric "reveal instantly, zero
@@ -146,7 +160,7 @@ class _CollapsibleListHeaderState extends State<CollapsibleListHeader>
 
     if (_accumulated < -_directionThreshold) {
       _setHidden(false);
-    } else if (_accumulated > _directionThreshold) {
+    } else if (_accumulated > _directionThreshold && _canHide(metrics)) {
       _setHidden(true);
     }
   }
@@ -330,7 +344,7 @@ class _CollapsibleListHeaderState extends State<CollapsibleListHeader>
       final delta = notification.scrollDelta;
       if (delta == null || delta == 0) return false;
 
-      if (notification.metrics.pixels <= 4) {
+      if (notification.metrics.pixels <= _topBand) {
         _accumulated = 0;
         _setHidden(false);
         return false;
@@ -349,7 +363,7 @@ class _CollapsibleListHeaderState extends State<CollapsibleListHeader>
       final animatingOwnTransition = _animController?.isAnimating ?? false;
       if (!isRealDrag && animatingOwnTransition) return false;
 
-      _applyDelta(delta);
+      _applyDelta(delta, notification.metrics);
       return false;
     }
 
@@ -361,7 +375,7 @@ class _CollapsibleListHeaderState extends State<CollapsibleListHeader>
     // hidden with no gesture able to bring it back.
     if (notification is OverscrollNotification &&
         notification.dragDetails != null) {
-      _applyDelta(notification.overscroll);
+      _applyDelta(notification.overscroll, notification.metrics);
       return false;
     }
 
@@ -477,7 +491,10 @@ class _CollapsibleListHeaderState extends State<CollapsibleListHeader>
             child: Align(
               alignment: Alignment.bottomCenter,
               heightFactor: _openFraction,
-              child: widget.header,
+              child: _MeasureHeight(
+                onHeight: (h) => _expandedHeight = h,
+                child: widget.header,
+              ),
             ),
           ),
           Expanded(child: widget.child),
