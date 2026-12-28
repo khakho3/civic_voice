@@ -7,6 +7,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 
 import '../core/theme/app_theme.dart';
+import '../core/widgets/ghana_refresh_indicator.dart';
 
 /// Wraps a fixed header (search field, filter chips) above a scrollable
 /// list. The header hides as soon as the user scrolls down past a small
@@ -89,9 +90,22 @@ class _CollapsibleListHeaderState extends State<CollapsibleListHeader>
   bool _railWasCollapsed = false;
   bool _anchorDuringSnap = false;
 
+  /// Pull to refresh waits until the search is fully open.
+  GhanaPullGate? _pullGate;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final gate = GhanaPullGate.maybeOf(context);
+    if (gate == _pullGate) return;
+    _pullGate?.folded = 0;
+    _pullGate = gate?..folded = _railOverlay.value;
+  }
+
   void _onRailProgress() {
     if (_anchorDuringSnap) _correctNextLayout = true;
     final value = _railOverlay.value;
+    _pullGate?.folded = value;
     final atRest = value == 0 || value == 1;
     final collapsed = value >= 0.5;
     if (atRest != _railWasAtRest || collapsed != _railWasCollapsed) {
@@ -103,6 +117,7 @@ class _CollapsibleListHeaderState extends State<CollapsibleListHeader>
 
   @override
   void dispose() {
+    _pullGate?.folded = 0;
     _animController?.dispose();
     _railOverlayCurve.dispose();
     _railOverlay.dispose();
@@ -178,6 +193,10 @@ class _CollapsibleListHeaderState extends State<CollapsibleListHeader>
   bool _correctNextLayout = false;
   ScrollNotification? _lastRailScroll;
 
+  /// The last move scrolled up at the top, which opens the search. It then
+  /// opens all the way, however little of it the finger or fling showed.
+  bool _opening = false;
+
   bool get _railCollapsed => _railOverlay.value >= 0.5;
 
   // The list's top edge travels the full header height: once folded, the
@@ -241,6 +260,12 @@ class _CollapsibleListHeaderState extends State<CollapsibleListHeader>
     setState(() {});
   }
 
+  void _easeOpen() {
+    final easing = _railOverlay.isAnimating && _opening;
+    _opening = true;
+    if (!easing) _snapRail(0);
+  }
+
   void _moveRail(double pixels) {
     final next = (_railOverlay.value + pixels / _travel).clamp(0.0, 1.0);
     if (next == _railOverlay.value) return;
@@ -265,10 +290,15 @@ class _CollapsibleListHeaderState extends State<CollapsibleListHeader>
     if (position != null &&
         position.hasContentDimensions &&
         !position.outOfRange) {
-      final target = (position.pixels + top - previousTop).clamp(
+      var target = (position.pixels + top - previousTop).clamp(
         position.minScrollExtent,
         position.maxScrollExtent,
       );
+      // A rounding error is not a scroll: pull to refresh starts only from
+      // exactly the top.
+      if (target - position.minScrollExtent < 0.01) {
+        target = position.minScrollExtent;
+      }
       // Layout correction preserves the held drag and fling activity, so
       // the header absorbs the finger's travel instead of the list.
       position.correctBy(target - position.pixels);
@@ -288,7 +318,15 @@ class _CollapsibleListHeaderState extends State<CollapsibleListHeader>
     if (notification is ScrollStartNotification) {
       if (notification.dragDetails != null) _railOverlay.stop();
     } else if (notification is ScrollUpdateNotification) {
-      final delta = notification.scrollDelta ?? 0;
+      var delta = notification.scrollDelta ?? 0;
+      // An iOS bounce on its way back is not a scroll the other way.
+      if (delta > 0) {
+        final past = metrics.pixels - metrics.minScrollExtent;
+        delta = delta.clamp(0.0, past < 0 ? 0.0 : past);
+      } else if (delta < 0) {
+        final left = metrics.pixels - metrics.maxScrollExtent;
+        delta = delta.clamp(left > 0 ? 0.0 : left, 0.0);
+      }
       final position = Scrollable.maybeOf(notification.context!)?.position;
       // A programmatic jump (no drag, no fling) eases the fold instead of
       // cutting it, keeping the content where the jump put it.
@@ -297,6 +335,7 @@ class _CollapsibleListHeaderState extends State<CollapsibleListHeader>
           position != null &&
           !position.isScrollingNotifier.value;
       if (delta > 0) {
+        _opening = false;
         // Lists too short to fold keep the full search.
         if (_railOverlay.value < 1 && _canFold(metrics)) {
           if (jumped) {
@@ -307,18 +346,27 @@ class _CollapsibleListHeaderState extends State<CollapsibleListHeader>
           }
         }
       } else if (delta < 0 && atTop && _railOverlay.value > 0) {
-        // A jump back to the top keeps the list where the jump put it and
-        // eases the header open; a drag unfolds it with the finger.
-        if (jumped) {
-          _snapRail(0);
+        // The list itself took this move. A jump or a fling that ends here
+        // eases the header open; under a finger, what is left of the move is
+        // reported as overscroll below and unfolds it 1:1. Where nothing
+        // stops the list at its top, only the part past it does.
+        if (notification.dragDetails == null) {
+          _easeOpen();
         } else {
-          _moveRail(delta);
+          _opening = true;
+          final past = metrics.pixels - metrics.minScrollExtent;
+          if (past < 0) _moveRail(past > delta ? past : delta);
         }
       }
     } else if (notification is OverscrollNotification &&
         notification.overscroll < 0 &&
         atTop &&
         _railOverlay.value > 0) {
+      if (notification.dragDetails == null) {
+        _easeOpen();
+        return false;
+      }
+      _opening = true;
       _railOverlay.stop();
       _railOverlay.value =
           (_railOverlay.value + notification.overscroll / _travel).clamp(
@@ -328,7 +376,11 @@ class _CollapsibleListHeaderState extends State<CollapsibleListHeader>
       setState(() {});
     } else if (notification is ScrollEndNotification) {
       final value = _railOverlay.value;
-      if (value > 0 && value < 1) _snapRail(value >= 0.5 ? 1 : 0);
+      if (value > 0 && _opening) {
+        _easeOpen();
+      } else if (value > 0 && value < 1) {
+        _snapRail(value >= 0.5 ? 1 : 0);
+      }
     }
     return false;
   }
@@ -393,8 +445,45 @@ class _CollapsibleListHeaderState extends State<CollapsibleListHeader>
     return false;
   }
 
+  BuildContext? _listContext;
+  Drag? _headerDrag;
+
+  bool _onListMetrics(ScrollMetricsNotification notification) {
+    if (notification.depth == 0 && notification.metrics.axis == Axis.vertical) {
+      _listContext = notification.context;
+    }
+    return false;
+  }
+
+  void _startHeaderDrag(DragStartDetails details) {
+    final list = _listContext;
+    if (list == null || !list.mounted) return;
+    _headerDrag = Scrollable.maybeOf(
+      list,
+    )?.position.drag(details, () => _headerDrag = null);
+  }
+
+  /// A drag that starts on the search or the chips moves the list under them,
+  /// as one that starts on the list does.
+  Widget _draggable(Widget header) => GestureDetector(
+    behavior: HitTestBehavior.translucent,
+    excludeFromSemantics: true,
+    supportedDevices: ScrollConfiguration.of(context).dragDevices,
+    onVerticalDragStart: _startHeaderDrag,
+    onVerticalDragUpdate: (details) => _headerDrag?.update(details),
+    onVerticalDragEnd: (details) => _headerDrag?.end(details),
+    onVerticalDragCancel: () => _headerDrag?.cancel(),
+    child: header,
+  );
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      NotificationListener<ScrollMetricsNotification>(
+        onNotification: _onListMetrics,
+        child: _content(context),
+      );
+
+  Widget _content(BuildContext context) {
     final rail = widget.collapsedHeader;
     if (rail != null) {
       final collapsed = _railCollapsed;
@@ -467,7 +556,10 @@ class _CollapsibleListHeaderState extends State<CollapsibleListHeader>
                     child: FadeTransition(
                       opacity: ReverseAnimation(_railOverlay),
                       child: layer(
-                        KeyedSubtree(key: _expandedKey, child: widget.header),
+                        KeyedSubtree(
+                          key: _expandedKey,
+                          child: _draggable(widget.header),
+                        ),
                         active: !collapsed,
                         key: const ValueKey('expanded_header'),
                         onHeight: (h) => _expandedHeight = h,
@@ -479,7 +571,10 @@ class _CollapsibleListHeaderState extends State<CollapsibleListHeader>
                     child: FadeTransition(
                       opacity: _railOverlay,
                       child: layer(
-                        KeyedSubtree(key: _railChildKey, child: rail),
+                        KeyedSubtree(
+                          key: _railChildKey,
+                          child: _draggable(rail),
+                        ),
                         active: collapsed,
                         key: const ValueKey('collapsed_rail'),
                         onHeight: (h) => _railHeight = h,
@@ -504,7 +599,7 @@ class _CollapsibleListHeaderState extends State<CollapsibleListHeader>
               heightFactor: _openFraction,
               child: _MeasureHeight(
                 onHeight: (h) => _expandedHeight = h,
-                child: widget.header,
+                child: _draggable(widget.header),
               ),
             ),
           ),

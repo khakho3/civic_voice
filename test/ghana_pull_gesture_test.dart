@@ -3,7 +3,9 @@ import 'dart:math' as math;
 
 import 'package:civic_voice/core/theme/app_theme.dart';
 import 'package:civic_voice/core/widgets/ghana_refresh_indicator.dart';
+import 'package:civic_voice/widgets/collapsible_list_header.dart';
 import 'package:custom_refresh_indicator/custom_refresh_indicator.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -15,22 +17,27 @@ class _Harness {
   int refreshes = 0;
   final scroll = ScrollController();
 
-  Future<void> pump({bool reduceMotion = false}) async {
+  Future<void> pump({bool reduceMotion = false, bool header = false}) async {
+    final list = ListView.builder(
+      controller: scroll,
+      physics: const AlwaysScrollableScrollPhysics(),
+      itemCount: 60,
+      itemBuilder: (_, i) => SizedBox(height: 56, child: Text('Row $i')),
+    );
     await tester.pumpWidget(
       MaterialApp(
-        theme: AppTheme.light,
+        theme: AppTheme.light.copyWith(platform: defaultTargetPlatform),
         home: MediaQuery(
           data: MediaQueryData(disableAnimations: reduceMotion),
           child: Scaffold(
             body: GhanaRefreshIndicator(
               onRefresh: () async => refreshes++,
-              child: ListView.builder(
-                controller: scroll,
-                physics: const AlwaysScrollableScrollPhysics(),
-                itemCount: 60,
-                itemBuilder: (_, i) =>
-                    SizedBox(height: 56, child: Text('Row $i')),
-              ),
+              child: header
+                  ? CollapsibleListHeader(
+                      header: const SizedBox(height: 60, child: Text('Chips')),
+                      child: list,
+                    )
+                  : list,
             ),
           ),
         ),
@@ -177,6 +184,157 @@ void main() {
     });
   }
 
+  group('letting go and pulling again', () {
+    const panel = ValueKey('ghana-refresh-panel');
+    double height(WidgetTester tester) => find.byKey(panel).evaluate().isEmpty
+        ? 0
+        : tester.getSize(find.byKey(panel)).height;
+
+    testWidgets('the panel keeps following past the threshold, both ways', (
+      tester,
+    ) async {
+      final h = _Harness(tester);
+      await h.pump();
+      final g = await h.grab();
+      await h.move(g, 260);
+      final open = height(tester);
+      expect(open, greaterThan(GhanaRefreshIndicator.indicatorHeight));
+      await h.move(g, -20, steps: 2);
+      expect(height(tester), lessThan(open));
+      await g.up();
+      await tester.pumpAndSettle();
+      expect(h.refreshes, 1);
+    }, variant: platforms);
+
+    testWidgets('a small pull settles softly, not at once', (tester) async {
+      final h = _Harness(tester);
+      await h.pump();
+      final g = await h.grab();
+      await h.move(g, 60);
+      final open = height(tester);
+      await g.up();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(height(tester), inExclusiveRange(0, open));
+      await tester.pumpAndSettle();
+      expect(height(tester), 0);
+      expect(h.refreshes, 0);
+    }, variant: platforms);
+
+    testWidgets('it can be caught on the way back, from where it got to', (
+      tester,
+    ) async {
+      final h = _Harness(tester);
+      await h.pump();
+      var g = await h.grab();
+      await h.move(g, 120);
+      await g.up();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 60));
+      expect(h.controller.isIdle, isTrue, reason: 'ready for the next pull');
+
+      g = await h.grab();
+      // Past the touch slop, a few pixels of pull.
+      await g.moveBy(const Offset(0, 24));
+      await tester.pump();
+      final caught = height(tester);
+      expect(caught, greaterThan(20), reason: 'not from nothing again');
+      // It stays under the finger instead of carrying on closing.
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(height(tester), caught);
+      await h.move(g, 200);
+      expect(h.controller.isArmed, isTrue);
+      await g.up();
+      await tester.pumpAndSettle();
+      expect(h.refreshes, 1);
+    }, variant: platforms);
+
+    Future<void> pullTwice(
+      WidgetTester tester, {
+      bool header = false,
+      bool reduceMotion = false,
+    }) async {
+      final h = _Harness(tester);
+      await h.pump(header: header, reduceMotion: reduceMotion);
+      final g = await h.grab();
+      for (var round = 0; round < 3; round++) {
+        await h.move(g, 160);
+        expect(height(tester), greaterThan(40), reason: 'round $round');
+        // Past where it started: the list scrolls a little.
+        await h.move(g, -260);
+        expect(h.scroll.offset, greaterThan(10));
+        await tester.pump(const Duration(milliseconds: 500));
+        expect(height(tester), 0);
+        // Back to where the hold began, and a little further.
+        await h.move(g, 130);
+        expect(h.scroll.offset, 0, reason: 'stops at the top');
+      }
+      expect(h.refreshes, 0);
+      await h.move(g, 260);
+      expect(h.controller.isArmed, isTrue);
+      await g.up();
+      await tester.pumpAndSettle();
+      expect(h.refreshes, 1);
+      expect(h.scroll.offset, 0);
+    }
+
+    testWidgets('one hold can pull, send it back and pull again', (
+      tester,
+    ) async {
+      await pullTwice(tester);
+    }, variant: platforms);
+
+    testWidgets('so it can under a header that hides', (tester) async {
+      await pullTwice(tester, header: true);
+    }, variant: platforms);
+
+    testWidgets('so it can with reduced motion', (tester) async {
+      await pullTwice(tester, reduceMotion: true);
+    }, variant: platforms);
+
+    testWidgets('a scroll that reaches the top does not open the panel', (
+      tester,
+    ) async {
+      final h = _Harness(tester);
+      await h.pump();
+      // After a pull was given back in an earlier hold.
+      var g = await h.grab();
+      await h.move(g, 100);
+      await h.move(g, -300);
+      await g.up();
+      await tester.pumpAndSettle();
+      expect(h.scroll.offset, greaterThan(50));
+      g = await h.grab();
+      await h.move(g, 500);
+      expect(height(tester), 0);
+      await g.up();
+      await tester.pumpAndSettle();
+      expect(h.refreshes, 0);
+      expect(h.scroll.offset, 0);
+    }, variant: platforms);
+
+    testWidgets('a new pull works as soon as a refresh is done', (
+      tester,
+    ) async {
+      final h = _Harness(tester);
+      await h.pump();
+      var g = await h.grab();
+      await h.move(g, 260);
+      await g.up();
+      // Settle (200 ms) and the refresh, not the flag bar leaving.
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 220));
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(h.refreshes, 1);
+      expect(h.controller.isIdle, isTrue);
+      g = await h.grab();
+      await h.move(g, 260);
+      await g.up();
+      await tester.pumpAndSettle();
+      expect(h.refreshes, 2);
+    }, variant: platforms);
+  });
+
   testWidgets('reduced motion: no spin, cancel lands in one frame', (
     tester,
   ) async {
@@ -274,7 +432,7 @@ void main() {
     final done = Completer<void>();
     await tester.pumpWidget(
       MaterialApp(
-        theme: AppTheme.light,
+        theme: AppTheme.light.copyWith(platform: defaultTargetPlatform),
         home: Scaffold(
           body: GhanaRefreshIndicator(
             onRefresh: () => done.future,
