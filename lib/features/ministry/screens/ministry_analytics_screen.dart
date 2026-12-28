@@ -6,15 +6,15 @@ import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/press_scale.dart';
 import '../../../models/region.dart';
 import '../../../models/report_status.dart';
-import '../../../models/gideon.dart';
-import '../../../services/gideon_service.dart';
+import '../../../models/ministry_summary.dart';
+import '../../../services/ministry_summary_service.dart';
 import '../../../services/kept_read.dart';
 import '../../../services/live_reads.dart';
 import '../../../widgets/app_state_message.dart';
 import '../../../widgets/brief_wait.dart';
 import '../../../widgets/chart_card.dart';
 import '../../../widgets/civic_filter_chip.dart';
-import '../../../widgets/gideon.dart';
+import '../../../widgets/ministry_summary.dart';
 import '../../../widgets/glass_card.dart';
 import '../../../widgets/line_chart.dart';
 import '../../../widgets/ranked_bar.dart';
@@ -71,9 +71,9 @@ class _MinistryAnalyticsScreenState extends State<MinistryAnalyticsScreen>
   /// Null means every region.
   Region? _region;
 
-  /// What Gideon last said, for opening the page again.
-  static final _kept = KeptRead<({GideonSummary? summary})>();
-  late ({GideonSummary? summary})? _summary = _kept.value;
+  /// The last summary read, for opening the page again.
+  static final _kept = KeptRead<({MinistrySummary? summary})>();
+  late ({MinistrySummary? summary})? _summary = _kept.value;
 
   /// Whether the page opened with the summary. It sits above the charts, so it
   /// comes with them or not at all: a late one would push down what is being
@@ -88,7 +88,7 @@ class _MinistryAnalyticsScreenState extends State<MinistryAnalyticsScreen>
 
   Future<void> _readSummary() async {
     final ticket = KeptRead.ticket;
-    final summary = await GideonService.instance.summary();
+    final summary = await MinistrySummaryService.instance.latest();
     // No answer never replaces an earlier one.
     if (summary == null && _kept.value != null) return;
     _kept.keep((summary: summary), ticket);
@@ -243,7 +243,7 @@ class _MinistryAnalyticsScreenState extends State<MinistryAnalyticsScreen>
           ],
         ),
       ),
-      if (summary != null) GideonSummaryCard(summary: summary),
+      if (summary != null) MinistrySummaryCard(summary: summary),
       ...pair(byDay, overTime),
       ...pair(byCategory, resolved),
       ChartCard(

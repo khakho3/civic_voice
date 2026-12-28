@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import '../core/theme/app_theme.dart';
 import '../models/gideon.dart';
 import '../services/gideon_service.dart';
-import 'civic_bottom_sheet.dart';
 import 'report_rows.dart';
 
 TextStyle? _small(BuildContext context) => Theme.of(context).textTheme.bodySmall
@@ -58,106 +57,6 @@ class _GideonNoteState extends State<GideonNote> {
       );
     },
   );
-}
-
-/// The summary on Ministry Analytics. The page's filters don't change
-/// it.
-class GideonSummaryCard extends StatelessWidget {
-  const GideonSummaryCard({super.key, required this.summary});
-
-  final GideonSummary summary;
-
-  @override
-  Widget build(BuildContext context) => PaneCard(
-    icon: AppIcons.gideon,
-    title: "Gideon's summary",
-    info:
-        "Written by CivicVoice's AI helper, from report totals only, and updated when they change, at most once an hour. It can be wrong, so check the figures on this page. The filters don't change it.",
-    children: [
-      Text(summary.summary, style: Theme.of(context).textTheme.bodyMedium),
-      Text(summary.scope(), style: _small(context)),
-    ],
-  );
-}
-
-/// "View focus summary" on Report Insights. Read when it opens.
-Future<void> showGideonFocus(BuildContext context) => showCivicBottomSheet(
-  context: context,
-  isScrollControlled: true,
-  form: true,
-  builder: (_) => const _FocusSheet(),
-);
-
-class _FocusSheet extends StatefulWidget {
-  const _FocusSheet();
-
-  @override
-  State<_FocusSheet> createState() => _FocusSheetState();
-}
-
-class _FocusSheetState extends State<_FocusSheet> {
-  final _summary = GideonService.instance.summary();
-
-  @override
-  Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
-    return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(
-        AppSpacing.lg,
-        0,
-        AppSpacing.lg,
-        AppSpacing.lg,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: AppSpacing.md,
-        children: [
-          Semantics(
-            header: true,
-            child: Text('Focus summary', style: text.titleLarge),
-          ),
-          FutureBuilder(
-            future: _summary,
-            builder: (context, snapshot) {
-              final summary = snapshot.data;
-              if (summary == null) {
-                return Text(
-                  snapshot.connectionState == ConnectionState.done
-                      ? "Gideon's summary isn't available right now."
-                      : 'Loading…',
-                  style: text.bodyMedium,
-                );
-              }
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                spacing: AppSpacing.md,
-                children: [
-                  Text(summary.scope(), style: _small(context)),
-                  for (final (index, item) in summary.focus.indexed)
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        SizedBox(
-                          width: AppSpacing.lg,
-                          child: Text(
-                            '${index + 1}.',
-                            style: text.bodyMedium?.copyWith(
-                              color: AppSemanticColors.of(context).actionText,
-                            ),
-                          ),
-                        ),
-                        Expanded(child: Text(item, style: text.bodyMedium)),
-                      ],
-                    ),
-                  const IconLine(AppIcons.gideon, 'Suggested by Gideon'),
-                ],
-              );
-            },
-          ),
-        ],
-      ),
-    );
-  }
 }
 
 /// A small icon and a few quiet words, such as who chose a category.

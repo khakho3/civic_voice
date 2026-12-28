@@ -8,7 +8,7 @@ import '../../../widgets/civic_bottom_sheet.dart';
 import '../../../widgets/app_state_message.dart';
 import '../../../widgets/collapsible_list_header.dart';
 import '../../../widgets/detail_header.dart';
-import '../../../widgets/gideon.dart';
+import '../../../widgets/ministry_summary.dart';
 import '../../../widgets/glass_card.dart';
 import '../../../models/report_status.dart';
 import '../models/ministry_report_insights_data.dart';
@@ -112,7 +112,7 @@ class _MinistryReportInsightsScreenState
     super.initState();
     if (widget.showFocus) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) showGideonFocus(context);
+        if (mounted) showFocusSummary(context);
       });
     }
   }
@@ -724,7 +724,7 @@ class _StrategicFocusCard extends StatelessWidget {
             width: double.infinity,
             child: PressScale(
               child: FilledButton(
-                onPressed: () => showGideonFocus(context),
+                onPressed: () => showFocusSummary(context),
                 child: const Text('View focus summary'),
               ),
             ),

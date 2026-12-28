@@ -3,8 +3,6 @@
 /// waits for it.
 library;
 
-import '../utils/report_steps.dart';
-
 String? _text(Object? value, int max) {
   if (value is! String || value.length > max) return null;
   final text = value.trim();
@@ -20,49 +18,6 @@ String? gideonNote(Object? data) {
   return note is Map && _date(note['createdAt']) != null
       ? _text(note['text'], 400)
       : null;
-}
-
-/// The Ministry's latest summary.
-class GideonSummary {
-  const GideonSummary({
-    required this.summary,
-    required this.focus,
-    required this.days,
-    required this.createdAt,
-  });
-
-  final String summary;
-
-  /// One to three things to look at first.
-  final List<String> focus;
-  final int days;
-  final DateTime createdAt;
-
-  String scope({DateTime? now}) {
-    final at = civicMomentWord(createdAt, now: now);
-    return 'Whole country, last $days days · '
-        '${at[0].toUpperCase()}${at.substring(1)}';
-  }
-
-  static GideonSummary? parse(Object? data) {
-    final raw = data is Map ? data['summary'] : null;
-    if (raw is! Map) return null;
-    final summary = _text(raw['summary'], 1000), at = _date(raw['createdAt']);
-    final list = raw['focus'], days = raw['days'];
-    if (summary == null || at == null || list is! List || days is! int) {
-      return null;
-    }
-    final focus = [for (final item in list) ?_text(item, 400)];
-    if (focus.isEmpty || focus.length > 3 || focus.length != list.length) {
-      return null;
-    }
-    return GideonSummary(
-      summary: summary,
-      focus: focus,
-      days: days,
-      createdAt: at,
-    );
-  }
 }
 
 /// This month's use, for Super Admins.
