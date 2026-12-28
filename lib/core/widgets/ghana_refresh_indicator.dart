@@ -74,6 +74,13 @@ class _GhanaRefreshIndicatorState extends State<GhanaRefreshIndicator>
     upperBound: 1.5,
   );
 
+  /// Whether the last scroll notification came from a finger.
+  bool _fingerDown = false;
+
+  /// A finger gave its whole pull back and is still down, so pulling down
+  /// again in the same hold opens the panel again.
+  bool _pullsAgain = false;
+
   ScrollBehavior? _inheritedBehavior;
   Type? _inheritedPhysicsType;
   late ScrollBehavior _behavior;
@@ -95,6 +102,7 @@ class _GhanaRefreshIndicatorState extends State<GhanaRefreshIndicator>
           controller: _controller,
           offsetToArmed: _indicatorHeight,
           rest: _rest,
+          pullsAgain: () => _pullsAgain,
           parent: inheritedPhysics,
         ),
       );
@@ -105,8 +113,10 @@ class _GhanaRefreshIndicatorState extends State<GhanaRefreshIndicator>
     switch (change.newState) {
       // Caught on the way back: the panel holds where it is.
       case IndicatorState.dragging:
+        _pullsAgain = false;
         _rest.stop();
       case IndicatorState.canceling:
+        _pullsAgain = _fingerDown;
         final from = math.max(_controller.value.clamp(0.0, 1.5), _rest.value);
         _rest.value = from;
         if (AppMotion.reduceMotion(context)) {
@@ -125,6 +135,28 @@ class _GhanaRefreshIndicatorState extends State<GhanaRefreshIndicator>
       case _:
         break;
     }
+  }
+
+  /// The package starts a pull only at the beginning of a drag, or anywhere in
+  /// one. Anywhere is let through only after a pull was given back in the same
+  /// hold: a long scroll up that reaches the top still doesn't open the panel.
+  bool _handles(ScrollNotification notification) {
+    if (!CustomRefreshIndicator.defaultScrollNotificationPredicate(
+      notification,
+    )) {
+      return false;
+    }
+    _fingerDown = switch (notification) {
+      ScrollStartNotification(:final dragDetails) => dragDetails != null,
+      ScrollUpdateNotification(:final dragDetails) => dragDetails != null,
+      OverscrollNotification(:final dragDetails) => dragDetails != null,
+      ScrollEndNotification() => false,
+      _ => _fingerDown,
+    };
+    if (!_fingerDown) _pullsAgain = false;
+    return notification is! ScrollUpdateNotification ||
+        !_controller.isIdle ||
+        _pullsAgain;
   }
 
   /// Never throws: the package would pass a failure on as an unhandled
@@ -181,6 +213,8 @@ class _GhanaRefreshIndicatorState extends State<GhanaRefreshIndicator>
       onRefresh: _refresh,
       offsetToArmed: _indicatorHeight,
       onStateChanged: _onStateChanged,
+      triggerMode: IndicatorTriggerMode.anywhere,
+      notificationPredicate: _handles,
       // Cancelling and finishing take no time here: the package ignores a new
       // pull until both are over. [_PullStage] and [_rest] animate them
       // instead. No "complete" pause either: its timer would outlive a screen
@@ -228,11 +262,14 @@ class _GhanaRefreshIndicatorState extends State<GhanaRefreshIndicator>
 ///   state at the moment of release alone decides refresh or cancel.
 /// * A pull that catches the panel while it settles starts from the height it
 ///   had reached ([rest]).
+/// * A hold that gave its pull back stops exactly at the top on its way down
+///   ([pullsAgain]), so that the pull can start again from there.
 class GhanaPullPhysics extends ScrollPhysics {
   const GhanaPullPhysics({
     required this.controller,
     required this.offsetToArmed,
     this.rest,
+    this.pullsAgain,
     super.parent,
   });
 
@@ -241,6 +278,9 @@ class GhanaPullPhysics extends ScrollPhysics {
 
   /// The pull still showing after a cancel, in thresholds.
   final AnimationController? rest;
+
+  /// Whether this hold can open the panel again when it is back at the top.
+  final bool Function()? pullsAgain;
 
   /// The largest pull the rubber band approaches. 1.5× the threshold matches
   /// the package's own value cap, so the indicator value stays proportional
@@ -252,6 +292,7 @@ class GhanaPullPhysics extends ScrollPhysics {
     controller: controller,
     offsetToArmed: offsetToArmed,
     rest: rest,
+    pullsAgain: pullsAgain,
     parent: buildParent(ancestor),
   );
 
@@ -311,6 +352,13 @@ class GhanaPullPhysics extends ScrollPhysics {
         // Moving back up with a pull showing: give back the pull first.
         return math.min(value - position.pixels, pull);
       }
+    }
+    final top = position.minScrollExtent;
+    if (position.axis == Axis.vertical &&
+        value < top &&
+        top < position.pixels &&
+        (pullsAgain?.call() ?? false)) {
+      return value - top;
     }
     return super.applyBoundaryConditions(position, value);
   }

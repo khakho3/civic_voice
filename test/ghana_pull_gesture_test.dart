@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:civic_voice/core/theme/app_theme.dart';
 import 'package:civic_voice/core/widgets/ghana_refresh_indicator.dart';
+import 'package:civic_voice/widgets/collapsible_list_header.dart';
 import 'package:custom_refresh_indicator/custom_refresh_indicator.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -15,7 +16,13 @@ class _Harness {
   int refreshes = 0;
   final scroll = ScrollController();
 
-  Future<void> pump({bool reduceMotion = false}) async {
+  Future<void> pump({bool reduceMotion = false, bool header = false}) async {
+    final list = ListView.builder(
+      controller: scroll,
+      physics: const AlwaysScrollableScrollPhysics(),
+      itemCount: 60,
+      itemBuilder: (_, i) => SizedBox(height: 56, child: Text('Row $i')),
+    );
     await tester.pumpWidget(
       MaterialApp(
         theme: AppTheme.light,
@@ -24,13 +31,12 @@ class _Harness {
           child: Scaffold(
             body: GhanaRefreshIndicator(
               onRefresh: () async => refreshes++,
-              child: ListView.builder(
-                controller: scroll,
-                physics: const AlwaysScrollableScrollPhysics(),
-                itemCount: 60,
-                itemBuilder: (_, i) =>
-                    SizedBox(height: 56, child: Text('Row $i')),
-              ),
+              child: header
+                  ? CollapsibleListHeader(
+                      header: const SizedBox(height: 60, child: Text('Chips')),
+                      child: list,
+                    )
+                  : list,
             ),
           ),
         ),
@@ -242,7 +248,73 @@ void main() {
       expect(h.refreshes, 1);
     }, variant: platforms);
 
-    testWidgets('a new pull works as soon as a refresh is done', (tester) async {
+    Future<void> pullTwice(
+      WidgetTester tester, {
+      bool header = false,
+      bool reduceMotion = false,
+    }) async {
+      final h = _Harness(tester);
+      await h.pump(header: header, reduceMotion: reduceMotion);
+      final g = await h.grab();
+      for (var round = 0; round < 3; round++) {
+        await h.move(g, 160);
+        expect(height(tester), greaterThan(40), reason: 'round $round');
+        // Past where it started: the list scrolls a little.
+        await h.move(g, -230);
+        expect(h.scroll.offset, greaterThan(10));
+        await tester.pump(const Duration(milliseconds: 500));
+        expect(height(tester), 0);
+        // Back to where the hold began, and a little further.
+        await h.move(g, 75);
+        expect(h.scroll.offset, 0, reason: 'stops at the top');
+      }
+      expect(h.refreshes, 0);
+      await h.move(g, 260);
+      expect(h.controller.isArmed, isTrue);
+      await g.up();
+      await tester.pumpAndSettle();
+      expect(h.refreshes, 1);
+      expect(h.scroll.offset, 0);
+    }
+
+    testWidgets('one hold can pull, send it back and pull again', (
+      tester,
+    ) async {
+      await pullTwice(tester);
+    }, variant: platforms);
+
+    testWidgets('so it can under a header that hides', (tester) async {
+      await pullTwice(tester, header: true);
+    }, variant: platforms);
+
+    testWidgets('so it can with reduced motion', (tester) async {
+      await pullTwice(tester, reduceMotion: true);
+    }, variant: platforms);
+
+    testWidgets('a scroll that reaches the top does not open the panel', (
+      tester,
+    ) async {
+      final h = _Harness(tester);
+      await h.pump();
+      // After a pull was given back in an earlier hold.
+      var g = await h.grab();
+      await h.move(g, 100);
+      await h.move(g, -300);
+      await g.up();
+      await tester.pumpAndSettle();
+      expect(h.scroll.offset, greaterThan(50));
+      g = await h.grab();
+      await h.move(g, 500);
+      expect(height(tester), 0);
+      await g.up();
+      await tester.pumpAndSettle();
+      expect(h.refreshes, 0);
+      expect(h.scroll.offset, 0);
+    }, variant: platforms);
+
+    testWidgets('a new pull works as soon as a refresh is done', (
+      tester,
+    ) async {
       final h = _Harness(tester);
       await h.pump();
       var g = await h.grab();
