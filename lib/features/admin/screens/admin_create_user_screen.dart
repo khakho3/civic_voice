@@ -128,12 +128,23 @@ class AdminCreateUserScreen extends StatefulWidget {
 class _AdminCreateUserScreenState extends State<AdminCreateUserScreen> {
   final _nameController = TextEditingController();
   final _phoneController = TextEditingController();
-  late AppRole _role = AdminSession.instance.creatableRoles.first;
+
+  /// None until the admin picks one, so nobody becomes an admin by oversight.
+  AppRole? _role;
   AdminTier _tier = AdminTier.admin;
   Region? _region = AdminSession.instance.region;
   Assembly? _assembly = AdminSession.instance.assembly;
   Map<String, String> _fieldErrors = const {};
   bool _isSubmitting = false;
+
+  bool get _needsAssembly {
+    final role = _role;
+    return role != null &&
+        AdminUserItem.roleRequiresAssembly(
+          role,
+          role == AppRole.systemAdministrator ? _tier : null,
+        );
+  }
 
   @override
   void dispose() {
@@ -146,14 +157,13 @@ class _AdminCreateUserScreenState extends State<AdminCreateUserScreen> {
     final session = AdminSession.instance;
     final name = _nameController.text.trim();
     final phone = _phoneController.text.trim();
-    final needsAssembly = AdminUserItem.roleRequiresAssembly(
-      _role,
-      _role == AppRole.systemAdministrator ? _tier : null,
-    );
+    final role = _role;
+    final needsAssembly = _needsAssembly;
 
     final errors = <String, String>{};
     if (name.isEmpty) errors['name'] = 'Full name is required';
     if (phone.isEmpty) errors['phone'] = 'Phone number is required';
+    if (role == null) errors['role'] = 'Select a role';
     if (needsAssembly && _assembly == null) {
       errors[_region == null ? 'region' : 'assembly'] = _region == null
           ? 'Select a region first'
@@ -161,7 +171,7 @@ class _AdminCreateUserScreenState extends State<AdminCreateUserScreen> {
     }
 
     setState(() => _fieldErrors = errors);
-    if (errors.isNotEmpty) {
+    if (role == null || errors.isNotEmpty) {
       ValidationAttention.firstError(context);
       return;
     }
@@ -170,7 +180,7 @@ class _AdminCreateUserScreenState extends State<AdminCreateUserScreen> {
       context,
       title: 'Create account?',
       message:
-          '$name will be provisioned as a ${_role.label}. They get an SMS '
+          '$name will be provisioned as a ${role.label}. They get an SMS '
           'at $phone with a link to set their password.',
       confirmLabel: 'Create',
     );
@@ -196,8 +206,8 @@ class _AdminCreateUserScreenState extends State<AdminCreateUserScreen> {
         idToken: idToken,
         fullName: name,
         phone: phone,
-        role: _backendRoleFor(_role),
-        adminTier: _role == AppRole.systemAdministrator ? _tier.name : null,
+        role: _backendRoleFor(role),
+        adminTier: role == AppRole.systemAdministrator ? _tier.name : null,
         region: needsAssembly
             ? (session.isSuperAdmin ? _region : session.region)?.name
             : null,
@@ -307,10 +317,7 @@ class _AdminCreateUserScreenState extends State<AdminCreateUserScreen> {
   @override
   Widget build(BuildContext context) {
     final session = AdminSession.instance;
-    final needsAssembly = AdminUserItem.roleRequiresAssembly(
-      _role,
-      _role == AppRole.systemAdministrator ? _tier : null,
-    );
+    final needsAssembly = _needsAssembly;
     final isAdmin = _role == AppRole.systemAdministrator;
     final jurisdictionLocked = !session.isSuperAdmin;
     final chromeInset = AdminScaffold.contentPadding(context);
@@ -429,7 +436,9 @@ class _AdminCreateUserScreenState extends State<AdminCreateUserScreen> {
                           children: [
                             _LabeledDropdown<AppRole>(
                               label: 'Role',
+                              hint: 'Select role',
                               value: _role,
+                              errorText: _fieldErrors['role'],
                               items: session.creatableRoles,
                               itemLabel: (r) => r.label,
                               onChanged: (role) => setState(() {
@@ -646,14 +655,18 @@ class _TextField extends StatelessWidget {
 class _LabeledDropdown<T> extends StatelessWidget {
   const _LabeledDropdown({
     required this.label,
+    this.hint = '',
     required this.value,
+    this.errorText,
     required this.items,
     required this.itemLabel,
     required this.onChanged,
   });
 
   final String label;
-  final T value;
+  final String hint;
+  final T? value;
+  final String? errorText;
   final List<T> items;
   final String Function(T) itemLabel;
   final ValueChanged<T> onChanged;
@@ -662,8 +675,9 @@ class _LabeledDropdown<T> extends StatelessWidget {
   Widget build(BuildContext context) {
     return AppDropdownField<T>(
       label: label,
-      hint: '',
+      hint: hint,
       value: value,
+      errorText: errorText,
       items: [
         for (final item in items)
           AppDropdownItem(value: item, label: itemLabel(item)),

@@ -3036,6 +3036,11 @@ void main() {
 
       expect(find.text('Full name is required'), findsOneWidget);
       expect(find.text('Phone number is required'), findsOneWidget);
+      // No role is chosen for the admin, and none is assumed.
+      expect(find.text('Select role'), findsOneWidget);
+      expect(find.text('Select a role'), findsOneWidget);
+      expect(find.text('System Administrator'), findsNothing);
+      expect(find.text('Admin Tier'), findsNothing);
       expect(find.text('Create account?'), findsNothing);
     },
   );
