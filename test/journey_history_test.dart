@@ -35,6 +35,23 @@ const raw = [
 ];
 
 void main() {
+  testWidgets('says a place once when the community is named as its assembly', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        home: const Scaffold(
+          body: ReportHead(
+            title: 'Blocked drain',
+            facts: ['Drainage', 'Ga Central', 'Ga Central'],
+          ),
+        ),
+      ),
+    );
+    expect(find.text('Drainage · Ga Central'), findsOneWidget);
+  });
+
   test('drops malformed entries and keeps the order', () {
     expect(JourneyStep.listFrom(raw).map((s) => s.kind), [
       'SUBMITTED',

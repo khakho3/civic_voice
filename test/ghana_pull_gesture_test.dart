@@ -3,11 +3,15 @@ import 'dart:math' as math;
 
 import 'package:civic_voice/core/theme/app_theme.dart';
 import 'package:civic_voice/core/widgets/ghana_refresh_indicator.dart';
+import 'package:civic_voice/services/app_cache_service.dart';
+import 'package:civic_voice/services/app_haptics.dart';
 import 'package:civic_voice/widgets/collapsible_list_header.dart';
 import 'package:custom_refresh_indicator/custom_refresh_indicator.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 const _maxPull = GhanaRefreshIndicator.indicatorHeight * 1.5;
 
@@ -183,6 +187,72 @@ void main() {
       }, variant: platforms);
     });
   }
+
+  group('haptic', () {
+    late int pulses;
+    Future<_Harness> start(WidgetTester tester) async {
+      SharedPreferences.setMockInitialValues({});
+      await AppCacheService.instance.initialize();
+      AppHaptics.resetForTest();
+      pulses = 0;
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'HapticFeedback.vibrate') pulses++;
+        return null;
+      });
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+      );
+      final h = _Harness(tester);
+      await h.pump();
+      return h;
+    }
+
+    testWidgets('one pulse when the pull is far enough, none on release', (
+      tester,
+    ) async {
+      final h = await start(tester);
+      final g = await h.grab();
+      await h.move(g, 60);
+      expect(pulses, 0);
+      await h.move(g, 200);
+      expect(pulses, 1);
+      await g.up();
+      await tester.pumpAndSettle();
+      expect(h.refreshes, 1);
+      expect(pulses, 1);
+    }, variant: platforms);
+
+    testWidgets('silent for a short pull and for a refresh by code', (
+      tester,
+    ) async {
+      final h = await start(tester);
+      final g = await h.grab();
+      await h.move(g, 60);
+      await g.up();
+      await tester.pumpAndSettle();
+      final refresh = tester
+          .state<CustomRefreshIndicatorState>(
+            find.byType(CustomRefreshIndicator),
+          )
+          .refresh();
+      await tester.pumpAndSettle();
+      await refresh;
+      expect(h.refreshes, 1);
+      expect(pulses, 0);
+    }, variant: platforms);
+
+    testWidgets('silent when haptic feedback is off', (tester) async {
+      final h = await start(tester);
+      await AppCacheService.instance.setHapticFeedbackEnabled(false);
+      final g = await h.grab();
+      await h.move(g, 260);
+      expect(h.controller.isArmed, isTrue);
+      expect(pulses, 0);
+      await g.up();
+      await tester.pumpAndSettle();
+    }, variant: platforms);
+  });
 
   group('letting go and pulling again', () {
     const panel = ValueKey('ghana-refresh-panel');
