@@ -260,12 +260,12 @@ void main() {
         await h.move(g, 160);
         expect(height(tester), greaterThan(40), reason: 'round $round');
         // Past where it started: the list scrolls a little.
-        await h.move(g, -230);
+        await h.move(g, -260);
         expect(h.scroll.offset, greaterThan(10));
         await tester.pump(const Duration(milliseconds: 500));
         expect(height(tester), 0);
         // Back to where the hold began, and a little further.
-        await h.move(g, 75);
+        await h.move(g, 130);
         expect(h.scroll.offset, 0, reason: 'stops at the top');
       }
       expect(h.refreshes, 0);

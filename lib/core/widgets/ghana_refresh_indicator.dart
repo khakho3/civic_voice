@@ -74,11 +74,14 @@ class _GhanaRefreshIndicatorState extends State<GhanaRefreshIndicator>
     upperBound: 1.5,
   );
 
+  final _gate = GhanaPullGate();
+
   /// Whether the last scroll notification came from a finger.
   bool _fingerDown = false;
 
   /// A finger gave its whole pull back and is still down, so pulling down
-  /// again in the same hold opens the panel again.
+  /// again in the same hold opens the panel again. The package starts a pull
+  /// only at the beginning of a drag, so [_onScroll] tells it of a new one.
   bool _pullsAgain = false;
 
   ScrollBehavior? _inheritedBehavior;
@@ -102,7 +105,7 @@ class _GhanaRefreshIndicatorState extends State<GhanaRefreshIndicator>
           controller: _controller,
           offsetToArmed: _indicatorHeight,
           rest: _rest,
-          pullsAgain: () => _pullsAgain,
+          stopsAtTop: () => _pullsAgain || _gate.folded > 0,
           parent: inheritedPhysics,
         ),
       );
@@ -137,15 +140,9 @@ class _GhanaRefreshIndicatorState extends State<GhanaRefreshIndicator>
     }
   }
 
-  /// The package starts a pull only at the beginning of a drag, or anywhere in
-  /// one. Anywhere is let through only after a pull was given back in the same
-  /// hold: a long scroll up that reaches the top still doesn't open the panel.
-  bool _handles(ScrollNotification notification) {
-    if (!CustomRefreshIndicator.defaultScrollNotificationPredicate(
-      notification,
-    )) {
-      return false;
-    }
+  /// Runs before the package sees the notification.
+  bool _onScroll(BuildContext context, ScrollNotification notification) {
+    if (notification.depth != 0) return false;
     _fingerDown = switch (notification) {
       ScrollStartNotification(:final dragDetails) => dragDetails != null,
       ScrollUpdateNotification(:final dragDetails) => dragDetails != null,
@@ -154,10 +151,32 @@ class _GhanaRefreshIndicatorState extends State<GhanaRefreshIndicator>
       _ => _fingerDown,
     };
     if (!_fingerDown) _pullsAgain = false;
-    return notification is! ScrollUpdateNotification ||
-        !_controller.isIdle ||
-        _pullsAgain;
+    // A search that is nearly open again only holds the pull up for as long as
+    // it takes to open.
+    if (notification is ScrollStartNotification &&
+        _fingerDown &&
+        _gate.folded > 0 &&
+        _gate.folded < 0.5) {
+      _pullsAgain = true;
+    }
+    if (_pullsAgain &&
+        _gate.folded == 0 &&
+        _controller.isIdle &&
+        notification is OverscrollNotification &&
+        notification.overscroll < 0) {
+      ScrollStartNotification(
+        metrics: notification.metrics,
+        context: notification.context,
+        dragDetails: DragStartDetails(),
+      ).dispatch(context);
+    }
+    return false;
   }
+
+  /// A folded search opens before a pull can start.
+  bool _handles(ScrollNotification notification) =>
+      CustomRefreshIndicator.defaultScrollNotificationPredicate(notification) &&
+      (notification is! ScrollStartNotification || _gate.folded == 0);
 
   /// Never throws: the package would pass a failure on as an unhandled
   /// error. A failed refresh is told in the message bar instead, once here
@@ -213,7 +232,6 @@ class _GhanaRefreshIndicatorState extends State<GhanaRefreshIndicator>
       onRefresh: _refresh,
       offsetToArmed: _indicatorHeight,
       onStateChanged: _onStateChanged,
-      triggerMode: IndicatorTriggerMode.anywhere,
       notificationPredicate: _handles,
       // Cancelling and finishing take no time here: the package ignores a new
       // pull until both are over. [_PullStage] and [_rest] animate them
@@ -233,12 +251,33 @@ class _GhanaRefreshIndicatorState extends State<GhanaRefreshIndicator>
               rest: _rest,
               topOffset: topOffset,
               reduceMotion: reduceMotion,
-              child: _GhanaRefreshScope(controller: controller, child: child),
+              child: _GhanaRefreshScope(
+                controller: controller,
+                gate: _gate,
+                child: child,
+              ),
             );
           },
-      child: ScrollConfiguration(behavior: _behavior, child: widget.child),
+      child: Builder(
+        builder: (context) => NotificationListener<ScrollNotification>(
+          onNotification: (notification) => _onScroll(context, notification),
+          child: ScrollConfiguration(behavior: _behavior, child: widget.child),
+        ),
+      ),
     );
   }
+}
+
+/// How a search header above the list holds pull to refresh back: scrolling up
+/// at the top opens the search first, and only a pull with the search fully
+/// open refreshes.
+class GhanaPullGate {
+  /// How far the header is folded: 0 is fully open, 1 is the compact rail.
+  double folded = 0;
+
+  /// The gate of the pull to refresh around [context], if there is one.
+  static GhanaPullGate? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_GhanaRefreshScope>()?.gate;
 }
 
 /// Scroll physics that hand a top-edge pull to [GhanaRefreshIndicator].
@@ -262,14 +301,15 @@ class _GhanaRefreshIndicatorState extends State<GhanaRefreshIndicator>
 ///   state at the moment of release alone decides refresh or cancel.
 /// * A pull that catches the panel while it settles starts from the height it
 ///   had reached ([rest]).
-/// * A hold that gave its pull back stops exactly at the top on its way down
-///   ([pullsAgain]), so that the pull can start again from there.
+/// * While [stopsAtTop], the list never passes its top, bounce or not: the rest
+///   of the move is reported as overscroll, which opens a folded search or
+///   starts the pull again in the same hold.
 class GhanaPullPhysics extends ScrollPhysics {
   const GhanaPullPhysics({
     required this.controller,
     required this.offsetToArmed,
     this.rest,
-    this.pullsAgain,
+    this.stopsAtTop,
     super.parent,
   });
 
@@ -279,8 +319,8 @@ class GhanaPullPhysics extends ScrollPhysics {
   /// The pull still showing after a cancel, in thresholds.
   final AnimationController? rest;
 
-  /// Whether this hold can open the panel again when it is back at the top.
-  final bool Function()? pullsAgain;
+  /// Whether a move past the top is for something other than the list.
+  final bool Function()? stopsAtTop;
 
   /// The largest pull the rubber band approaches. 1.5× the threshold matches
   /// the package's own value cap, so the indicator value stays proportional
@@ -292,7 +332,7 @@ class GhanaPullPhysics extends ScrollPhysics {
     controller: controller,
     offsetToArmed: offsetToArmed,
     rest: rest,
-    pullsAgain: pullsAgain,
+    stopsAtTop: stopsAtTop,
     parent: buildParent(ancestor),
   );
 
@@ -356,9 +396,9 @@ class GhanaPullPhysics extends ScrollPhysics {
     final top = position.minScrollExtent;
     if (position.axis == Axis.vertical &&
         value < top &&
-        top < position.pixels &&
-        (pullsAgain?.call() ?? false)) {
-      return value - top;
+        value < position.pixels &&
+        (stopsAtTop?.call() ?? false)) {
+      return value - math.min(position.pixels, top);
     }
     return super.applyBoundaryConditions(position, value);
   }
@@ -642,9 +682,14 @@ class _SpinningStarState extends State<_SpinningStar>
 }
 
 class _GhanaRefreshScope extends InheritedWidget {
-  const _GhanaRefreshScope({required this.controller, required super.child});
+  const _GhanaRefreshScope({
+    required this.controller,
+    required this.gate,
+    required super.child,
+  });
 
   final IndicatorController controller;
+  final GhanaPullGate gate;
 
   @override
   bool updateShouldNotify(_GhanaRefreshScope oldWidget) =>
