@@ -21,12 +21,16 @@ class MunicipalResolutionDetailsScreen extends StatelessWidget {
     super.key,
     this.initialState = MunicipalResolutionDetailsViewState.loaded,
     this.onBack,
+    this.onBackToClosed,
     this.data,
     this.onReopened,
   });
 
   final MunicipalResolutionDetailsViewState initialState;
   final VoidCallback? onBack;
+
+  /// To the list of closed reports, wherever this one was opened from.
+  final VoidCallback? onBackToClosed;
 
   /// The report was combined by mistake and is back in review.
   final Future<void> Function()? onReopened;
@@ -154,7 +158,16 @@ class MunicipalResolutionDetailsScreen extends StatelessWidget {
         // A rejected report has nothing to show, and one rejected as false
         // has no public page.
         if (!rejected)
-          ReportAction('Share', onPressed: () => shareReport(context, report)),
+          ReportAction(
+            'Share',
+            style: ReportActionStyle.secondary,
+            onPressed: () => shareReport(context, report),
+          ),
+        ReportAction(
+          'Back to closed reports',
+          flex: 2,
+          onPressed: onBackToClosed,
+        ),
       ],
     );
   }

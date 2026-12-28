@@ -166,6 +166,7 @@ class ReportAction {
     this.style = ReportActionStyle.primary,
     this.busy = false,
     this.busyLabel,
+    this.flex = 1,
   });
 
   final String label;
@@ -173,6 +174,9 @@ class ReportAction {
   final ReportActionStyle style;
   final bool busy;
   final String? busyLabel;
+
+  /// Its share of the row on a phone, for a label longer than its neighbour's.
+  final int flex;
 }
 
 class _ActionButton extends StatelessWidget {
@@ -247,7 +251,10 @@ class _ActionBar extends StatelessWidget {
             children: [
               for (final (index, child) in children.indexed) ...[
                 if (index > 0) const SizedBox(width: gap),
-                Expanded(child: child),
+                Expanded(
+                  flex: child is _ActionButton ? child.action.flex : 1,
+                  child: child,
+                ),
               ],
             ],
           );

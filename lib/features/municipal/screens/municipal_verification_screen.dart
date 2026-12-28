@@ -35,6 +35,7 @@ class MunicipalVerificationScreen extends StatefulWidget {
     this.initialState = MunicipalVerificationViewState.loaded,
     this.onBack,
     this.onBackToInbox,
+    this.onBackToReport,
     this.onAssignTeam,
   });
 
@@ -45,6 +46,9 @@ class MunicipalVerificationScreen extends StatefulWidget {
   /// To the report.
   final VoidCallback? onBack;
   final VoidCallback? onBackToInbox;
+
+  /// To the report as it stands now, once it was rejected here.
+  final VoidCallback? onBackToReport;
   final VoidCallback? onAssignTeam;
 
   @override
@@ -230,9 +234,14 @@ class _MunicipalVerificationScreenState
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final submitted = report.createdAt;
-    return ReportPage(
+    // Once the report was rejected the checklist is over, so Back skips it and
+    // shows how the report closed.
+    final checklistOver =
+        _state == MunicipalVerificationViewState.rejected &&
+        widget.onBackToReport != null;
+    final page = ReportPage(
       title: 'Verify $referenceId',
-      onBack: widget.onBack,
+      onBack: checklistOver ? widget.onBackToReport : widget.onBack,
       state: _view,
       main: [
         if (_state == MunicipalVerificationViewState.offline)
@@ -326,6 +335,13 @@ class _MunicipalVerificationScreenState
               : null,
         ),
       ],
+    );
+    return PopScope(
+      canPop: !checklistOver,
+      onPopInvokedWithResult: (popped, _) {
+        if (!popped) widget.onBackToReport?.call();
+      },
+      child: page,
     );
   }
 }

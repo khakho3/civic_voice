@@ -601,16 +601,19 @@ void main() {
       tester,
     ) async {
       seed({'status': 'RESOLVED', 'approvedAt': '2026-12-04T09:00:00.000Z'});
-      var opened = 0;
+      var opened = 0, left = 0;
       await show(
         tester,
         MunicipalReportProgressScreen(
           referenceId: 'CV-1',
           onOpenClosed: () => opened++,
+          onBackToActive: () => left++,
         ),
       );
       await tester.tap(find.text('See how it closed'));
       expect(opened, 1);
+      await tester.tap(find.text('Back to active reports'));
+      expect(left, 1);
     });
   });
 
