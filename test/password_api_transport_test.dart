@@ -237,4 +237,29 @@ void main() {
       );
     },
   );
+
+  test(
+    'change password keeps the code for a number that is not theirs',
+    () async {
+      server.listen((request) async {
+        expect(request.uri.path, '/api/auth/change-password-otp');
+        await request.drain<void>();
+        request.response
+          ..statusCode = 403
+          ..write(jsonEncode({'error': 'x', 'code': 'PHONE_NOT_OWN'}));
+        await request.response.close();
+      });
+      await expectLater(
+        ApiClient.instance.sendAuthenticatedPasswordChangeOtp(
+          idToken: 'id',
+          phone: '0200000000',
+        ),
+        throwsA(
+          isA<ApiException>()
+              .having((error) => error.statusCode, 'status', 403)
+              .having((error) => error.code, 'code', 'PHONE_NOT_OWN'),
+        ),
+      );
+    },
+  );
 }

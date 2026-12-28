@@ -129,6 +129,13 @@ class ApiClient {
         message: humanCheckFailedMessage,
       );
     }
+    if (response.statusCode == 403 && decoded['code'] == 'PHONE_NOT_OWN') {
+      throw const ApiException(
+        statusCode: 403,
+        code: 'PHONE_NOT_OWN',
+        message: 'Enter the phone number you sign in with.',
+      );
+    }
     // New reports are paused: the server refused this submission before
     // saving anything, so the draft stays and can be sent later.
     if (response.statusCode == 503 && decoded['code'] == 'REPORTS_PAUSED') {
