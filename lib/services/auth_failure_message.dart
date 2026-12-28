@@ -35,3 +35,61 @@ String authFailureMessage(
   }
   return fallback;
 }
+
+enum AuthFailureTone { error, warning }
+
+/// The alert for a refused code request. Same titles, words and tones as the
+/// web app's `ReviewAlert` (rule 12).
+typedef AuthFailureNotice = ({
+  String title,
+  String message,
+  AuthFailureTone tone,
+});
+
+AuthFailureNotice codeRequestFailure(Object error) {
+  if (error is ApiException && error.code == 'HUMAN_CHECK_REQUIRED') {
+    return (
+      title: 'Recovery Error',
+      message: error.message,
+      tone: AuthFailureTone.error,
+    );
+  }
+  if (error is ApiException) {
+    final status = error.statusCode;
+    if (status == 429) {
+      return (
+        title: 'Please Wait',
+        message: 'Too many attempts. Please wait before trying again.',
+        tone: AuthFailureTone.warning,
+      );
+    }
+    if (status == 401) {
+      return (
+        title: 'Session Expired',
+        message:
+            'This request is no longer authorized. Sign in again or request a new code.',
+        tone: AuthFailureTone.warning,
+      );
+    }
+    if (status == 403) {
+      return (
+        title: 'Account Unavailable',
+        message:
+            'This account cannot complete this action. Contact your administrator.',
+        tone: AuthFailureTone.error,
+      );
+    }
+    if (status != 0 && status != 408 && status < 500) {
+      return (
+        title: 'Recovery Error',
+        message: 'Something went wrong. Please try again.',
+        tone: AuthFailureTone.error,
+      );
+    }
+  }
+  return (
+    title: 'Service Unavailable',
+    message: 'Could not reach the service. Please try again shortly.',
+    tone: AuthFailureTone.error,
+  );
+}

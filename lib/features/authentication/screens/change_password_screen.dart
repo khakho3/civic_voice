@@ -39,6 +39,8 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen>
   DateTime? _otpExpiresAt;
   String? _resetToken;
   String? _phoneError;
+  AuthFailureNotice? _failure;
+  final _failureKey = GlobalKey();
   bool _sending = false;
   late final PasswordChangeSession _session;
 
@@ -59,27 +61,27 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen>
     setState(() {
       _sending = true;
       _phoneError = null;
+      _failure = null;
     });
     final phone = _phoneController.text.trim();
     try {
       _otpExpiresAt = await _session.sendCode(phone);
-    } on ApiException catch (error) {
+    } catch (error) {
       if (!mounted) return;
+      // Only a number the API can't read belongs under the field.
+      final badNumber = error is ApiException && error.statusCode == 400;
       setState(() {
         _sending = false;
-        _phoneError = authFailureMessage(
-          error,
-          fallback: 'Check your phone number and try again.',
-        );
+        _phoneError = badNumber
+            ? 'Check your phone number and try again.'
+            : null;
+        _failure = badNumber ? null : codeRequestFailure(error);
       });
-      return;
-    } catch (_) {
-      if (!mounted) return;
-      setState(() {
-        _sending = false;
-        _phoneError =
-            'Could not send the code. Check your connection and try again.';
-      });
+      if (badNumber) {
+        ValidationAttention.firstError(context);
+      } else {
+        ValidationAttention.reveal(context, _failureKey);
+      }
       return;
     }
     if (!mounted) return;
@@ -150,6 +152,8 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen>
       );
     }
 
+    final failure = _failure;
+    final semantic = AppSemanticColors.of(context);
     return AuthScreenLayout(
       groupHeadingWithForm: true,
       onBack: widget.onBack,
@@ -190,6 +194,20 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen>
                 ),
               ),
             ),
+            if (failure != null) ...[
+              const SizedBox(height: AppSpacing.md),
+              AuthStatusAlert(
+                key: _failureKey,
+                title: failure.title,
+                message: failure.message,
+                icon: failure.tone == AuthFailureTone.warning
+                    ? AppIcons.warning
+                    : AppIcons.error,
+                statusColor: failure.tone == AuthFailureTone.warning
+                    ? semantic.warning
+                    : semantic.error,
+              ),
+            ],
           ],
         ),
       ),
