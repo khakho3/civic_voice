@@ -70,6 +70,15 @@ void main() {
     expect(seen.single.headers.containsKey('X-Firebase-AppCheck'), isFalse);
   });
 
+  test('starting a Guest session carries an App Check token', () async {
+    ApiClient.appCheckToken = () async => 'guest-token';
+    final seen = await capture(
+      () => ApiClient.instance.syncUser(idToken: 'id', newGuest: true),
+      body: const {'user': {}},
+    );
+    expect(seen.single.headers['X-Firebase-AppCheck'], 'guest-token');
+  });
+
   test('a refused check becomes a plain message', () async {
     ApiException? caught;
     await http.runWithClient(
