@@ -78,9 +78,15 @@ Protected: native folders and build files, packages, the repository tools, app s
    - the scope report is run and every flag answered,
    - you used the screens in every state, on small and large phones (and a tablet if it matters), light and dark.
 - Open it against the task's target branch, never `main`, and fill in the whole template.
+- The template's "Changelog" part: one plain line a user would understand, or "None". Francis copies it into
+  [CHANGELOG.md](CHANGELOG.md) when he merges, so don't change that file yourself.
+- Security fixes are described by what is better now, never by the weakness: "Sign-in checks are stricter", not
+  what could be done before. That goes for branch names, commits, pull requests, review comments and the
+  changelog. Think you found a weakness? Tell Francis privately, not in an issue.
 - Open it as a draft while you work; mark it Ready for review when the list is done.
 - After review: fix on the same branch and reply to every comment.
-- There is no CI. The checks are the ones you run and report, and the ones the reviewer runs again.
+- There is no CI for the checks: they are the ones you run and report, and the ones the reviewer runs again.
+  The only GitHub Action publishes a release (section 8).
 
 ## 6. Review, merging and credit
 
@@ -112,12 +118,35 @@ Protected: native folders and build files, packages, the repository tools, app s
   - Protected files: stop and ask.
   - Say in the PR what conflicted and what you kept.
 
-## 8. Releases and hotfixes (Francis)
+## 8. Versions, releases and hotfixes (Francis)
 
-- Release: after reviewing and testing `develop` locally, bump the version and the build number after the `+` in `pubspec.yaml` (a fix release bumps the last
-  number only). Then `git switch main; git pull; git merge --ff-only develop;
-  ALLOW_MAIN_PUSH=1 git push origin main`.
-- Publishing is a separate step, and Francis does it.
+**Versions**
+
+- `major.feature.fix`, such as 2.1.3. The last number goes up when a release only fixes things, the middle one
+  when it adds something, the first one for a rebuild or a change that older versions can't follow. When a number
+  goes up, the ones after it go back to 0.
+- The number after the `+` is the Android build number. It goes up by one for every build that is uploaded or
+  handed out, also when the version stays the same. It never starts again and is never used twice.
+- Each CivicVoice repository has its own version and moves on its own. This one launches as 2.0.0+6.
+- The version changes only at a release, never in a feature or fix pull request.
+
+**Releases**
+
+1. Review and test `develop` locally.
+2. One `chore(release): x.y.z` pull request into `develop` changes:
+   - `pubspec.yaml`: `version: 2.0.0+6`,
+   - "Current version" in the README,
+   - [CHANGELOG.md](CHANGELOG.md): "Unreleased" becomes `## [x.y.z] - YYYY-MM-DD`, with a new empty "Unreleased"
+     above it.
+3. `git switch main; git pull; git merge --ff-only develop; ALLOW_MAIN_PUSH=1 git push origin main`.
+4. Publishing is a separate step, and Francis does it.
+5. Once it is live, tag that commit on `main`: `git tag -a vx.y.z -m "x.y.z"; git push origin vx.y.z` (without
+   the build number). The Action in `.github/workflows/release.yml` then publishes the GitHub Release with that
+   version's part of the changelog. It refuses a tag that isn't on `main`, doesn't match the version, or has nothing in the changelog.
+   A version is tagged once: a mistake gets a new version.
+
+**Hotfixes and the rest**
+
 - Hotfix: `hotfix/<short>` from `main`, merged into `main`, then `git switch develop; git merge main`.
   `develop` always contains `main`.
 - Never open a pull request from `develop` to `main`.

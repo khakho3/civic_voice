@@ -1,0 +1,35 @@
+# Changelog
+
+What changed in the CivicVoice mobile app, newest first, in words a user would understand. Versions and how to release:
+[CONTRIBUTING.md](CONTRIBUTING.md), section 8. A new line goes under "Unreleased" when its pull request is
+merged; at a release that part gets the version and the date. Security fixes say what is better now.
+
+## [Unreleased]
+
+The first version made for the public launch.
+
+### Added
+
+- Officer deadlines, report routing, duplicate checks on a map and approval of finished work with photos.
+- A notification inbox, and changes that show without a refresh.
+- Sharing of your own reports, with a public page behind the link.
+- Help and the Help Desk.
+- Gideon, the AI helper: suggestions while reporting and notes for officers. People decide.
+- Role Management and System Settings for Super Admins: maintenance, announcements, photo limits and SMS codes.
+- Pull to refresh.
+- An unsent report is kept when the app signs out by itself.
+
+### Changed
+
+- A new design in light and dark, for phones and tablets.
+- A smaller download, and smoother tabs and keyboard.
+- Clear messages when CivicVoice can't be reached or the phone is offline.
+- The app has a new app ID, so it installs next to the first version. Remove the old one after signing in here.
+
+### Security
+
+- Stronger protection of sign-in and of the data kept on the phone.
+
+## Before this file
+
+Versions up to 1.0.4+5 were made before this record began.

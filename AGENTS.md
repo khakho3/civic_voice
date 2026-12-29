@@ -33,6 +33,8 @@ in the issue or PR; don't invent an answer.
   `dart run tool/check_scope.dart --task docs/tasks/<task>.md`. Fix what fails. Never silence a lint
   rule or skip a test.
 - Use the screens you changed.
+- Security fixes: say what is better now, never what the weakness was, also in commit messages
+  ([CONTRIBUTING.md](CONTRIBUTING.md), section 5).
 - Fill in the whole PR template, including the scope report, the deploy steps and the agent's name.
 - Stop anything you left running. Delete your own temp files and logs.
 
@@ -110,6 +112,7 @@ Reviews cite these by number.
 | Design | [docs/DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md) |
 | Local set-up | [docs/SETUP.md](docs/SETUP.md) |
 | Process | [CONTRIBUTING.md](CONTRIBUTING.md) |
+| Versions and what changed | [CONTRIBUTING.md](CONTRIBUTING.md), section 8, and [CHANGELOG.md](CHANGELOG.md) |
 | Tasks | [docs/tasks/](docs/tasks/README.md) |
 | Reviews | [docs/REVIEWING.md](docs/REVIEWING.md) |
 | Protected paths | [tool/protected-paths.json](tool/protected-paths.json) |
