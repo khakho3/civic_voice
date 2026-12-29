@@ -49,11 +49,63 @@ void main() {
       });
     }
   }
+  testWidgets('the decision shows category, distance, day and confirmations', (
+    tester,
+  ) async {
+    final dated = NearbySecondingReport(
+      id: 'dated',
+      reference: 'CV-1',
+      title: 'Blocked drain',
+      category: 'Sanitation',
+      distanceMeters: 30,
+      seconderCount: 2,
+      reportedOn: DateTime.utc(2025, 12, 26),
+    );
+    await tester.pumpWidget(
+      host(
+        NearbyReportsSheet(load: () async => [dated], confirm: (_) async {}),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('CV-1'), findsNothing);
+    await tester.tap(find.text('Blocked drain'));
+    await tester.pumpAndSettle();
+    expect(find.text('Sanitation · 30 m away'), findsOneWidget);
+    expect(find.textContaining('Confirmed by 2 people'), findsOneWidget);
+    expect(find.text('CV-1'), findsNothing);
+  });
+
+  test('the history line reads naturally with and without a day', () {
+    final now = DateTime.utc(2026, 12, 29, 22);
+    String line(String? day, int count) => NearbySecondingReport.fromDiscovery({
+      'id': 'a',
+      'publicReference': 'CV-1',
+      'title': 'Drain',
+      'category': 'Sanitation',
+      'latitude': 5.6,
+      'longitude': -0.2,
+      'distanceMeters': 10,
+      'seconderCount': count,
+      'reportedOn': ?day,
+    }).historyLine(now: now);
+    expect(line('2026-12-29', 0), 'Reported today · Not confirmed yet');
+    expect(line('2026-12-28', 1), 'Reported yesterday · Confirmed by 1 person');
+    expect(line('2026-12-26', 2), 'Reported 26 Dec · Confirmed by 2 people');
+    expect(
+      line('2025-12-26', 2),
+      'Reported 26 Dec 2025 · Confirmed by 2 people',
+    );
+    expect(line(null, 0), 'Not confirmed yet');
+    expect(line('soon', 2), 'Confirmed by 2 people');
+  });
+
   testWidgets('the explanation sits behind the info icon by the title', (
     tester,
   ) async {
     await tester.pumpWidget(
-      host(NearbyReportsSheet(load: () async => [report], confirm: (_) async {})),
+      host(
+        NearbyReportsSheet(load: () async => [report], confirm: (_) async {}),
+      ),
     );
     await tester.pumpAndSettle();
     expect(find.textContaining('Your own reports stay'), findsNothing);

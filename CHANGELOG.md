@@ -21,6 +21,8 @@ The first version made for the public launch.
 
 ### Changed
 
+- Nearby Reports shows how far away a report is, the day it was sent and how many people confirmed it, right where
+  you decide.
 - Home for citizens is tidier: clearer quick actions, the same totals on web and app, one card for recent reports
   and a livelier map dot.
 - Admins can filter users and maintenance teams, Super Admins also by region, and System Settings opens one

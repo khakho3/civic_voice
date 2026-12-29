@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../widgets/busy_indicator.dart';
 
 import '../../../core/theme/app_theme.dart';
+import '../../../utils/civic_date.dart';
 import 'civic_glass_card.dart';
 import 'package:civic_voice/core/widgets/press_scale.dart';
 
@@ -16,6 +17,7 @@ class NearbySecondingReport {
     required this.seconderCount,
     this.latitude,
     this.longitude,
+    this.reportedOn,
   });
 
   /// Discovery contains only reports still eligible for confirmation. Similar
@@ -53,6 +55,7 @@ class NearbySecondingReport {
       category: json['category'] as String,
       distanceMeters: distance.toDouble(),
       seconderCount: count,
+      reportedOn: _day(json['reportedOn']),
     );
   }
 
@@ -76,6 +79,54 @@ class NearbySecondingReport {
   final int seconderCount;
   final double? latitude;
   final double? longitude;
+
+  /// The day it was sent, in Ghana time. Null from an older API.
+  final DateTime? reportedOn;
+
+  static DateTime? _day(Object? value) =>
+      value is String && RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(value)
+      ? DateTime.tryParse('${value}T00:00:00Z')
+      : null;
+
+  /// "Drainage · 15 m away". The web's nearbyFacts says the same.
+  String get placeLine => '$category · ${distanceMeters.round()} m away';
+
+  /// "Reported 26 Dec · Confirmed by 2 people".
+  String historyLine({DateTime? now}) {
+    final sent = reportedOn;
+    var day = sent == null ? null : formatCivicDay(sent, now: now);
+    if (day == 'Today' || day == 'Yesterday') day = day!.toLowerCase();
+    return [
+      if (day != null) 'Reported $day',
+      seconderCount == 0
+          ? 'Not confirmed yet'
+          : 'Confirmed by $seconderCount '
+                '${seconderCount == 1 ? 'person' : 'people'}',
+    ].join(' · ');
+  }
+}
+
+/// What helps someone pick "Not sure" or "Still there".
+class NearbyReportFacts extends StatelessWidget {
+  const NearbyReportFacts({super.key, required this.report});
+
+  final NearbySecondingReport report;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final style = theme.textTheme.bodySmall?.copyWith(
+      color: theme.colorScheme.onSurfaceVariant,
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(report.placeLine, style: style),
+        const SizedBox(height: 2),
+        Text(report.historyLine(), style: style),
+      ],
+    );
+  }
 }
 
 class NearbySecondingCard extends StatelessWidget {
@@ -95,7 +146,6 @@ class NearbySecondingCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final roundedDistance = report.distanceMeters.round();
 
     return CivicGlassCard(
       key: ValueKey('nearby-seconding-${report.id}'),
@@ -119,28 +169,14 @@ class NearbySecondingCard extends StatelessWidget {
                       style: theme.textTheme.titleMedium,
                     ),
                     const SizedBox(height: AppSpacing.xs),
-                    Text(
-                      '${report.category} · $roundedDistance m away',
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                    ),
+                    Text(report.title, style: theme.textTheme.bodyLarge),
                   ],
                 ),
               ),
             ],
           ),
           const SizedBox(height: AppSpacing.md),
-          Text(report.title, style: theme.textTheme.bodyLarge),
-          if (report.reference.isNotEmpty) ...[
-            const SizedBox(height: AppSpacing.xs),
-            Text(
-              report.reference,
-              style: theme.textTheme.labelSmall?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
-          ],
+          NearbyReportFacts(report: report),
           const SizedBox(height: AppSpacing.md),
           NearbyAnswerButtons(
             onNotSure: onNotSure,
