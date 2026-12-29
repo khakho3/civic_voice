@@ -339,6 +339,31 @@ class AppCacheService {
     return saved;
   }
 
+  /// Takes every unsent draft and its photos off the phone, whoever wrote it.
+  /// Reports already sent and waiting for an answer are kept.
+  Future<void> removeAllReportDrafts() async {
+    // Before the first wait, so a form that is closing can't save it again.
+    _reportDraft = null;
+    _reportDraftClearGeneration++;
+    try {
+      final preferences = _preferences ?? await SharedPreferences.getInstance();
+      _preferences = preferences;
+      for (final key in preferences.getKeys().toList()) {
+        if (key.startsWith('${_reportDraftKey}_') ||
+            key.startsWith('${_activeReportStepKey}_')) {
+          await preferences.remove(key);
+        }
+      }
+      final supportDirectory = await getApplicationSupportDirectory();
+      final photos = Directory(
+        '${supportDirectory.path}${Platform.pathSeparator}report_draft_photos',
+      );
+      if (await photos.exists()) await photos.delete(recursive: true);
+    } catch (_) {
+      // Signing out must never wait on, or fail because of, a cleanup.
+    }
+  }
+
   Future<void> clearReportDraft({String? expectedAccount}) async {
     if (expectedAccount != null && expectedAccount != _accountId) return;
     final key = _scopedKey(_reportDraftKey);
