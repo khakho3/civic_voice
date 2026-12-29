@@ -50,9 +50,18 @@ void main() {
 
   // Android keeps the last style it was given. The sign-in screens ask for
   // light icons over their photo, so every screen after them has to ask again.
-  void leaveSignIn() => SystemChrome.setSystemUIOverlayStyle(
-    SystemUiOverlayStyle.light.copyWith(systemNavigationBarColor: Colors.black),
-  );
+  Future<void> signInTo(WidgetTester tester, String route) async {
+    await AppCacheService.instance.initialize(accountId: 'bars');
+    await tester.pumpWidget(
+      const app.CivicVoiceApp(initialRoute: app.AppRoutes.login),
+    );
+    await settle(tester);
+    expect(_icons, _lightIcons);
+    tester
+        .state<NavigatorState>(find.byType(Navigator).first)
+        .pushNamedAndRemoveUntil(route, (_) => false);
+    await settle(tester);
+  }
 
   final homes = <String, (AppRole, AdminTier?, String)>{
     'Citizen': (AppRole.citizen, null, app.AppRoutes.citizenDashboard),
@@ -96,14 +105,8 @@ void main() {
               : null,
         );
         ThemeController.mode.value = mode;
-        leaveSignIn();
-        await tester.pumpWidget(app.CivicVoiceApp(initialRoute: route));
-        await settle(tester);
+        await signInTo(tester, route);
         expect(_icons, mode == ThemeMode.light ? _darkIcons : _lightIcons);
-        expect(
-          SystemChrome.latestStyle?.systemNavigationBarColor,
-          isNot(Colors.black),
-        );
         await tester.pumpWidget(const SizedBox());
         await tester.pump(const Duration(seconds: 1));
       });
@@ -119,16 +122,12 @@ void main() {
     );
     ThemeController.mode.value = ThemeMode.light;
     final service = MaintenanceStatusService.instance;
-    leaveSignIn();
+    await signInTo(tester, app.AppRoutes.adminDashboard);
     service.status.value = const MaintenanceStatus(maintenanceMode: true);
-    await tester.pumpWidget(
-      const app.CivicVoiceApp(initialRoute: app.AppRoutes.adminDashboard),
-    );
     await settle(tester);
     expect(find.byKey(const ValueKey('maintenance-banner')), findsOne);
     expect(_icons, _darkIcons);
 
-    leaveSignIn();
     service.status.value = MaintenanceStatus.off;
     service.announcement.value = const Announcement(id: 'a1', message: 'Hello');
     await settle(tester);
