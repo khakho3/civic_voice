@@ -59,6 +59,9 @@ class ApiClient {
   }
 
   static final ApiClient instance = ApiClient._();
+
+  /// Told when the server wants this account signed in again.
+  static void Function()? onSignInAgain;
   static const _requestTimeout = Duration(seconds: 20);
 
   /// Reads give up sooner, the same as web, so a refresh doesn't seem stuck.
@@ -134,6 +137,14 @@ class ApiClient {
         statusCode: 403,
         code: 'PHONE_NOT_OWN',
         message: 'Enter the phone number you sign in with.',
+      );
+    }
+    if (response.statusCode == 401 && decoded['code'] == 'SIGN_IN_AGAIN') {
+      onSignInAgain?.call();
+      throw const ApiException(
+        statusCode: 401,
+        code: 'SIGN_IN_AGAIN',
+        message: 'Sign in again to continue.',
       );
     }
     // New reports are paused: the server refused this submission before

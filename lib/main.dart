@@ -862,6 +862,7 @@ class _CivicVoiceAppState extends State<CivicVoiceApp>
     IdleSessionTimer.instance.onExpire = () {
       unawaited(_handleIdleTimeout());
     };
+    ApiClient.onSignInAgain = () => unawaited(_handleSignInAgain());
     StartupConnection.instance.onReachable = () =>
         unawaited(_retryConnection());
     if (_sessionRestoreComplete) {
@@ -1027,7 +1028,10 @@ class _CivicVoiceAppState extends State<CivicVoiceApp>
       } catch (error) {
         denied = _isDenied(error);
       }
-      if (!mounted || !scope.isCurrent) return;
+      // Already signing out, for one when the answer asked for a new sign-in.
+      if (!mounted || !scope.isCurrent || AuthTransitions.instance.isClosing) {
+        return;
+      }
       if (denied) {
         await _handleIdleTimeout();
         final context = _navigatorKey.currentContext;
@@ -1174,6 +1178,33 @@ class _CivicVoiceAppState extends State<CivicVoiceApp>
     final navigator = _navigatorKey.currentState;
     if (navigator == null) return endSession();
     await signOutFrom(navigator);
+  }
+
+  bool _signingInAgain = false;
+
+  /// The server asked for a new sign-in while the app was in use. While a
+  /// saved session is still being restored, the restore handles it itself.
+  Future<void> _handleSignInAgain() async {
+    if (_signingInAgain ||
+        !_sessionRestoreComplete ||
+        AuthTransitions.instance.isClosing ||
+        MockAuthService().getCurrentRole() == null) {
+      return;
+    }
+    _signingInAgain = true;
+    try {
+      await _handleIdleTimeout();
+      final context = _navigatorKey.currentContext;
+      if (context != null && context.mounted) {
+        showAppMessage(
+          context,
+          'You were signed out. Sign in again to continue.',
+          tone: AppMessageTone.warning,
+        );
+      }
+    } finally {
+      _signingInAgain = false;
+    }
   }
 
   @override
