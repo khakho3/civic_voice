@@ -18,7 +18,34 @@
    it there; never put it anywhere else.
 6. Ask Francis for a Google Maps key. Put it in `android/local.properties` as `GOOGLE_MAPS_API_KEY=<key>`
    (git-ignored).
-7. Start your local API, then run the **DEV** app with the API's address.
+7. Run the DEV app: follow "Every day" below. Sign in with a made-up account.
+
+## Every day: build, try it, open the PR
+
+1. `git pull`, `flutter pub get`, then make your change on your own branch.
+2. Start your local API.
+3. Connect a phone, or start the emulator. `flutter devices` must list it.
+   - **Cable:** turn on USB debugging (Settings > Developer options), plug the phone in and accept the question
+     on its screen.
+   - **Wireless (Android 11 or later):** phone and computer on the same Wi-Fi.
+     1. Phone: Settings > Developer options > Wireless debugging, turn it on, then tap "Pair device with
+        pairing code".
+     2. Computer: `adb pair <address:port>` with the address in that pairing box, then type the code.
+     3. Computer: `adb connect <address:port>` with the address on the main Wireless debugging screen. Its
+        port is a different one.
+
+     Pairing is needed once per computer. Step 3 is needed again when the phone doesn't show up; its port
+     changes.
+   - Developer options are hidden until you tap Settings > About phone > Build number seven times.
+   - `adb` is not found: it is in the Android SDK's `platform-tools` folder.
+4. Run the DEV app.
+
+   Phone, by cable or wireless:
+
+   ```sh
+   adb reverse tcp:4000 tcp:4000
+   flutter run --flavor dev --dart-define=API_BASE_URL=http://127.0.0.1:4000
+   ```
 
    Emulator:
 
@@ -26,16 +53,10 @@
    flutter run --flavor dev --dart-define=API_BASE_URL=http://10.0.2.2:4000
    ```
 
-   Phone on USB:
-
-   ```sh
-   adb reverse tcp:4000 tcp:4000
-   flutter run --flavor dev --dart-define=API_BASE_URL=http://127.0.0.1:4000
-   ```
-
-   Phone on the same Wi-Fi: use your computer's own address, `http://<address>:4000`.
-
-8. Sign in with a made-up account.
+   Run `adb reverse` again after the phone was disconnected. To use the app without that connection, build it with
+   your computer's own Wi-Fi address instead: `http://<address>:4000`.
+5. Try your change in "Civic Voice DEV". Press `r` in the terminal to see a code change at once.
+6. Run the checks in "Before every pull request", then open the PR into `develop`.
 
 ## Two apps from one folder (Android)
 
@@ -69,15 +90,14 @@ flutter test --concurrency=4
 dart run tool/check_scope.dart --task docs/tasks/<task>.md
 ```
 
-## Every day
-
-`git pull`, `flutter pub get`, run the DEV app with the API address.
-
 ## Problems and fixes
 
 - `pubspec.lock` changed although you added nothing: a newer Flutter edited it. Don't commit it.
 - About 275 tests fail: you are on Flutter 3.44. Use 3.47.x.
 - The map is blank: the Maps key is missing or not allowed for the DEV app ID.
+- "Can't reach CivicVoice" on a phone: your local API isn't running, or `adb reverse` has to be run again.
+- `INSTALL_FAILED_UPDATE_INCOMPATIBLE`: the DEV app on the phone was built on another computer. Uninstall
+  "Civic Voice DEV", never the live app, and run again.
 - "No matching client found": your Firebase file is not the DEV one. Ask Francis for it again.
 
 ## Safety, always
