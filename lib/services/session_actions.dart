@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
@@ -24,7 +26,7 @@ const String _loginRoute = '/login';
 /// the exact same teardown (idle timer, Firebase, MockAuthService,
 /// keepSignedIn) instead of two copies drifting apart.
 Future<void> signOut(BuildContext context) async {
-  if (!context.mounted) return endSession();
+  if (!context.mounted) return _signOutSession();
   return signOutFrom(Navigator.of(context));
 }
 
@@ -35,7 +37,7 @@ Future<void> signOut(BuildContext context) async {
 /// A device that's already had an account signed in on it goes to Login, never
 /// back through the onboarding carousel.
 Future<void> signOutFrom(NavigatorState navigator) async {
-  final closing = endSession();
+  final closing = _signOutSession();
   final cover = SigningOutView.route();
   navigator.pushAndRemoveUntil(cover, (_) => false);
   try {
@@ -49,6 +51,13 @@ Future<void> signOutFrom(NavigatorState navigator) async {
 }
 
 Future<void> endSession() => AuthTransitions.instance.close(_performEndSession);
+
+/// A sign-out the person, or the idle timer, made: unsent drafts leave the
+/// phone too. Other ways a session ends keep them for the same account.
+Future<void> _signOutSession() {
+  unawaited(AppCacheService.instance.removeAllReportDrafts());
+  return endSession();
+}
 
 /// Called before an unsuccessful pipeline releases its exclusive ownership.
 Future<void> clearFailedAuthTransition(AuthTransitionLease lease) async {
