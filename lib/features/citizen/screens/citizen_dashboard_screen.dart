@@ -22,12 +22,13 @@ import '../services/profile_crud_service.dart';
 import '../services/report_crud_service.dart';
 import '../../../widgets/civic_bottom_sheet.dart';
 import '../../../widgets/glass_dialog_backdrop.dart';
-import '../../../widgets/stat_tile.dart';
-import '../../../widgets/status_badge.dart';
+import '../../../widgets/quick_actions.dart';
+import '../../../widgets/stat_cell.dart';
 import '../widgets/civic_app_chrome.dart';
 import '../widgets/nearby_seconding_card.dart';
 import '../widgets/nearby_reports_sheet.dart';
 import '../widgets/near_you_section.dart';
+import '../widgets/recent_reports_card.dart';
 import 'citizen_tab_routes.dart';
 import 'report_tracking_screen.dart';
 import 'package:civic_voice/core/widgets/press_scale.dart';
@@ -802,7 +803,7 @@ class _DashboardContent extends StatelessWidget {
                 ).push(citizenCreateReportTabRoute(context)),
                 onViewReports: onViewReports,
               ),
-          const SizedBox(height: AppSpacing.xl),
+          const SizedBox(height: AppSpacing.lg),
           if (actionsDisabled) ...[
             const _InlineStateBanner(
               icon: AppIcons.warning,
@@ -810,7 +811,7 @@ class _DashboardContent extends StatelessWidget {
               message:
                   'Reporting is temporarily unavailable during maintenance.',
             ),
-            const SizedBox(height: AppSpacing.xl),
+            const SizedBox(height: AppSpacing.lg),
           ],
         ];
         const side = <Widget>[
@@ -825,13 +826,24 @@ class _DashboardContent extends StatelessWidget {
               onConfirm: onConfirmNearby,
               onNotSure: onDismissNearby,
             ),
-            const SizedBox(height: AppSpacing.xl),
+            const SizedBox(height: AppSpacing.lg),
           ],
           const _QuickActionGrid(),
-          const SizedBox(height: AppSpacing.xl),
-          _AnalyticsRow(reports: reports),
-          const SizedBox(height: AppSpacing.xl),
-          _RecentReportsSection(reports: reports, onViewReports: onViewReports),
+          const SizedBox(height: AppSpacing.lg),
+          _ReportTotals(reports: reports),
+          const SizedBox(height: AppSpacing.lg),
+          RecentReportsCard(
+            reports: reports,
+            onViewAll: onViewReports,
+            onOpen: (report) => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                settings: const RouteSettings(
+                  name: ReportTrackingScreen.routeName,
+                ),
+                builder: (_) => ReportTrackingScreen(reportId: report.id),
+              ),
+            ),
+          ),
         ];
 
         return ListView(
@@ -855,7 +867,7 @@ class _DashboardContent extends StatelessWidget {
                 color: theme.colorScheme.secondary,
               ),
             ),
-            const SizedBox(height: AppSpacing.xl),
+            const SizedBox(height: AppSpacing.lg),
             ..._homeSections(wide: wide, hero: hero, side: side, rest: rest),
           ],
         );
@@ -874,7 +886,7 @@ class _CitizenStandingSummary extends StatelessWidget {
       if (standing == null) return const SizedBox.shrink();
       final scheme = Theme.of(context).colorScheme;
       return Padding(
-        padding: const EdgeInsets.only(bottom: AppSpacing.xl),
+        padding: const EdgeInsets.only(bottom: AppSpacing.lg),
         child: Material(
           color: scheme.surface,
           clipBehavior: Clip.antiAlias,
@@ -902,7 +914,7 @@ class _GuestDashboardNotice extends StatelessWidget {
     builder: (context, profile, _) => !profile.isGuest
         ? const SizedBox.shrink()
         : Padding(
-            padding: const EdgeInsets.only(bottom: AppSpacing.xl),
+            padding: const EdgeInsets.only(bottom: AppSpacing.lg),
             child: _InlineStateBanner(
               icon: AppIcons.profile,
               title: "You're browsing as a guest",
@@ -963,7 +975,7 @@ class _DashboardEmptyContent extends StatelessWidget {
                 color: theme.colorScheme.secondary,
               ),
             ),
-            const SizedBox(height: AppSpacing.xl),
+            const SizedBox(height: AppSpacing.lg),
             ..._homeSections(
               wide: constraints.maxWidth >= citizenHomeSplitWidth,
               hero: [
@@ -972,7 +984,7 @@ class _DashboardEmptyContent extends StatelessWidget {
                   onReportNow: onCreateReport,
                   onViewReports: null,
                 ),
-                const SizedBox(height: AppSpacing.xl),
+                const SizedBox(height: AppSpacing.lg),
               ],
               side: const [_CitizenStandingSummary(), _GuestDashboardNotice()],
               rest: [
@@ -983,13 +995,17 @@ class _DashboardEmptyContent extends StatelessWidget {
                     onConfirm: onConfirmNearby,
                     onNotSure: onDismissNearby,
                   ),
-                  const SizedBox(height: AppSpacing.xl),
+                  const SizedBox(height: AppSpacing.lg),
                 ],
                 const _QuickActionGrid(),
-                const SizedBox(height: AppSpacing.xl),
-                const _EmptyAnalyticsRow(),
-                const SizedBox(height: AppSpacing.xl),
-                _EmptyRecentReportsCard(onCreateReport: onCreateReport),
+                const SizedBox(height: AppSpacing.lg),
+                const _ReportTotals(reports: []),
+                const SizedBox(height: AppSpacing.lg),
+                RecentReportsCard(
+                  reports: const [],
+                  onOpen: (_) {},
+                  onCreateReport: onCreateReport,
+                ),
               ],
             ),
           ],
@@ -1103,28 +1119,10 @@ class _ReportHeroCard extends StatelessWidget {
   }
 }
 
+/// Four shortcuts, in the admins' tiles. Nothing on Home names them, so they
+/// carry no heading.
 class _QuickActionGrid extends StatelessWidget {
   const _QuickActionGrid();
-
-  static const _actions = [
-    (AppIcons.add, 'Report Issue', 'Submit a new report'),
-    (AppIcons.report, 'My Reports', 'View report history'),
-    (AppIcons.pinned, 'Nearby Reports', 'Check nearby issues'),
-    (AppIcons.notificationsActive, 'Alerts', 'View notifications'),
-  ];
-
-  void _handleAction(BuildContext context, int index) {
-    switch (index) {
-      case 0:
-        Navigator.of(context).push(citizenCreateReportTabRoute(context));
-      case 1:
-        Navigator.of(context).push(citizenReportsTabRoute(context));
-      case 2:
-        _showNearbyIssues(context);
-      case 3:
-        Navigator.of(context).push(citizenAlertsTabRoute(context));
-    }
-  }
 
   void _showNearbyIssues(BuildContext context) {
     final dashboard = context
@@ -1143,372 +1141,94 @@ class _QuickActionGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final navigator = Navigator.of(context);
+    return QuickActions(
+      title: null,
+      items: [
+        QuickAction(
+          id: 'create',
+          label: 'Report Issue',
+          icon: AppIcons.add,
+          onTap: () => navigator.push(citizenCreateReportTabRoute(context)),
+        ),
+        QuickAction(
+          id: 'reports',
+          label: 'My Reports',
+          icon: AppIcons.report,
+          onTap: () => navigator.push(citizenReportsTabRoute(context)),
+        ),
+        QuickAction(
+          id: 'nearby',
+          label: 'Nearby Reports',
+          icon: AppIcons.pinned,
+          onTap: () => _showNearbyIssues(context),
+        ),
+        QuickAction(
+          id: 'alerts',
+          label: 'Alerts',
+          icon: AppIcons.notificationsActive,
+          onTap: () => navigator.push(citizenAlertsTabRoute(context)),
+        ),
+      ],
+    );
+  }
+}
+
+/// The citizen's own totals, in the same cells as every stats card.
+class _ReportTotals extends StatelessWidget {
+  const _ReportTotals({required this.reports});
+
+  final List<CivicReport> reports;
+
+  static const _inReview = {
+    ReportStatus.underReview,
+    ReportStatus.assigned,
+    ReportStatus.inProgress,
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    int count(bool Function(ReportStatus) test) =>
+        reports.where((report) => test(report.status)).length;
     return LayoutBuilder(
       builder: (context, constraints) {
-        final compact = constraints.maxWidth < 340;
-
-        return GridView.builder(
-          itemCount: _actions.length,
-          shrinkWrap: true,
-          padding: EdgeInsets.zero,
-          physics: const NeverScrollableScrollPhysics(),
-          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: 2,
-            mainAxisSpacing: AppSpacing.md,
-            crossAxisSpacing: AppSpacing.md,
-            mainAxisExtent: compact ? 188 : 176,
-          ),
-          itemBuilder: (context, index) {
-            final action = _actions[index];
-            return _QuickActionCard(
-              icon: action.$1,
-              title: action.$2,
-              subtitle: action.$3,
-              onTap: () => _handleAction(context, index),
-            );
-          },
-        );
-      },
-    );
-  }
-}
-
-class _QuickActionCard extends StatelessWidget {
-  const _QuickActionCard({
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final String title;
-  final String subtitle;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-
-    return Semantics(
-      button: true,
-      label: title,
-      child: GestureDetector(
-        onTap: onTap,
-        child: CivicGlassCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(
-                icon,
-                color: AppSemanticColors.of(context).actionText,
-                size: AppIconSize.lg,
-              ),
-              const SizedBox(height: AppSpacing.md),
-              Text(title, style: theme.textTheme.titleSmall),
-              const SizedBox(height: AppSpacing.xs),
-              Text(
-                subtitle,
-                style: theme.textTheme.bodySmall,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _AnalyticsRow extends StatelessWidget {
-  const _AnalyticsRow({required this.reports});
-
-  final List<CivicReport> reports;
-
-  @override
-  Widget build(BuildContext context) {
-    final submittedCount = reports.length;
-    final reviewCount = reports
-        .where(
-          (report) =>
-              report.status == ReportStatus.underReview ||
-              report.status == ReportStatus.assigned ||
-              report.status == ReportStatus.inProgress,
-        )
-        .length;
-    final resolvedCount = reports
-        .where((report) => report.status == ReportStatus.resolved)
-        .length;
-
-    // Grounded in one light card — three loose stat tiles on the canvas
-    // read as scattered, not clean.
-    return CivicGlassCard(
-      child: Row(
-        children: [
-          Expanded(
-            child: StatTile(
-              icon: AppIcons.statusSubmitted,
-              value: submittedCount.toString(),
+        // Small phones and large text need the room for the whole word.
+        final room =
+            constraints.maxWidth / MediaQuery.textScalerOf(context).scale(1);
+        final padding = constraints.maxWidth < 340
+            ? const EdgeInsets.symmetric(
+                horizontal: AppSpacing.sm + AppSpacing.xs,
+                vertical: AppSpacing.md,
+              )
+            : const EdgeInsets.all(AppSpacing.md);
+        return StatCellGrid(
+          key: const ValueKey('citizen-home-totals'),
+          columns: room >= 300 ? 3 : (room >= 180 ? 2 : 1),
+          cells: [
+            StatCell(
+              value: '${reports.length}',
               label: 'Submitted',
-            ),
-          ),
-          const StatTileDivider(),
-          Expanded(
-            child: StatTile(
-              icon: AppIcons.statusUnderReview,
-              value: reviewCount.toString(),
-              label: 'In Review',
-            ),
-          ),
-          const StatTileDivider(),
-          Expanded(
-            child: StatTile(
-              icon: AppIcons.statusResolved,
-              value: resolvedCount.toString(),
-              label: 'Resolved',
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _EmptyAnalyticsRow extends StatelessWidget {
-  const _EmptyAnalyticsRow();
-
-  @override
-  Widget build(BuildContext context) {
-    return CivicGlassCard(
-      child: const Row(
-        children: [
-          Expanded(
-            child: StatTile(
               icon: AppIcons.statusSubmitted,
-              value: '0',
-              label: 'Submitted',
+              accent: AppColors.primary,
+              padding: padding,
             ),
-          ),
-          StatTileDivider(),
-          Expanded(
-            child: StatTile(
-              icon: AppIcons.statusUnderReview,
-              value: '0',
+            StatCell(
+              value: '${count(_inReview.contains)}',
               label: 'In Review',
+              icon: AppIcons.statusUnderReview,
+              accent: AppColors.statusUnderReview,
+              padding: padding,
             ),
-          ),
-          StatTileDivider(),
-          Expanded(
-            child: StatTile(
-              icon: AppIcons.statusResolved,
-              value: '0',
+            StatCell(
+              value: '${count((status) => status == ReportStatus.resolved)}',
               label: 'Resolved',
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _RecentReportsSection extends StatelessWidget {
-  const _RecentReportsSection({
-    required this.reports,
-    required this.onViewReports,
-  });
-
-  final List<CivicReport> reports;
-  final VoidCallback? onViewReports;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Expanded(
-              child: Text('Recent Reports', style: theme.textTheme.titleLarge),
-            ),
-            PressScale(
-              child: TextButton(
-                onPressed: onViewReports,
-                child: const Text('View all'),
-              ),
+              icon: AppIcons.statusResolved,
+              accent: AppColors.statusResolved,
+              padding: padding,
             ),
           ],
-        ),
-        const SizedBox(height: AppSpacing.md),
-        for (final report in reports.take(3)) ...[
-          _ReportListTile(
-            report: report,
-            onTap: () {
-              Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  settings: const RouteSettings(
-                    name: ReportTrackingScreen.routeName,
-                  ),
-                  builder: (_) => ReportTrackingScreen(reportId: report.id),
-                ),
-              );
-            },
-          ),
-          const SizedBox(height: AppSpacing.md),
-        ],
-      ],
-    );
-  }
-}
-
-class _EmptyRecentReportsCard extends StatelessWidget {
-  const _EmptyRecentReportsCard({required this.onCreateReport});
-
-  final VoidCallback onCreateReport;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text('Recent Reports', style: theme.textTheme.titleLarge),
-        const SizedBox(height: AppSpacing.md),
-        CivicGlassCard(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                width: AppIconSize.xl,
-                height: AppIconSize.xl,
-                decoration: BoxDecoration(
-                  color: AppColors.primary.withValues(alpha: 0.1),
-                  borderRadius: AppRadius.allLg,
-                ),
-                child: Icon(
-                  AppIcons.empty,
-                  color: AppSemanticColors.of(context).actionText,
-                ),
-              ),
-              const SizedBox(width: AppSpacing.md),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('No reports yet', style: theme.textTheme.titleSmall),
-                    const SizedBox(height: AppSpacing.xs),
-                    Text(
-                      'Your first report will appear here after submission.',
-                      style: theme.textTheme.bodySmall,
-                    ),
-                    const SizedBox(height: AppSpacing.md),
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: PressScale(
-                        child: FilledButton(
-                          onPressed: onCreateReport,
-                          child: const Text('Report Now'),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _ReportListTile extends StatelessWidget {
-  const _ReportListTile({required this.report, this.onTap});
-
-  final CivicReport report;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final compact = constraints.maxWidth < 330;
-
-        return Semantics(
-          button: onTap != null,
-          label: 'Track ${report.title}',
-          child: GestureDetector(
-            onTap: onTap,
-            child: CivicGlassCard(
-              child: compact
-                  ? Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        _ReportTileMainContent(report: report),
-                        const SizedBox(height: AppSpacing.md),
-                        Align(
-                          alignment: Alignment.centerLeft,
-                          child: ReportStatusBadge(status: report.status),
-                        ),
-                      ],
-                    )
-                  : Row(
-                      children: [
-                        Expanded(child: _ReportTileMainContent(report: report)),
-                        const SizedBox(width: AppSpacing.sm),
-                        ReportStatusBadge(status: report.status),
-                      ],
-                    ),
-            ),
-          ),
         );
       },
-    );
-  }
-}
-
-class _ReportTileMainContent extends StatelessWidget {
-  const _ReportTileMainContent({required this.report});
-
-  final CivicReport report;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-
-    return Row(
-      children: [
-        Icon(
-          AppIcons.report,
-          size: AppIconSize.md,
-          color: theme.colorScheme.onSurfaceVariant,
-        ),
-        const SizedBox(width: AppSpacing.md),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                report.title,
-                style: theme.textTheme.titleSmall,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-              const SizedBox(height: AppSpacing.xs),
-              Text(
-                '${report.location} - ${report.timeLabel}',
-                style: theme.textTheme.labelSmall,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ],
-          ),
-        ),
-      ],
     );
   }
 }

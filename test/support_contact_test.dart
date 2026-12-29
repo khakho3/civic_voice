@@ -166,9 +166,10 @@ void main() {
         ),
       );
       await tester.pump();
-      // The contact shows as a summary until it is opened.
+      // The contact shows as a summary until its section is opened.
+      expect(find.text('help@example.com'), findsOneWidget);
       expect(find.byKey(const ValueKey('support-email-field')), findsNothing);
-      await tester.tap(find.byKey(const ValueKey('settings-more-support')));
+      await tester.tap(find.byKey(const ValueKey('settings-section-support')));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('support-email-field')), findsOneWidget);
       expect(find.byKey(const ValueKey('support-phone-field')), findsOneWidget);

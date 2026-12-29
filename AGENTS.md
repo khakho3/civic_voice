@@ -104,6 +104,18 @@ Reviews cite these by number.
 26. Meaningful names. Small widgets with one job. UI kept apart from business logic. Reuse instead of
     copying. Imports organised. `flutter analyze` shows nothing new.
 
+### Words on screens
+
+27. New work has no helper text by default: no small explaining lines under fields, cards, buttons, headings
+    or choices. Labels, layout and good defaults make the screen clear. Existing screens are not stripped
+    for this.
+    - A problem is explained in its error message, when it happens, in one short sentence.
+    - A hint stays only if most people would get it wrong without it, or if it is about cost, privacy or
+      something that can't be undone. A few words at most.
+    - Background detail that is really needed goes behind the info icon, mostly on admin and staff screens.
+    - Before finishing, reread every line on the screen and remove what the person doesn't need. If a hint
+      stays, the PR says which one and why.
+
 ## 3. Where the truth lives
 
 | Need | Read |

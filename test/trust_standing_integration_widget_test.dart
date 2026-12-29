@@ -5,9 +5,9 @@ import 'package:civic_voice/features/citizen/screens/citizen_dashboard_screen.da
 import 'package:civic_voice/features/citizen/screens/citizen_profile_screen.dart';
 import 'package:civic_voice/features/citizen/services/profile_crud_service.dart';
 import 'package:civic_voice/features/citizen/services/report_crud_service.dart';
-import 'package:civic_voice/features/citizen/widgets/civic_glass_card.dart';
 import 'package:civic_voice/services/api_client.dart';
 import 'package:civic_voice/services/app_cache_service.dart';
+import 'package:civic_voice/widgets/quick_actions.dart';
 import 'package:civic_voice/widgets/trust_standing.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -71,14 +71,11 @@ void main() {
           await tester.pumpAndSettle();
           final compact = find.byType(TrustStanding);
           expect(compact, findsOneWidget);
-          final firstAction = find.ancestor(
-            of: find.text('Report Issue'),
-            matching: find.byType(CivicGlassCard),
-          );
+          final firstAction = find.byType(QuickActions);
           expect(
             tester.getTopLeft(firstAction).dy -
                 tester.getBottomLeft(compact).dy,
-            AppSpacing.xl,
+            AppSpacing.lg,
             reason: 'Nested actions must not add the phone safe-area inset.',
           );
           expect(

@@ -2,8 +2,10 @@ import 'dart:io';
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../core/theme/app_system_bars.dart';
 import '../core/theme/app_theme.dart';
 
 /// Shared evidence gallery: swipe at normal scale, pinch/pan to inspect,
@@ -40,10 +42,14 @@ class EvidenceImageViewer extends StatefulWidget {
           context,
           AppMotionDuration.fast,
         ),
-        pageBuilder: (_, _, _) => EvidenceImageViewer(
-          imagePath: images[index],
-          imagePaths: images,
-          initialIndex: index,
+        // Black in both themes, so the phone's icons are light in both.
+        pageBuilder: (_, _, _) => AnnotatedRegion<SystemUiOverlayStyle>(
+          value: AppSystemBars.over(Brightness.dark, navigation: Colors.black),
+          child: EvidenceImageViewer(
+            imagePath: images[index],
+            imagePaths: images,
+            initialIndex: index,
+          ),
         ),
         transitionsBuilder: (_, animation, _, child) =>
             FadeTransition(opacity: animation, child: child),

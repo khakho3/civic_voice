@@ -31,6 +31,7 @@ import 'package:permission_handler/permission_handler.dart';
 
 import 'core/navigation/tab_route.dart';
 import 'core/theme/app_scroll_behavior.dart';
+import 'core/theme/app_system_bars.dart';
 import 'core/theme/app_theme.dart';
 import 'core/theme/theme_controller.dart';
 import 'features/admin/models/admin_user_management_data.dart';
@@ -1223,6 +1224,7 @@ class _CivicVoiceAppState extends State<CivicVoiceApp>
             theme: AppTheme.light,
             darkTheme: AppTheme.dark,
             themeMode: themeMode,
+            builder: (context, child) => AppSystemBars(child: child!),
             home: Scaffold(
               body: _startupUnreachable
                   ? StartupUnreachableView(
@@ -1280,37 +1282,39 @@ class _CivicVoiceAppState extends State<CivicVoiceApp>
             themeMode: themeMode,
             themeAnimationDuration: AppMotionDuration.emphasized,
             themeAnimationCurve: AppMotionCurve.emphasized,
-            builder: (context, child) => LaunchReveal(
-              enabled: _playLaunchReveal,
-              firstFrame: widget._firstFrame,
-              child: MaintenanceGate(
-                isSuperAdmin: () => MockAuthService().isSuperAdmin,
-                roleChanges: MockAuthService().changes,
-                onAdminSignIn: _maintenanceAdminSignIn,
-                onOpenSettings: () => _navigatorKey.currentState?.pushNamed(
-                  AppRoutes.adminSystemSettings,
-                ),
-                settingsOpen: _settingsOpen,
-                isSignedIn: () => MockAuthService().getCurrentRole() != null,
-                isSigningIn: () => AuthTransitions.instance.active != null,
-                onReopened: () {
-                  final role = MockAuthService().getCurrentRole();
-                  if (role != null && Firebase.apps.isNotEmpty) {
-                    unawaited(SessionDataService.refreshForRole(role));
-                  }
-                },
-                child: AppUpdateGate(
-                  installedVersion: ApiClient.appVersion,
-                  storeUrl: _appStoreUrl,
-                  child: AnnouncementBanner(
-                    child: OfflineSessionBanner(
-                      isSignedIn: () =>
-                          MockAuthService().getCurrentRole() != null,
-                      onRetry: _retryConnection,
-                      child: SteadyKeyboard(
-                        child: NotificationListener<ScrollNotification>(
-                          onNotification: ScreenHold.instance.scrolled,
-                          child: child ?? const SizedBox.shrink(),
+            builder: (context, child) => AppSystemBars(
+              child: LaunchReveal(
+                enabled: _playLaunchReveal,
+                firstFrame: widget._firstFrame,
+                child: MaintenanceGate(
+                  isSuperAdmin: () => MockAuthService().isSuperAdmin,
+                  roleChanges: MockAuthService().changes,
+                  onAdminSignIn: _maintenanceAdminSignIn,
+                  onOpenSettings: () => _navigatorKey.currentState?.pushNamed(
+                    AppRoutes.adminSystemSettings,
+                  ),
+                  settingsOpen: _settingsOpen,
+                  isSignedIn: () => MockAuthService().getCurrentRole() != null,
+                  isSigningIn: () => AuthTransitions.instance.active != null,
+                  onReopened: () {
+                    final role = MockAuthService().getCurrentRole();
+                    if (role != null && Firebase.apps.isNotEmpty) {
+                      unawaited(SessionDataService.refreshForRole(role));
+                    }
+                  },
+                  child: AppUpdateGate(
+                    installedVersion: ApiClient.appVersion,
+                    storeUrl: _appStoreUrl,
+                    child: AnnouncementBanner(
+                      child: OfflineSessionBanner(
+                        isSignedIn: () =>
+                            MockAuthService().getCurrentRole() != null,
+                        onRetry: _retryConnection,
+                        child: SteadyKeyboard(
+                          child: NotificationListener<ScrollNotification>(
+                            onNotification: ScreenHold.instance.scrolled,
+                            child: child ?? const SizedBox.shrink(),
+                          ),
                         ),
                       ),
                     ),

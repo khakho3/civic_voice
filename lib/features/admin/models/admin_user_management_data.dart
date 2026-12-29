@@ -36,6 +36,96 @@ enum AdminUserFilter {
   };
 }
 
+/// The Role choices in the user filters. Admins and Staff are the same groups
+/// as the chips above the list.
+enum AdminUserRoleFilter {
+  admins('Admins', {AppRole.systemAdministrator}),
+  staff('Staff', AdminUserFilter._staffRoles),
+  municipal('Municipal Officers', {AppRole.municipalOfficer}),
+  maintenance('Maintenance Teams', {AppRole.maintenanceTeam}),
+  ministry('Ministry Supervisors', {AppRole.ministrySupervisor}),
+  citizens('Citizens', {AppRole.citizen});
+
+  const AdminUserRoleFilter(this.label, this.roles);
+
+  final String label;
+  final Set<AppRole> roles;
+}
+
+/// Everything the user list is filtered by. The chips above the list are
+/// shortcuts into the same choices, so the two can never disagree.
+@immutable
+class AdminUserFilters {
+  const AdminUserFilters({this.role, this.status, this.region, this.assembly});
+
+  final AdminUserRoleFilter? role;
+  final AdminUserStatus? status;
+  final Region? region;
+  final Assembly? assembly;
+
+  /// The chip that says the same as [role] and [status], if one does.
+  AdminUserFilter? get chip => switch ((role, status)) {
+    (null, null) => AdminUserFilter.all,
+    (AdminUserRoleFilter.admins, null) => AdminUserFilter.admins,
+    (AdminUserRoleFilter.staff, null) => AdminUserFilter.staff,
+    (null, AdminUserStatus.inactive) => AdminUserFilter.inactive,
+    _ => null,
+  };
+
+  /// What the Filters button counts: everything no chip already shows.
+  int get count => [
+    if (chip == null) ...[role, status],
+    region,
+    assembly,
+  ].nonNulls.length;
+
+  bool get isEmpty => role == null && status == null && region == null;
+
+  bool matches(AdminUserItem user) =>
+      (role == null || role!.roles.contains(user.role)) &&
+      (status == null || user.status == status) &&
+      matchesPlace(user);
+
+  bool matchesPlace(AdminUserItem user) =>
+      (region == null || user.region == region) &&
+      (assembly == null ||
+          (user.assembly?.region == assembly!.region &&
+              user.assembly?.name == assembly!.name));
+
+  AdminUserFilters withChip(AdminUserFilter chip) => AdminUserFilters(
+    role: switch (chip) {
+      AdminUserFilter.admins => AdminUserRoleFilter.admins,
+      AdminUserFilter.staff => AdminUserRoleFilter.staff,
+      _ => null,
+    },
+    status: chip == AdminUserFilter.inactive ? AdminUserStatus.inactive : null,
+    region: region,
+    assembly: assembly,
+  );
+
+  AdminUserFilters withRole(AdminUserRoleFilter? role) => AdminUserFilters(
+    role: role,
+    status: status,
+    region: region,
+    assembly: assembly,
+  );
+
+  AdminUserFilters withStatus(AdminUserStatus? status) => AdminUserFilters(
+    role: role,
+    status: status,
+    region: region,
+    assembly: assembly,
+  );
+
+  AdminUserFilters withPlace(Region? region, Assembly? assembly) =>
+      AdminUserFilters(
+        role: role,
+        status: status,
+        region: region,
+        assembly: assembly,
+      );
+}
+
 /// [review] doubles as "new staff account awaiting approval" and "citizen
 /// account flagged for review" (e.g. a pattern of false reports) — both are
 /// just "an admin needs to look at this account," and inventing a fourth,

@@ -21,6 +21,11 @@ The first version made for the public launch.
 
 ### Changed
 
+- Home for citizens is tidier: clearer quick actions, the same totals on web and app, one card for recent reports
+  and a livelier map dot.
+- Admins can filter users and maintenance teams, Super Admins also by region, and System Settings opens one
+  section at a time on a phone.
+- The time and battery at the top of the phone are readable on every screen.
 - A new design in light and dark, for phones and tablets.
 - A smaller download, and smoother tabs and keyboard.
 - Clear messages when CivicVoice can't be reached or the phone is offline.

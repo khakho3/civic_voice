@@ -1,8 +1,59 @@
+import 'package:flutter/foundation.dart';
+
 import '../../../models/assembly.dart';
 import '../../../utils/civic_date.dart';
 import '../../../models/ghana_assemblies_data.dart';
 import '../../../models/region.dart';
 import '../../../models/team_availability.dart';
+
+/// The chips over the team list: every team, or the ones still missing what
+/// they need to take work. "No lead" counts like the total above it, so a team
+/// with no members is in it too.
+enum TeamCrewFilter {
+  all('All'),
+  noLead('No lead'),
+  noMembers('No members');
+
+  const TeamCrewFilter(this.label);
+
+  final String label;
+}
+
+/// Everything the team list is filtered by, beside the search.
+@immutable
+class TeamFilters {
+  const TeamFilters({
+    this.crew = TeamCrewFilter.all,
+    this.region,
+    this.assembly,
+  });
+
+  final TeamCrewFilter crew;
+  final Region? region;
+  final Assembly? assembly;
+
+  /// What the Filters button counts: the chips already show [crew].
+  int get placeCount => [region, assembly].nonNulls.length;
+
+  bool get isEmpty => crew == TeamCrewFilter.all && region == null;
+
+  bool matches(MaintenanceTeam team) =>
+      switch (crew) {
+        TeamCrewFilter.all => true,
+        TeamCrewFilter.noLead => team.leadUserId == null,
+        TeamCrewFilter.noMembers => team.memberUserIds.isEmpty,
+      } &&
+      (region == null || team.region == region) &&
+      (assembly == null ||
+          (team.assembly.region == assembly!.region &&
+              team.assembly.name == assembly!.name));
+
+  TeamFilters withCrew(TeamCrewFilter crew) =>
+      TeamFilters(crew: crew, region: region, assembly: assembly);
+
+  TeamFilters withPlace(Region? region, Assembly? assembly) =>
+      TeamFilters(crew: crew, region: region, assembly: assembly);
+}
 
 class MaintenanceTeam {
   const MaintenanceTeam({

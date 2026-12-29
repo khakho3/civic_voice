@@ -276,6 +276,8 @@ void main() {
       await tester.pump();
 
       final field = find.byKey(const ValueKey('min-app-version-field'));
+      await tester.tap(find.byKey(const ValueKey('settings-section-access')));
+      await tester.pump();
       expect(find.text('Minimum app version'), findsOneWidget);
       expect(field, findsNothing);
       await tester.tap(
