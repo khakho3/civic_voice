@@ -3,7 +3,9 @@ import 'dart:ui' as ui;
 
 import '../widgets/auth_presentation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
+import 'package:civic_voice/core/theme/app_system_bars.dart';
 import 'package:civic_voice/core/theme/app_theme.dart';
 
 /// AUTH-002 — a concise introduction to CivicVoice's citizen journey.
@@ -225,7 +227,13 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                       Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          Expanded(child: artwork),
+                          Expanded(
+                            // Bright pictures in both themes.
+                            child: AnnotatedRegion<SystemUiOverlayStyle>(
+                              value: AppSystemBars.over(Brightness.light),
+                              child: artwork,
+                            ),
+                          ),
                           SafeArea(top: false, child: Center(child: bottom)),
                         ],
                       ),
