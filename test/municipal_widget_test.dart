@@ -1564,7 +1564,7 @@ void main() {
       expect(find.text('Report resolved'), findsOneWidget);
       expect(find.text('Unit Alpha completed REQ-8189.'), findsOneWidget);
       // Opening the screen marks every visible notification read — the
-      // same signal that clears both the bell and the Inbox tab dot.
+      // same signal that clears the bell.
       expect(
         NotificationDirectory.instance.hasUnread(
           NotificationDirectory.instance.forMunicipal(),

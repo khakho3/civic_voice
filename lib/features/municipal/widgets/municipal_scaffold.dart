@@ -190,7 +190,6 @@ class MunicipalScaffold extends StatelessWidget {
                         AppHaptics.activate();
                         onTabSelected!(tab);
                       },
-                count: tab == MunicipalTab.inbox ? _unread : null,
               ),
           ],
         ),
@@ -415,28 +414,11 @@ class _NavItem extends StatelessWidget {
             NavPillIcon(
               id: tab,
               selected: isSelected,
-              child: tab == MunicipalTab.inbox
-                  ? AnimatedBuilder(
-                      animation: Listenable.merge([
-                        MunicipalReportDirectory.instance.reports,
-                        NotificationDirectory.instance.readIds,
-                      ]),
-                      builder: (context, _) => UnreadDotBadge(
-                        show: NotificationDirectory.instance.hasUnread(
-                          NotificationDirectory.instance.forMunicipal(),
-                        ),
-                        child: Icon(
-                          tab.icon,
-                          size: AppIconSize.standard,
-                          color: foreground,
-                        ),
-                      ),
-                    )
-                  : Icon(
-                      tab.icon,
-                      size: AppIconSize.standard,
-                      color: foreground,
-                    ),
+              child: Icon(
+                tab.icon,
+                size: AppIconSize.standard,
+                color: foreground,
+              ),
             ),
             const SizedBox(height: AppSpacing.xs),
             Text(

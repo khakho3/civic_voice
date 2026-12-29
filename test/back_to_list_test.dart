@@ -15,6 +15,7 @@ import 'package:civic_voice/models/team_availability.dart';
 import 'package:civic_voice/services/app_cache_service.dart';
 import 'package:civic_voice/services/mock_auth_service.dart';
 import 'package:civic_voice/services/notification_directory.dart';
+import 'package:civic_voice/services/notification_open.dart';
 import 'package:civic_voice/widgets/journey_history.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -116,6 +117,73 @@ void main() {
       expect(find.byType(MunicipalReportProgressScreen), findsNothing);
     });
   }
+
+  group('work sent in while its report is open', () {
+    const route = '${AppRoutes.municipalReportProgress}?reportId=CV-1';
+
+    /// The report is on screen when the crew sends the work in. The officer
+    /// taps the notification for it and accepts.
+    Future<void> accept(WidgetTester tester, {bool sentBack = false}) async {
+      seed(sentBack ? evidence : {...evidence, 'status': 'IN_PROGRESS'});
+      await open(tester, [
+        AppRoutes.municipalActiveReports,
+      ], AppRoutes.municipalReportProgress);
+      if (sentBack) await sendBack(tester);
+      seed({
+        ...evidence,
+        'resolutionPhotoUrls': ['https://example.test/1.png'],
+      });
+      await tester.pumpAndSettle();
+      showOpened(
+        tester.state<NavigatorState>(find.byType(Navigator).first),
+        route,
+        null,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Approve & close'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Approve & close').last);
+      await tester.pumpAndSettle();
+      expect(find.text('Report resolved'), findsOneWidget);
+    }
+
+    for (final sentBack in [false, true]) {
+      final when = sentBack ? 'after a send back' : 'the first time';
+      testWidgets('the button leads to Active Reports, $when', (tester) async {
+        await accept(tester, sentBack: sentBack);
+        await tester.tap(find.text('Back to active reports'));
+        await tester.pumpAndSettle();
+        expect(find.byType(MunicipalActiveReportsScreen), findsOneWidget);
+      });
+
+      testWidgets('Back leaves no old copy behind, $when', (tester) async {
+        await accept(tester, sentBack: sentBack);
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(find.text('This report is closed'), findsNothing);
+        expect(find.byType(MunicipalActiveReportsScreen), findsOneWidget);
+      });
+    }
+  });
+
+  testWidgets('an approval whose answer is lost still says Report resolved', (
+    tester,
+  ) async {
+    const photos = {
+      'resolutionPhotoUrls': ['https://example.test/1.png'],
+    };
+    seed({...evidence, ...photos});
+    await open(tester, [], AppRoutes.municipalReportProgress);
+    await tester.tap(find.text('Approve & close'));
+    await tester.pumpAndSettle();
+    // The server has it as closed, but this phone never hears "saved".
+    seed({...evidence, ...photos, 'status': 'RESOLVED'});
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Approve & close').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Report resolved'), findsOneWidget);
+    expect(find.text('This report is closed'), findsNothing);
+  });
 
   testWidgets('the header arrow still returns to Notifications', (
     tester,

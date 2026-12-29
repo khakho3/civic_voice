@@ -1,9 +1,6 @@
 import 'package:flutter/widgets.dart';
 
-/// What kind of event a [NotificationItem] represents — drives filtering
-/// (e.g. Municipal's Inbox tab dot only cares about
-/// [municipalNewIncomingReport]) without needing a second parallel
-/// "seen" tracking mechanism per surface.
+/// What kind of event a [NotificationItem] represents — drives filtering.
 enum NotificationType {
   inboxUpdate,
   citizenReportSubmitted,

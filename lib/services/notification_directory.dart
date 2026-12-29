@@ -150,8 +150,9 @@ class NotificationDirectory {
     );
   }
 
-  /// The one signal every bell/tab dot badge reads — just handed a
-  /// different, already-filtered `items` list per surface.
+  /// The one signal every bell reads, and the citizen's Alerts tab. Tabs that
+  /// open a list of work (Inbox, Tasks) carry no dot: news about one report is
+  /// not a report waiting in that list.
   bool hasUnread(List<NotificationItem> items) => unreadCount(items) > 0;
 
   /// The number the wide-screen bell and sidebar show for the same items.

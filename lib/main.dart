@@ -407,8 +407,10 @@ Future<void> _openNotification(
   role: role,
   fallback: _notificationsRouteForRole(role),
   canOpen: canOpen,
-  push: (route, arguments) =>
-      _navigatorKey.currentState?.pushNamed(route, arguments: arguments),
+  push: (route, arguments) {
+    final navigator = _navigatorKey.currentState;
+    if (navigator != null) showOpened(navigator, route, arguments);
+  },
 );
 
 void _deliverPendingPushTap() {

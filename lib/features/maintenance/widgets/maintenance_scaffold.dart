@@ -139,7 +139,6 @@ class MaintenanceScaffold extends StatelessWidget {
                         AppHaptics.activate();
                         onTabSelected!(tab);
                       },
-                count: tab == MaintenanceTab.tasks ? _unread : null,
               ),
           ],
         ),
@@ -341,29 +340,11 @@ class _NavItem extends StatelessWidget {
             NavPillIcon(
               id: tab,
               selected: isSelected,
-              child: tab == MaintenanceTab.tasks
-                  ? AnimatedBuilder(
-                      animation: Listenable.merge([
-                        MaintenanceTaskDirectory.instance.tasks,
-                        MaintenanceTeamDirectory.instance.teams,
-                        NotificationDirectory.instance.readIds,
-                      ]),
-                      builder: (context, _) => UnreadDotBadge(
-                        show: NotificationDirectory.instance.hasUnread(
-                          NotificationDirectory.instance.forMaintenance(),
-                        ),
-                        child: Icon(
-                          tab.icon,
-                          size: AppIconSize.standard,
-                          color: foreground,
-                        ),
-                      ),
-                    )
-                  : Icon(
-                      tab.icon,
-                      size: AppIconSize.standard,
-                      color: foreground,
-                    ),
+              child: Icon(
+                tab.icon,
+                size: AppIconSize.standard,
+                color: foreground,
+              ),
             ),
             const SizedBox(height: AppSpacing.xs),
             Text(
