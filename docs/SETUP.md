@@ -23,7 +23,7 @@
 ## Every day: build, try it, open the PR
 
 1. `git pull`, `flutter pub get`, then make your change on your own branch.
-2. Start your local API.
+2. Ask Francis which API address to use for testing. The live one is refused.
 3. Connect a phone, or start the emulator. `flutter devices` must list it.
    - **Cable:** turn on USB debugging (Settings > Developer options), plug the phone in and accept the question
      on its screen.
@@ -38,23 +38,16 @@
      changes.
    - Developer options are hidden until you tap Settings > About phone > Build number seven times.
    - `adb` is not found: it is in the Android SDK's `platform-tools` folder.
-4. Run the DEV app.
-
-   Phone, by cable or wireless:
+4. Run the DEV app with that address, on a phone or the emulator:
 
    ```sh
-   adb reverse tcp:4000 tcp:4000
-   flutter run --flavor dev --dart-define=API_BASE_URL=http://127.0.0.1:4000
+   flutter run --flavor dev --dart-define=API_BASE_URL=<address>
    ```
 
-   Emulator:
-
-   ```sh
-   flutter run --flavor dev --dart-define=API_BASE_URL=http://10.0.2.2:4000
-   ```
-
-   Run `adb reverse` again after the phone was disconnected. To use the app without that connection, build it with
-   your computer's own Wi-Fi address instead: `http://<address>:4000`.
+   Only when the API runs on this same computer:
+   - Emulator: the address is `http://10.0.2.2:4000`.
+   - Phone, by cable or wireless: run `adb reverse tcp:4000 tcp:4000` first, and again after the phone was
+     disconnected. The address is `http://127.0.0.1:4000`.
 5. Try your change in "Civic Voice DEV". Press `r` in the terminal to see a code change at once.
 6. Run the checks in "Before every pull request", then open the PR into `develop`.
 
@@ -67,7 +60,7 @@
 | Icon | Dark, with a DEV label | The normal one |
 | App ID | `com.franzafun.civicvoice.dev` | `com.franzafun.civicvoice` |
 | Firebase | DEV project, from your own file | Live project |
-| API | Your local one, always given | The live one |
+| API | A test one, always given | The live one |
 | Plain HTTP | Allowed | Blocked |
 
 - They install side by side and don't share a sign-in or data.
@@ -76,7 +69,7 @@
   `API_BASE_URL`, or the live API's address.
 - For a smooth app on a phone, add `--profile`.
 - Android Studio: Run > Edit Configurations. Build flavor: `dev`. Additional run args:
-  `--dart-define=API_BASE_URL=http://10.0.2.2:4000`.
+  `--dart-define=API_BASE_URL=<address>`.
 - Links shared from the DEV app, and its Privacy Notice, open the live site. For shared links, add
   `--dart-define=PUBLIC_SITE_URL=<your local web address>`.
 - Android 7 shows the normal icon for the DEV app too. The name still tells them apart.
@@ -95,7 +88,8 @@ dart run tool/check_scope.dart --task docs/tasks/<task>.md
 - `pubspec.lock` changed although you added nothing: a newer Flutter edited it. Don't commit it.
 - About 275 tests fail: you are on Flutter 3.44. Use 3.47.x.
 - The map is blank: the Maps key is missing or not allowed for the DEV app ID.
-- "Can't reach CivicVoice" on a phone: your local API isn't running, or `adb reverse` has to be run again.
+- "Can't reach CivicVoice" on a phone: the API isn't running, the phone isn't on the right Wi-Fi, or `adb reverse`
+  has to be run again.
 - `INSTALL_FAILED_UPDATE_INCOMPATIBLE`: the DEV app on the phone was built on another computer. Uninstall
   "Civic Voice DEV", never the live app, and run again.
 - "No matching client found": your Firebase file is not the DEV one. Ask Francis for it again.

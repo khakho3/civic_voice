@@ -133,7 +133,7 @@ dart run tool/install_git_hooks.dart
 flutter run --flavor dev --dart-define=API_BASE_URL=http://10.0.2.2:4000
 ```
 
-`--flavor dev` is the DEV app, which installs next to the live one and always needs your local API address.
+`--flavor dev` is the DEV app, which installs next to the live one and always needs the address of a test API (ask Francis).
 
 ### Build the Android APK
 
