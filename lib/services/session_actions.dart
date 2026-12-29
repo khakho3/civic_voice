@@ -36,8 +36,14 @@ Future<void> signOut(BuildContext context) async {
 /// left in place reads cleared records as a failed load and flashes an error.
 /// A device that's already had an account signed in on it goes to Login, never
 /// back through the onboarding carousel.
-Future<void> signOutFrom(NavigatorState navigator) async {
-  final closing = _signOutSession();
+///
+/// [keepDrafts] is for a sign-out the person didn't ask for (the idle timer):
+/// a half-written report waits for the same account to sign in again.
+Future<void> signOutFrom(
+  NavigatorState navigator, {
+  bool keepDrafts = false,
+}) async {
+  final closing = keepDrafts ? endSession() : _signOutSession();
   final cover = SigningOutView.route();
   navigator.pushAndRemoveUntil(cover, (_) => false);
   try {
@@ -52,8 +58,8 @@ Future<void> signOutFrom(NavigatorState navigator) async {
 
 Future<void> endSession() => AuthTransitions.instance.close(_performEndSession);
 
-/// A sign-out the person, or the idle timer, made: unsent drafts leave the
-/// phone too. Other ways a session ends keep them for the same account.
+/// A sign-out the person made: unsent drafts leave the phone too. Other ways a
+/// session ends keep them for the same account.
 Future<void> _signOutSession() {
   unawaited(AppCacheService.instance.removeAllReportDrafts());
   return endSession();

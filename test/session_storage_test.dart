@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:civic_voice/features/citizen/models/report_draft.dart';
@@ -93,6 +94,35 @@ void main() {
     expect(find.text('Login page'), findsOneWidget);
     await cache.activateAccount('first-citizen');
     expect(cache.reportDraft, isNull);
+  });
+
+  testWidgets('a sign-out nobody asked for keeps the draft', (tester) async {
+    await NotificationDirectory.instance.initialize();
+    await MockAuthService().initialize();
+    final original = ApiClient.baseUrl;
+    ApiClient.baseUrl = 'http://127.0.0.1:1';
+    addTearDown(() => ApiClient.baseUrl = original);
+    final cache = AppCacheService.instance;
+    await MockAuthService().selectRole(AppRole.citizen);
+    await cache.activateAccount('first-citizen');
+    await cache.saveReportDraft(_draft);
+
+    final navigator = GlobalKey<NavigatorState>();
+    await tester.pumpWidget(
+      MaterialApp(
+        navigatorKey: navigator,
+        home: const Scaffold(body: Text('Report form')),
+        routes: {'/login': (_) => const Scaffold(body: Text('Login page'))},
+      ),
+    );
+    unawaited(signOutFrom(navigator.currentState!, keepDrafts: true));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Login page'), findsOneWidget);
+    await cache.activateAccount('second-citizen');
+    expect(cache.reportDraft, isNull);
+    await cache.activateAccount('first-citizen');
+    expect(cache.reportDraft?.title, 'Draft fixture');
   });
 
   test('tells the app when the server asks for a new sign-in', () async {

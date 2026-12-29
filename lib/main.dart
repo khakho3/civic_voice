@@ -1177,7 +1177,7 @@ class _CivicVoiceAppState extends State<CivicVoiceApp>
     if (MockAuthService().getCurrentRole() == null) return;
     final navigator = _navigatorKey.currentState;
     if (navigator == null) return endSession();
-    await signOutFrom(navigator);
+    await signOutFrom(navigator, keepDrafts: true);
   }
 
   bool _signingInAgain = false;
