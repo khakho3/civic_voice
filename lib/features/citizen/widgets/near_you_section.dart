@@ -99,21 +99,37 @@ class NearYouSection extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: AppSpacing.sm),
-                Flexible(
-                  child: Text(
-                    'Near you',
-                    style: theme.textTheme.titleMedium,
-                    overflow: TextOverflow.ellipsis,
+                Expanded(
+                  child: Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          'Near you',
+                          style: theme.textTheme.titleMedium,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      const ProfileInfoButton(
+                        title: 'Near you',
+                        message:
+                            "Open reports from other people within 300 metres of you. If you've seen one, back it instead of reporting it again.",
+                      ),
+                    ],
                   ),
                 ),
-                const ProfileInfoButton(
-                  title: 'Near you',
-                  message:
-                      "Open reports from other people within 300 metres of you. If you've seen one, back it instead of reporting it again.",
-                ),
-                const Spacer(),
                 if (shown.isNotEmpty)
-                  PressScale(child: TextButton(onPressed: onSeeAll, child: const Text('See all'))),
+                  PressScale(
+                    child: TextButton(
+                      onPressed: onSeeAll,
+                      // Ends in line with the card's content.
+                      style: TextButton.styleFrom(
+                        padding: const EdgeInsetsDirectional.only(
+                          start: AppSpacing.md,
+                        ),
+                      ),
+                      child: const Text('See all'),
+                    ),
+                  ),
               ],
             ),
             const SizedBox(height: AppSpacing.sm),
@@ -156,10 +172,12 @@ class NearYouSection extends StatelessWidget {
                       ),
                       if (onReport != null) ...[
                         const SizedBox(height: AppSpacing.sm),
-                        PressScale(child: OutlinedButton(
-                          onPressed: onReport,
-                          child: const Text('Report an issue'),
-                        )),
+                        PressScale(
+                          child: OutlinedButton(
+                            onPressed: onReport,
+                            child: const Text('Report an issue'),
+                          ),
+                        ),
                       ],
                     ],
                   ),
@@ -354,9 +372,13 @@ class _LocationOff extends StatelessWidget {
         ),
         const SizedBox(height: AppSpacing.sm),
         if (status == NearYouStatus.failed)
-          PressScale(child: OutlinedButton(onPressed: onFix, child: Text(action)))
+          PressScale(
+            child: OutlinedButton(onPressed: onFix, child: Text(action)),
+          )
         else
-          PressScale(child: FilledButton(onPressed: onFix, child: Text(action))),
+          PressScale(
+            child: FilledButton(onPressed: onFix, child: Text(action)),
+          ),
       ],
     );
   }
@@ -419,13 +441,26 @@ class NearYouMap extends StatelessWidget {
               onPin: semantic.onAction,
               textStyle: theme.textTheme.labelSmall ?? const TextStyle(),
             ),
-            // Same as web: blue "You" dot with a surface ring.
+            // Same as web: blue "You" dot with a surface ring. With reports
+            // nearby its halo is wide and quick; with none it breathes slowly
+            // and stays close.
             child: Center(
-              child: BreathingDot(
-                color: semantic.statusInProgress,
-                ring: theme.colorScheme.surface,
-                halo: (from: 0.15, to: 0.45, still: 0.3),
-              ),
+              child: count == 0
+                  ? BreathingDot(
+                      color: semantic.statusInProgress,
+                      size: 12,
+                      ring: theme.colorScheme.surface,
+                      reach: 7,
+                      halo: (from: 0.08, to: 0.22, still: 0.15),
+                      breath: const Duration(milliseconds: 1800),
+                    )
+                  : BreathingDot(
+                      color: semantic.statusInProgress,
+                      size: 14,
+                      ring: theme.colorScheme.surface,
+                      reach: 18,
+                      halo: (from: 0.14, to: 0.36, still: 0.25),
+                    ),
             ),
           ),
         ),
