@@ -193,6 +193,8 @@ void main() {
         ),
       );
       await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('settings-section-photos')));
+      await tester.pump();
       expect(find.byKey(const ValueKey('max-report-photos')), findsOneWidget);
       expect(find.byKey(const ValueKey('max-photo-size')), findsOneWidget);
       expect(find.text('Up to 4'), findsOneWidget);

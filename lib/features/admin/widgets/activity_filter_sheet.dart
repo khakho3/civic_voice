@@ -4,13 +4,12 @@ import '../../../core/widgets/steady_keyboard.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/press_scale.dart';
 import '../../../widgets/app_dropdown_field.dart';
-import '../../../widgets/civic_bottom_sheet.dart';
 import '../../../widgets/civic_filter_chip.dart';
 import '../../../widgets/compact_records.dart';
-import '../../../widgets/glass_dialog_backdrop.dart';
 import '../models/admin_audit.dart';
 import '../models/admin_system_activity_data.dart';
 import '../services/admin_activity_feed.dart';
+import 'filter_sheet.dart';
 
 /// "11 Dec 2026, 08:00" on this device's clock, as the picker shows it.
 String _deviceMoment(DateTime value) {
@@ -37,31 +36,7 @@ String activityDatesLabel(DateTime? from, DateTime? until) => [
 Future<void> showActivityFilterSheet(
   BuildContext context,
   AdminActivityFeed feed,
-) {
-  if (context.isTabletLayout) {
-    return showDialog<void>(
-      context: context,
-      animationStyle: AppMotion.dialogAnimation(context),
-      builder: (_) => GlassDialogBackdrop(
-        child: Dialog(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 480),
-            child: Padding(
-              padding: const EdgeInsets.only(top: AppSpacing.lg),
-              child: _ActivityFilters(feed: feed),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-  return showCivicBottomSheet<void>(
-    context: context,
-    isScrollControlled: true,
-    form: true,
-    builder: (_) => _ActivityFilters(feed: feed),
-  );
-}
+) => showFilterSheet(context, (_) => _ActivityFilters(feed: feed));
 
 class _ActivityFilters extends StatefulWidget {
   const _ActivityFilters({required this.feed});

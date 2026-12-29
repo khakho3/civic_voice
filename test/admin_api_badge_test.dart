@@ -89,7 +89,7 @@ void main() {
     }
   }
   testWidgets(
-    'online halo expands without core bloom; offline and reduced motion stay still',
+    'online and offline breathe without core bloom; reduced motion stays still',
     (tester) async {
       Widget host({required bool reduced, required SystemHealthStats stats}) =>
           MaterialApp(
@@ -130,6 +130,12 @@ void main() {
       );
       expect(core().boxShadow!.single.blurRadius, coreBlur);
       expect(coreBlur, 5);
+      // Down breathes the same way, in red.
+      await tester.pumpWidget(host(reduced: false, stats: health(db: false)));
+      expect(find.text('API: Offline'), findsOneWidget);
+      final down = haloAlpha();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(haloAlpha(), isNot(closeTo(down, 0.01)));
       await tester.pumpWidget(host(reduced: true, stats: good));
       final still = haloAlpha();
       await tester.pump(const Duration(seconds: 1));
@@ -137,9 +143,10 @@ void main() {
       expect(tester.binding.hasScheduledFrame, isFalse);
       await tester.pumpWidget(host(reduced: true, stats: health(db: false)));
       expect(find.text('API: Offline'), findsOneWidget);
-      expect(find.byKey(const ValueKey('admin-api-status-halo')), findsNothing);
-      expect(core().boxShadow, isEmpty);
-      await tester.pumpAndSettle();
+      expect(haloAlpha(), still);
+      await tester.pump(const Duration(seconds: 1));
+      expect(haloAlpha(), still);
+      expect(tester.binding.hasScheduledFrame, isFalse);
       expect(tester.takeException(), isNull);
     },
   );
