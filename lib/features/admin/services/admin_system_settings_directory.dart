@@ -111,6 +111,16 @@ class AdminSystemSettingsDirectory {
   final ValueNotifier<AdminSystemSettingsDirectoryState> state = ValueNotifier(
     AdminSystemSettingsDirectoryState.unavailable,
   );
+
+  /// SMS codes sent since midnight. A count, not a setting, so it stays out of
+  /// [settings] and never makes the form look changed.
+  final ValueNotifier<int?> smsCodesToday = ValueNotifier(null);
+
+  void _readCodesToday(Map<String, dynamic> response) {
+    final count = response['smsCodesToday'];
+    smsCodesToday.value = count is int && count >= 0 ? count : null;
+  }
+
   final ValueNotifier<bool> loading = ValueNotifier(false);
   final ValueNotifier<String?> error = ValueNotifier(null);
   bool hasLiveSnapshot = false;
@@ -142,6 +152,7 @@ class AdminSystemSettingsDirectory {
     hasLiveSnapshot = false;
     loading.value = false;
     error.value = null;
+    smsCodesToday.value = null;
     settings.value = const SystemSettingsData(
       maintenanceMode: false,
       sessionTimeout: '30 minutes',
@@ -201,6 +212,7 @@ class AdminSystemSettingsDirectory {
       final parsed = SystemSettingsData.fromApi(response);
       if (_canApplyFullRefresh(operation, revision)) {
         settings.value = parsed;
+        _readCodesToday(response);
         hasLiveSnapshot = true;
         _fullSnapshotGeneration += 1;
         state.value = AdminSystemSettingsDirectoryState.loaded;
@@ -230,7 +242,8 @@ class AdminSystemSettingsDirectory {
     final revision = _settingsRevision, snapshot = _fullSnapshotGeneration;
     final token = await _tokenProvider();
     if (token == null) return;
-    final fresh = SystemSettingsData.fromApi(await _settingsFetcher(token));
+    final response = await _settingsFetcher(token);
+    final fresh = SystemSettingsData.fromApi(response);
     if (!hasLiveSnapshot ||
         refresh != _latestFullRefreshOperation ||
         save != _latestSaveOperation ||
@@ -239,6 +252,7 @@ class AdminSystemSettingsDirectory {
       return;
     }
     settings.value = fresh;
+    _readCodesToday(response);
     _fullSnapshotGeneration += 1;
     state.value = AdminSystemSettingsDirectoryState.loaded;
   }
@@ -313,6 +327,10 @@ class AdminSystemSettingsDirectory {
       },
       if (draft.signupsPausedSupported) 'signupsPaused': draft.signupsPaused,
       if (draft.gideonSupported) 'gideonEnabled': draft.gideonEnabled,
+      if (draft.smsSupported) ...{
+        'smsCodesEnabled': draft.smsCodesEnabled,
+        'smsDailyLimit': draft.smsDailyLimit,
+      },
       if (draft.evidenceLimitsSupported) ...{
         'maxReportPhotos': draft.maxReportPhotos,
         'maxPhotoSizeMb': draft.maxPhotoSizeMb,
@@ -363,6 +381,7 @@ class AdminSystemSettingsDirectory {
     }
 
     settings.value = parsed;
+    _readCodesToday(response);
     hasLiveSnapshot = true;
     _settingsRevision += 1;
     // A successful save becomes the authoritative settings revision, so any

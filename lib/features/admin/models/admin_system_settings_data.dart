@@ -14,6 +14,18 @@ const int kMaxPhotoSizeMbCeiling = 10;
 const List<int> kReportPhotoCountOptions = [2, 3, 4, 5];
 const List<int> kPhotoSizeMbOptions = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 
+/// The most SMS codes sent in one day, as offered in System Settings. A figure
+/// the API has that isn't here shows as its own choice.
+const List<int> kSmsDailyLimitOptions = [
+  500,
+  1000,
+  2000,
+  3000,
+  5000,
+  10000,
+  20000,
+];
+
 /// The outcome of a "Save Changes" attempt — separate from
 /// [AdminSystemSettingsViewState] (the screen's own load state) the same
 /// way Role Management's Validation/Success frames were kept out of its
@@ -68,6 +80,9 @@ class SystemSettingsData {
     this.signupsPaused = false,
     this.gideonSupported = false,
     this.gideonEnabled = false,
+    this.smsSupported = false,
+    this.smsCodesEnabled = true,
+    this.smsDailyLimit = 2000,
     this.evidenceLimitsSupported = false,
     this.maxReportPhotos = kMaxReportPhotosCeiling,
     this.maxPhotoSizeMb = kMaxPhotoSizeMbCeiling,
@@ -129,6 +144,16 @@ class SystemSettingsData {
   /// True when the API's settings response carries `gideonEnabled`.
   final bool gideonSupported;
   final bool gideonEnabled;
+
+  /// True when the API's settings response carries both SMS code fields.
+  final bool smsSupported;
+
+  /// While off, no SMS code is sent: nobody can sign up, or reset or change a
+  /// password. Password sign-in keeps working.
+  final bool smsCodesEnabled;
+
+  /// The most SMS codes sent in one day, for everyone together.
+  final int smsDailyLimit;
 
   /// True when the API's settings response carries both photo limits.
   final bool evidenceLimitsSupported;
@@ -267,6 +292,17 @@ class SystemSettingsData {
     if (gideonSupported && gideonEnabled is! bool) {
       throw const FormatException('Gideon setting is invalid');
     }
+    final smsSupported =
+        json.containsKey('smsCodesEnabled') &&
+        json.containsKey('smsDailyLimit');
+    final smsCodesEnabled = json['smsCodesEnabled'];
+    final smsDailyLimit = json['smsDailyLimit'];
+    if (smsSupported &&
+        (smsCodesEnabled is! bool ||
+            smsDailyLimit is! int ||
+            smsDailyLimit < 1)) {
+      throw const FormatException('SMS code settings are invalid');
+    }
     final limitsSupported =
         json.containsKey('maxReportPhotos') &&
         json.containsKey('maxPhotoSizeMb');
@@ -328,6 +364,9 @@ class SystemSettingsData {
       signupsPaused: signupsSupported && signupsPaused == true,
       gideonSupported: gideonSupported,
       gideonEnabled: gideonSupported && gideonEnabled == true,
+      smsSupported: smsSupported,
+      smsCodesEnabled: !smsSupported || smsCodesEnabled == true,
+      smsDailyLimit: smsSupported ? smsDailyLimit as int : 2000,
       evidenceLimitsSupported: limitsSupported,
       maxReportPhotos: limitsSupported
           ? maxPhotos as int
@@ -366,6 +405,8 @@ class SystemSettingsData {
     bool? sendAnnouncementPush,
     bool? signupsPaused,
     bool? gideonEnabled,
+    bool? smsCodesEnabled,
+    int? smsDailyLimit,
     int? maxReportPhotos,
     int? maxPhotoSizeMb,
     String? supportEmail,
@@ -399,6 +440,9 @@ class SystemSettingsData {
       signupsPaused: signupsPaused ?? this.signupsPaused,
       gideonSupported: gideonSupported,
       gideonEnabled: gideonEnabled ?? this.gideonEnabled,
+      smsSupported: smsSupported,
+      smsCodesEnabled: smsCodesEnabled ?? this.smsCodesEnabled,
+      smsDailyLimit: smsDailyLimit ?? this.smsDailyLimit,
       evidenceLimitsSupported: evidenceLimitsSupported,
       maxReportPhotos: maxReportPhotos ?? this.maxReportPhotos,
       maxPhotoSizeMb: maxPhotoSizeMb ?? this.maxPhotoSizeMb,
@@ -432,6 +476,9 @@ class SystemSettingsData {
       other.signupsPaused == signupsPaused &&
       other.gideonSupported == gideonSupported &&
       other.gideonEnabled == gideonEnabled &&
+      other.smsSupported == smsSupported &&
+      other.smsCodesEnabled == smsCodesEnabled &&
+      other.smsDailyLimit == smsDailyLimit &&
       other.evidenceLimitsSupported == evidenceLimitsSupported &&
       other.maxReportPhotos == maxReportPhotos &&
       other.maxPhotoSizeMb == maxPhotoSizeMb &&
@@ -464,6 +511,9 @@ class SystemSettingsData {
       signupsPaused,
       gideonSupported,
       gideonEnabled,
+      smsSupported,
+      smsCodesEnabled,
+      smsDailyLimit,
       evidenceLimitsSupported,
       maxReportPhotos,
       maxPhotoSizeMb,

@@ -8,6 +8,7 @@ String authFailureMessage(
   Object error, {
   String fallback = 'The request could not be completed. Please try again.',
 }) {
+  if (codeRefusal(error) case final refusal?) return refusal.message;
   if (error is SocketException ||
       error is TimeoutException ||
       error is FirebaseAuthException &&
@@ -46,7 +47,17 @@ typedef AuthFailureNotice = ({
   AuthFailureTone tone,
 });
 
+/// The API's own reason for not sending a code (a daily limit, or codes turned
+/// off), or null for any other failure.
+AuthFailureNotice? codeRefusal(Object error) {
+  if (error is! ApiException) return null;
+  final title = codeRefusalTitles[error.code];
+  if (title == null) return null;
+  return (title: title, message: error.message, tone: AuthFailureTone.warning);
+}
+
 AuthFailureNotice codeRequestFailure(Object error) {
+  if (codeRefusal(error) case final refusal?) return refusal;
   if (error is ApiException && error.code == 'HUMAN_CHECK_REQUIRED') {
     return (
       title: 'Recovery Error',
