@@ -3875,7 +3875,8 @@ void main() {
     }
     expect(find.bySemanticsLabel('No members yet, 1'), findsOneWidget);
     expect(find.text('2 members'), findsOneWidget);
-    expect(find.text('No members'), findsOneWidget);
+    // The chip above the list, and the team it finds.
+    expect(find.text('No members'), findsNWidgets(2));
 
     // One search covers the name, region and assembly.
     await tester.tap(find.text('Search team or place'));
