@@ -143,7 +143,13 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                         child: const Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Text('Send Code'),
+                            // Wraps on a small phone with large text.
+                            Flexible(
+                              child: Text(
+                                'Send Code',
+                                textAlign: TextAlign.center,
+                              ),
+                            ),
                             SizedBox(width: AppSpacing.sm),
                             Icon(AppIcons.chevronRight, size: AppIconSize.md),
                           ],
