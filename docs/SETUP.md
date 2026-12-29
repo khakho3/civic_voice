@@ -14,26 +14,66 @@
 
 3. Get the packages: `flutter pub get`.
 4. Turn on the push guard: `dart run tool/install_git_hooks.dart`.
-5. Ask Francis for the development Firebase settings and a Google Maps key. Put the Maps key in
-   `android/local.properties` as `GOOGLE_MAPS_API_KEY=<key>` (git-ignored), or pass it with
-   `--dart-define`. Don't commit changed Firebase files.
-6. Start your local API, then run the app with its address. **Without `API_BASE_URL` the app talks to
-   the live API.**
+5. Ask Francis for the DEV Firebase file. Save it as `android/app/src/dev/google-services.json`. Git ignores
+   it there; never put it anywhere else.
+6. Ask Francis for a Google Maps key. Put it in `android/local.properties` as `GOOGLE_MAPS_API_KEY=<key>`
+   (git-ignored).
+7. Run the DEV app: follow "Every day" below. Sign in with a made-up account.
 
-   Emulator:
+## Every day: build, try it, open the PR
+
+1. `git pull`, `flutter pub get`, then make your change on your own branch.
+2. Ask Francis which API address to use for testing. The live one is refused.
+3. Connect a phone, or start the emulator. `flutter devices` must list it.
+   - **Cable:** turn on USB debugging (Settings > Developer options), plug the phone in and accept the question
+     on its screen.
+   - **Wireless (Android 11 or later):** phone and computer on the same Wi-Fi.
+     1. Phone: Settings > Developer options > Wireless debugging, turn it on, then tap "Pair device with
+        pairing code".
+     2. Computer: `adb pair <address:port>` with the address in that pairing box, then type the code.
+     3. Computer: `adb connect <address:port>` with the address on the main Wireless debugging screen. Its
+        port is a different one.
+
+     Pairing is needed once per computer. Step 3 is needed again when the phone doesn't show up; its port
+     changes.
+   - Developer options are hidden until you tap Settings > About phone > Build number seven times.
+   - `adb` is not found: it is in the Android SDK's `platform-tools` folder.
+4. Run the DEV app with that address, on a phone or the emulator:
 
    ```sh
-   flutter run --dart-define=API_BASE_URL=http://10.0.2.2:4000
+   flutter run --flavor dev --dart-define=API_BASE_URL=<address>
    ```
 
-   Phone on USB:
+   Only when the API runs on this same computer:
+   - Emulator: the address is `http://10.0.2.2:4000`.
+   - Phone, by cable or wireless: run `adb reverse tcp:4000 tcp:4000` first, and again after the phone was
+     disconnected. The address is `http://127.0.0.1:4000`.
+5. Try your change in "Civic Voice DEV". Press `r` in the terminal to see a code change at once.
+6. Run the checks in "Before every pull request", then open the PR into `develop`.
 
-   ```sh
-   adb reverse tcp:4000 tcp:4000
-   flutter run --dart-define=API_BASE_URL=http://127.0.0.1:4000
-   ```
+## Two apps from one folder (Android)
 
-7. Sign in with a made-up account.
+| | DEV app | Live app |
+| --- | --- | --- |
+| Build with | `--flavor dev` | `--flavor live` |
+| Name on the phone | Civic Voice DEV | Civic Voice |
+| Icon | Dark, with a DEV label | The normal one |
+| App ID | `com.franzafun.civicvoice.dev` | `com.franzafun.civicvoice` |
+| Firebase | DEV project, from your own file | Live project |
+| API | A test one, always given | The live one |
+| Plain HTTP | Allowed | Blocked |
+
+- They install side by side and don't share a sign-in or data.
+- You work with the DEV app. Only Francis builds the live one.
+- A build stops with a message when it has no `--flavor`, or when a DEV build has no Firebase file, no
+  `API_BASE_URL`, or the live API's address.
+- For a smooth app on a phone, add `--profile`.
+- Android Studio: Run > Edit Configurations. Build flavor: `dev`. Additional run args:
+  `--dart-define=API_BASE_URL=<address>`.
+- Links shared from the DEV app, and its Privacy Notice, open the live site. For shared links, add
+  `--dart-define=PUBLIC_SITE_URL=<your local web address>`.
+- Android 7 shows the normal icon for the DEV app too. The name still tells them apart.
+- iPhone: there is no DEV app yet. An iPhone build is always the live app and has never been tried.
 
 ## Before every pull request
 
@@ -43,18 +83,19 @@ flutter test --concurrency=4
 dart run tool/check_scope.dart --task docs/tasks/<task>.md
 ```
 
-## Every day
-
-`git pull`, `flutter pub get`, run with the API address.
-
 ## Problems and fixes
 
 - `pubspec.lock` changed although you added nothing: a newer Flutter edited it. Don't commit it.
 - About 275 tests fail: you are on Flutter 3.44. Use 3.47.x.
-- The map is blank: the Maps key is missing or not allowed for your build.
+- The map is blank: the Maps key is missing or not allowed for the DEV app ID.
+- "Can't reach CivicVoice" on a phone: the API isn't running, the phone isn't on the right Wi-Fi, or `adb reverse`
+  has to be run again.
+- `INSTALL_FAILED_UPDATE_INCOMPATIBLE`: the DEV app on the phone was built on another computer. Uninstall
+  "Civic Voice DEV", never the live app, and run again.
+- "No matching client found": your Firebase file is not the DEV one. Ask Francis for it again.
 
 ## Safety, always
 
 - Made-up people only.
-- Always pass `API_BASE_URL` for local work.
-- Never commit keys, `key.properties`, keystores or symbols folders.
+- Always use `--flavor dev` and pass `API_BASE_URL` for local work.
+- Never commit keys, `key.properties`, keystores, Firebase files you were given, or symbols folders.

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Android blocks plain HTTP by default. The DEV app may use it, to reach an API
+  on the developer's own computer, whatever its address is.
+  This file is only in the dev folder, so the live app never contains it.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

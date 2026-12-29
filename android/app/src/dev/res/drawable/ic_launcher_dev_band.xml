@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A white pill with the letters DEV cut out of it, inside the icon's safe zone. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#FFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M45.5,73.5h17a5.5,5.5 0 0 1 0,11h-17a5.5,5.5 0 0 1 0,-11z M44.5,76h2.3a3,3 0 0 1 0,6h-2.3z M45.9,77.4h0.9a1.6,1.6 0 0 1 0,3.2h-0.9z M51.6,76h4.3v1.4h-2.9v0.9h2.5v1.4h-2.5v0.9h2.9v1.4h-4.3z M57.4,76h1.6l1.5,4l1.5,-4h1.6l-2.3,6h-1.6z" />
+</vector>

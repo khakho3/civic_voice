@@ -26,6 +26,7 @@ migrate_working_dir/
 # Local secrets
 /android/local.properties
 /android/key.properties
+/android/app/src/dev/google-services.json
 *.jks
 *.keystore
 

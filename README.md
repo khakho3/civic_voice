@@ -130,10 +130,10 @@ Full steps: [docs/SETUP.md](docs/SETUP.md). In short:
 ```bash
 flutter pub get
 dart run tool/install_git_hooks.dart
-flutter run --dart-define=API_BASE_URL=http://10.0.2.2:4000
+flutter run --flavor dev --dart-define=API_BASE_URL=http://10.0.2.2:4000
 ```
 
-The production API address is built in, so always pass `API_BASE_URL` for local work.
+`--flavor dev` is the DEV app, which installs next to the live one and always needs the address of a test API (ask Francis).
 
 ### Build the Android APK
 
@@ -144,12 +144,12 @@ git switch main
 flutter pub get
 flutter analyze
 flutter test --concurrency=4
-flutter build appbundle --release --split-debug-info=../civic_voice_symbols/<version>
-flutter build apk --release --split-per-abi --split-debug-info=../civic_voice_symbols/<version>
+flutter build appbundle --release --flavor live --split-debug-info=../civic_voice_symbols/<version>
+flutter build apk --release --flavor live --split-per-abi --split-debug-info=../civic_voice_symbols/<version>
 ```
 
-- **Google Play** takes the app bundle, `build/app/outputs/bundle/release/app-release.aab`, and sends each phone only its own part.
-- **Handing out an APK directly:** use `build/app/outputs/flutter-apk/app-arm64-v8a-release.apk` (nearly every phone) or `app-armeabi-v7a-release.apk` (older 32-bit phones). Leave out `--split-per-abi` for one larger APK that runs on all of them, `app-release.apk`.
+- **Google Play** takes the app bundle, `build/app/outputs/bundle/liveRelease/app-live-release.aab`, and sends each phone only its own part.
+- **Handing out an APK directly:** use `build/app/outputs/flutter-apk/app-arm64-v8a-live-release.apk` (nearly every phone) or `app-armeabi-v7a-live-release.apk` (older 32-bit phones). Leave out `--split-per-abi` for one larger APK that runs on all of them, `app-live-release.apk`.
 - **Keep the symbols folder.** `--split-debug-info` makes the app smaller by moving Dart's debug names out of it. Without that folder a crash report from this exact build can't be read (`flutter symbolize -i <stack trace file> -d <the .symbols file for that phone type>`). Keep one folder per released version, outside this repository, and never commit it.
 
 ---

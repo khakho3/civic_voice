@@ -1,3 +1,4 @@
+import java.net.URI
 import java.util.Base64
 import java.util.Properties
 
@@ -10,7 +11,7 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
-fun googleMapsApiKeyFromDartDefines(): String? {
+fun dartDefine(name: String): String? {
     val dartDefines = project.findProperty("dart-defines") as String? ?: return null
     for (encoded in dartDefines.split(",")) {
         val decoded = try {
@@ -19,7 +20,7 @@ fun googleMapsApiKeyFromDartDefines(): String? {
             null
         } ?: continue
 
-        if (decoded.startsWith("GOOGLE_MAPS_API_KEY=")) {
+        if (decoded.startsWith("$name=")) {
             return decoded.substringAfter("=").takeIf { it.isNotBlank() }
         }
     }
@@ -35,6 +36,34 @@ fun googleMapsApiKeyFromLocalProperties(): String? {
     return properties.getProperty("GOOGLE_MAPS_API_KEY")
         ?: properties.getProperty("googleMapsApiKey")
 }
+
+// Stops a build that would give the wrong app, or a DEV app that uses the live
+// API or the live Firebase project.
+fun checkFlavor() {
+    val tasks = gradle.startParameter.taskNames.map { it.substringAfterLast(":") }
+    if (tasks.any { it.matches(Regex("(assemble|bundle|install)(Debug|Profile|Release)?")) }) {
+        throw GradleException(
+            "Say which app to build: --flavor dev for local work, --flavor live for a release. See docs/SETUP.md.",
+        )
+    }
+    if (tasks.none { it.matches(Regex("(assemble|bundle|install)Dev.*")) }) return
+
+    if (!file("src/dev/google-services.json").exists()) {
+        throw GradleException(
+            "The DEV app needs android/app/src/dev/google-services.json. Ask Francis for it. See docs/SETUP.md.",
+        )
+    }
+    val apiHost = dartDefine("API_BASE_URL")?.let { runCatching { URI(it.trim()).host }.getOrNull() }
+    if (apiHost == null) {
+        throw GradleException(
+            "The DEV app needs your local API: --dart-define=API_BASE_URL=http://10.0.2.2:4000. See docs/SETUP.md.",
+        )
+    }
+    if (apiHost.equals("api.civicvoice.eraaxis.com", ignoreCase = true)) {
+        throw GradleException("The DEV app never uses the live API. Give the address of your local one.")
+    }
+}
+checkFlavor()
 
 android {
     namespace = "com.franzafun.civicvoice"
@@ -58,7 +87,7 @@ android {
         versionName = flutter.versionName
         val googleMapsApiKey =
             (project.findProperty("GOOGLE_MAPS_API_KEY") as String?)
-                ?: googleMapsApiKeyFromDartDefines()
+                ?: dartDefine("GOOGLE_MAPS_API_KEY")
                 ?: googleMapsApiKeyFromLocalProperties()
                 ?: System.getenv("GOOGLE_MAPS_API_KEY")
                 ?: ""
@@ -68,6 +97,17 @@ android {
             "GOOGLE_MAPS_API_KEY",
             "\"${googleMapsApiKey.replace("\\", "\\\\").replace("\"", "\\\"")}\"",
         )
+    }
+
+    // Two apps that install side by side. The DEV name, icon, Firebase file and
+    // plain HTTP to a local API are in src/dev, so the live app never has them.
+    flavorDimensions += "app"
+    productFlavors {
+        create("live") { dimension = "app" }
+        create("dev") {
+            dimension = "app"
+            applicationIdSuffix = ".dev"
+        }
     }
 
     buildFeatures {
@@ -90,7 +130,7 @@ android {
     packaging {
         jniLibs {
             useLegacyPackaging =
-                gradle.startParameter.taskNames.any { it.contains("assembleRelease") }
+                gradle.startParameter.taskNames.any { it.matches(Regex(".*assemble(Live|Dev)Release")) }
         }
     }
 }

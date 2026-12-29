@@ -25,7 +25,7 @@ the result with the task, not only with the PR text.
    undone" is always a change requested. Only flag a person for files their own commits changed.
 4. Run the checks.
    Run `flutter pub get`, `flutter analyze` and `flutter test --concurrency=4`. When native code,
-   packages or build files changed, also build the Android app (`flutter build apk --debug`).
+   packages or build files changed, also build the Android app (`flutter build apk --debug --flavor dev --dart-define=API_BASE_URL=http://10.0.2.2:4000`).
 5. Read the diff against [AGENTS.md](../AGENTS.md) and the task. Look hardest at:
    - anything that works out a role, area, status or category that the API should decide,
    - shared widgets re-made by hand,
