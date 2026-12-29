@@ -2023,6 +2023,7 @@ class _RegistrationRoute extends StatefulWidget {
 class _RegistrationRouteState extends State<_RegistrationRoute> {
   RegistrationViewState _state = RegistrationViewState.ready;
   String? _errorMessage;
+  AuthFailureNotice? _codeNotice;
 
   Future<void> _handleCreateAccount(
     BuildContext context,
@@ -2033,6 +2034,7 @@ class _RegistrationRouteState extends State<_RegistrationRoute> {
     setState(() {
       _state = RegistrationViewState.loading;
       _errorMessage = null;
+      _codeNotice = null;
     });
     try {
       final expiresAt = await ApiClient.instance.sendRegistrationOtp(phone);
@@ -2062,6 +2064,7 @@ class _RegistrationRouteState extends State<_RegistrationRoute> {
                 fallback:
                     'Could not create your account. Check your details and try again.',
               );
+        _codeNotice = codeRefusal(error);
       });
     } catch (_) {
       if (!mounted) return;
@@ -2086,6 +2089,7 @@ class _RegistrationRouteState extends State<_RegistrationRoute> {
       builder: (context, paused, _) => RegistrationScreen(
         state: paused ? RegistrationViewState.paused : _state,
         errorMessage: _errorMessage,
+        codeNotice: _codeNotice,
         onBack: Navigator.canPop(context)
             ? () => Navigator.of(context).maybePop()
             : null,
@@ -2366,12 +2370,14 @@ class _ForgotPasswordRoute extends StatefulWidget {
 class _ForgotPasswordRouteState extends State<_ForgotPasswordRoute> {
   ForgotPasswordViewState _state = ForgotPasswordViewState.ready;
   String? _errorMessage;
+  AuthFailureNotice? _codeNotice;
 
   Future<void> _send(String phone) async {
     final session = PasswordChangeSession();
     setState(() {
       _state = ForgotPasswordViewState.loading;
       _errorMessage = null;
+      _codeNotice = null;
     });
     try {
       session.check();
@@ -2392,6 +2398,7 @@ class _ForgotPasswordRouteState extends State<_ForgotPasswordRoute> {
                 error,
                 fallback: 'Could not request a reset code. Please try again.',
               );
+        _codeNotice = codeRefusal(error);
       });
     }
   }
@@ -2400,6 +2407,7 @@ class _ForgotPasswordRouteState extends State<_ForgotPasswordRoute> {
   Widget build(BuildContext context) => ForgotPasswordScreen(
     state: _state,
     errorMessage: _errorMessage,
+    codeNotice: _codeNotice,
     onBack: () => Navigator.of(context).maybePop(),
     onSendCode: _send,
     onBackToLogin: () => Navigator.of(context).maybePop(),

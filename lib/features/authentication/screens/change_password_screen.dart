@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:civic_voice/core/theme/app_theme.dart';
 import 'package:civic_voice/features/authentication/screens/otp_verification_screen.dart';
 import 'package:civic_voice/features/authentication/widgets/auth_presentation.dart';
+import 'package:civic_voice/features/authentication/widgets/code_info_button.dart';
 import 'package:civic_voice/features/authentication/widgets/set_new_password_form.dart';
 import 'package:civic_voice/services/api_client.dart';
 import 'package:civic_voice/services/auth_failure_message.dart';
@@ -185,14 +186,19 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen>
                   : null,
             ),
             const SizedBox(height: AppSpacing.md),
-            SizedBox(
-              width: double.infinity,
-              child: PressScale(
-                child: FilledButton(
-                  onPressed: _sending ? null : _sendCode,
-                  child: Text(_sending ? 'Sending...' : 'Send Code'),
+            Row(
+              children: [
+                Expanded(
+                  child: PressScale(
+                    child: FilledButton(
+                      onPressed: _sending ? null : _sendCode,
+                      child: Text(_sending ? 'Sending...' : 'Send Code'),
+                    ),
+                  ),
                 ),
-              ),
+                const SizedBox(width: AppSpacing.xs),
+                const CodeInfoButton(),
+              ],
             ),
             if (failure != null) ...[
               const SizedBox(height: AppSpacing.md),

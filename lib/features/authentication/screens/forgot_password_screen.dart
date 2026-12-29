@@ -3,7 +3,9 @@ import 'package:flutter/material.dart';
 
 import 'package:civic_voice/core/theme/app_theme.dart';
 import 'package:civic_voice/features/authentication/widgets/auth_presentation.dart';
+import 'package:civic_voice/features/authentication/widgets/code_info_button.dart';
 import 'package:civic_voice/features/authentication/widgets/need_help_link.dart';
+import 'package:civic_voice/services/auth_failure_message.dart';
 import 'package:civic_voice/widgets/busy_indicator.dart';
 import 'package:civic_voice/core/widgets/press_scale.dart';
 
@@ -26,6 +28,7 @@ class ForgotPasswordScreen extends StatefulWidget {
     super.key,
     this.state = ForgotPasswordViewState.ready,
     this.errorMessage,
+    this.codeNotice,
     this.onBack,
     this.onSendCode,
     this.onBackToLogin,
@@ -33,6 +36,9 @@ class ForgotPasswordScreen extends StatefulWidget {
 
   final ForgotPasswordViewState state;
   final String? errorMessage;
+
+  /// Why no code was sent, shown in place of the recovery error.
+  final AuthFailureNotice? codeNotice;
   final VoidCallback? onBack;
   final ValueChanged<String>? onSendCode;
   final VoidCallback? onBackToLogin;
@@ -125,29 +131,43 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
               },
             ),
             const SizedBox(height: AppSpacing.md),
-            SizedBox(
-              width: double.infinity,
-              child: PressScale(child: FilledButton(
-                onPressed: _isDisabled ? null : _submitForm,
-                child: BusyLabel(
-                  busy: _isLoading,
-                  busyLabel: 'Sending code',
-                  child: const Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text('Send Code'),
-                      SizedBox(width: AppSpacing.sm),
-                      Icon(AppIcons.chevronRight, size: AppIconSize.md),
-                    ],
+            Row(
+              children: [
+                Expanded(
+                  child: PressScale(
+                    child: FilledButton(
+                      onPressed: _isDisabled ? null : _submitForm,
+                      child: BusyLabel(
+                        busy: _isLoading,
+                        busyLabel: 'Sending code',
+                        child: const Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            // Wraps on a small phone with large text.
+                            Flexible(
+                              child: Text(
+                                'Send Code',
+                                textAlign: TextAlign.center,
+                              ),
+                            ),
+                            SizedBox(width: AppSpacing.sm),
+                            Icon(AppIcons.chevronRight, size: AppIconSize.md),
+                          ],
+                        ),
+                      ),
+                    ),
                   ),
                 ),
-              )),
+                const SizedBox(width: AppSpacing.xs),
+                const CodeInfoButton(),
+              ],
             ),
             if (_showStatusPanel) ...[
               const SizedBox(height: AppSpacing.md),
               _ForgotPasswordStatusPanel(
                 state: widget.state,
                 errorMessage: widget.errorMessage,
+                codeNotice: widget.codeNotice,
               ),
             ],
           ],
@@ -185,10 +205,12 @@ class _ForgotPasswordStatusPanel extends StatelessWidget {
   const _ForgotPasswordStatusPanel({
     required this.state,
     required this.errorMessage,
+    required this.codeNotice,
   });
 
   final ForgotPasswordViewState state;
   final String? errorMessage;
+  final AuthFailureNotice? codeNotice;
 
   @override
   Widget build(BuildContext context) {
@@ -215,6 +237,12 @@ class _ForgotPasswordStatusPanel extends StatelessWidget {
       message = 'Your password has been reset successfully.';
       icon = AppIcons.success;
       statusColor = semanticColors.success;
+    } else if (state == ForgotPasswordViewState.recoveryError &&
+        codeNotice != null) {
+      title = codeNotice!.title;
+      message = codeNotice!.message;
+      icon = AppIcons.warning;
+      statusColor = semanticColors.warning;
     } else if (state == ForgotPasswordViewState.recoveryError) {
       title = 'Recovery Error';
       message = errorMessage ?? 'Something went wrong. Please try again.';

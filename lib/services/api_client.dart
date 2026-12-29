@@ -173,6 +173,15 @@ class ApiClient {
         message: signupsPausedMessage,
       );
     }
+    // Why no SMS code was sent, in words made for people.
+    final reason = decoded['code'], said = decoded['error'];
+    if (codeRefusalTitles.containsKey(reason) && said is String) {
+      throw ApiException(
+        statusCode: response.statusCode,
+        code: reason as String,
+        message: said,
+      );
+    }
     // The API asks an app older than its minimum version to update first.
     if (response.statusCode == 426 &&
         decoded['code'] == 'APP_UPDATE_REQUIRED') {
@@ -1519,6 +1528,15 @@ class SyncedUser {
 /// Shown when the API refuses a sign-up with 503 SIGNUPS_PAUSED.
 const signupsPausedMessage =
     'New accounts are paused for now. If you already have an account, you can log in.';
+
+/// The alert title for each reason the API gives for not sending an SMS code.
+/// Same words as the web app.
+const codeRefusalTitles = {
+  'SMS_NUMBER_LIMIT': 'Daily Limit Reached',
+  'SMS_DAY_LIMIT': 'Daily Limit Reached',
+  'SMS_NETWORK_LIMIT': 'Please Wait',
+  'SMS_CODES_OFF': 'Codes Paused',
+};
 
 class ApiException implements Exception {
   const ApiException({

@@ -220,6 +220,10 @@ class MaintenanceStatusService {
     EvidenceLimits.defaults,
   );
 
+  /// How many SMS codes one phone number can get in a day, from GET
+  /// /api/status. Null until it answers.
+  final ValueNotifier<int?> codesPerDay = ValueNotifier(null);
+
   /// [ReportIntakeStatus.open] until the API says reports are paused.
   final ValueNotifier<ReportIntakeStatus> intake = ValueNotifier(
     ReportIntakeStatus.open,
@@ -270,6 +274,9 @@ class MaintenanceStatusService {
       if (supportContact.value != contact) supportContact.value = contact;
       final limits = EvidenceLimits.fromJson(body['evidenceLimits']);
       if (limits != null) evidenceLimits.value = limits;
+      final codes = body['smsCodes'];
+      final perNumber = codes is Map ? codes['perNumberPerDay'] : null;
+      if (perNumber is int && perNumber > 0) codesPerDay.value = perNumber;
       if (body.containsKey('announcement')) {
         announcement.value = Announcement.fromJson(body['announcement']);
       }

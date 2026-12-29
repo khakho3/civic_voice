@@ -17,6 +17,7 @@ import '../../../widgets/list_detail_layout.dart';
 import '../../../widgets/role_sidebar.dart';
 import '../../../widgets/confirm_dialog.dart';
 import '../../../widgets/profile_info_button.dart';
+import '../../ministry/services/ministry_analytics.dart' show groupedNumber;
 import '../models/admin_system_settings_data.dart';
 import '../services/admin_system_settings_directory.dart';
 import '../widgets/admin_scaffold.dart';
@@ -252,6 +253,8 @@ class _AdminSystemSettingsScreenState extends State<AdminSystemSettingsScreen> {
     final resuming = !_draft.reportsPaused && _original.reportsPaused;
     final pausingSignups = _draft.signupsPaused && !_original.signupsPaused;
     final resumingSignups = !_draft.signupsPaused && _original.signupsPaused;
+    final stoppingCodes = !_draft.smsCodesEnabled && _original.smsCodesEnabled;
+    final resumingCodes = _draft.smsCodesEnabled && !_original.smsCodesEnabled;
     final (title, message, confirmLabel) = turningOn
         ? (
             'Turn on maintenance mode?',
@@ -281,6 +284,18 @@ class _AdminSystemSettingsScreenState extends State<AdminSystemSettingsScreen> {
             'Take new sign-ups again?',
             'People can create citizen accounts and start guest sessions again as soon as you save.',
             'Resume sign-ups',
+          )
+        : stoppingCodes
+        ? (
+            'Turn off SMS codes?',
+            'Nobody can create an account, or reset or change a password, until a Super Admin turns this on again. People can still sign in with their password.',
+            'Turn off codes',
+          )
+        : resumingCodes
+        ? (
+            'Turn on SMS codes?',
+            'Codes are sent again as soon as you save.',
+            'Turn on codes',
           )
         : announcing && announcementText.isEmpty
         ? (
@@ -399,15 +414,21 @@ class _AdminSystemSettingsScreenState extends State<AdminSystemSettingsScreen> {
           ? _UnavailableSystemSettings(onRetry: _canRetry ? _load : null)
           : switch (_state) {
               AdminSystemSettingsViewState.loading => const _PageLoading(),
-              AdminSystemSettingsViewState.loaded => _SettingsForm(
-                original: _original,
-                draft: _draft,
-                saveState: _saveState,
-                showStaleSettings: _showStaleSettings,
-                onUpdate: _update,
-                onReset: _resetChanges,
-                onSave: _saveChanges,
-              ),
+              AdminSystemSettingsViewState.loaded =>
+                ValueListenableBuilder<int?>(
+                  valueListenable:
+                      AdminSystemSettingsDirectory.instance.smsCodesToday,
+                  builder: (_, codesToday, _) => _SettingsForm(
+                    original: _original,
+                    draft: _draft,
+                    codesToday: codesToday,
+                    saveState: _saveState,
+                    showStaleSettings: _showStaleSettings,
+                    onUpdate: _update,
+                    onReset: _resetChanges,
+                    onSave: _saveChanges,
+                  ),
+                ),
               _ => Center(
                 child: Padding(
                   padding: EdgeInsets.only(
@@ -866,6 +887,7 @@ class _SettingsForm extends StatefulWidget {
   const _SettingsForm({
     required this.original,
     required this.draft,
+    required this.codesToday,
     required this.saveState,
     required this.showStaleSettings,
     required this.onUpdate,
@@ -875,6 +897,7 @@ class _SettingsForm extends StatefulWidget {
 
   final SystemSettingsData original;
   final SystemSettingsData draft;
+  final int? codesToday;
   final SystemSettingsSaveState saveState;
   final bool showStaleSettings;
   final void Function(SystemSettingsData Function(SystemSettingsData)) onUpdate;
@@ -895,6 +918,7 @@ class _SettingsFormState extends State<_SettingsForm> {
     final _SettingsForm(
       :original,
       :draft,
+      :codesToday,
       :saveState,
       :showStaleSettings,
       :onUpdate,
@@ -1275,6 +1299,68 @@ class _SettingsFormState extends State<_SettingsForm> {
         ),
       ],
     );
+    final limits = {
+      ...kSmsDailyLimitOptions,
+      original.smsDailyLimit,
+      draft.smsDailyLimit,
+    }.toList()..sort();
+    final codes = _SystemPreferencesSection(
+      title: 'SMS codes',
+      children: [
+        _SystemPreferenceRow(
+          label: 'Send SMS codes',
+          description: 'Turn off to stop every code.',
+          badge: const ProfileInfoButton(
+            title: 'Send SMS codes',
+            message: 'A stop switch for when someone is abusing the codes.',
+            items: [
+              'While it is off, nobody can create an account, or reset or change a password.',
+              'People still sign in with their password.',
+              'Links sent to staff still work.',
+            ],
+          ),
+          trailing: Switch(
+            key: const ValueKey('sms-codes-switch'),
+            value: draft.smsCodesEnabled,
+            onChanged: isSaving
+                ? null
+                : (v) => onUpdate((d) => d.copyWith(smsCodesEnabled: v)),
+          ),
+        ),
+        _SystemPreferenceRow(
+          label: 'Codes a day',
+          description: codesToday == null
+              ? 'For everyone together.'
+              : '${groupedNumber(codesToday)} sent today.',
+          badge: const ProfileInfoButton(
+            title: 'Codes a day',
+            message: 'The most codes sent in one day, for everyone together.',
+            items: [
+              'Super Admins are told at 80% and at 100%.',
+              'At the limit no code is sent until midnight, or until you raise it.',
+              'Check the SMS credit before you raise it.',
+            ],
+          ),
+          trailing: AppDropdownField<int>(
+            key: const ValueKey('sms-daily-limit'),
+            hint: '',
+            value: draft.smsDailyLimit,
+            expanded: false,
+            items: [
+              for (final count in limits)
+                AppDropdownItem(value: count, label: groupedNumber(count)),
+            ],
+            onChanged: isSaving
+                ? null
+                : (v) {
+                    if (v != null) {
+                      onUpdate((d) => d.copyWith(smsDailyLimit: v));
+                    }
+                  },
+          ),
+        ),
+      ],
+    );
     final sections = [
       _SettingsSectionEntry(
         id: 'availability',
@@ -1292,6 +1378,21 @@ class _SettingsFormState extends State<_SettingsForm> {
         changed: _accessChanged(original, draft),
         section: security,
       ),
+      if (draft.smsSupported)
+        _SettingsSectionEntry(
+          id: 'codes',
+          title: 'SMS codes',
+          icon: AppIcons.sms,
+          summary: !draft.smsCodesEnabled
+              ? 'Codes are off'
+              : codesToday == null
+              ? 'Up to ${groupedNumber(draft.smsDailyLimit)} a day'
+              : '${groupedNumber(codesToday)} of ${groupedNumber(draft.smsDailyLimit)} sent today',
+          changed:
+              original.smsCodesEnabled != draft.smsCodesEnabled ||
+              original.smsDailyLimit != draft.smsDailyLimit,
+          section: codes,
+        ),
       if (draft.evidenceLimitsSupported)
         _SettingsSectionEntry(
           id: 'photos',

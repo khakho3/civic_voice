@@ -10,6 +10,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import 'package:civic_voice/core/theme/app_theme.dart';
 import 'package:civic_voice/features/authentication/widgets/auth_presentation.dart';
+import 'package:civic_voice/features/authentication/widgets/code_info_button.dart';
 import 'package:civic_voice/features/authentication/services/sms_code_listener.dart';
 import 'package:civic_voice/widgets/busy_indicator.dart';
 import '../../../services/screen_privacy_service.dart';
@@ -69,6 +70,7 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen>
   bool _verificationUnavailable = false;
   String? _verificationMessage;
   String? _resendError;
+  AuthFailureNotice? _resendNotice;
 
   bool get _expired => _timeToExpiry != null && _timeToExpiry!.inSeconds <= 0;
   bool get _canResend =>
@@ -123,6 +125,7 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen>
     setState(() {
       _resending = true;
       _resendError = null;
+      _resendNotice = null;
     });
     try {
       final expiresAt = await widget.onResend!.call();
@@ -142,6 +145,7 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen>
       setState(() {
         _resending = false;
         _resendError = authFailureMessage(error);
+        _resendNotice = codeRefusal(error);
       });
     }
   }
@@ -267,10 +271,12 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen>
             )
           else if (_resendError != null)
             AuthStatusAlert(
-              title: 'Could Not Resend',
+              title: _resendNotice?.title ?? 'Could Not Resend',
               message: _resendError!,
-              icon: AppIcons.error,
-              statusColor: semantic.error,
+              icon: _resendNotice == null ? AppIcons.error : AppIcons.warning,
+              statusColor: _resendNotice == null
+                  ? semantic.error
+                  : semantic.warning,
             )
           else if (_resent)
             AuthStatusAlert(
@@ -299,20 +305,26 @@ class _OtpVerificationScreenState extends State<OtpVerificationScreen>
             ),
           ),
           const SizedBox(height: AppSpacing.sm),
-          Center(
-            child: PressScale(
-              child: TextButton(
-                onPressed: _canResend ? _resend : null,
-                style: authLinkStyle(context),
-                child: Text(
-                  _resending
-                      ? 'Resending...'
-                      : _canResend
-                      ? 'Resend Code'
-                      : 'Resend code in ${_formatDuration(_resendCooldown)}',
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Flexible(
+                child: PressScale(
+                  child: TextButton(
+                    onPressed: _canResend ? _resend : null,
+                    style: authLinkStyle(context),
+                    child: Text(
+                      _resending
+                          ? 'Resending...'
+                          : _canResend
+                          ? 'Resend Code'
+                          : 'Resend code in ${_formatDuration(_resendCooldown)}',
+                    ),
+                  ),
                 ),
               ),
-            ),
+              const CodeInfoButton(),
+            ],
           ),
         ],
       ),

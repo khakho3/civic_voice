@@ -7,6 +7,7 @@ import 'package:civic_voice/core/theme/app_theme.dart';
 import 'package:civic_voice/features/authentication/widgets/auth_presentation.dart';
 import 'package:civic_voice/widgets/busy_indicator.dart';
 import '../../../services/api_client.dart' show signupsPausedMessage;
+import '../../../services/auth_failure_message.dart' show AuthFailureNotice;
 import '../../../services/screen_privacy_service.dart';
 
 /// The full Privacy Notice on the public site, outside the web app (Franz,
@@ -85,6 +86,7 @@ class RegistrationScreen extends StatefulWidget {
     super.key,
     this.state = RegistrationViewState.ready,
     this.errorMessage,
+    this.codeNotice,
     this.onBack,
     this.onCreateAccount,
     this.onLogin,
@@ -92,6 +94,9 @@ class RegistrationScreen extends StatefulWidget {
 
   final RegistrationViewState state;
   final String? errorMessage;
+
+  /// Why no code was sent, shown in place of the registration error.
+  final AuthFailureNotice? codeNotice;
   final VoidCallback? onBack;
   final void Function(String fullName, String phone, String password)?
   onCreateAccount;
@@ -544,6 +549,7 @@ class _RegistrationScreenState extends State<RegistrationScreen>
                 key: _statusPanelKey,
                 state: widget.state,
                 errorMessage: widget.errorMessage,
+                codeNotice: widget.codeNotice,
               ),
             ],
           ],
@@ -621,10 +627,12 @@ class _RegistrationStatusPanel extends StatelessWidget {
     super.key,
     required this.state,
     required this.errorMessage,
+    required this.codeNotice,
   });
 
   final RegistrationViewState state;
   final String? errorMessage;
+  final AuthFailureNotice? codeNotice;
 
   @override
   Widget build(BuildContext context) {
@@ -676,6 +684,12 @@ class _RegistrationStatusPanel extends StatelessWidget {
       case RegistrationViewState.paused:
         title = 'Sign-ups Paused';
         message = signupsPausedMessage;
+        icon = AppIcons.warning;
+        statusColor = semanticColors.warning;
+
+      case RegistrationViewState.error when codeNotice != null:
+        title = codeNotice!.title;
+        message = codeNotice!.message;
         icon = AppIcons.warning;
         statusColor = semanticColors.warning;
 
