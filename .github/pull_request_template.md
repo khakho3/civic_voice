@@ -36,6 +36,11 @@
 
 ## Does the web app need the same change?
 
+## Changelog
+
+<!-- One plain line for CHANGELOG.md, as a user would say it, or "None".
+     Security fixes: say what is better now, never what the weakness was. -->
+
 ## Deploy steps
 
 <!-- New build settings (names, never values), new permissions and anything a release needs.

@@ -59,6 +59,7 @@ Rules freeze, as in [CONTRIBUTING.md](../CONTRIBUTING.md) section 6.
 - `gh pr merge <N> --merge`. Never `--squash` or `--rebase`: everyone's commits stay as they made them.
 - Delete the branch.
 - Francis copies the deploy steps into the release runbook.
+- Francis copies the changelog line under "Unreleased" in [CHANGELOG.md](../CHANGELOG.md).
 
 ## Finishing a PR after round 2
 
