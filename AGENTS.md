@@ -78,8 +78,9 @@ Reviews cite these by number.
 
 ### This repository
 
-16. **A build without `--dart-define=API_BASE_URL=...` talks to the live API.** Always pass it for
-    local work. Widget tests point `ApiClient.baseUrl` at an address that can't answer.
+16. Local work uses the DEV app: `--flavor dev --dart-define=API_BASE_URL=...`. **`--flavor live`, and
+    any build that isn't Android, talks to the live API unless that address is given.** Widget tests
+    point `ApiClient.baseUrl` at an address that can't answer.
 17. [docs/DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md) is the design source. Colours, type, spacing, radius,
     motion and elevation come from the tokens in `lib/core/theme`; no raw values in widgets. A missing
     token is raised, not invented.
@@ -94,7 +95,7 @@ Reviews cite these by number.
     size respected. Check widths 320, 375 and 428, and a tablet where the screen has a wide layout.
 22. A new permission needs Francis's OK and a plain reason on screen. `READ_MEDIA_IMAGES` was removed on
     purpose.
-23. The app ID `com.franzafun.civicvoice` never changes.
+23. The app ID `com.franzafun.civicvoice` never changes. The DEV app is the same ID with `.dev`.
 24. Signing keys, passwords and symbols folders never enter the repository.
 25. Never add or remove a navigation destination without Francis's OK.
 
@@ -136,7 +137,7 @@ dart run tool/install_git_hooks.dart    # once per clone: the push guard
 flutter analyze
 flutter test --concurrency=4
 dart run tool/check_scope.dart --task docs/tasks/<task>.md
-flutter run --dart-define=API_BASE_URL=http://10.0.2.2:4000
+flutter run --flavor dev --dart-define=API_BASE_URL=http://10.0.2.2:4000
 ```
 
 ## 6. Done means
