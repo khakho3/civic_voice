@@ -164,7 +164,10 @@ Future<void> main() async {
       'Lucide',
     ], await rootBundle.loadString(AppAssets.lucideLicense));
   });
-  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+  // The DEV app takes its Firebase project from its own google-services.json.
+  await Firebase.initializeApp(
+    options: appFlavor == 'dev' ? null : DefaultFirebaseOptions.currentPlatform,
+  );
   await AppCheckService.activate();
   ApiClient.appCheckToken = AppCheckService.limitedUseToken;
   try {
