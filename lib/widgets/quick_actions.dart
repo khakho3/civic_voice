@@ -31,7 +31,9 @@ class QuickActions extends StatelessWidget {
   });
 
   final List<QuickAction> items;
-  final String title;
+
+  /// Null where the tiles need no heading.
+  final String? title;
 
   @override
   Widget build(BuildContext context) {
@@ -40,11 +42,13 @@ class QuickActions extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Semantics(
-          header: true,
-          child: Text(title, style: theme.textTheme.titleMedium),
-        ),
-        const SizedBox(height: AppSpacing.sm),
+        if (title case final title?) ...[
+          Semantics(
+            header: true,
+            child: Text(title, style: theme.textTheme.titleMedium),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+        ],
         LayoutBuilder(
           builder: (context, constraints) {
             final perRow = items.length > 3 && constraints.maxWidth < 480

@@ -11,6 +11,8 @@ class BreathingDot extends StatefulWidget {
     required this.color,
     this.size = 10,
     this.halo = (from: 0.12, to: 0.3, still: 0.2),
+    this.reach = 4,
+    this.breath = const Duration(milliseconds: 900),
     this.breathing = true,
     this.ring,
     this.dotKey,
@@ -22,6 +24,13 @@ class BreathingDot extends StatefulWidget {
 
   /// How strong the halo is at its smallest, its largest and standing still.
   final ({double from, double to, double still}) halo;
+
+  /// How far the halo goes past the dot's edge. The dot itself keeps its place
+  /// and its space.
+  final double reach;
+
+  /// One breath in, or out.
+  final Duration breath;
 
   /// False draws the plain dot, in the same space.
   final bool breathing;
@@ -39,7 +48,7 @@ class _BreathingDotState extends State<BreathingDot>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 900),
+    duration: widget.breath,
   );
 
   void _syncMotion() {
@@ -59,6 +68,11 @@ class _BreathingDotState extends State<BreathingDot>
   @override
   void didUpdateWidget(covariant BreathingDot oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.breath != widget.breath) {
+      _controller
+        ..stop()
+        ..duration = widget.breath;
+    }
     _syncMotion();
   }
 
@@ -87,10 +101,10 @@ class _BreathingDotState extends State<BreathingDot>
               children: [
                 if (widget.breathing)
                   Positioned(
-                    left: -2,
-                    top: -2,
-                    width: size + 8,
-                    height: size + 8,
+                    left: 2 - widget.reach,
+                    top: 2 - widget.reach,
+                    width: size + widget.reach * 2,
+                    height: size + widget.reach * 2,
                     child: Transform.scale(
                       scale: still ? 1 : 0.65 + pulse * 0.55,
                       child: DecoratedBox(
