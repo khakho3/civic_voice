@@ -13,6 +13,7 @@ import '../../../core/widgets/ghana_refresh_indicator.dart';
 import '../../../models/assembly.dart';
 import '../../../models/ghana_assemblies_data.dart';
 import '../../../models/region.dart';
+import '../../../models/team_availability.dart';
 import '../../../widgets/app_dropdown_field.dart';
 import '../../../widgets/app_state_message.dart';
 import '../../../services/api_client.dart';
@@ -30,6 +31,7 @@ import '../services/admin_maintenance_team_directory.dart';
 import '../services/admin_session.dart';
 import '../services/admin_user_directory.dart';
 import '../widgets/admin_scaffold.dart';
+import '../widgets/filter_sheet.dart';
 import '../../../widgets/app_message.dart';
 import '../../../widgets/service_problem_view.dart';
 
@@ -94,11 +96,13 @@ class _AdminMaintenanceTeamsScreenState
   late AdminMaintenanceTeamsViewState _state = widget.initialState;
   late String? _selectedId = widget.initialSelectedTeam?.teamId;
   final _searchController = TextEditingController();
+  final _filters = ValueNotifier(const TeamFilters());
   String _query = '';
 
   @override
   void dispose() {
     _searchController.dispose();
+    _filters.dispose();
     super.dispose();
   }
 
@@ -112,10 +116,29 @@ class _AdminMaintenanceTeamsScreenState
     }
   }
 
+  List<MaintenanceTeam> _found(List<MaintenanceTeam> teams) => [
+    for (final team in teams)
+      if (team.matchesSearch(_query) && _filters.value.matches(team)) team,
+  ];
+
+  Future<void> _openFilters() => showFilterSheet(
+    context,
+    (_) => _TeamFilterSheet(
+      filters: _filters,
+      countOf: () => _found(
+        AdminSession.instance.visibleTeams(
+          MaintenanceTeamDirectory.instance.teams.value,
+        ),
+      ).length,
+      onChanged: (filters) => setState(() => _filters.value = filters),
+    ),
+  );
+
   void _clearSearch() {
     setState(() {
       _searchController.clear();
       _query = '';
+      _filters.value = const TeamFilters();
       _state = AdminMaintenanceTeamsViewState.loaded;
     });
   }
@@ -210,10 +233,7 @@ class _AdminMaintenanceTeamsScreenState
           }
         }
         final teams = AdminSession.instance.visibleTeams(directory.teams.value);
-        final found = [
-          for (final team in teams)
-            if (team.matchesSearch(_query)) team,
-        ];
+        final found = _found(teams);
         final split = wide && teams.isNotEmpty;
         final shown = !split
             ? null
@@ -231,6 +251,8 @@ class _AdminMaintenanceTeamsScreenState
             stale: directoryState == MaintenanceTeamDirectoryState.failed,
             selectedId: shown?.teamId,
             onCreateTeam: split ? widget.onCreateTeam : null,
+            filters: _filters.value,
+            onOpenFilters: _openFilters,
             onQueryChanged: (value) => setState(() => _query = value),
             onClearSearch: _clearSearch,
             onOpenTeam: split
@@ -859,6 +881,8 @@ class _TeamListView extends StatelessWidget {
     required this.query,
     required this.searchController,
     required this.stale,
+    required this.filters,
+    required this.onOpenFilters,
     required this.onQueryChanged,
     required this.onClearSearch,
     this.selectedId,
@@ -868,13 +892,16 @@ class _TeamListView extends StatelessWidget {
 
   final List<MaintenanceTeam> teams;
 
-  /// The ones that match the search.
+  /// The ones that match the search and the filters.
   final List<MaintenanceTeam> found;
   final String query;
   final TextEditingController searchController;
 
   /// The last refresh failed.
   final bool stale;
+
+  final TeamFilters filters;
+  final VoidCallback onOpenFilters;
 
   /// The team open beside the list.
   final String? selectedId;
@@ -901,10 +928,12 @@ class _TeamListView extends StatelessWidget {
           query: query,
           onQueryChanged: onQueryChanged,
           onCreateTeam: onCreateTeam,
+          filters: filters,
+          onOpenFilters: teams.isEmpty ? null : onOpenFilters,
           totals: teams.isEmpty ? null : _TeamTotals(teams: teams),
           results: (term) => [
             for (final team in teams)
-              if (team.matchesSearch(term))
+              if (filters.matches(team) && team.matchesSearch(term))
                 FocusedSearchResult(
                   title: team.name,
                   subtitle: team.assembly.fullName,
@@ -943,7 +972,9 @@ class _TeamListView extends StatelessWidget {
               AppStateMessage(
                 icon: AppIcons.noFilterMatch,
                 title: 'No matching teams',
-                primaryActionLabel: 'Clear search',
+                primaryActionLabel: filters.count == 0
+                    ? 'Clear search'
+                    : 'Clear filters',
                 onPrimaryAction: onClearSearch,
               )
             else
@@ -1042,6 +1073,8 @@ class _TeamsChrome extends StatelessWidget {
     this.compact = false,
     this.results = emptySearchResults,
     this.totals,
+    this.filters = const TeamFilters(),
+    this.onOpenFilters,
   });
   final TextEditingController controller;
   final bool enabled;
@@ -1051,6 +1084,8 @@ class _TeamsChrome extends StatelessWidget {
   final bool compact;
   final FocusedSearchResultsBuilder results;
   final Widget? totals;
+  final TeamFilters filters;
+  final VoidCallback? onOpenFilters;
   @override
   Widget build(BuildContext context) => SearchFilterHeader(
     screenKey: 'admin-teams',
@@ -1064,12 +1099,81 @@ class _TeamsChrome extends StatelessWidget {
       controller.text = value;
       onQueryChanged?.call(value);
     },
-    trailing: onCreateTeam == null
-        ? null
-        : ListAddButton(
+    trailing: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        FilterCountButton(
+          count: filters.count,
+          compact:
+              compact ||
+              onCreateTeam != null ||
+              MediaQuery.textScalerOf(context).scale(1) > 1.3,
+          onPressed: onOpenFilters,
+        ),
+        if (onCreateTeam != null) ...[
+          const SizedBox(width: AppSpacing.sm),
+          ListAddButton(
             tooltip: 'Create maintenance team',
             onPressed: onCreateTeam,
           ),
+        ],
+      ],
+    ),
+  );
+}
+
+/// Availability and crew for every admin; where, for a Super Admin, who is the
+/// only one with more than one assembly to look at.
+class _TeamFilterSheet extends StatelessWidget {
+  const _TeamFilterSheet({
+    required this.filters,
+    required this.countOf,
+    required this.onChanged,
+  });
+
+  final ValueNotifier<TeamFilters> filters;
+  final int Function() countOf;
+  final ValueChanged<TeamFilters> onChanged;
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder(
+    valueListenable: filters,
+    builder: (context, value, _) {
+      final count = countOf();
+      return FilterSheetBody(
+        title: 'Filter teams',
+        onReset: value.count == 0 ? null : () => onChanged(const TeamFilters()),
+        showLabel: count == 1 ? 'Show 1 team' : 'Show $count teams',
+        children: [
+          FilterDropdown<TeamAvailability>(
+            label: 'Availability',
+            any: 'Any availability',
+            value: value.availability,
+            options: {
+              for (final option in TeamAvailability.values)
+                option: option.label,
+            },
+            onChanged: (picked) => onChanged(value.withAvailability(picked)),
+          ),
+          FilterDropdown<TeamCrewFilter>(
+            label: 'Crew',
+            any: 'Any crew',
+            value: value.crew,
+            options: {
+              for (final option in TeamCrewFilter.values) option: option.label,
+            },
+            onChanged: (picked) => onChanged(value.withCrew(picked)),
+          ),
+          if (AdminSession.instance.isSuperAdmin)
+            PlaceFilterFields(
+              region: value.region,
+              assembly: value.assembly,
+              onChanged: (region, assembly) =>
+                  onChanged(value.withPlace(region, assembly)),
+            ),
+        ],
+      );
+    },
   );
 }
 

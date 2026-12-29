@@ -1,8 +1,66 @@
+import 'package:flutter/foundation.dart';
+
 import '../../../models/assembly.dart';
 import '../../../utils/civic_date.dart';
 import '../../../models/ghana_assemblies_data.dart';
 import '../../../models/region.dart';
 import '../../../models/team_availability.dart';
+
+/// What a team is missing before it can take work, worded like the totals.
+enum TeamCrewFilter {
+  noLead('Without a lead'),
+  noMembers('No members yet');
+
+  const TeamCrewFilter(this.label);
+
+  final String label;
+}
+
+/// Everything the team list is filtered by, beside the search.
+@immutable
+class TeamFilters {
+  const TeamFilters({this.availability, this.crew, this.region, this.assembly});
+
+  final TeamAvailability? availability;
+  final TeamCrewFilter? crew;
+  final Region? region;
+  final Assembly? assembly;
+
+  int get count => [availability, crew, region, assembly].nonNulls.length;
+
+  bool matches(MaintenanceTeam team) =>
+      (availability == null || team.availability == availability) &&
+      switch (crew) {
+        null => true,
+        TeamCrewFilter.noLead => team.leadUserId == null,
+        TeamCrewFilter.noMembers => team.memberUserIds.isEmpty,
+      } &&
+      (region == null || team.region == region) &&
+      (assembly == null ||
+          (team.assembly.region == assembly!.region &&
+              team.assembly.name == assembly!.name));
+
+  TeamFilters withAvailability(TeamAvailability? availability) => TeamFilters(
+    availability: availability,
+    crew: crew,
+    region: region,
+    assembly: assembly,
+  );
+
+  TeamFilters withCrew(TeamCrewFilter? crew) => TeamFilters(
+    availability: availability,
+    crew: crew,
+    region: region,
+    assembly: assembly,
+  );
+
+  TeamFilters withPlace(Region? region, Assembly? assembly) => TeamFilters(
+    availability: availability,
+    crew: crew,
+    region: region,
+    assembly: assembly,
+  );
+}
 
 class MaintenanceTeam {
   const MaintenanceTeam({

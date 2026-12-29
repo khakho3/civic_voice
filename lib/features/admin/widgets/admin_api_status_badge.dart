@@ -48,7 +48,9 @@ class AdminApiStatusBadge extends StatelessWidget {
             children: [
               BreathingDot(
                 color: color,
-                breathing: live && online,
+                // Down needs the attention as much as up; only an unknown state
+                // and samples stand still.
+                breathing: live && !unavailable,
                 dotKey: const ValueKey('admin-api-status-dot'),
                 haloKey: const ValueKey('admin-api-status-halo'),
               ),

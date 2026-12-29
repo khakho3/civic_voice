@@ -15,6 +15,7 @@ import '../models/admin_user_management_data.dart';
 import '../services/admin_session.dart';
 import '../services/admin_user_directory.dart';
 import '../widgets/admin_scaffold.dart';
+import '../widgets/filter_sheet.dart';
 import 'admin_user_details_screen.dart';
 import '../../../widgets/service_problem_view.dart';
 
@@ -142,16 +143,17 @@ class _AdminUserManagementScreenState extends State<AdminUserManagementScreen> {
 
   List<AdminUserItem> _found(List<AdminUserItem> users) => [
     for (final user in _matching(users))
-      if (_filter.matches(user)) user,
+      if (_filters.value.matches(user)) user,
   ];
 
   final TextEditingController _searchController = TextEditingController();
-  AdminUserFilter _filter = AdminUserFilter.all;
+  final _filters = ValueNotifier(const AdminUserFilters());
   String _query = '';
 
   @override
   void dispose() {
     _searchController.dispose();
+    _filters.dispose();
     super.dispose();
   }
 
@@ -205,11 +207,30 @@ class _AdminUserManagementScreenState extends State<AdminUserManagementScreen> {
     };
   }
 
+  void _setFilters(AdminUserFilters filters) =>
+      setState(() => _filters.value = filters);
+
+  void _pickChip(AdminUserFilter chip) =>
+      _setFilters(_filters.value.withChip(chip));
+
+  Future<void> _openFilters() => showFilterSheet(
+    context,
+    (_) => _UserFilterSheet(
+      filters: _filters,
+      countOf: () => _found(
+        AdminSession.instance.visibleUsers(
+          AdminUserDirectory.instance.users.value,
+        ),
+      ).length,
+      onChanged: _setFilters,
+    ),
+  );
+
   void _clearFilters() {
     setState(() {
       _searchController.clear();
       _query = '';
-      _filter = AdminUserFilter.all;
+      _filters.value = const AdminUserFilters();
       _state = AdminUserManagementViewState.loaded;
     });
   }
@@ -347,15 +368,19 @@ class _AdminUserManagementScreenState extends State<AdminUserManagementScreen> {
           headerBuilder: (compact) => _FilterChrome(
             compact: compact,
             controller: _searchController,
-            filter: _filter,
-            counts: _matching(users),
+            filters: _filters.value,
+            counts: [
+              for (final user in _matching(users))
+                if (_filters.value.matchesPlace(user)) user,
+            ],
             enabled: true,
+            onOpenFilters: _openFilters,
             onCreateUser: _split ? widget.onCreateUser : null,
             onQueryChanged: (q) => setState(() => _query = q),
-            onFilterSelected: (f) => setState(() => _filter = f),
+            onFilterSelected: _pickChip,
             results: (term) => [
               for (final item in users)
-                if (_filter.matches(item) && item.matchesSearch(term))
+                if (_filters.value.matches(item) && item.matchesSearch(term))
                   FocusedSearchResult(
                     title: item.name,
                     subtitle: '${item.phone} · ${item.role.label}',
@@ -398,14 +423,13 @@ class _AdminUserManagementScreenState extends State<AdminUserManagementScreen> {
           SizedBox(height: AdminScaffold.contentPadding(context).top),
           _FilterChrome(
             controller: _searchController,
-            filter: _filter,
+            filters: _filters.value,
             enabled: chromeEnabled,
+            onOpenFilters: chromeEnabled ? _openFilters : null,
             onQueryChanged: chromeEnabled
                 ? (q) => setState(() => _query = q)
                 : null,
-            onFilterSelected: chromeEnabled
-                ? (f) => setState(() => _filter = f)
-                : null,
+            onFilterSelected: chromeEnabled ? _pickChip : null,
           ),
           Expanded(
             child: switch (viewState) {
@@ -490,8 +514,9 @@ class _AdminUserManagementScreenState extends State<AdminUserManagementScreen> {
 class _FilterChrome extends StatelessWidget {
   const _FilterChrome({
     required this.controller,
-    required this.filter,
+    required this.filters,
     required this.enabled,
+    this.onOpenFilters,
     this.counts,
     this.onCreateUser,
     this.compact = false,
@@ -501,7 +526,8 @@ class _FilterChrome extends StatelessWidget {
   });
 
   final TextEditingController controller;
-  final AdminUserFilter filter;
+  final AdminUserFilters filters;
+  final VoidCallback? onOpenFilters;
 
   /// Accounts matching the search, counted per filter.
   final List<AdminUserItem>? counts;
@@ -524,9 +550,23 @@ class _FilterChrome extends StatelessWidget {
       controller.text = value;
       onQueryChanged?.call(value);
     },
-    trailing: onCreateUser == null
-        ? null
-        : ListAddButton(tooltip: 'Add user', onPressed: onCreateUser),
+    trailing: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        FilterCountButton(
+          count: filters.count,
+          compact:
+              compact ||
+              onCreateUser != null ||
+              MediaQuery.textScalerOf(context).scale(1) > 1.3,
+          onPressed: onOpenFilters,
+        ),
+        if (onCreateUser != null) ...[
+          const SizedBox(width: AppSpacing.sm),
+          ListAddButton(tooltip: 'Add user', onPressed: onCreateUser),
+        ],
+      ],
+    ),
     filters: SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       child: Row(
@@ -537,7 +577,7 @@ class _FilterChrome extends StatelessWidget {
               child: CivicFilterChip(
                 label: option.label,
                 showCheckmark: false,
-                selected: option == filter,
+                selected: option == filters.chip,
                 trailing: counts == null
                     ? null
                     : Text('${counts!.where(option.matches).length}'),
@@ -547,6 +587,70 @@ class _FilterChrome extends StatelessWidget {
         ],
       ),
     ),
+  );
+}
+
+/// Role and status for every admin; where, for a Super Admin, who is the only
+/// one with more than one assembly to look at.
+class _UserFilterSheet extends StatelessWidget {
+  const _UserFilterSheet({
+    required this.filters,
+    required this.countOf,
+    required this.onChanged,
+  });
+
+  final ValueNotifier<AdminUserFilters> filters;
+  final int Function() countOf;
+  final ValueChanged<AdminUserFilters> onChanged;
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder(
+    valueListenable: filters,
+    builder: (context, value, _) {
+      final superAdmin = AdminSession.instance.isSuperAdmin;
+      final count = countOf();
+      return FilterSheetBody(
+        title: 'Filter users',
+        onReset: value.isEmpty
+            ? null
+            : () => onChanged(const AdminUserFilters()),
+        showLabel: count == 1 ? 'Show 1 user' : 'Show $count users',
+        children: [
+          FilterDropdown<AdminUserRoleFilter>(
+            label: 'Role',
+            any: 'Any role',
+            value: value.role,
+            options: {
+              for (final role in AdminUserRoleFilter.values)
+                // Ministry accounts belong to no assembly.
+                if (superAdmin || role != AdminUserRoleFilter.ministry)
+                  role: role.label,
+            },
+            onChanged: (role) => onChanged(value.withRole(role)),
+          ),
+          FilterDropdown<AdminUserStatus>(
+            label: 'Status',
+            any: 'Any status',
+            value: value.status,
+            options: {
+              for (final status in [
+                AdminUserStatus.active,
+                AdminUserStatus.inactive,
+              ])
+                status: status.label,
+            },
+            onChanged: (status) => onChanged(value.withStatus(status)),
+          ),
+          if (superAdmin)
+            PlaceFilterFields(
+              region: value.region,
+              assembly: value.assembly,
+              onChanged: (region, assembly) =>
+                  onChanged(value.withPlace(region, assembly)),
+            ),
+        ],
+      );
+    },
   );
 }
 
