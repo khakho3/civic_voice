@@ -159,10 +159,14 @@ class _NearbyReportsSheetState extends State<NearbyReportsSheet> {
                                 style: Theme.of(context).textTheme.titleMedium,
                               ),
                               Text(
-                                '${report.category} · ${report.distanceMeters.round()} m away',
+                                report.placeLine,
+                                style: Theme.of(context).textTheme.bodySmall
+                                    ?.copyWith(
+                                      color: Theme.of(
+                                        context,
+                                      ).colorScheme.onSurfaceVariant,
+                                    ),
                               ),
-                              if (report.reference.isNotEmpty)
-                                Text(report.reference),
                             ],
                           ),
                         ),
@@ -181,6 +185,9 @@ class _NearbyReportsSheetState extends State<NearbyReportsSheet> {
                   selected.title,
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
+                const SizedBox(height: AppSpacing.xs),
+                NearbyReportFacts(report: selected),
+                const SizedBox(height: AppSpacing.md),
                 if (selected.latitude != null && selected.longitude != null)
                   SizedBox(
                     height: 200,
@@ -216,7 +223,7 @@ class _NearbyReportsSheetState extends State<NearbyReportsSheet> {
                   label: selected.title,
                 ),
                 const Text(
-                  'Confirm only if you can see that this issue is still there. We will check your current phone location.',
+                  "Confirm only if you can see it's still there. We'll check your current location.",
                 ),
                 const SizedBox(height: AppSpacing.md),
                 NearbyAnswerButtons(
