@@ -1,0 +1,46 @@
+# Publishes the GitHub Release for a version tag, with that version's part of CHANGELOG.md as its text.
+# Francis pushes the tag once the version is live (CONTRIBUTING.md, "Releases"). It builds and deploys nothing.
+name: Release
+
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          version="${TAG#v}"
+          stop() { echo "::error::$1"; exit 1; }
+
+          git merge-base --is-ancestor HEAD origin/main || stop "$TAG is not on main."
+
+          if [ -f pubspec.yaml ]; then
+            # 2.0.0+6: the build number after the + is not part of the tag.
+            found="$(sed -nE 's/^version: *([0-9.]+).*/\1/p' pubspec.yaml)"
+          else
+            found="$(node -p 'require("./package.json").version')"
+          fi
+          [ "$found" = "$version" ] || stop "The tag says $version, the code says $found."
+
+          # From this version's heading to the next one.
+          awk -v heading="## [$version]" '
+            index($0, "## ") == 1 { on = (index($0, heading) == 1); next }
+            on
+          ' CHANGELOG.md | tr -d '\r' > notes.md
+          grep -q '[^[:space:]]' notes.md || stop "CHANGELOG.md has nothing under ## [$version]."
+
+          gh release create "$TAG" --verify-tag --title "$version" --notes-file notes.md
