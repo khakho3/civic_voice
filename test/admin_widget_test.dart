@@ -1399,7 +1399,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Users'), findsWidgets);
-      expect(find.text('Search name, phone or email'), findsOneWidget);
+      expect(find.text('Search users'), findsOneWidget);
       expect(find.text('All'), findsOneWidget);
       // Every chip says how many accounts it shows.
       expect(
@@ -1609,7 +1609,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Search name, phone or email'));
+    await tester.tap(find.text('Search users'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'kojo');
     await tester.testTextInput.receiveAction(TextInputAction.search);
@@ -1711,7 +1711,7 @@ void main() {
       await pumpAdminUserManagement(tester, AdminUserManagementViewState.empty);
       expect(find.text('No users'), findsOneWidget);
       expect(find.text('Refresh'), findsNothing);
-      expect(find.text('Search name, phone or email'), findsOneWidget);
+      expect(find.text('Search users'), findsOneWidget);
       expect(find.text('All'), findsOneWidget);
     },
   );

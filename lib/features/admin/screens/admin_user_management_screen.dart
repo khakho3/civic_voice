@@ -541,7 +541,7 @@ class _FilterChrome extends StatelessWidget {
   @override
   Widget build(BuildContext context) => SearchFilterHeader(
     screenKey: 'admin-users',
-    hintText: 'Search name, phone or email',
+    hintText: 'Search users',
     query: controller.text,
     enabled: enabled,
     compact: compact,
