@@ -50,8 +50,11 @@ class ApiClient {
     }
   }
 
-  Future<Map<String, String>> _humanCheckHeader(String path) async {
-    if (!humanCheckPaths.contains(path)) return const {};
+  Future<Map<String, String>> _humanCheckHeader(
+    String path, {
+    bool always = false,
+  }) async {
+    if (!always && !humanCheckPaths.contains(path)) return const {};
     final token = await appCheckToken?.call();
     return token == null || token.isEmpty
         ? const {}
@@ -229,8 +232,9 @@ class ApiClient {
     String path,
     Map<String, dynamic> body, {
     String? idToken,
+    bool checkHuman = false,
   }) async {
-    final humanCheck = await _humanCheckHeader(path);
+    final humanCheck = await _humanCheckHeader(path, always: checkHuman);
     final response = await _bounded(
       http.post(
         Uri.parse('$baseUrl$path'),
@@ -548,13 +552,21 @@ class ApiClient {
 
   /// Upserts the signed-in Firebase user into Postgres and returns that
   /// row — the only place the app learns a signed-in user's real `role`.
+  /// [newGuest] sends the App Check token, for the call that starts a Guest
+  /// session.
   Future<SyncedUser> syncUser({
     required String idToken,
     String? fullName,
+    bool newGuest = false,
   }) async {
-    final result = await _post('/api/auth/sync', {
-      ...fullName == null ? const {} : {'fullName': fullName},
-    }, idToken: idToken);
+    final result = await _post(
+      '/api/auth/sync',
+      {
+        ...fullName == null ? const {} : {'fullName': fullName},
+      },
+      idToken: idToken,
+      checkHuman: newGuest,
+    );
     return SyncedUser.fromJson(result['user'] as Map<String, dynamic>);
   }
 

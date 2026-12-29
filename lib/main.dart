@@ -2516,7 +2516,10 @@ Future<void> _continueAsGuest(BuildContext context) async {
           message: 'Guest session could not be verified.',
         );
       }
-      final synced = await ApiClient.instance.syncUser(idToken: token);
+      final synced = await ApiClient.instance.syncUser(
+        idToken: token,
+        newGuest: true,
+      );
       check();
       if (synced.firebaseUid != user.uid ||
           synced.role != 'CITIZEN' ||
@@ -2544,7 +2547,10 @@ Future<void> _continueAsGuest(BuildContext context) async {
       context,
       error is AuthTransitionBusy
           ? 'A session change is in progress. Please wait.'
-          : error is ApiException && error.code == 'SIGNUPS_PAUSED'
+          : error is ApiException &&
+                (error.code == 'SIGNUPS_PAUSED' ||
+                    error.code == 'HUMAN_CHECK_REQUIRED' ||
+                    error.statusCode == 429)
           ? error.message
           : 'Could not continue as guest. Please try again.',
       tone: AppMessageTone.error,
