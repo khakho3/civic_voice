@@ -265,6 +265,10 @@ void main() {
         final pushSwitch = find.byKey(
           const ValueKey('announcement-push-switch'),
         );
+        await tester.tap(
+          find.byKey(const ValueKey('settings-section-availability')),
+        );
+        await tester.pump();
         expect(find.text('Announcement'), findsOneWidget);
         expect(pushSwitch, findsNothing);
         // The announcement shows as a summary until it is opened.

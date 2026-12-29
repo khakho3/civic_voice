@@ -306,6 +306,12 @@ void _usePhone(WidgetTester tester) {
   addTearDown(tester.view.reset);
 }
 
+/// Phones list the settings sections; each opens as a page of its own.
+Future<void> _openSettings(WidgetTester tester, String id) async {
+  await tester.tap(find.byKey(ValueKey('settings-section-$id')));
+  await tester.pump();
+}
+
 void main() {
   // ---------------------------------------------------------------------
   // ADM-001 Admin Dashboard
@@ -2452,6 +2458,7 @@ void main() {
       await tester.pump();
 
       expect(find.text('Availability'), findsOneWidget);
+      await _openSettings(tester, 'access');
       expect(find.text('Session timeout'), findsOneWidget);
       expect(find.text('Audit logging'), findsOneWidget);
       expect(find.text('Allow new account creation'), findsOneWidget);
@@ -2511,8 +2518,16 @@ void main() {
       expect(find.text('Availability'), findsOneWidget);
       expect(find.text('System Preferences'), findsNothing);
       expect(find.text('Security & access'), findsOneWidget);
+      await _openSettings(tester, 'availability');
       expect(find.text('Default Language'), findsNothing);
       expect(find.text('Maintenance Mode'), findsOneWidget);
+      // Only Maintenance Mode flags as not yet real on this fixture.
+      expect(find.text('Coming Soon'), findsOneWidget);
+      // Back leads to the list, not out of Settings.
+      await tester.binding.handlePopRoute();
+      await tester.pump();
+      expect(find.text('Maintenance Mode'), findsNothing);
+      await _openSettings(tester, 'access');
       expect(find.text('Enforce two-factor authentication'), findsNothing);
       expect(find.text('Session timeout'), findsOneWidget);
       expect(find.text('Audit logging'), findsOneWidget);
@@ -2521,10 +2536,6 @@ void main() {
       expect(find.text('Audit log retention'), findsNothing);
       expect(find.text('Backup schedule'), findsNothing);
       expect(find.text('Public status page'), findsNothing);
-
-      // Default Language and the public status page were dropped (Dec 17);
-      // only Maintenance Mode flags as not yet real on this fixture.
-      expect(find.text('Coming Soon'), findsOneWidget);
 
       expect(find.text('Save Changes'), findsNothing);
       expect(find.text('Reset Changes'), findsNothing);
@@ -2548,6 +2559,7 @@ void main() {
       ),
     );
     await tester.pump();
+    await _openSettings(tester, 'availability');
 
     final switches = tester.widgetList<Switch>(find.byType(Switch)).toList();
     // Maintenance Mode (index 0) has no onChanged at all — a
@@ -2575,9 +2587,8 @@ void main() {
     );
     await tester.pump();
 
-    // Index 1 is Audit logging — the first genuinely live switch
-    // (Maintenance Mode at index 0 is deliberately disabled).
-    await tester.tap(find.byType(Switch).at(1));
+    await _openSettings(tester, 'access');
+    await tester.tap(find.byType(Switch).first);
     await tester.pump();
 
     expect(find.text('Save Changes'), findsOneWidget);
@@ -2618,7 +2629,8 @@ void main() {
       );
       await tester.pump();
 
-      await tester.tap(find.byType(Switch).at(1));
+      await _openSettings(tester, 'access');
+      await tester.tap(find.byType(Switch).first);
       await tester.pump();
       await tester.tap(find.text('Save Changes'));
       await tester.pump();
@@ -2643,8 +2655,10 @@ void main() {
       expect(find.text('Save Changes'), findsOneWidget);
       expect(find.text('Reset Changes'), findsOneWidget);
       final switches = tester.widgetList<Switch>(find.byType(Switch)).toList();
-      expect(switches[1].onChanged, isNotNull);
-      expect(switches[2].onChanged, isNotNull);
+      expect(switches, hasLength(2));
+      for (final control in switches) {
+        expect(control.onChanged, isNotNull);
+      }
     },
   );
 
@@ -2688,6 +2702,7 @@ void main() {
         ),
       );
       await tester.pump();
+      await _openSettings(tester, 'access');
 
       final timeout = tester.widget<AppDropdownField<String>>(
         find.byType(AppDropdownField<String>),
@@ -2719,17 +2734,17 @@ void main() {
         ),
       );
       await tester.pump();
+      await _openSettings(tester, 'access');
 
       final timeout = tester.widget<AppDropdownField<String>>(
         find.byType(AppDropdownField<String>),
       );
       expect(timeout.onChanged, isNotNull);
       final switches = tester.widgetList<Switch>(find.byType(Switch)).toList();
-      expect(switches[0].onChanged, isNull);
-      expect(switches[1].onChanged, isNotNull);
-      expect(switches[2].onChanged, isNotNull);
-      // The disabled public status page switch was dropped (Dec 17).
-      expect(switches, hasLength(3));
+      expect(switches, hasLength(2));
+      for (final control in switches) {
+        expect(control.onChanged, isNotNull);
+      }
     },
   );
 

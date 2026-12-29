@@ -129,6 +129,13 @@ class _AdminSystemSettingsScreenState extends State<AdminSystemSettingsScreen> {
       AdminSystemSettingsDirectory.instance.settings.value;
   late SystemSettingsData _draft = _original;
 
+  /// The section picked from the list. Wide screens show the first one until
+  /// then; phones show the list. Unsaved changes stay in the shared draft when
+  /// another one is opened.
+  String? _section;
+
+  void _openSection(String? id) => setState(() => _section = id);
+
   @override
   void initState() {
     super.initState();
@@ -394,10 +401,24 @@ class _AdminSystemSettingsScreenState extends State<AdminSystemSettingsScreen> {
         !_hasLiveSnapshot &&
         (_state == AdminSystemSettingsViewState.loaded ||
             (_state == AdminSystemSettingsViewState.loading && !_canRetry));
-    return AdminScaffold(
+    final wide = RoleSidebar.pageWidth(context) >= adminSettingsSplitWidth;
+    // On a phone a section is a page of its own, so Back leaves it for the
+    // list before it leaves Settings.
+    final page =
+        !wide &&
+            _state == AdminSystemSettingsViewState.loaded &&
+            !directoryLoading &&
+            !showUnavailable
+        ? _sectionTitles[_section]
+        : null;
+    final scaffold = AdminScaffold(
       selectedTab: AdminTab.settings,
+      headerTitle: page,
+      headerParent: page == null ? null : AdminTab.settings.headerTitle,
+      onBack: page == null ? null : () => _openSection(null),
       onNotificationsTap: widget.onNotificationsTap,
       onTabSelected: (tab) {
+        if (tab == AdminTab.settings) _openSection(null);
         if (tab == AdminTab.dashboard) widget.onNavigateToDashboard?.call();
         if (tab == AdminTab.users) widget.onNavigateToUsers?.call();
         if (tab == AdminTab.activity) widget.onNavigateToActivity?.call();
@@ -424,6 +445,9 @@ class _AdminSystemSettingsScreenState extends State<AdminSystemSettingsScreen> {
                     codesToday: codesToday,
                     saveState: _saveState,
                     showStaleSettings: _showStaleSettings,
+                    wide: wide,
+                    openId: _section,
+                    onOpen: _openSection,
                     onUpdate: _update,
                     onReset: _resetChanges,
                     onSave: _saveChanges,
@@ -470,8 +494,25 @@ class _AdminSystemSettingsScreenState extends State<AdminSystemSettingsScreen> {
               ),
             },
     );
+    return PopScope(
+      canPop: page == null,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _openSection(null);
+      },
+      child: scaffold,
+    );
   }
 }
+
+const _sectionTitles = {
+  'availability': 'Availability',
+  'access': 'Security & access',
+  'codes': 'SMS codes',
+  'photos': 'Report photos',
+  'support': 'Support contact',
+  'gideon': 'Gideon',
+  'pages': 'Public report pages',
+};
 
 // ---------------------------------------------------------------------------
 // Form
@@ -883,13 +924,16 @@ class _MinAppVersionFieldState extends State<_MinAppVersionField> {
   }
 }
 
-class _SettingsForm extends StatefulWidget {
+class _SettingsForm extends StatelessWidget {
   const _SettingsForm({
     required this.original,
     required this.draft,
     required this.codesToday,
     required this.saveState,
     required this.showStaleSettings,
+    required this.wide,
+    required this.openId,
+    required this.onOpen,
     required this.onUpdate,
     required this.onReset,
     required this.onSave,
@@ -900,31 +944,18 @@ class _SettingsForm extends StatefulWidget {
   final int? codesToday;
   final SystemSettingsSaveState saveState;
   final bool showStaleSettings;
+
+  /// Room for the list and the open section side by side.
+  final bool wide;
+  final String? openId;
+  final ValueChanged<String?> onOpen;
   final void Function(SystemSettingsData Function(SystemSettingsData)) onUpdate;
   final VoidCallback onReset;
   final VoidCallback onSave;
 
   @override
-  State<_SettingsForm> createState() => _SettingsFormState();
-}
-
-class _SettingsFormState extends State<_SettingsForm> {
-  /// The section open beside the list on wide screens. Unsaved changes stay
-  /// in the shared draft when another one is opened.
-  String? _open;
-
-  @override
   Widget build(BuildContext context) {
-    final _SettingsForm(
-      :original,
-      :draft,
-      :codesToday,
-      :saveState,
-      :showStaleSettings,
-      :onUpdate,
-      :onReset,
-      :onSave,
-    ) = widget;
+    final codesToday = this.codesToday;
     final dirty = draft != original;
     final isSaving = saveState == SystemSettingsSaveState.saving;
     final invalidWindow =
@@ -993,8 +1024,7 @@ class _SettingsFormState extends State<_SettingsForm> {
         if (draft.reportsPausedSupported) ...[
           _SystemPreferenceRow(
             label: 'Pause new reports',
-            description: 'Stops new reports until you turn it off.',
-            badge: const ProfileInfoButton(
+            info: const ProfileInfoButton(
               title: 'Pause new reports',
               message:
                   'A lighter step than maintenance mode, for a data fix or a flood of spam.',
@@ -1093,8 +1123,7 @@ class _SettingsFormState extends State<_SettingsForm> {
         if (draft.signupsPausedSupported)
           _SystemPreferenceRow(
             label: 'Pause new sign-ups',
-            description: 'Stops new citizen accounts until you turn it off.',
-            badge: const ProfileInfoButton(
+            info: const ProfileInfoButton(
               title: 'Pause new sign-ups',
               message:
                   'Stops new citizen accounts and new guest sessions, for a bot wave or while you look into something.',
@@ -1167,8 +1196,7 @@ class _SettingsFormState extends State<_SettingsForm> {
         if (draft.evidenceLimitsSupported) ...[
           _SystemPreferenceRow(
             label: 'Photos per report',
-            description: 'Most photos a citizen can attach to one report.',
-            badge: const ProfileInfoButton(
+            info: const ProfileInfoButton(
               title: 'Report photos',
               message:
                   'Lower these to save storage and data. They apply to new uploads only.',
@@ -1199,7 +1227,6 @@ class _SettingsFormState extends State<_SettingsForm> {
           ),
           _SystemPreferenceRow(
             label: 'Largest photo',
-            description: 'Photos bigger than this are refused.',
             trailing: AppDropdownField<int>(
               key: const ValueKey('max-photo-size'),
               hint: '',
@@ -1225,13 +1252,8 @@ class _SettingsFormState extends State<_SettingsForm> {
     final support = _SystemPreferencesSection(
       title: 'Support contact',
       children: [
-        _SettingsDisclosure(
-          id: 'support',
+        _SettingsFields(
           label: 'Shown on the maintenance page',
-          summary: [
-            draft.supportEmail.trim(),
-            draft.supportPhone.trim(),
-          ].where((v) => v.isNotEmpty).join('\n').ifEmpty('No contact set'),
           info: const ProfileInfoButton(
             title: 'Support contact',
             message:
@@ -1242,9 +1264,6 @@ class _SettingsFormState extends State<_SettingsForm> {
               'A help screen with these details comes after launch.',
             ],
           ),
-          forceOpen:
-              supportEmailError(draft.supportEmail) != null ||
-              supportPhoneError(draft.supportPhone) != null,
           children: [
             _SupportContactField(
               fieldKey: const ValueKey('support-email-field'),
@@ -1277,8 +1296,7 @@ class _SettingsFormState extends State<_SettingsForm> {
       children: [
         _SystemPreferenceRow(
           label: 'Use Gideon',
-          description: 'Turn off to stop all AI suggestions.',
-          badge: const ProfileInfoButton(
+          info: const ProfileInfoButton(
             title: 'Gideon',
             message:
                 "CivicVoice's AI helper. It suggests report categories and leaves officers a short note when a report needs a closer look.",
@@ -1309,8 +1327,7 @@ class _SettingsFormState extends State<_SettingsForm> {
       children: [
         _SystemPreferenceRow(
           label: 'Send SMS codes',
-          description: 'Turn off to stop every code.',
-          badge: const ProfileInfoButton(
+          info: const ProfileInfoButton(
             title: 'Send SMS codes',
             message: 'A stop switch for when someone is abusing the codes.',
             items: [
@@ -1330,9 +1347,9 @@ class _SettingsFormState extends State<_SettingsForm> {
         _SystemPreferenceRow(
           label: 'Codes a day',
           description: codesToday == null
-              ? 'For everyone together.'
+              ? null
               : '${groupedNumber(codesToday)} sent today.',
-          badge: const ProfileInfoButton(
+          info: const ProfileInfoButton(
             title: 'Codes a day',
             message: 'The most codes sent in one day, for everyone together.',
             items: [
@@ -1364,7 +1381,6 @@ class _SettingsFormState extends State<_SettingsForm> {
     final sections = [
       _SettingsSectionEntry(
         id: 'availability',
-        title: 'Availability',
         icon: AppIcons.cloud,
         summary: _availabilitySummary(draft),
         changed: _availabilityChanged(original, draft),
@@ -1372,7 +1388,6 @@ class _SettingsFormState extends State<_SettingsForm> {
       ),
       _SettingsSectionEntry(
         id: 'access',
-        title: 'Security & access',
         icon: AppIcons.shield,
         summary: _accessSummary(draft),
         changed: _accessChanged(original, draft),
@@ -1381,7 +1396,6 @@ class _SettingsFormState extends State<_SettingsForm> {
       if (draft.smsSupported)
         _SettingsSectionEntry(
           id: 'codes',
-          title: 'SMS codes',
           icon: AppIcons.sms,
           summary: !draft.smsCodesEnabled
               ? 'Codes are off'
@@ -1396,7 +1410,6 @@ class _SettingsFormState extends State<_SettingsForm> {
       if (draft.evidenceLimitsSupported)
         _SettingsSectionEntry(
           id: 'photos',
-          title: 'Report photos',
           icon: AppIcons.camera,
           summary:
               'Up to ${draft.maxReportPhotos} photos, ${draft.maxPhotoSizeMb} MB each',
@@ -1408,7 +1421,6 @@ class _SettingsFormState extends State<_SettingsForm> {
       if (draft.supportContactSupported)
         _SettingsSectionEntry(
           id: 'support',
-          title: 'Support contact',
           icon: AppIcons.email,
           summary: draft.supportEmail.trim().isNotEmpty
               ? draft.supportEmail.trim()
@@ -1423,7 +1435,6 @@ class _SettingsFormState extends State<_SettingsForm> {
       if (draft.gideonSupported)
         _SettingsSectionEntry(
           id: 'gideon',
-          title: 'Gideon',
           icon: AppIcons.gideon,
           summary: draft.gideonEnabled ? 'AI helper on' : 'AI helper off',
           changed: original.gideonEnabled != draft.gideonEnabled,
@@ -1432,17 +1443,14 @@ class _SettingsFormState extends State<_SettingsForm> {
       // Not a setting: it acts on one report at once, outside Save Changes.
       const _SettingsSectionEntry(
         id: 'pages',
-        title: 'Public report pages',
         icon: AppIcons.globe,
         summary: 'Hide one, or show it again',
         changed: false,
         section: _SystemPreferencesSection(
           title: 'Public report pages',
           children: [
-            _SettingsDisclosure(
-              id: 'pages',
+            _SettingsFields(
               label: 'Hide a public page',
-              summary: 'When it shows something personal',
               info: ProfileInfoButton(
                 title: 'Public report pages',
                 message:
@@ -1494,23 +1502,37 @@ class _SettingsFormState extends State<_SettingsForm> {
         ),
       ),
     );
-    return LayoutBuilder(
-      builder: (context, constraints) =>
-          constraints.maxWidth >= adminSettingsSplitWidth
-          ? _split(
-              context,
-              sections,
-              notices,
-              showActions ? [reset, save] : const [],
-            )
-          : _stacked(
-              context,
-              sections,
-              notices,
-              showActions ? [reset, save] : const [],
-            ),
-    );
+    final actions = showActions ? [reset, save] : const <Widget>[];
+    return wide
+        ? _split(context, sections, notices, actions)
+        : _onePane(context, sections, notices, actions);
   }
+
+  Widget _sectionList(
+    List<_SettingsSectionEntry> sections, {
+    String? selected,
+  }) => CompactGroup(
+    key: const ValueKey('settings-section-list'),
+    children: [
+      for (final section in sections)
+        CompactRecordRow(
+          key: ValueKey('settings-section-${section.id}'),
+          icon: section.icon,
+          title: section.title,
+          meta: section.summary,
+          tags: [
+            if (section.changed)
+              CompactTag(
+                key: ValueKey('settings-unsaved-${section.id}'),
+                'Unsaved',
+                tone: CompactTone.warning,
+              ),
+          ],
+          selected: section.id == selected,
+          onTap: () => onOpen(section.id),
+        ),
+    ],
+  );
 
   /// The section list beside the open section, as a form (Figma 68:651).
   Widget _split(
@@ -1527,37 +1549,15 @@ class _SettingsFormState extends State<_SettingsForm> {
       inset.bottom + AppSpacing.xl,
     );
     final open = sections.firstWhere(
-      (section) => section.id == _open,
+      (section) => section.id == openId,
       orElse: () => sections.first,
     );
-    List<CompactTag> tags(_SettingsSectionEntry entry) => [
-      if (entry.changed)
-        CompactTag(
-          key: ValueKey('settings-unsaved-${entry.id}'),
-          'Unsaved',
-          tone: CompactTone.warning,
-        ),
-    ];
     return ListDetailLayout(
       key: const ValueKey('admin-settings-split'),
       topInset: inset.top,
       list: SingleChildScrollView(
         padding: padding,
-        child: CompactGroup(
-          key: const ValueKey('settings-section-list'),
-          children: [
-            for (final section in sections)
-              CompactRecordRow(
-                key: ValueKey('settings-section-${section.id}'),
-                icon: section.icon,
-                title: section.title,
-                meta: section.summary,
-                tags: tags(section),
-                selected: section.id == open.id,
-                onTap: () => setState(() => _open = section.id),
-              ),
-          ],
-        ),
+        child: _sectionList(sections, selected: open.id),
       ),
       detail: SingleChildScrollView(
         key: ValueKey('settings-open-${open.id}'),
@@ -1613,7 +1613,10 @@ class _SettingsFormState extends State<_SettingsForm> {
     );
   }
 
-  Widget _stacked(
+  /// Phones and narrow windows: the list, then one section at a time. The save
+  /// bar stays in view above the bottom nav while there are unsaved changes,
+  /// whichever section they are in.
+  Widget _onePane(
     BuildContext context,
     List<_SettingsSectionEntry> sections,
     List<Widget> notices,
@@ -1621,13 +1624,13 @@ class _SettingsFormState extends State<_SettingsForm> {
   ) {
     final inset = AdminScaffold.contentPadding(context);
     final scheme = Theme.of(context).colorScheme;
-    // The save bar stays in view above the bottom nav while there are unsaved
-    // changes. The scroll view keeps its place in the tree so open rows and
-    // typed text survive the first change.
+    final open = sections.where((section) => section.id == openId).firstOrNull;
     return Column(
       children: [
         Expanded(
           child: SingleChildScrollView(
+            // Each section opens at its own top.
+            key: ValueKey('settings-page-${open?.id ?? 'list'}'),
             padding: EdgeInsets.fromLTRB(
               AppSpacing.md,
               inset.top + AppSpacing.md,
@@ -1638,18 +1641,12 @@ class _SettingsFormState extends State<_SettingsForm> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 ...notices,
-                for (final (index, section) in sections.indexed)
-                  Padding(
-                    key: ValueKey('settings-stacked-${section.id}'),
-                    padding: EdgeInsets.only(
-                      top: index == 0 ? 0 : AppSpacing.lg,
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      spacing: AppSpacing.sm,
-                      children: [_SectionHeading(section), section.section],
-                    ),
-                  ),
+                // Keeps open rows and typed text while a notice comes and
+                // goes above it.
+                KeyedSubtree(
+                  key: const ValueKey('settings-one-pane'),
+                  child: open?.section ?? _sectionList(sections),
+                ),
               ],
             ),
           ),
@@ -1688,10 +1685,6 @@ String _preview(String text, String empty) {
   return value.length > 60 ? '${value.substring(0, 57)}...' : value;
 }
 
-extension on String {
-  String ifEmpty(String fallback) => isEmpty ? fallback : this;
-}
-
 /// A row that shows a one-line summary and opens to its fields, so each
 /// section reads at a glance. It stays open while a field in it has an error.
 class _SettingsDisclosure extends StatefulWidget {
@@ -1726,75 +1719,62 @@ class _SettingsDisclosureState extends State<_SettingsDisclosure> {
     final duration = reduceMotion
         ? Duration.zero
         : const Duration(milliseconds: 220);
+    void toggle() => setState(() => _open = !expanded);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
-          children: [
-            Expanded(
-              child: Semantics(
-                button: true,
-                expanded: expanded,
-                child: InkWell(
-                  key: ValueKey('settings-more-${widget.id}'),
-                  onTap: () => setState(() => _open = !expanded),
-                  child: Padding(
-                    padding: EdgeInsets.fromLTRB(
-                      AppSpacing.md,
-                      AppSpacing.md,
-                      widget.info == null ? AppSpacing.md : AppSpacing.xs,
-                      AppSpacing.md,
-                    ),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                widget.label,
-                                style: theme.textTheme.bodyLarge,
-                              ),
-                              const SizedBox(height: 2),
-                              // Each summary line that holds one long word,
-                              // such as an email, ends in "…" instead of
-                              // breaking mid-word.
-                              for (final line in widget.summary.split('\n'))
-                                Text(
-                                  line,
-                                  maxLines: line.contains(' ') ? null : 1,
-                                  overflow: line.contains(' ')
-                                      ? null
-                                      : TextOverflow.ellipsis,
-                                  style: theme.textTheme.bodySmall?.copyWith(
-                                    color: theme.colorScheme.onSurfaceVariant,
-                                  ),
-                                ),
-                            ],
-                          ),
+        ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: _rowMinHeight),
+          child: IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(
+                  child: Semantics(
+                    button: true,
+                    expanded: expanded,
+                    child: InkWell(
+                      key: ValueKey('settings-more-${widget.id}'),
+                      onTap: toggle,
+                      child: Padding(
+                        padding: const EdgeInsetsDirectional.fromSTEB(
+                          AppSpacing.md,
+                          AppSpacing.sm + AppSpacing.xs,
+                          AppSpacing.sm,
+                          AppSpacing.sm + AppSpacing.xs,
                         ),
-                        const SizedBox(width: AppSpacing.sm),
-                        AnimatedRotation(
-                          turns: expanded ? 0.25 : 0,
-                          duration: duration,
-                          child: Icon(
-                            AppIcons.chevronRight,
-                            size: AppIconSize.sm,
-                            color: theme.colorScheme.onSurfaceVariant,
-                          ),
+                        child: Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: _RowText(widget.label, detail: widget.summary),
                         ),
-                      ],
+                      ),
                     ),
                   ),
                 ),
-              ),
+                if (widget.info != null) Center(child: widget.info),
+                // The row's own button already says this for a screen reader.
+                ExcludeSemantics(
+                  child: InkWell(
+                    onTap: toggle,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.md,
+                      ),
+                      child: AnimatedRotation(
+                        turns: expanded ? 0.25 : 0,
+                        duration: duration,
+                        child: Icon(
+                          AppIcons.chevronRight,
+                          size: AppIconSize.md,
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ),
-            if (widget.info != null)
-              Padding(
-                padding: const EdgeInsets.only(right: AppSpacing.sm),
-                child: widget.info,
-              ),
-          ],
+          ),
         ),
         ClipRect(
           child: AnimatedSize(
@@ -1860,7 +1840,6 @@ bool _accessChanged(SystemSettingsData a, SystemSettingsData b) =>
 class _SettingsSectionEntry {
   const _SettingsSectionEntry({
     required this.id,
-    required this.title,
     required this.icon,
     required this.summary,
     required this.changed,
@@ -1868,11 +1847,12 @@ class _SettingsSectionEntry {
   });
 
   final String id;
-  final String title;
   final IconData icon;
   final String summary;
   final bool changed;
   final _SystemPreferencesSection section;
+
+  String get title => _sectionTitles[id]!;
 }
 
 class _UnavailableSystemSettings extends StatelessWidget {
@@ -1938,50 +1918,67 @@ class _SystemPreferencesSection extends StatelessWidget {
   );
 }
 
-/// The icon, name and summary over a section on a phone.
-class _SectionHeading extends StatelessWidget {
-  const _SectionHeading(this.entry);
+/// A row's words: its name, and under it what it does or holds.
+class _RowText extends StatelessWidget {
+  const _RowText(this.label, {this.detail, this.badge});
 
-  final _SettingsSectionEntry entry;
+  final String label;
+  final String? detail;
+  final Widget? badge;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final gold = AppSemanticColors.of(context).actionText;
-    return Row(
+    final name = Text(label, style: theme.textTheme.bodyLarge);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        DecoratedBox(
-          decoration: BoxDecoration(
-            color: theme.colorScheme.primary.withValues(alpha: 0.12),
-            borderRadius: AppRadius.allMd,
+        if (badge == null)
+          name
+        else
+          Wrap(
+            spacing: AppSpacing.xs,
+            runSpacing: AppSpacing.xs,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [name, badge!],
           ),
-          child: Padding(
-            padding: const EdgeInsets.all(AppSpacing.sm),
-            child: Icon(entry.icon, size: AppIconSize.sm, color: gold),
+        if (detail case final detail?) ...[
+          const SizedBox(height: 2),
+          Text(
+            detail,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
           ),
-        ),
-        const SizedBox(width: AppSpacing.sm),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Semantics(
-                header: true,
-                child: Text(entry.title, style: theme.textTheme.titleMedium),
-              ),
-              Text(
-                entry.summary,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
-              ),
-            ],
-          ),
-        ),
+        ],
       ],
     );
   }
 }
+
+/// Where a row's info button and its control sit, so both line up down a
+/// section whatever the control is.
+class _RowEnd extends StatelessWidget {
+  const _RowEnd({required this.control, this.info});
+
+  final Widget control;
+  final Widget? info;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      ?info,
+      if (info != null) const SizedBox(width: AppSpacing.xs),
+      control,
+    ],
+  );
+}
+
+/// The least a settings row is tall, so rows with and without a second line
+/// keep one rhythm.
+const double _rowMinHeight =
+    AppDimensions.controlHeightStandard + AppSpacing.md;
 
 class _SystemPreferenceRow extends StatelessWidget {
   const _SystemPreferenceRow({
@@ -1989,84 +1986,90 @@ class _SystemPreferenceRow extends StatelessWidget {
     required this.trailing,
     this.description,
     this.badge,
+    this.info,
   });
 
   final String label;
   final Widget trailing;
   final String? description;
   final Widget? badge;
-
-  Widget _labels(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      // The info button stays beside the label, so large text wraps the words
-      // instead of leaving it alone on a line. A word badge moves under.
-      if (badge is ComingSoonBadge)
-        Wrap(
-          spacing: AppSpacing.xs,
-          runSpacing: AppSpacing.xs,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            Text(label, style: Theme.of(context).textTheme.bodyLarge),
-            badge!,
-          ],
-        )
-      else
-        Row(
-          children: [
-            Flexible(
-              child: Text(label, style: Theme.of(context).textTheme.bodyLarge),
-            ),
-            if (badge != null) ...[
-              const SizedBox(width: AppSpacing.xs),
-              badge!,
-            ],
-          ],
-        ),
-      if (description != null) ...[
-        const SizedBox(height: 2),
-        Text(
-          description!,
-          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-            color: Theme.of(context).colorScheme.onSurfaceVariant,
-          ),
-        ),
-      ],
-    ],
-  );
+  final Widget? info;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.all(AppSpacing.md),
-    child: LayoutBuilder(
-      builder: (context, constraints) {
-        // A dropdown moves under its label when the row is too narrow for
-        // both, as with large text on a phone. Switches stay beside it.
-        final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
-        final stack = trailing is! Switch && constraints.maxWidth < 300 * scale;
-        if (stack) {
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+  Widget build(BuildContext context) => ConstrainedBox(
+    constraints: const BoxConstraints(minHeight: _rowMinHeight),
+    child: Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.md,
+        vertical: AppSpacing.sm + AppSpacing.xs,
+      ),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final text = _RowText(label, detail: description, badge: badge);
+          final end = _RowEnd(info: info, control: trailing);
+          // A dropdown moves under its label when the row is too narrow for
+          // both, as with large text on a phone. Switches stay beside it.
+          final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
+          if (trailing is! Switch && constraints.maxWidth < 280 * scale) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(child: text),
+                    ?info,
+                  ],
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                trailing,
+              ],
+            );
+          }
+          return Row(
             children: [
-              _labels(context),
-              const SizedBox(height: AppSpacing.sm),
-              trailing,
+              Expanded(child: text),
+              const SizedBox(width: AppSpacing.sm),
+              end,
             ],
           );
-        }
-        return _row(context);
-      },
+        },
+      ),
     ),
   );
+}
 
-  Widget _row(BuildContext context) => Row(
-    crossAxisAlignment: description == null
-        ? CrossAxisAlignment.center
-        : CrossAxisAlignment.start,
+/// The one thing a section is about: its name and help, then its fields.
+class _SettingsFields extends StatelessWidget {
+  const _SettingsFields({
+    required this.label,
+    required this.children,
+    this.info,
+  });
+
+  final String label;
+  final Widget? info;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      Expanded(child: _labels(context)),
-      const SizedBox(width: AppSpacing.sm),
-      trailing,
+      ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: _rowMinHeight),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.md,
+            vertical: AppSpacing.sm + AppSpacing.xs,
+          ),
+          child: Row(
+            children: [
+              Expanded(child: _RowText(label)),
+              ?info,
+            ],
+          ),
+        ),
+      ),
+      ...children,
     ],
   );
 }

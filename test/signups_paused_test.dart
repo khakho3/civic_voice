@@ -160,6 +160,8 @@ void main() {
         ),
       );
       await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('settings-section-access')));
+      await tester.pump();
       expect(find.text('Pause new sign-ups'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('signups-paused-switch')));
       await tester.pump();

@@ -75,9 +75,31 @@ void main() {
     );
   });
 
-  testWidgets('phones keep the sections stacked', (tester) async {
+  testWidgets('phones open one section at a time and Back returns', (
+    tester,
+  ) async {
     await _pump(tester, const Size(390, 844));
     expect(tester.takeException(), isNull);
     expect(find.byKey(const ValueKey('admin-settings-split')), findsNothing);
+    expect(find.text('System Settings'), findsOneWidget);
+    expect(find.text('Audit logging'), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('settings-section-access')));
+    await tester.pump();
+    expect(find.text('System Settings'), findsNothing);
+    expect(find.text('Audit logging'), findsOneWidget);
+    expect(find.text('Availability'), findsNothing);
+    await tester.tap(find.byType(Switch).first);
+    await tester.pump();
+
+    // The change waits with its section, and can be saved from the list.
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    expect(find.text('System Settings'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('settings-unsaved-access')),
+      findsOneWidget,
+    );
+    expect(find.text('Save Changes'), findsOneWidget);
   });
 }
