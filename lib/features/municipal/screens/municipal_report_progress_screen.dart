@@ -77,6 +77,10 @@ class _MunicipalReportProgressScreenState
   _SendBackDecision _sendBackDraft = (reason: '', deadline: DeadlinePick.none);
   String _sentReason = '';
 
+  /// The approval went out. If its answer is lost on the way, the report
+  /// comes back closed, and the officer still gets their "Report resolved".
+  bool _approvalSent = false;
+
   @override
   String get referenceId => widget.referenceId;
   @override
@@ -150,7 +154,8 @@ class _MunicipalReportProgressScreenState
         confirmLabel: 'Approve & close',
       ),
     );
-    if (!mounted || sure != true) return;
+    if (!mounted || sure != true || !_usable) return;
+    _approvalSent = true;
     await _write(
       _Saving.approval,
       () => MunicipalReportDirectory.instance.approveCompletion(referenceId),
@@ -253,7 +258,11 @@ class _MunicipalReportProgressScreenState
         onAction: widget.onBackToActive,
       );
     }
-    switch (_state) {
+    final approved =
+        _approvalSent &&
+        _state == MunicipalReportProgressViewState.loaded &&
+        report.status == ReportStatus.resolved;
+    switch (approved ? MunicipalReportProgressViewState.approved : _state) {
       case MunicipalReportProgressViewState.loading:
         return const GhanaLoadingIndicator();
       case MunicipalReportProgressViewState.approved:

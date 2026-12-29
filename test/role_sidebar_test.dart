@@ -8,6 +8,7 @@ import 'package:civic_voice/models/app_role.dart';
 import 'package:civic_voice/services/mock_auth_service.dart';
 import 'package:civic_voice/widgets/count_badge.dart';
 import 'package:civic_voice/widgets/role_sidebar.dart';
+import 'package:civic_voice/widgets/unread_dot_badge.dart';
 import 'package:civic_voice/widgets/wide_top_bar.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -91,6 +92,45 @@ void main() {
           width < 768 ? findsNothing : findsOneWidget,
         );
       }
+    });
+  }
+
+  for (final entry in <String, Widget>{
+    'Inbox': MunicipalScaffold(
+      body: const SizedBox(),
+      selectedTab: MunicipalTab.dashboard,
+      onNotificationsTap: () {},
+      onTabSelected: (_) {},
+    ),
+    'Tasks': MaintenanceScaffold(
+      body: const SizedBox(),
+      selectedTab: MaintenanceTab.dashboard,
+      onNotificationsTap: () {},
+      onTabSelected: (_) {},
+    ),
+  }.entries) {
+    testWidgets('unread news marks the bell, not the ${entry.key} tab', (
+      tester,
+    ) async {
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 900);
+      await tester.pumpWidget(
+        MaterialApp(theme: AppTheme.light, home: entry.value),
+      );
+      final dot = tester.widget<UnreadDotBadge>(find.byType(UnreadDotBadge));
+      expect(dot.show, isTrue);
+      tester.view.physicalSize = const Size(1280, 900);
+      await tester.pumpAndSettle();
+      expect(find.byType(CountBadge), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(RoleSidebar),
+          matching: find.byType(CountBadge),
+        ),
+        findsNothing,
+      );
     });
   }
 

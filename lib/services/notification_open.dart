@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:flutter/widgets.dart';
+
 import '../models/app_role.dart';
 import '../models/notification_inbox.dart';
 import 'notification_inbox_directory.dart';
@@ -42,6 +44,23 @@ Future<void> openNotification({
   }
   if (!canOpen()) return;
   if (fallback != null) push(fallback, null);
+}
+
+/// Opens [route] for a tapped notification. A record that is already on screen
+/// is opened again in its own place: a second copy on top would leave the old
+/// one behind it, waiting at the next Back.
+void showOpened(NavigatorState navigator, String route, Object? arguments) {
+  Route<dynamic>? top;
+  navigator.popUntil((current) {
+    top = current;
+    return true;
+  });
+  final open = top?.settings.name == route && Uri.parse(route).hasQuery;
+  if (open) {
+    navigator.pushReplacementNamed(route, arguments: arguments);
+  } else {
+    navigator.pushNamed(route, arguments: arguments);
+  }
 }
 
 /// Waits for the inbox to stop reading. Coming back to the app reads it too,
