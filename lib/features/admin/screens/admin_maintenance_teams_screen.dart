@@ -13,11 +13,11 @@ import '../../../core/widgets/ghana_refresh_indicator.dart';
 import '../../../models/assembly.dart';
 import '../../../models/ghana_assemblies_data.dart';
 import '../../../models/region.dart';
-import '../../../models/team_availability.dart';
 import '../../../widgets/app_dropdown_field.dart';
 import '../../../widgets/app_state_message.dart';
 import '../../../services/api_client.dart';
 import '../../../utils/civic_date.dart';
+import '../../../widgets/civic_filter_chip.dart';
 import '../../../widgets/compact_records.dart';
 import '../../../widgets/confirm_dialog.dart';
 import '../../../widgets/glass_fab.dart';
@@ -121,6 +121,9 @@ class _AdminMaintenanceTeamsScreenState
       if (team.matchesSearch(_query) && _filters.value.matches(team)) team,
   ];
 
+  void _setFilters(TeamFilters filters) =>
+      setState(() => _filters.value = filters);
+
   Future<void> _openFilters() => showFilterSheet(
     context,
     (_) => _TeamFilterSheet(
@@ -130,7 +133,7 @@ class _AdminMaintenanceTeamsScreenState
           MaintenanceTeamDirectory.instance.teams.value,
         ),
       ).length,
-      onChanged: (filters) => setState(() => _filters.value = filters),
+      onChanged: _setFilters,
     ),
   );
 
@@ -252,7 +255,11 @@ class _AdminMaintenanceTeamsScreenState
             selectedId: shown?.teamId,
             onCreateTeam: split ? widget.onCreateTeam : null,
             filters: _filters.value,
-            onOpenFilters: _openFilters,
+            onFiltersChanged: _setFilters,
+            // An assembly Admin has one place, so nothing is behind it.
+            onOpenFilters: AdminSession.instance.isSuperAdmin
+                ? _openFilters
+                : null,
             onQueryChanged: (value) => setState(() => _query = value),
             onClearSearch: _clearSearch,
             onOpenTeam: split
@@ -882,6 +889,7 @@ class _TeamListView extends StatelessWidget {
     required this.searchController,
     required this.stale,
     required this.filters,
+    required this.onFiltersChanged,
     required this.onOpenFilters,
     required this.onQueryChanged,
     required this.onClearSearch,
@@ -901,7 +909,10 @@ class _TeamListView extends StatelessWidget {
   final bool stale;
 
   final TeamFilters filters;
-  final VoidCallback onOpenFilters;
+  final ValueChanged<TeamFilters> onFiltersChanged;
+
+  /// Null where there is nothing more to filter by than the chips.
+  final VoidCallback? onOpenFilters;
 
   /// The team open beside the list.
   final String? selectedId;
@@ -929,7 +940,8 @@ class _TeamListView extends StatelessWidget {
           onQueryChanged: onQueryChanged,
           onCreateTeam: onCreateTeam,
           filters: filters,
-          onOpenFilters: teams.isEmpty ? null : onOpenFilters,
+          onFiltersChanged: onFiltersChanged,
+          onOpenFilters: onOpenFilters,
           totals: teams.isEmpty ? null : _TeamTotals(teams: teams),
           results: (term) => [
             for (final team in teams)
@@ -972,7 +984,7 @@ class _TeamListView extends StatelessWidget {
               AppStateMessage(
                 icon: AppIcons.noFilterMatch,
                 title: 'No matching teams',
-                primaryActionLabel: filters.count == 0
+                primaryActionLabel: filters.isEmpty
                     ? 'Clear search'
                     : 'Clear filters',
                 onPrimaryAction: onClearSearch,
@@ -1074,6 +1086,7 @@ class _TeamsChrome extends StatelessWidget {
     this.results = emptySearchResults,
     this.totals,
     this.filters = const TeamFilters(),
+    this.onFiltersChanged,
     this.onOpenFilters,
   });
   final TextEditingController controller;
@@ -1085,6 +1098,7 @@ class _TeamsChrome extends StatelessWidget {
   final FocusedSearchResultsBuilder results;
   final Widget? totals;
   final TeamFilters filters;
+  final ValueChanged<TeamFilters>? onFiltersChanged;
   final VoidCallback? onOpenFilters;
   @override
   Widget build(BuildContext context) => SearchFilterHeader(
@@ -1099,31 +1113,50 @@ class _TeamsChrome extends StatelessWidget {
       controller.text = value;
       onQueryChanged?.call(value);
     },
-    trailing: Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        FilterCountButton(
-          count: filters.count,
-          compact:
-              compact ||
-              onCreateTeam != null ||
-              MediaQuery.textScalerOf(context).scale(1) > 1.3,
-          onPressed: onOpenFilters,
-        ),
-        if (onCreateTeam != null) ...[
-          const SizedBox(width: AppSpacing.sm),
-          ListAddButton(
-            tooltip: 'Create maintenance team',
-            onPressed: onCreateTeam,
+    trailing: onOpenFilters == null && onCreateTeam == null
+        ? null
+        : Row(
+            mainAxisSize: MainAxisSize.min,
+            spacing: AppSpacing.sm,
+            children: [
+              if (onOpenFilters != null)
+                FilterCountButton(
+                  count: filters.placeCount,
+                  compact:
+                      compact ||
+                      onCreateTeam != null ||
+                      MediaQuery.textScalerOf(context).scale(1) > 1.3,
+                  onPressed: onOpenFilters,
+                ),
+              if (onCreateTeam != null)
+                ListAddButton(
+                  tooltip: 'Create maintenance team',
+                  onPressed: onCreateTeam,
+                ),
+            ],
           ),
-        ],
-      ],
-    ),
+    filters: onFiltersChanged == null
+        ? null
+        : SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              spacing: AppSpacing.sm,
+              children: [
+                for (final option in TeamCrewFilter.values)
+                  CivicFilterChip(
+                    label: option.label,
+                    showCheckmark: false,
+                    selected: option == filters.crew,
+                    onTap: () => onFiltersChanged!(filters.withCrew(option)),
+                  ),
+              ],
+            ),
+          ),
   );
 }
 
-/// Availability and crew for every admin; where, for a Super Admin, who is the
-/// only one with more than one assembly to look at.
+/// Where the teams work, for a Super Admin, who is the only one with more than
+/// one assembly to look at.
 class _TeamFilterSheet extends StatelessWidget {
   const _TeamFilterSheet({
     required this.filters,
@@ -1142,35 +1175,17 @@ class _TeamFilterSheet extends StatelessWidget {
       final count = countOf();
       return FilterSheetBody(
         title: 'Filter teams',
-        onReset: value.count == 0 ? null : () => onChanged(const TeamFilters()),
+        onReset: value.placeCount == 0
+            ? null
+            : () => onChanged(value.withPlace(null, null)),
         showLabel: count == 1 ? 'Show 1 team' : 'Show $count teams',
         children: [
-          FilterDropdown<TeamAvailability>(
-            label: 'Availability',
-            any: 'Any availability',
-            value: value.availability,
-            options: {
-              for (final option in TeamAvailability.values)
-                option: option.label,
-            },
-            onChanged: (picked) => onChanged(value.withAvailability(picked)),
+          PlaceFilterFields(
+            region: value.region,
+            assembly: value.assembly,
+            onChanged: (region, assembly) =>
+                onChanged(value.withPlace(region, assembly)),
           ),
-          FilterDropdown<TeamCrewFilter>(
-            label: 'Crew',
-            any: 'Any crew',
-            value: value.crew,
-            options: {
-              for (final option in TeamCrewFilter.values) option: option.label,
-            },
-            onChanged: (picked) => onChanged(value.withCrew(picked)),
-          ),
-          if (AdminSession.instance.isSuperAdmin)
-            PlaceFilterFields(
-              region: value.region,
-              assembly: value.assembly,
-              onChanged: (region, assembly) =>
-                  onChanged(value.withPlace(region, assembly)),
-            ),
         ],
       );
     },

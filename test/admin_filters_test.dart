@@ -11,6 +11,7 @@ import 'package:civic_voice/models/ghana_assemblies_data.dart';
 import 'package:civic_voice/models/region.dart';
 import 'package:civic_voice/services/mock_auth_service.dart';
 import 'package:civic_voice/widgets/app_dropdown_field.dart';
+import 'package:civic_voice/widgets/civic_filter_chip.dart';
 import 'package:civic_voice/widgets/compact_records.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -193,9 +194,7 @@ void main() {
     final teams = mockMaintenanceTeams();
     await _open(tester);
     expect(find.text('Filter teams'), findsOneWidget);
-    for (final label in ['Availability', 'Crew', 'Region']) {
-      expect(_field(label), findsOneWidget, reason: label);
-    }
+    expect(_field('Region'), findsOneWidget);
     final region = teams.first.region;
     await _choose(tester, 'Region', region.label);
     final left = teams.where((team) => team.region == region).length;
@@ -204,23 +203,47 @@ void main() {
     expect(_rows(tester), left);
   });
 
+  testWidgets('Every admin narrows teams to the ones missing people', (
+    tester,
+  ) async {
+    await _signIn(AdminTier.admin);
+    _seed();
+    final team = mockMaintenanceTeams().first;
+    MaintenanceTeamDirectory.instance.teams.value = [
+      team,
+      MaintenanceTeam(
+        teamId: 'TEAM-0002',
+        name: 'Second crew',
+        region: team.region,
+        assembly: team.assembly,
+        memberUserIds: const [],
+        createdAt: team.createdAt,
+      ),
+    ];
+    await _pump(tester, const AdminMaintenanceTeamsScreen());
+    // One assembly to look at, so no region and nothing behind a button.
+    expect(find.byType(FilterCountButton), findsNothing);
+    expect(_rows(tester), 2);
+    await tester.tap(find.widgetWithText(CivicFilterChip, 'No members'));
+    await tester.pumpAndSettle();
+    expect(find.text('Second crew'), findsOneWidget);
+    expect(_rows(tester), 1);
+  });
+
+  testWidgets('An assembly Admin filters users with no region', (tester) async {
+    await _signIn(AdminTier.admin);
+    _seed();
+    await _pump(tester, const AdminUserManagementScreen());
+    await _open(tester);
+    expect(_field('Role'), findsOneWidget);
+    expect(_field('Region'), findsNothing);
+    expect(_field('Assembly'), findsNothing);
+  });
+
   for (final (name, screen) in [
     ('users', const AdminUserManagementScreen()),
     ('teams', const AdminMaintenanceTeamsScreen()),
   ]) {
-    testWidgets('An assembly Admin has no region filter for $name', (
-      tester,
-    ) async {
-      await _signIn(AdminTier.admin);
-      _seed();
-      await _pump(tester, screen);
-
-      await _open(tester);
-      expect(find.text('Filter $name'), findsOneWidget);
-      expect(_field('Region'), findsNothing);
-      expect(_field('Assembly'), findsNothing);
-    });
-
     for (final (size, text) in [
       (const Size(320, 640), 2.0),
       (const Size(820, 1180), 1.0),

@@ -6,10 +6,13 @@ import '../../../models/ghana_assemblies_data.dart';
 import '../../../models/region.dart';
 import '../../../models/team_availability.dart';
 
-/// What a team is missing before it can take work, worded like the totals.
+/// The chips over the team list: every team, or the ones still missing what
+/// they need to take work. "No lead" counts like the total above it, so a team
+/// with no members is in it too.
 enum TeamCrewFilter {
-  noLead('Without a lead'),
-  noMembers('No members yet');
+  all('All'),
+  noLead('No lead'),
+  noMembers('No members');
 
   const TeamCrewFilter(this.label);
 
@@ -19,19 +22,24 @@ enum TeamCrewFilter {
 /// Everything the team list is filtered by, beside the search.
 @immutable
 class TeamFilters {
-  const TeamFilters({this.availability, this.crew, this.region, this.assembly});
+  const TeamFilters({
+    this.crew = TeamCrewFilter.all,
+    this.region,
+    this.assembly,
+  });
 
-  final TeamAvailability? availability;
-  final TeamCrewFilter? crew;
+  final TeamCrewFilter crew;
   final Region? region;
   final Assembly? assembly;
 
-  int get count => [availability, crew, region, assembly].nonNulls.length;
+  /// What the Filters button counts: the chips already show [crew].
+  int get placeCount => [region, assembly].nonNulls.length;
+
+  bool get isEmpty => crew == TeamCrewFilter.all && region == null;
 
   bool matches(MaintenanceTeam team) =>
-      (availability == null || team.availability == availability) &&
       switch (crew) {
-        null => true,
+        TeamCrewFilter.all => true,
         TeamCrewFilter.noLead => team.leadUserId == null,
         TeamCrewFilter.noMembers => team.memberUserIds.isEmpty,
       } &&
@@ -40,26 +48,11 @@ class TeamFilters {
           (team.assembly.region == assembly!.region &&
               team.assembly.name == assembly!.name));
 
-  TeamFilters withAvailability(TeamAvailability? availability) => TeamFilters(
-    availability: availability,
-    crew: crew,
-    region: region,
-    assembly: assembly,
-  );
+  TeamFilters withCrew(TeamCrewFilter crew) =>
+      TeamFilters(crew: crew, region: region, assembly: assembly);
 
-  TeamFilters withCrew(TeamCrewFilter? crew) => TeamFilters(
-    availability: availability,
-    crew: crew,
-    region: region,
-    assembly: assembly,
-  );
-
-  TeamFilters withPlace(Region? region, Assembly? assembly) => TeamFilters(
-    availability: availability,
-    crew: crew,
-    region: region,
-    assembly: assembly,
-  );
+  TeamFilters withPlace(Region? region, Assembly? assembly) =>
+      TeamFilters(crew: crew, region: region, assembly: assembly);
 }
 
 class MaintenanceTeam {
