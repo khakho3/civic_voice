@@ -5,7 +5,7 @@
 
 CivicVoice is a Flutter-based civic issue reporting platform for Ghana. It connects citizens, municipal authorities, maintenance teams, and government agencies through a transparent, accountable digital pipeline — from issue submission to resolution.
 
-Current version: 1.0.4+5
+Current version: 2.0.0+6
 
 The app talks to the CivicVoice API at [`https://api.civicvoice.eraaxis.com`](https://api.civicvoice.eraaxis.com). The API is hosted on AWS and all application traffic uses HTTPS.
 
