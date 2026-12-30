@@ -75,6 +75,28 @@
 - Android 7 shows the normal icon for the DEV app too. The name still tells them apart.
 - iPhone: there is no DEV app yet. An iPhone build is always the live app and has never been tried.
 
+## Signing a live release (Francis)
+
+`--flavor live --release` is signed with the upload key and stops without it. Everything else, the DEV app and debug
+or profile builds, uses the debug key and needs none of this.
+
+Create `android/key.properties` (git-ignored) with these three lines:
+
+```properties
+storeFile=<path to the upload key, with forward slashes>
+storePassword=<password>
+keyAlias=upload
+```
+
+- The key and this file never go in the repository, a chat or a screenshot. Keep a second copy of the key somewhere
+  safe.
+- On Windows too, write the path with `/`. A backslash is dropped, so write one in the password as two.
+- The key is a PKCS12 key store, so the one password opens both the store and the key.
+- Maps in a build signed with this key work once the Google Maps key allows `com.franzafun.civicvoice` with the
+  upload key's SHA-1. Installs from Google Play carry Google's own signing key, so that SHA-1 is needed too.
+- The live app on a phone was signed with another key: Android refuses the update
+  (`INSTALL_FAILED_UPDATE_INCOMPATIBLE`). Uninstall it once, then install.
+
 ## Before every pull request
 
 ```sh
