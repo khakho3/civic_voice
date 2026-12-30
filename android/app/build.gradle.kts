@@ -65,6 +65,38 @@ fun checkFlavor() {
 }
 checkFlavor()
 
+// Reads android/key.properties, which says where the upload key is, for a live
+// release only. Neither that file nor the key is ever in the repository. A live
+// release never falls back to the debug key: without the upload key it stops.
+fun readUploadKey(): Map<String, String> {
+    val tasks = gradle.startParameter.taskNames.map { it.substringAfterLast(":") }
+    if (tasks.none { it.matches(Regex("(assemble|bundle|install|package)Live(Release.*)?")) }) return emptyMap()
+
+    val propertiesFile = rootProject.file("key.properties")
+    if (!propertiesFile.exists()) {
+        throw GradleException(
+            "A live release is signed with the upload key, and android/key.properties is missing. See docs/SETUP.md.",
+        )
+    }
+    val badPath = "The storeFile in android/key.properties can't be found. Use / in the path, not \\. See docs/SETUP.md."
+    val properties = Properties()
+    try {
+        propertiesFile.inputStream().use { properties.load(it) }
+    } catch (_: IllegalArgumentException) {
+        // A Windows path with \u in it.
+        throw GradleException(badPath)
+    }
+    val names = listOf("storeFile", "storePassword", "keyAlias")
+    val missing = names.filter { properties.getProperty(it).isNullOrBlank() }
+    if (missing.isNotEmpty()) {
+        throw GradleException("android/key.properties has no ${missing.joinToString()}. See docs/SETUP.md.")
+    }
+    val key = names.associateWith { properties.getProperty(it).trim() }
+    if (!rootProject.file(key.getValue("storeFile")).isFile) throw GradleException(badPath)
+    return key
+}
+val uploadKey = readUploadKey()
+
 android {
     namespace = "com.franzafun.civicvoice"
     compileSdk = flutter.compileSdkVersion
@@ -99,28 +131,34 @@ android {
         )
     }
 
+    signingConfigs {
+        create("upload") {
+            storeFile = uploadKey["storeFile"]?.let { rootProject.file(it) }
+            storePassword = uploadKey["storePassword"]
+            keyAlias = uploadKey["keyAlias"]
+            // The key store is PKCS12, which has one password for both.
+            keyPassword = storePassword
+        }
+    }
+
     // Two apps that install side by side. The DEV name, icon, Firebase file and
     // plain HTTP to a local API are in src/dev, so the live app never has them.
     flavorDimensions += "app"
     productFlavors {
-        create("live") { dimension = "app" }
+        create("live") {
+            dimension = "app"
+            // Release builds only: debug and profile builds keep the debug key.
+            signingConfig = signingConfigs.getByName("upload")
+        }
         create("dev") {
             dimension = "app"
             applicationIdSuffix = ".dev"
+            signingConfig = signingConfigs.getByName("debug")
         }
     }
 
     buildFeatures {
         buildConfig = true
-    }
-
-    buildTypes {
-        release {
-            // Existing 1.0.x APKs were distributed with this signing identity.
-            // Keep it until a managed release-key migration is planned; changing
-            // keys now would force every current tester to uninstall first.
-            signingConfig = signingConfigs.getByName("debug")
-        }
     }
 
     // An APK we hand out ourselves is downloaded as it is, so its native code

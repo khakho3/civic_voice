@@ -137,7 +137,7 @@ flutter run --flavor dev --dart-define=API_BASE_URL=http://10.0.2.2:4000
 
 ### Build the Android APK
 
-Francis makes release builds, from `main` only:
+Francis makes release builds, from `main` only. They are signed with the upload key ([docs/SETUP.md](docs/SETUP.md), "Signing a live release") and stop without it:
 
 ```bash
 git switch main
