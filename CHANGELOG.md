@@ -6,6 +6,8 @@ merged; at a release that part gets the version and the date. Security fixes say
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-12-31
+
 The first version made for the public launch.
 
 ### Added
