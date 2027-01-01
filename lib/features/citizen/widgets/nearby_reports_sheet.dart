@@ -7,7 +7,10 @@ import '../../../core/theme/app_theme.dart';
 import '../../../services/api_client.dart';
 import '../../../widgets/async_action_button.dart';
 import '../../../core/widgets/ghana_refresh_indicator.dart';
+import '../models/posting_rules.dart';
+import '../services/report_flag_service.dart';
 import 'civic_glass_card.dart';
+import 'flag_report_dialog.dart';
 import 'nearby_seconding_card.dart';
 import 'package:civic_voice/core/widgets/press_scale.dart';
 import '../../../widgets/info_title.dart';
@@ -18,10 +21,12 @@ class NearbyReportsSheet extends StatefulWidget {
     super.key,
     required this.load,
     required this.confirm,
+    this.flag = flagReport,
     this.initialReportId,
   });
   final Future<List<NearbySecondingReport>> Function() load;
   final Future<void> Function(NearbySecondingReport) confirm;
+  final FlagReport flag;
 
   /// Opens straight on this report when the list still has it (a row tapped
   /// in Home's Near you).
@@ -108,6 +113,20 @@ class _NearbyReportsSheetState extends State<NearbyReportsSheet> {
     } finally {
       if (mounted) setState(() => _confirming = false);
     }
+  }
+
+  Future<void> _flag(NearbySecondingReport report) async {
+    final sent = await showFlagReportDialog(
+      context,
+      reportId: report.id,
+      flag: widget.flag,
+    );
+    if (!sent || !mounted) return;
+    setState(() {
+      _reports = _reports?.where((item) => item.id != report.id).toList();
+      _selected = null;
+      _confirmationMessage = flaggedThanks;
+    });
   }
 
   @override
@@ -238,6 +257,12 @@ class _NearbyReportsSheetState extends State<NearbyReportsSheet> {
                   }),
                 ),
                 const SizedBox(height: AppSpacing.sm),
+                PressScale(
+                  child: TextButton(
+                    onPressed: _confirming ? null : () => _flag(selected),
+                    child: const Text('Flag as inappropriate'),
+                  ),
+                ),
               ],
               if (!_loading)
                 AsyncActionButton(

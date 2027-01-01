@@ -101,6 +101,7 @@ class HelpRequest {
     this.messages = const [],
     this.sender = const HelpSender(),
     this.phoneOnly = false,
+    this.aboutReport = false,
     this.email,
     this.phone,
     this.region,
@@ -119,10 +120,11 @@ class HelpRequest {
   final String updatedStamp;
   final List<HelpMessage> messages;
   final HelpSender sender;
-  final bool phoneOnly, replyInHelp, emailOff;
+  final bool phoneOnly, aboutReport, replyInHelp, emailOff;
   final String? email, phone, region, place, client, writeFrom, replyEmail;
 
-  String get topicLabel => helpTopics[topic]!;
+  /// Someone flagged another person's report.
+  String get topicLabel => aboutReport ? 'Flagged report' : helpTopics[topic]!;
   String get stateLabel => helpStates[state]!;
 
   /// With neither, there is nothing to type a reply into.
@@ -161,6 +163,7 @@ class HelpRequest {
             )
           : const HelpSender(),
       phoneOnly: value['phoneOnly'] == true,
+      aboutReport: value['aboutReport'] == true,
       email: _optional(value['email']),
       phone: _optional(value['phone']),
       region: _optional(value['region']),

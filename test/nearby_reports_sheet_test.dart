@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:civic_voice/core/theme/app_theme.dart';
+import 'package:civic_voice/features/citizen/models/posting_rules.dart';
 import 'package:civic_voice/features/citizen/widgets/nearby_reports_sheet.dart';
 import 'package:civic_voice/features/citizen/widgets/nearby_seconding_card.dart';
 import 'package:civic_voice/services/api_client.dart';
@@ -247,5 +248,53 @@ void main() {
     pending.complete([report]);
     await tester.pump();
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('flagging needs a reason, keeps a refusal and then clears it', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final sent = <(String, FlagReason)>[];
+    var refuse = true;
+    await tester.pumpWidget(
+      host(
+        NearbyReportsSheet(
+          load: () async => [report],
+          confirm: (_) async {},
+          flag: (id, reason) async {
+            sent.add((id, reason));
+            if (refuse) {
+              throw const ApiException(
+                statusCode: 429,
+                message: 'That is all you can flag today. Try again tomorrow.',
+              );
+            }
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Blocked drain'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Flag as inappropriate'));
+    await tester.pumpAndSettle();
+    final send = find.widgetWithText(FilledButton, 'Send');
+    expect(tester.widget<FilledButton>(send).onPressed, isNull);
+    await tester.tap(find.text('Shows private details'));
+    await tester.pumpAndSettle();
+    await tester.tap(send);
+    await tester.pumpAndSettle();
+    expect(
+      find.text('That is all you can flag today. Try again tomorrow.'),
+      findsOneWidget,
+    );
+    refuse = false;
+    await tester.tap(send);
+    await tester.pumpAndSettle();
+    expect(sent.last, ('foreign', FlagReason.private));
+    expect(find.text(flaggedThanks), findsOneWidget);
+    expect(find.text('Blocked drain'), findsNothing);
   });
 }

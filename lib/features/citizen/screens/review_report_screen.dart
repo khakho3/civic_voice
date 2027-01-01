@@ -15,6 +15,7 @@ import '../services/location_service.dart';
 import '../services/report_crud_service.dart';
 import '../services/report_submission_store.dart';
 import '../widgets/create_report_frame.dart';
+import '../widgets/posting_rules_sheet.dart';
 import '../widgets/report_category_row.dart';
 import '../widgets/reports_paused_notice.dart';
 import 'citizen_tab_routes.dart';
@@ -280,6 +281,7 @@ class _ReviewReportScreenState extends State<ReviewReportScreen> {
       actionLabel: _pending ? 'Check submission again' : 'Send report',
       busy: _isSubmitting,
       busyLabel: 'Sending report',
+      note: _pending ? null : const PostingRulesAgreement(),
       onAction: intake.reportsPaused ? null : _submit,
       children: [
         if (intake.reportsPaused) ...[

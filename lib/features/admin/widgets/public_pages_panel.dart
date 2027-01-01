@@ -17,6 +17,7 @@ class PublicPage {
     required this.status,
     required this.page,
     this.assembly,
+    this.canHide = false,
   });
 
   final String reference;
@@ -26,6 +27,17 @@ class PublicPage {
 
   /// PUBLIC, HIDDEN, or NONE when the report has no page.
   final String page;
+
+  /// A report without a page yet still shows nearby, so it can be hidden.
+  final bool canHide;
+
+  bool get hides => page == 'PUBLIC' || (page == 'NONE' && canHide);
+  bool get unreviewed => status == 'SUBMITTED';
+  String get action => !hides
+      ? 'Show again'
+      : unreviewed
+      ? 'Hide report'
+      : 'Hide page';
 
   /// Null when the shape isn't what the API promises.
   static PublicPage? parse(Object? raw) {
@@ -44,6 +56,7 @@ class PublicPage {
       status: raw['status'] as String,
       page: page as String,
       assembly: assembly is String ? assembly : null,
+      canHide: raw['canHide'] == true,
     );
   }
 }
@@ -76,8 +89,9 @@ class PublicPagesApi {
   );
 }
 
-/// Super Admin: take one report's public page down, or put it back. Takes
-/// effect at once, apart from the settings form around it. The web's twin is
+/// Super Admin: take one report's public page down, or put it back. Before its
+/// review a report has no page, but it already shows nearby, so it can be
+/// hidden too. Takes effect at once, apart from the settings form around it. The web's twin is
 /// PublicPagesPanel.jsx.
 class PublicPagesPanel extends StatefulWidget {
   const PublicPagesPanel({super.key, this.api = const PublicPagesApi()});
@@ -166,15 +180,23 @@ class _PublicPagesPanelState extends State<PublicPagesPanel> {
   }
 
   Future<void> _change(PublicPage report) async {
-    final hide = report.page == 'PUBLIC';
+    final hide = report.hides;
     final reason = _reason.text.trim();
     final confirmed = await showConfirmDialog(
       context,
-      title: hide ? 'Hide this public page?' : 'Show this page again?',
-      message: hide
+      title: report.unreviewed
+          ? (hide ? 'Hide this report?' : 'Show this report again?')
+          : hide
+          ? 'Hide this public page?'
+          : 'Show this page again?',
+      message: report.unreviewed
+          ? (hide
+                ? 'Other people no longer see it nearby. Officers still do.'
+                : 'People nearby can see it again.')
+          : hide
           ? 'Links to it stop working at once and its photo is taken down. The report itself stays.'
           : 'Anyone with the link can open it again.',
-      confirmLabel: hide ? 'Hide page' : 'Show again',
+      confirmLabel: report.action,
       destructive: hide,
     );
     if (!confirmed || !_current) return;
@@ -186,7 +208,13 @@ class _PublicPagesPanelState extends State<PublicPagesPanel> {
     if (next == null || !mounted) return;
     _reason.clear();
     setState(
-      () => _done = hide ? 'The page is hidden.' : 'The page is public again.',
+      () => _done = hide
+          ? (report.page == 'PUBLIC'
+                ? 'The page is hidden.'
+                : 'The report is hidden.')
+          : next.page == 'PUBLIC'
+          ? 'The page is public again.'
+          : 'The report shows again.',
     );
     await _loadHidden();
   }
@@ -285,7 +313,7 @@ class _PublicPagesPanelState extends State<PublicPagesPanel> {
     TextStyle? muted,
     PublicPage report,
   ) {
-    final hide = report.page == 'PUBLIC';
+    final hide = report.hides;
     final done = _done;
     final words = report.status.toLowerCase().replaceAll('_', ' ');
     return [
@@ -318,7 +346,7 @@ class _PublicPagesPanelState extends State<PublicPagesPanel> {
       ),
       if (done != null)
         Semantics(liveRegion: true, child: Text(done, style: muted)),
-      if (report.page == 'NONE')
+      if (report.page == 'NONE' && !hide)
         Text(
           'A report gets a page when its review starts, and none if it was rejected as false.',
           style: muted,
@@ -348,7 +376,7 @@ class _PublicPagesPanelState extends State<PublicPagesPanel> {
               child: BusyLabel(
                 busy: _busy == _Busy.save,
                 busyLabel: 'Saving',
-                child: Text(hide ? 'Hide page' : 'Show again'),
+                child: Text(report.action),
               ),
             ),
           ),
