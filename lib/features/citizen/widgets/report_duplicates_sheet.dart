@@ -193,6 +193,17 @@ class _ReportDuplicatesSheetState extends State<ReportDuplicatesSheet> {
                                   color: muted,
                                 ),
                               ),
+                            if (!item.ownedByMe)
+                              PressScale(
+                                child: TextButton(
+                                  style: _dense,
+                                  onPressed: _busy ? null : () => _flag(item),
+                                  child: const Text(
+                                    'Flag',
+                                    semanticsLabel: 'Flag as inappropriate',
+                                  ),
+                                ),
+                              ),
                             PressScale(
                               child: TextButton(
                                 style: _dense,
@@ -210,17 +221,6 @@ class _ReportDuplicatesSheetState extends State<ReportDuplicatesSheet> {
                                 ),
                               ),
                             ),
-                            if (!item.ownedByMe)
-                              PressScale(
-                                child: TextButton(
-                                  style: _dense,
-                                  onPressed: _busy ? null : () => _flag(item),
-                                  child: const Text(
-                                    'Flag',
-                                    semanticsLabel: 'Flag as inappropriate',
-                                  ),
-                                ),
-                              ),
                             if (item.ownedByMe)
                               PressScale(
                                 child: OutlinedButton(
