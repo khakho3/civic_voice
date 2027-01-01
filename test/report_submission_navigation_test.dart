@@ -49,6 +49,7 @@ void main() {
       expect(find.text('Check submission again'), findsOneWidget);
       expect(find.text('Edit'), findsNothing);
       expect(find.text('Send report'), findsNothing);
+      expect(find.textContaining('By sending'), findsNothing);
       expect(
         tester
             .widget<PopScope>(
@@ -84,6 +85,15 @@ void main() {
           ),
         ),
       );
+      expect(
+        find.textContaining('By sending, you agree to the posting rules.'),
+        findsOneWidget,
+      );
+      await tester.tapOnText(find.textRange.ofSubstring('posting rules'));
+      await tester.pumpAndSettle();
+      expect(find.text('No ads, jokes or false reports.'), findsOneWidget);
+      await tester.tap(find.text('Done'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Send report'));
       await tester.pump();
       await AppCacheService.instance.activateAccount('alice');

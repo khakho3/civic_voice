@@ -23,6 +23,7 @@ class CreateReportFrame extends StatelessWidget {
     required this.onAction,
     required this.onBack,
     this.info,
+    this.note,
     this.closes = false,
     this.busy = false,
     this.busyLabel = 'Loading',
@@ -37,6 +38,9 @@ class CreateReportFrame extends StatelessWidget {
   final String line;
   final InfoButton? info;
   final List<Widget> children;
+
+  /// What goes with the main action, right above it.
+  final Widget? note;
 
   final String actionLabel;
   final VoidCallback? onAction;
@@ -212,6 +216,10 @@ class CreateReportFrame extends StatelessWidget {
                   secondary,
                   const SizedBox(height: AppSpacing.sm),
                 ],
+                if (note case final note?) ...[
+                  note,
+                  const SizedBox(height: AppSpacing.sm),
+                ],
                 _primary(),
               ],
             ),
@@ -260,6 +268,10 @@ class CreateReportFrame extends StatelessWidget {
                             const SizedBox(height: AppSpacing.md),
                             ...children,
                             const SizedBox(height: AppSpacing.lg),
+                            if (note case final note?) ...[
+                              note,
+                              const SizedBox(height: AppSpacing.sm),
+                            ],
                             Wrap(
                               alignment: WrapAlignment.end,
                               spacing: AppSpacing.sm,

@@ -2,9 +2,11 @@ import 'dart:async';
 
 import 'package:civic_voice/core/theme/app_theme.dart';
 import 'package:civic_voice/features/citizen/models/report_draft.dart';
+import 'package:civic_voice/features/citizen/models/posting_rules.dart';
 import 'package:civic_voice/features/citizen/screens/create_report_screen.dart';
 import 'package:civic_voice/features/citizen/screens/review_report_screen.dart';
 import 'package:civic_voice/features/citizen/services/report_duplicates_service.dart';
+import 'package:civic_voice/features/citizen/services/report_flag_service.dart';
 import 'package:civic_voice/features/citizen/widgets/report_duplicates_sheet.dart';
 import 'package:civic_voice/services/api_client.dart';
 import 'package:civic_voice/services/app_cache_service.dart';
@@ -312,6 +314,7 @@ void main() {
     List<Map<String, dynamic>> rows,
     Future<void> Function() confirm, {
     ValueChanged<DuplicateDecision?>? result,
+    FlagReport? flag,
   }) async {
     await tester.pumpWidget(
       MaterialApp(
@@ -328,6 +331,7 @@ void main() {
                         .map(ReportDuplicateCandidate.fromApi)
                         .toList(),
                     confirm: (_) => confirm(),
+                    flag: flag ?? (_, _) async => fail('must not flag'),
                   ),
                 );
                 result?.call(decision);
@@ -425,4 +429,39 @@ void main() {
       expect(find.text('Back to my draft'), findsOneWidget);
     },
   );
+
+  testWidgets('a flagged match leaves the list, and the report goes on', (
+    tester,
+  ) async {
+    DuplicateDecision? result;
+    final sent = <(String, FlagReason)>[];
+    await openSheet(
+      tester,
+      [candidate()],
+      () async => fail('must not confirm'),
+      result: (value) => result = value,
+      flag: (id, reason) async => sent.add((id, reason)),
+    );
+    await tester.tap(find.text('Flag'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Spam or not a real problem'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Send'));
+    await tester.pumpAndSettle();
+    expect(sent, [('report-1', FlagReason.spam)]);
+    expect(find.text(flaggedThanks), findsOneWidget);
+    expect(find.text('Blocked drain'), findsNothing);
+    expect(find.text('Nothing similar nearby'), findsOneWidget);
+    await tester.tap(find.text('Continue with my report'));
+    await tester.pumpAndSettle();
+    expect(result!.choice, DuplicateChoice.different);
+  });
+
+  testWidgets('nobody can flag their own report', (tester) async {
+    await openSheet(tester, [
+      candidate(own: true, eligible: false),
+    ], () async {});
+    expect(find.text('View my report'), findsOneWidget);
+    expect(find.text('Flag'), findsNothing);
+  });
 }

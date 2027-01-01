@@ -8,9 +8,12 @@ import '../../../services/api_client.dart';
 import '../../../utils/civic_date.dart';
 import '../../../widgets/busy_indicator.dart';
 import '../../../widgets/confirm_dialog.dart';
+import '../models/posting_rules.dart';
 import '../services/report_duplicates_service.dart';
+import '../services/report_flag_service.dart';
 import '../../../core/theme/app_radius.dart';
 import '../../../core/theme/app_spacing.dart';
+import 'flag_report_dialog.dart';
 import 'nearby_seconding_card.dart';
 
 enum DuplicateChoice { different, seconded, ownReport }
@@ -26,10 +29,12 @@ class ReportDuplicatesSheet extends StatefulWidget {
     super.key,
     required this.candidates,
     required this.confirm,
+    this.flag = flagReport,
     this.newReportsPaused = false,
   });
   final List<ReportDuplicateCandidate> candidates;
   final Future<void> Function(NearbySecondingReport) confirm;
+  final FlagReport flag;
 
   /// Confirming an existing issue still works while new reports are
   /// paused; reporting a different issue waits until they open again.
@@ -43,6 +48,32 @@ class _ReportDuplicatesSheetState extends State<ReportDuplicatesSheet> {
   bool _uncertain = false;
   String? _error;
   String? _map;
+
+  /// Flagged ones leave the list.
+  late List<ReportDuplicateCandidate> _candidates = widget.candidates;
+  bool _flagged = false;
+
+  Future<void> _flag(ReportDuplicateCandidate item) async {
+    final sent = await showFlagReportDialog(
+      context,
+      reportId: item.report.id,
+      flag: widget.flag,
+    );
+    if (!sent || !mounted) return;
+    setState(() {
+      _flagged = true;
+      _candidates = [
+        for (final other in _candidates)
+          if (other.report.id != item.report.id) other,
+      ];
+    });
+  }
+
+  VoidCallback? get _different => _busy || widget.newReportsPaused
+      ? null
+      : () => Navigator.of(
+          context,
+        ).pop(const DuplicateDecision(DuplicateChoice.different));
 
   Future<void> _second(ReportDuplicateCandidate item) async {
     if (_busy || _uncertain) return;
@@ -100,16 +131,20 @@ class _ReportDuplicatesSheetState extends State<ReportDuplicatesSheet> {
           ),
           children: [
             Text(
-              'Is this already reported?',
+              _candidates.isEmpty
+                  ? 'Nothing similar nearby'
+                  : 'Is this already reported?',
               style: theme.textTheme.titleLarge,
             ),
-            const SizedBox(height: AppSpacing.xs),
-            Text(
-              'Reports near your pin. Confirm one only if you can see the issue yourself.',
-              style: theme.textTheme.bodyMedium?.copyWith(color: muted),
-            ),
+            if (_candidates.isNotEmpty) ...[
+              const SizedBox(height: AppSpacing.xs),
+              Text(
+                'Reports near your pin. Confirm one only if you can see the issue yourself.',
+                style: theme.textTheme.bodyMedium?.copyWith(color: muted),
+              ),
+            ],
             const SizedBox(height: AppSpacing.md),
-            for (final item in widget.candidates)
+            for (final item in _candidates)
               Padding(
                 key: ValueKey('duplicate-${item.report.id}'),
                 padding: const EdgeInsets.only(bottom: AppSpacing.sm),
@@ -156,6 +191,17 @@ class _ReportDuplicatesSheetState extends State<ReportDuplicatesSheet> {
                                     : 'Not taking confirmations.',
                                 style: theme.textTheme.bodySmall?.copyWith(
                                   color: muted,
+                                ),
+                              ),
+                            if (!item.ownedByMe)
+                              PressScale(
+                                child: TextButton(
+                                  style: _dense,
+                                  onPressed: _busy ? null : () => _flag(item),
+                                  child: const Text(
+                                    'Flag',
+                                    semanticsLabel: 'Flag as inappropriate',
+                                  ),
                                 ),
                               ),
                             PressScale(
@@ -242,6 +288,14 @@ class _ReportDuplicatesSheetState extends State<ReportDuplicatesSheet> {
                   ),
                 ),
               ),
+            if (_flagged)
+              Semantics(
+                liveRegion: true,
+                child: Padding(
+                  padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                  child: Text(flaggedThanks, style: theme.textTheme.bodySmall),
+                ),
+              ),
             if (_error != null)
               Semantics(
                 liveRegion: true,
@@ -271,18 +325,19 @@ class _ReportDuplicatesSheetState extends State<ReportDuplicatesSheet> {
               ),
             ),
             PressScale(
-              child: OutlinedButton(
-                onPressed: _busy || widget.newReportsPaused
-                    ? null
-                    : () => Navigator.of(
-                        context,
-                      ).pop(const DuplicateDecision(DuplicateChoice.different)),
-                child: BusyLabel(
-                  busy: _busy,
-                  busyLabel: 'Checking confirmation',
-                  child: const Text('Mine is a different issue'),
-                ),
-              ),
+              child: _candidates.isEmpty
+                  ? FilledButton(
+                      onPressed: _different,
+                      child: const Text('Continue with my report'),
+                    )
+                  : OutlinedButton(
+                      onPressed: _different,
+                      child: BusyLabel(
+                        busy: _busy,
+                        busyLabel: 'Checking confirmation',
+                        child: const Text('Mine is a different issue'),
+                      ),
+                    ),
             ),
           ],
         ),

@@ -382,4 +382,34 @@ void main() {
       }
     },
   );
+
+  test('flagging sends the reason and needs a clear answer', () async {
+    final previous = ApiClient.baseUrl;
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    ApiClient.baseUrl = 'http://127.0.0.1:${server.port}';
+    addTearDown(() async {
+      ApiClient.baseUrl = previous;
+      await server.close(force: true);
+    });
+    var answer = '{"reported":true}';
+    server.listen((request) async {
+      expect(request.uri.path, '/api/reports/report-1/report-content');
+      expect(jsonDecode(await utf8.decoder.bind(request).join()), {
+        'reason': 'PRIVATE',
+        'client': 'App 2.0.1, Android',
+      });
+      request.response.headers.contentType = ContentType.json;
+      request.response.write(answer);
+      await request.response.close();
+    });
+    Future<void> flag() => ApiClient.instance.flagReport(
+      'report-1',
+      idToken: 'token',
+      reason: 'PRIVATE',
+      client: 'App 2.0.1, Android',
+    );
+    await flag();
+    answer = '{}';
+    await expectLater(flag(), throwsA(isA<ApiException>()));
+  });
 }

@@ -779,6 +779,26 @@ class ApiClient {
     }
   }
 
+  /// Flags someone else's report as breaking the posting rules.
+  Future<void> flagReport(
+    String reportId, {
+    required String idToken,
+    required String reason,
+    String? client,
+  }) async {
+    final result = await _post(
+      '/api/reports/${Uri.encodeComponent(reportId)}/report-content',
+      {'reason': reason, 'client': ?client},
+      idToken: idToken,
+    );
+    if (result['reported'] != true) {
+      throw const ApiException(
+        statusCode: 502,
+        message: 'This could not be sent. Try again.',
+      );
+    }
+  }
+
   static String _positionTimestamp(DateTime value) =>
       DateTime.fromMillisecondsSinceEpoch(
         value.millisecondsSinceEpoch,

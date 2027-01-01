@@ -406,4 +406,13 @@ void main() {
       expect(notice.helpId, isNull);
     });
   });
+
+  test('the Help Desk names a flagged report as one', () {
+    final row = {..._row(desk: true), 'topic': 'QUESTION'};
+    expect(
+      HelpRequest.parse({...row, 'aboutReport': true}).topicLabel,
+      'Flagged report',
+    );
+    expect(HelpRequest.parse(row).topicLabel, helpTopics['QUESTION']);
+  });
 }

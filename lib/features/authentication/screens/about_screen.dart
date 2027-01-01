@@ -6,6 +6,7 @@ import '../../../core/theme/app_theme.dart';
 import '../../../widgets/detail_header.dart';
 import '../../../widgets/profile_action_row.dart';
 import '../../../widgets/profile_section.dart';
+import '../../citizen/widgets/posting_rules_sheet.dart';
 import 'about_team_screen.dart';
 import 'registration_screen.dart' show openPrivacyNotice, privacyNoticeUrl;
 import '../../../widgets/app_message.dart';
@@ -181,9 +182,19 @@ class _AboutScreenState extends State<AboutScreen> {
                         color: AppSemanticColors.of(context).profileRowSurface,
                         borderRadius: AppComponentRadius.card,
                       ),
-                      child: Text(
-                        "Built for Ghana's District, Municipal and Metropolitan Assemblies. Every report is judged on its evidence, every citizen's voice counts the same, and officers, maintenance teams and the Ministry work from one shared record.",
-                        style: textTheme.bodyMedium,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        spacing: AppSpacing.sm,
+                        children: [
+                          Text(
+                            "Built for Ghana's District, Municipal and Metropolitan Assemblies. Every report is judged on its evidence, every citizen's voice counts the same, and officers, maintenance teams and the Ministry work from one shared record.",
+                            style: textTheme.bodyMedium,
+                          ),
+                          Text(
+                            'CivicVoice is independent. It is not a government app.',
+                            style: textTheme.bodyMedium,
+                          ),
+                        ],
                       ),
                     ),
                     const SizedBox(height: AppSpacing.lg),
@@ -206,6 +217,12 @@ class _AboutScreenState extends State<AboutScreen> {
                             caption: 'How CivicVoice handles your information',
                             onTap: _openPrivacyNotice,
                           ),
+                        ProfileActionRow(
+                          icon: AppIcons.task,
+                          label: 'Posting rules',
+                          caption: 'What a report may and may not show',
+                          onTap: () => showPostingRules(context),
+                        ),
                       ],
                     ),
                   ],

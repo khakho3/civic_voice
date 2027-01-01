@@ -239,4 +239,29 @@ void main() {
     );
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('About says it is not a government app and shows the rules', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(428, 3000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        home: AboutScreen(packageInfoLoader: () async => loadPackageInfo()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.text('CivicVoice is independent. It is not a government app.'),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Posting rules'));
+    await tester.pumpAndSettle();
+    expect(find.text('No insults, hate or threats.'), findsOneWidget);
+    await tester.tap(find.text('Done'));
+    await tester.pumpAndSettle();
+    expect(find.text('No insults, hate or threats.'), findsNothing);
+  });
 }

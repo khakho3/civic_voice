@@ -7,14 +7,15 @@ import 'package:flutter_test/flutter_test.dart';
 class _FakeApi extends PublicPagesApi {
   final pages = {'CV-A': 'PUBLIC', 'CV-B': 'HIDDEN', 'CV-C': 'NONE'};
   final writes = <(String, bool, String)>[];
-  bool broken = false;
+  bool broken = false, waiting = false;
 
   Map<String, dynamic> _row(String reference) => {
     'publicReference': reference,
     'title': 'Title $reference',
-    'status': 'UNDER_REVIEW',
+    'status': waiting ? 'SUBMITTED' : 'UNDER_REVIEW',
     'assembly': 'Kumasi',
     'page': pages[reference],
+    'canHide': waiting && pages[reference] == 'NONE',
   };
 
   @override
@@ -135,5 +136,26 @@ void main() {
       findsOneWidget,
     );
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('hides a report that is still waiting for review', (
+    tester,
+  ) async {
+    final api = await _pump(tester);
+    api.waiting = true;
+    await _find(tester, 'CV-C');
+    await tester.enterText(_reason, 'Insults a neighbour');
+    await tester.pump();
+    await tester.tap(_change);
+    await tester.pumpAndSettle();
+    expect(find.text('Hide this report?'), findsOneWidget);
+    expect(
+      find.text('Other people no longer see it nearby. Officers still do.'),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Hide report').last);
+    await tester.pumpAndSettle();
+    expect(api.writes, [('CV-C', true, 'Insults a neighbour')]);
+    expect(find.text('The report is hidden.'), findsOneWidget);
   });
 }
