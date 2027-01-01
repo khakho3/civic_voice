@@ -6,6 +6,22 @@ merged; at a release that part gets the version and the date. Security fixes say
 
 ## [Unreleased]
 
+## [2.1.0] - 2027-01-01
+
+### Added
+
+- You can flag a report that breaks the posting rules, and read the rules before you send one.
+- About says that CivicVoice is independent and not a government app.
+- Super Admins see flagged reports on the Help Desk and can hide a report before its review starts.
+
+### Changed
+
+- "Continue as Guest" shows that your session is starting.
+
+### Fixed
+
+- The Help Desk writes a region's name with a capital letter.
+
 ## [2.0.0] - 2026-12-31
 
 The first version made for the public launch.
