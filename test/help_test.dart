@@ -58,7 +58,8 @@ Map<String, dynamic> _row({
     if (desk) ...{
       'email': replyEmail,
       'phone': '024 123 4567',
-      'region': 'Greater Accra',
+      // The API sends the region's key, not its name.
+      'region': 'volta',
       'place': null,
       'client': 'App 1.0.5, Android',
       'writeFrom': 'civicvoice@example.com',
@@ -267,6 +268,19 @@ void main() {
       await tester.pumpAndSettle();
       expect(api.states, ['CLOSED']);
       expect(find.text('Reopen'), findsOneWidget);
+    });
+
+    testWidgets('the region is written the way people do', (tester) async {
+      _phone(tester);
+      await _pump(
+        tester,
+        AdminHelpRequestScreen(
+          id: 'help1',
+          api: _FakeDesk(_row(desk: true, detail: true)),
+        ),
+      );
+      expect(find.text('Volta'), findsOneWidget);
+      expect(find.text('volta'), findsNothing);
     });
 
     testWidgets('a phone-only sender is called, not replied to', (
