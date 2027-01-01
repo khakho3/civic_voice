@@ -480,6 +480,38 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('Continue as Guest says the session is starting until it is', (
+    tester,
+  ) async {
+    final started = Completer<void>();
+    var taps = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        home: WelcomeScreen(
+          initialPage: 2,
+          onGetStarted: () {},
+          onContinueAsGuest: () {
+            taps++;
+            return started.future;
+          },
+          onLogin: () {},
+        ),
+      ),
+    );
+    await tester.pump();
+    await tapVisible(tester, find.text('Continue as Guest'));
+    await tester.pump();
+    final busy = find.widgetWithText(TextButton, 'Starting guest session…');
+    expect(busy, findsOneWidget);
+    expect(find.text('Continue as Guest'), findsNothing);
+    await tester.tap(busy, warnIfMissed: false);
+    expect(taps, 1);
+    started.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('Continue as Guest'), findsOneWidget);
+  });
+
   testWidgets('completed onboarding opens directly on the action slide', (
     WidgetTester tester,
   ) async {

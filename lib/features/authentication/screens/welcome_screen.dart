@@ -1,4 +1,5 @@
 import 'package:civic_voice/core/widgets/press_scale.dart';
+import 'dart:async';
 import 'dart:ui' as ui;
 
 import '../widgets/auth_presentation.dart';
@@ -21,7 +22,9 @@ class WelcomeScreen extends StatefulWidget {
   });
 
   final VoidCallback onGetStarted;
-  final VoidCallback onContinueAsGuest;
+
+  /// The button says the session is starting until this completes.
+  final FutureOr<void> Function() onContinueAsGuest;
   final VoidCallback onLogin;
   final int initialPage;
   final VoidCallback? onOnboardingCompleted;
@@ -58,6 +61,18 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
   ];
 
   late final PageController _pageController;
+  bool _startingGuest = false;
+
+  Future<void> _continueAsGuest() async {
+    if (_startingGuest) return;
+    setState(() => _startingGuest = true);
+    try {
+      await widget.onContinueAsGuest();
+    } finally {
+      if (mounted) setState(() => _startingGuest = false);
+    }
+  }
+
   late int _currentPage;
 
   /// Where the pager is heading. Next/Previous step from here rather than
@@ -162,7 +177,8 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                         currentPage: _currentPage,
                         onNext: () => _goToPage(_targetPage + 1),
                         onGetStarted: widget.onGetStarted,
-                        onContinueAsGuest: widget.onContinueAsGuest,
+                        onContinueAsGuest: _continueAsGuest,
+                        startingGuest: _startingGuest,
                         onLogin: widget.onLogin,
                         signupsPaused: widget.signupsPaused,
                       ),
@@ -517,10 +533,12 @@ class _OnboardingActions extends StatelessWidget {
     required this.onGetStarted,
     required this.onContinueAsGuest,
     required this.onLogin,
+    required this.startingGuest,
     this.signupsPaused = false,
   });
 
   final bool signupsPaused;
+  final bool startingGuest;
 
   /// Pager position as a fraction, for the dots.
   final double page;
@@ -568,16 +586,28 @@ class _OnboardingActions extends StatelessWidget {
                       width: double.infinity,
                       child: PressScale(
                         child: TextButton(
-                          onPressed: _isFinalPage && !signupsPaused
+                          onPressed:
+                              _isFinalPage && !signupsPaused && !startingGuest
                               ? onContinueAsGuest
                               : null,
                           style: TextButton.styleFrom(
                             foregroundColor: colorScheme.onSurface,
+                            // Still readable while it says what is happening.
+                            disabledForegroundColor: startingGuest
+                                ? colorScheme.onSurface
+                                : null,
                             textStyle: theme.textTheme.labelLarge?.copyWith(
                               fontWeight: AppFontWeight.semiBold,
                             ),
                           ),
-                          child: const Text('Continue as Guest'),
+                          child: Semantics(
+                            liveRegion: startingGuest,
+                            child: Text(
+                              startingGuest
+                                  ? 'Starting guest session…'
+                                  : 'Continue as Guest',
+                            ),
+                          ),
                         ),
                       ),
                     ),
