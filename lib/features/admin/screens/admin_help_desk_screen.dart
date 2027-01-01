@@ -23,6 +23,7 @@ import '../../../widgets/wide_split_layout.dart';
 import '../../help/models/help.dart';
 import '../../help/services/help_api.dart';
 import '../../help/widgets/help_conversation.dart';
+import '../models/admin_audit.dart';
 import '../services/admin_read_failure.dart';
 import '../services/admin_resource.dart';
 import '../widgets/admin_scaffold.dart';
@@ -668,7 +669,7 @@ class _AdminHelpDetailState extends State<AdminHelpDetail> with LiveScreen {
         ),
         CompactFact('Phone', request.phone, copyable: true),
         CompactFact('Email', request.email, copyable: true),
-        CompactFact('Region', request.region),
+        CompactFact('Region', auditRegion(request.region)),
         CompactFact('Assembly or place', request.place),
         CompactFact('Using', request.client),
         CompactFact(
