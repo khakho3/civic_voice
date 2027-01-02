@@ -1,32 +1,64 @@
 import 'package:flutter/material.dart';
 
-import '../../../core/theme/app_theme.dart';
-import '../../../core/widgets/press_scale.dart';
-import '../../../utils/time_ago.dart';
-import '../../../widgets/status_badge.dart';
-import '../models/civic_report.dart';
-import 'civic_glass_card.dart';
+import '../core/theme/app_theme.dart';
+import '../core/widgets/press_scale.dart';
+import '../models/report_status.dart';
+import '../utils/time_ago.dart';
+import 'glass_card.dart';
+import 'status_badge.dart';
+
+/// One row of [RecentReportsCard].
+class RecentReport {
+  const RecentReport({
+    required this.id,
+    required this.title,
+    required this.category,
+    required this.status,
+    this.statusLabel,
+    this.sentAt,
+    this.timeLabel = '',
+    this.reference,
+    this.onTap,
+  });
+
+  final String id;
+  final String title;
+  final String category;
+  final ReportStatus status;
+
+  /// Replaces the stage's usual word, such as "Combined".
+  final String? statusLabel;
+  final DateTime? sentAt;
+
+  /// Stands in for [sentAt] where a sample has no date.
+  final String timeLabel;
+
+  /// For officers. Citizens see it on the report itself.
+  final String? reference;
+  final VoidCallback? onTap;
+}
 
 /// Home's latest reports in one card, laid out like the admins' Recent
 /// activity: the stage, the title, what it is about and when it was sent.
-/// The place stays on the report itself. Same as the web's RecentReports.
+/// The place stays on the report itself. Citizens and Municipal officers
+/// share it. Same as the web's RecentReports.
 class RecentReportsCard extends StatelessWidget {
   const RecentReportsCard({
     super.key,
     required this.reports,
-    required this.onOpen,
     this.onViewAll,
     this.onCreateReport,
+    this.emptyMessage = 'Your first report will appear here after submission.',
     this.now,
     this.limit = 3,
   });
 
-  final List<CivicReport> reports;
-  final ValueChanged<CivicReport> onOpen;
+  final List<RecentReport> reports;
   final VoidCallback? onViewAll;
 
-  /// Offered while there are no reports yet.
+  /// Offered while there are no reports yet. Without it there is no button.
   final VoidCallback? onCreateReport;
+  final String emptyMessage;
   final DateTime? now;
   final int limit;
 
@@ -34,7 +66,7 @@ class RecentReportsCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final rows = reports.take(limit).toList();
-    return CivicGlassCard(
+    return GlassCard(
       // The "View all" row brings its own space above the heading.
       padding: rows.isEmpty
           ? const EdgeInsets.all(AppSpacing.md)
@@ -74,7 +106,7 @@ class RecentReportsCard extends StatelessWidget {
             ],
           ),
           if (rows.isEmpty)
-            _NoReportsYet(onCreateReport: onCreateReport)
+            _NoReportsYet(message: emptyMessage, onCreateReport: onCreateReport)
           else
             for (var i = 0; i < rows.length; i++) ...[
               if (i > 0)
@@ -82,7 +114,7 @@ class RecentReportsCard extends StatelessWidget {
                   height: 1,
                   color: AppSemanticColors.of(context).glassBorder,
                 ),
-              _ReportRow(report: rows[i], now: now, onTap: onOpen),
+              _ReportRow(report: rows[i], now: now),
             ],
         ],
       ),
@@ -90,23 +122,26 @@ class RecentReportsCard extends StatelessWidget {
   }
 }
 
-class _ReportRow extends StatelessWidget {
-  const _ReportRow({required this.report, required this.onTap, this.now});
+/// Card width from which a reference fits beside the category and time.
+const double _referenceInlineWidth = 560;
 
-  final CivicReport report;
-  final ValueChanged<CivicReport> onTap;
+class _ReportRow extends StatelessWidget {
+  const _ReportRow({required this.report, this.now});
+
+  final RecentReport report;
   final DateTime? now;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final sent = report.submittedAt;
+    final sent = report.sentAt;
+    final reference = report.reference;
     final meta = [
       if (report.category.trim().isNotEmpty) report.category.trim(),
       sent == null ? report.timeLabel : timeAgo(sent, now: now),
     ].where((part) => part.isNotEmpty).join(' · ');
     final badge = ReportStatusPill(
-      label: report.statusLabel,
+      label: report.statusLabel ?? report.status.label,
       color: report.status.color,
       maxLines: 2,
     );
@@ -117,11 +152,20 @@ class _ReportRow extends StatelessWidget {
         final stacked =
             constraints.maxWidth < 280 ||
             MediaQuery.textScalerOf(context).scale(1) > 1.3;
+        // Too long to share the line on a phone.
+        final inline = constraints.maxWidth >= _referenceInlineWidth;
+        final lines = [
+          [
+            meta,
+            if (inline) ?reference,
+          ].where((part) => part.isNotEmpty).join(' · '),
+          if (!inline) ?reference,
+        ].where((line) => line.isNotEmpty);
         return Semantics(
           button: true,
           child: InkWell(
             key: ValueKey('recent-report-${report.id}'),
-            onTap: () => onTap(report),
+            onTap: report.onTap,
             borderRadius: AppRadius.allXs,
             child: Padding(
               padding: const EdgeInsets.symmetric(
@@ -141,16 +185,12 @@ class _ReportRow extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          report.title,
-                          style: theme.textTheme.labelLarge,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        if (meta.isNotEmpty) ...[
-                          const SizedBox(height: AppSpacing.xs / 2),
+                        Text(report.title, style: theme.textTheme.labelLarge),
+                        for (final (index, line) in lines.indexed) ...[
+                          if (index == 0)
+                            const SizedBox(height: AppSpacing.xs / 2),
                           Text(
-                            meta,
+                            line,
                             style: theme.textTheme.bodySmall?.copyWith(
                               color: theme.colorScheme.onSurfaceVariant,
                             ),
@@ -183,8 +223,9 @@ class _ReportRow extends StatelessWidget {
 }
 
 class _NoReportsYet extends StatelessWidget {
-  const _NoReportsYet({required this.onCreateReport});
+  const _NoReportsYet({required this.message, this.onCreateReport});
 
+  final String message;
   final VoidCallback? onCreateReport;
 
   @override
@@ -214,17 +255,16 @@ class _NoReportsYet extends StatelessWidget {
               children: [
                 Text('No reports yet', style: theme.textTheme.titleSmall),
                 const SizedBox(height: AppSpacing.xs),
-                Text(
-                  'Your first report will appear here after submission.',
-                  style: theme.textTheme.bodySmall,
-                ),
-                const SizedBox(height: AppSpacing.md),
-                PressScale(
-                  child: FilledButton(
-                    onPressed: onCreateReport,
-                    child: const Text('Report Now'),
+                Text(message, style: theme.textTheme.bodySmall),
+                if (onCreateReport != null) ...[
+                  const SizedBox(height: AppSpacing.md),
+                  PressScale(
+                    child: FilledButton(
+                      onPressed: onCreateReport,
+                      child: const Text('Report Now'),
+                    ),
                   ),
-                ),
+                ],
               ],
             ),
           ),

@@ -354,7 +354,6 @@ class _AdminSystemActivityScreenState extends State<AdminSystemActivityScreen>
                 info:
                     'Existing history stays. Ordinary new events are not being recorded.',
               ),
-        if (!wide) _Counts(feed: _feed),
         if (events.isEmpty)
           Padding(
             padding: const EdgeInsets.only(top: AppSpacing.md),
@@ -373,8 +372,11 @@ class _AdminSystemActivityScreenState extends State<AdminSystemActivityScreen>
         else if (wide)
           _EventTable(events: events, onOpen: _open)
         else
-          for (final day in _byDay(events).entries) ...[
-            CompactGroupHeading(day.key),
+          for (final (index, day) in _byDay(events).entries.indexed) ...[
+            CompactGroupHeading(
+              day.key,
+              trailing: index == 0 ? '${page.total} total' : null,
+            ),
             CompactGroup(
               children: [
                 for (final event in day.value)
@@ -593,6 +595,7 @@ class _AppliedFilters extends StatelessWidget {
   }
 }
 
+/// Alerts are followed up, and counted, on the Alerts page. This is the history.
 class _Counts extends StatelessWidget {
   const _Counts({required this.feed});
 
@@ -600,43 +603,10 @@ class _Counts extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final page = feed.page!;
-    final theme = Theme.of(context);
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [
-        Flexible(
-          child: Text(
-            page.total == 1 ? '1 event' : '${page.total} events',
-            style: theme.textTheme.labelLarge,
-          ),
-        ),
-        if (page.alertCount > 0) ...[
-          const SizedBox(width: AppSpacing.md),
-          Flexible(
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Flexible(
-                  child: Text(
-                    page.alertCount == 1
-                        ? '1 alert'
-                        : '${page.alertCount} alerts',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: AppSemanticColors.of(context).warningText,
-                    ),
-                  ),
-                ),
-                const CompactInfo(
-                  title: 'alerts',
-                  message:
-                      "Alerts are events recorded as Alert or Critical. The number doesn't say whether someone has already dealt with them.",
-                ),
-              ],
-            ),
-          ),
-        ],
-      ],
+    final total = feed.page!.total;
+    return Text(
+      total == 1 ? '1 event' : '$total events',
+      style: Theme.of(context).textTheme.labelLarge,
     );
   }
 }
