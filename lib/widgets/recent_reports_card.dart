@@ -185,12 +185,7 @@ class _ReportRow extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          report.title,
-                          style: theme.textTheme.labelLarge,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                        ),
+                        Text(report.title, style: theme.textTheme.labelLarge),
                         for (final (index, line) in lines.indexed) ...[
                           if (index == 0)
                             const SizedBox(height: AppSpacing.xs / 2),

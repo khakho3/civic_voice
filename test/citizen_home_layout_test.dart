@@ -2,10 +2,7 @@ import 'package:civic_voice/core/theme/app_theme.dart';
 import 'package:civic_voice/features/citizen/models/civic_report.dart';
 import 'package:civic_voice/features/citizen/models/dashboard_view_state.dart';
 import 'package:civic_voice/features/citizen/screens/citizen_dashboard_screen.dart';
-import 'package:civic_voice/features/citizen/widgets/nearby_seconding_card.dart';
-import 'package:civic_voice/features/citizen/widgets/near_you_section.dart';
 import 'package:civic_voice/features/citizen/services/report_crud_service.dart';
-import 'package:civic_voice/widgets/breathing_dot.dart';
 import 'package:civic_voice/widgets/quick_actions.dart';
 import 'package:civic_voice/widgets/recent_reports_card.dart';
 import 'package:civic_voice/widgets/stat_cell.dart';
@@ -248,36 +245,4 @@ void main() {
       }
     });
   }
-
-  testWidgets('The map dot reaches further when something is nearby', (
-    tester,
-  ) async {
-    Future<BreathingDot> dot(List<NearbySecondingReport> reports) async {
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: AppTheme.light,
-          home: Scaffold(body: NearYouMap(reports: reports)),
-        ),
-      );
-      return tester.widget<BreathingDot>(find.byType(BreathingDot));
-    }
-
-    final none = await dot(const []);
-    final near = await dot(const [
-      NearbySecondingReport(
-        id: 'n',
-        reference: 'CV-2027-000001',
-        title: 'Broken streetlight',
-        category: 'Street Lighting',
-        distanceMeters: 80,
-        seconderCount: 0,
-        latitude: 5.6006,
-        longitude: -0.2002,
-      ),
-    ]);
-    expect(near.color, none.color);
-    expect(near.reach, greaterThan(none.reach * 2));
-    expect(near.breath, lessThan(none.breath));
-    expect(near.halo.to, greaterThan(none.halo.to));
-  });
 }

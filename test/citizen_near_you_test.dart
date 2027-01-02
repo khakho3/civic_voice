@@ -5,7 +5,6 @@ import 'package:civic_voice/features/citizen/services/location_service.dart';
 import 'package:civic_voice/features/citizen/services/report_crud_service.dart';
 import 'package:civic_voice/features/citizen/widgets/near_you_section.dart';
 import 'package:civic_voice/features/citizen/widgets/nearby_seconding_card.dart';
-import 'package:civic_voice/widgets/breathing_dot.dart';
 import 'package:civic_voice/services/app_cache_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -93,7 +92,7 @@ Future<void> _pumpHome(
       ),
     ),
   );
-  // The You dot breathes for as long as the map shows, so nothing settles.
+  // The ring moves for as long as the map shows, so nothing settles.
   for (var i = 0; i < 12; i++) {
     await tester.pump(const Duration(milliseconds: 120));
   }
@@ -118,36 +117,37 @@ void main() {
     expect(find.byType(NearbySecondingCard), findsNothing);
   });
 
-  testWidgets('Switched off on another device, Home goes back to the big card', (
-    tester,
-  ) async {
-    SharedPreferences.setMockInitialValues({});
-    final cache = AppCacheService.instance;
-    await cache.initialize(accountId: 'near-you');
-    addTearDown(() => cache.storeAccountNearbyReportsChoice(null));
-    await _pumpHome(
-      tester,
-      status: LocationAccessStatus.ready,
-      reports: const [_ownReport],
-    );
-    expect(find.text('Near you'), findsOneWidget);
+  testWidgets(
+    'Switched off on another device, Home goes back to the big card',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final cache = AppCacheService.instance;
+      await cache.initialize(accountId: 'near-you');
+      addTearDown(() => cache.storeAccountNearbyReportsChoice(null));
+      await _pumpHome(
+        tester,
+        status: LocationAccessStatus.ready,
+        reports: const [_ownReport],
+      );
+      expect(find.text('Near you'), findsOneWidget);
 
-    await cache.storeAccountNearbyReportsChoice(false);
-    await tester.pump();
-    expect(find.text('Near you'), findsNothing);
-    expect(find.text('Report a Community Issue'), findsOneWidget);
-    expect(find.byType(NearbySecondingCard), findsNothing);
+      await cache.storeAccountNearbyReportsChoice(false);
+      await tester.pump();
+      expect(find.text('Near you'), findsNothing);
+      expect(find.text('Report a Community Issue'), findsOneWidget);
+      expect(find.byType(NearbySecondingCard), findsNothing);
 
-    await cache.storeAccountNearbyReportsChoice(true);
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 100));
-    expect(find.text('Near you'), findsOneWidget);
-    expect(find.text('Broken streetlight'), findsOneWidget);
-  });
+      await cache.storeAccountNearbyReportsChoice(true);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.text('Near you'), findsOneWidget);
+      expect(find.text('Broken streetlight'), findsOneWidget);
+    },
+  );
 
   for (final still in [false, true]) {
     testWidgets(
-      'The You dot ${still ? 'stays still with reduced motion' : 'breathes'}',
+      'The ring ${still ? 'stays away with reduced motion' : 'moves out'}',
       (tester) async {
         await tester.pumpWidget(
           MaterialApp(
@@ -158,22 +158,65 @@ void main() {
             ),
           ),
         );
-        double scale() => tester
-            .widget<Transform>(
-              find.descendant(
-                of: find.byType(BreathingDot),
-                matching: find.byType(Transform),
-              ),
-            )
-            .transform
-            .entry(0, 0);
-        final before = scale();
         await tester.pump(const Duration(milliseconds: 450));
-        await tester.pump(const Duration(milliseconds: 450));
-        expect(scale(), still ? before : isNot(closeTo(before, 0.01)));
+        expect(tester.binding.transientCallbackCount, still ? 0 : 1);
       },
     );
   }
+
+  for (final reports in [_nearby, const <NearbySecondingReport>[]]) {
+    testWidgets('The ring reaches 300 m, ${reports.length} around', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: Scaffold(body: NearYouMap(reports: reports)),
+        ),
+      );
+      final map = find.descendant(
+        of: find.byType(NearYouSweep),
+        matching: find.byType(CustomPaint),
+      );
+      final radius = tester.getSize(map).height * 0.43;
+      await tester.pump(const Duration(milliseconds: 3000));
+      // 3 s of the 3.2 s the ring takes. The first circle is the You halo.
+      final scale = 0.08 + 0.92 * 3 / 3.2;
+      expect(
+        tester.renderObject(map),
+        paints
+          ..circle()
+          ..circle(radius: radius * scale)
+          ..circle(radius: radius * scale - scale),
+      );
+    });
+  }
+
+  testWidgets('The ring rests while the map is scrolled away', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        home: Scaffold(
+          body: ListView(
+            children: const [
+              SizedBox(width: 800, child: NearYouMap(reports: _nearby)),
+              SizedBox(height: 3000),
+            ],
+          ),
+        ),
+      ),
+    );
+    final scroll = tester.state<ScrollableState>(find.byType(Scrollable));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(tester.binding.transientCallbackCount, 1);
+    scroll.position.jumpTo(500);
+    await tester.pump();
+    expect(find.byType(NearYouSweep, skipOffstage: false), findsOneWidget);
+    expect(tester.binding.transientCallbackCount, 0);
+    scroll.position.jumpTo(0);
+    await tester.pump();
+    expect(tester.binding.transientCallbackCount, 1);
+  });
 
   testWidgets('New citizens keep the big report card', (tester) async {
     await _pumpHome(

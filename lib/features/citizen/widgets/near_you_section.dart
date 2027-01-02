@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../../../widgets/breathing_dot.dart';
@@ -256,10 +257,7 @@ class _NearYouRow extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        report.title,
-                        style: theme.textTheme.titleSmall,
-                      ),
+                      Text(report.title, style: theme.textTheme.titleSmall),
                       Text(
                         caption,
                         style: theme.textTheme.bodySmall?.copyWith(
@@ -403,6 +401,10 @@ class NearYouMap extends StatelessWidget {
     final theme = Theme.of(context);
     final semantic = AppSemanticColors.of(context);
     final count = reports.length;
+    final points = [
+      for (var i = 0; i < count; i++)
+        _plot(reports[i], originLatitude, originLongitude, i),
+    ];
     return Semantics(
       image: true,
       label: count == 0
@@ -426,37 +428,27 @@ class NearYouMap extends StatelessWidget {
               ),
               textStyle: theme.textTheme.labelSmall ?? const TextStyle(),
             ),
-            // Pins stay above the dot. The dot repaints on its own, so its
-            // breathing never redraws the map or the pins.
+            // Pins stay above the dot and the sweep, which repaints on its own
+            // and never redraws the map or the pins.
             foregroundPainter: _NearYouPinsPainter(
-              points: [
-                for (var i = 0; i < count; i++)
-                  _plot(reports[i], originLatitude, originLongitude, i),
-              ],
+              points: points,
               pin: semantic.actionFill,
               onPin: semantic.onAction,
               textStyle: theme.textTheme.labelSmall ?? const TextStyle(),
             ),
-            // Same as web: blue "You" dot with a surface ring. With reports
-            // nearby its halo is wide and quick; with none it breathes slowly
-            // and stays close.
-            child: Center(
-              child: count == 0
-                  ? BreathingDot(
-                      color: semantic.statusInProgress,
-                      size: 12,
-                      ring: theme.colorScheme.surface,
-                      reach: 7,
-                      halo: (from: 0.08, to: 0.22, still: 0.15),
-                      breath: const Duration(milliseconds: 1800),
-                    )
-                  : BreathingDot(
-                      color: semantic.statusInProgress,
-                      size: 14,
-                      ring: theme.colorScheme.surface,
-                      reach: 18,
-                      halo: (from: 0.14, to: 0.36, still: 0.25),
-                    ),
+            // Same as web: a soft ring moves out from the blue "You" dot, and
+            // each pin it passes answers with a small glow. New pins start a
+            // new round.
+            child: NearYouSweep(
+              key: ValueKey(reports.map((report) => report.id).join(',')),
+              color: semantic.statusInProgress,
+              points: points,
+              child: BreathingDot(
+                color: semantic.statusInProgress,
+                size: count == 0 ? 12 : 14,
+                ring: theme.colorScheme.surface,
+                breathing: false,
+              ),
             ),
           ),
         ),
@@ -555,6 +547,186 @@ class _NearYouMapPainter extends CustomPainter {
       old.ring != ring ||
       old.label != label ||
       old.textStyle != textStyle;
+}
+
+/// The ring that moves out from "You" to 300 m and fades on the way, with a
+/// short rest between rounds. It rests with reduced motion and while the map is
+/// scrolled away. Same pace, reach and strength as the web.
+class NearYouSweep extends StatefulWidget {
+  const NearYouSweep({
+    super.key,
+    required this.color,
+    required this.points,
+    required this.child,
+  });
+
+  final Color color;
+
+  /// The pins, as fractions of the 300 m range.
+  final List<Offset> points;
+  final Widget child;
+
+  @override
+  State<NearYouSweep> createState() => _NearYouSweepState();
+}
+
+class _NearYouSweepState extends State<NearYouSweep>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _round = AnimationController(
+    vsync: this,
+    duration: const Duration(seconds: 4),
+  );
+  ScrollPosition? _scroll;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final scroll = Scrollable.maybeOf(context)?.position;
+    if (scroll != _scroll) {
+      _scroll?.removeListener(_sync);
+      _scroll = scroll?..addListener(_sync);
+    }
+    _sync();
+  }
+
+  bool get _scrolledAway {
+    final scroll = _scroll;
+    final box = context.findRenderObject();
+    if (scroll == null ||
+        !scroll.hasPixels ||
+        !scroll.hasViewportDimension ||
+        box is! RenderBox ||
+        !box.attached ||
+        !box.hasSize) {
+      return false;
+    }
+    final top = RenderAbstractViewport.maybeOf(
+      box,
+    )?.getOffsetToReveal(box, 0).offset;
+    if (top == null) return false;
+    return top + box.size.height <= scroll.pixels ||
+        top >= scroll.pixels + scroll.viewportDimension;
+  }
+
+  void _sync() {
+    if (AppMotion.reduceMotion(context)) {
+      _round.value = 0;
+    } else if (_scrolledAway) {
+      _round.stop();
+    } else if (!_round.isAnimating) {
+      _round.repeat();
+    }
+  }
+
+  @override
+  void dispose() {
+    _scroll?.removeListener(_sync);
+    _round.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => RepaintBoundary(
+    child: CustomPaint(
+      painter: _NearYouSweepPainter(
+        round: _round,
+        color: widget.color,
+        points: widget.points,
+      ),
+      child: Center(child: widget.child),
+    ),
+  );
+}
+
+class _NearYouSweepPainter extends CustomPainter {
+  _NearYouSweepPainter({
+    required this.round,
+    required this.color,
+    required this.points,
+  }) : super(repaint: round);
+
+  final Animation<double> round;
+  final Color color;
+  final List<Offset> points;
+
+  /// The share of a round the ring takes to reach 300 m, and where it starts.
+  static const _travel = 0.8, _start = 0.08;
+
+  static double _between(double t, double from, double to) =>
+      ((t - from) / (to - from)).clamp(0.0, 1.0);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = size.center(Offset.zero);
+    final radius = _mapRadius(size);
+    canvas.drawCircle(
+      center,
+      size.height * 0.072,
+      Paint()..color = color.withValues(alpha: 0.15),
+    );
+
+    final t = round.value;
+    if (t == 0) return;
+    final strength = t < 0.08
+        ? t / 0.08
+        : t < 0.5
+        ? 1 - 0.4 * _between(t, 0.08, 0.5)
+        : 0.6 * (1 - _between(t, 0.5, _travel));
+    if (strength > 0) {
+      final scale = _start + (1 - _start) * t / _travel;
+      final reach = radius * scale;
+      final edge = 2 * scale;
+      canvas.drawCircle(
+        center,
+        reach,
+        Paint()
+          ..shader = RadialGradient(
+            stops: const [0.35, 1],
+            colors: [
+              color.withValues(alpha: 0),
+              color.withValues(alpha: 0.26 * strength),
+            ],
+          ).createShader(Rect.fromCircle(center: center, radius: reach)),
+      );
+      canvas.drawCircle(
+        center,
+        reach - edge / 2,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = edge
+          ..color = color.withValues(alpha: 0.55 * strength),
+      );
+    }
+
+    for (final point in points) {
+      final arrival =
+          ((point.distance - _start) / (1 - _start)).clamp(0.0, 1.0) * _travel;
+      final since = t - arrival;
+      if (since <= 0 || since >= 0.28) continue;
+      final glow = since < 0.08
+          ? since / 0.08
+          : 1 - _between(since, 0.08, 0.28);
+      final spot = Rect.fromCircle(
+        center: center + point * radius,
+        radius: size.height * 0.08 * (0.4 + since / 0.28),
+      );
+      canvas.drawCircle(
+        spot.center,
+        spot.width / 2,
+        Paint()
+          ..shader = RadialGradient(
+            colors: [
+              color.withValues(alpha: 0.5 * glow),
+              color.withValues(alpha: 0),
+            ],
+          ).createShader(spot),
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_NearYouSweepPainter old) =>
+      old.color != color || !listEquals(old.points, points);
 }
 
 class _NearYouPinsPainter extends CustomPainter {
