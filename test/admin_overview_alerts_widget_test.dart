@@ -159,7 +159,24 @@ void main() {
             findsOneWidget,
           );
           expect(tester.getSize(stats).width, width - 32);
-          expect(find.text('Last 24 hours'), findsOneWidget);
+          // Each total is its number and label, with no line under it.
+          expect(
+            tester
+                .widgetList<Text>(
+                  find.descendant(of: stats, matching: find.byType(Text)),
+                )
+                .map((text) => text.data),
+            [
+              '1234',
+              'Total users',
+              '5',
+              'Active roles',
+              '601',
+              'Audit events (24h)',
+              '7',
+              'Open alerts',
+            ],
+          );
 
           expect(find.text('Assembly Overview'), findsOneWidget);
           expect(find.text('System Settings'), findsNothing);

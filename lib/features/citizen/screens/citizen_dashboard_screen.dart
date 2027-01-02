@@ -23,12 +23,12 @@ import '../services/report_crud_service.dart';
 import '../../../widgets/civic_bottom_sheet.dart';
 import '../../../widgets/glass_dialog_backdrop.dart';
 import '../../../widgets/quick_actions.dart';
+import '../../../widgets/recent_reports_card.dart';
 import '../../../widgets/stat_cell.dart';
 import '../widgets/civic_app_chrome.dart';
 import '../widgets/nearby_seconding_card.dart';
 import '../widgets/nearby_reports_sheet.dart';
 import '../widgets/near_you_section.dart';
-import '../widgets/recent_reports_card.dart';
 import 'citizen_tab_routes.dart';
 import 'report_tracking_screen.dart';
 import 'package:civic_voice/core/widgets/press_scale.dart';
@@ -833,16 +833,27 @@ class _DashboardContent extends StatelessWidget {
           _ReportTotals(reports: reports),
           const SizedBox(height: AppSpacing.lg),
           RecentReportsCard(
-            reports: reports,
-            onViewAll: onViewReports,
-            onOpen: (report) => Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                settings: const RouteSettings(
-                  name: ReportTrackingScreen.routeName,
+            reports: [
+              for (final report in reports)
+                RecentReport(
+                  id: report.id,
+                  title: report.title,
+                  category: report.category,
+                  status: report.status,
+                  statusLabel: report.statusLabel,
+                  sentAt: report.submittedAt,
+                  timeLabel: report.timeLabel,
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      settings: const RouteSettings(
+                        name: ReportTrackingScreen.routeName,
+                      ),
+                      builder: (_) => ReportTrackingScreen(reportId: report.id),
+                    ),
+                  ),
                 ),
-                builder: (_) => ReportTrackingScreen(reportId: report.id),
-              ),
-            ),
+            ],
+            onViewAll: onViewReports,
           ),
         ];
 
@@ -1003,7 +1014,6 @@ class _DashboardEmptyContent extends StatelessWidget {
                 const SizedBox(height: AppSpacing.lg),
                 RecentReportsCard(
                   reports: const [],
-                  onOpen: (_) {},
                   onCreateReport: onCreateReport,
                 ),
               ],

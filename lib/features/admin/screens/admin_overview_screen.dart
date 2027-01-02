@@ -348,8 +348,6 @@ class _AdminOverviewScreenState extends State<AdminOverviewScreen>
                                             icon: AppIcons.team,
                                             accent: (c) =>
                                                 Theme.of(c).colorScheme.primary,
-                                            detail:
-                                                'Registered accounts in your scope',
                                           ),
                                         ),
                                         Expanded(
@@ -361,8 +359,6 @@ class _AdminOverviewScreenState extends State<AdminOverviewScreen>
                                             accent: (c) => AppSemanticColors.of(
                                               c,
                                             ).statusAssigned,
-                                            detail:
-                                                'Among active registered accounts',
                                           ),
                                         ),
                                       ],
@@ -374,14 +370,13 @@ class _AdminOverviewScreenState extends State<AdminOverviewScreen>
                                       children: [
                                         Expanded(
                                           child: _Metric(
-                                            'Audit events',
+                                            'Audit events (24h)',
                                             data.auditEvents24h,
                                             widget.onActivity,
                                             icon: AppIcons.activityLog,
                                             accent: (c) => AppSemanticColors.of(
                                               c,
                                             ).statusInProgress,
-                                            detail: 'Last 24 hours',
                                           ),
                                         ),
                                         Expanded(
@@ -393,8 +388,6 @@ class _AdminOverviewScreenState extends State<AdminOverviewScreen>
                                             accent: (c) => AppSemanticColors.of(
                                               c,
                                             ).statusUnderReview,
-                                            detail:
-                                                'Includes acknowledged · excludes resolved',
                                           ),
                                         ),
                                       ],
@@ -534,11 +527,10 @@ class _Metric extends StatelessWidget {
     this.label,
     this.value,
     this.onTap, {
-    required this.detail,
     required this.icon,
     required this.accent,
   });
-  final String label, detail;
+  final String label;
   final int value;
   final VoidCallback onTap;
   final IconData icon;
@@ -547,7 +539,6 @@ class _Metric extends StatelessWidget {
   Widget build(BuildContext context) => StatCell(
     value: '$value',
     label: label,
-    note: detail,
     icon: icon,
     accent: accent(context),
     onTap: onTap,

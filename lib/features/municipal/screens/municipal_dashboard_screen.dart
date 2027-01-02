@@ -12,8 +12,7 @@ import '../../../core/widgets/ghana_refresh_indicator.dart';
 import '../widgets/municipal_scaffold.dart';
 import '../widgets/team_performance_card.dart';
 import '../../../widgets/app_state_message.dart';
-import '../widgets/municipal_report_heading.dart';
-import 'package:civic_voice/core/widgets/press_scale.dart';
+import '../../../widgets/recent_reports_card.dart';
 import '../../../widgets/service_problem_view.dart';
 
 /// MUN-001 — Municipal Dashboard.
@@ -287,11 +286,26 @@ class _DashboardContent extends StatelessWidget {
         ],
         LayoutBuilder(
           builder: (context, constraints) {
-            final recent = _RecentReportsSection(
-              reports: data.recentReports,
-              isEmpty: empty,
+            final recent = RecentReportsCard(
+              reports: [
+                if (!empty)
+                  for (final report in data.recentReports)
+                    RecentReport(
+                      id: report.apiRecordId,
+                      title: report.title,
+                      category: report.category.label,
+                      status: report.status,
+                      sentAt: report.createdAt,
+                      timeLabel: report.timeAgo,
+                      reference: report.referenceId,
+                      onTap: onReportTap == null
+                          ? null
+                          : () => onReportTap!(report),
+                    ),
+              ],
+              emptyMessage:
+                  'New municipal reports will appear here when residents submit them.',
               onViewAll: onViewAllReports,
-              onReportTap: onReportTap,
             );
             if (empty) return recent;
             final summary = _AssignmentSummaryCard(
@@ -473,155 +487,6 @@ class _Metric extends StatelessWidget {
   @override
   Widget build(BuildContext context) =>
       StatCell(value: '$value', label: label, icon: icon, accent: accent);
-}
-
-class _RecentReportsSection extends StatelessWidget {
-  const _RecentReportsSection({
-    required this.reports,
-    required this.isEmpty,
-    this.onViewAll,
-    this.onReportTap,
-  });
-
-  final List<IncomingReportItem> reports;
-  final bool isEmpty;
-  final VoidCallback? onViewAll;
-  final ValueChanged<IncomingReportItem>? onReportTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Expanded(
-              child: Text('Recent Reports', style: textTheme.titleMedium),
-            ),
-            const SizedBox(width: AppSpacing.xs),
-            PressScale(
-              child: TextButton(
-                onPressed: onViewAll,
-                child: const Text('View all'),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: AppSpacing.sm),
-        GlassCard(
-          padding: EdgeInsets.zero,
-          child: isEmpty
-              ? const _RecentReportsEmpty()
-              : Column(
-                  children: [
-                    for (final report in reports)
-                      _RecentReportRow(
-                        report: report,
-                        isFirst: report == reports.first,
-                        onTap: onReportTap == null
-                            ? null
-                            : () => onReportTap!(report),
-                      ),
-                  ],
-                ),
-        ),
-      ],
-    );
-  }
-}
-
-class _RecentReportRow extends StatelessWidget {
-  const _RecentReportRow({
-    required this.report,
-    required this.isFirst,
-    this.onTap,
-  });
-
-  final IncomingReportItem report;
-  final bool isFirst;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-    final semantic = Theme.of(context).extension<AppSemanticColors>()!;
-    return InkWell(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppSpacing.md,
-          vertical: AppSpacing.md,
-        ),
-        decoration: BoxDecoration(
-          border: isFirst
-              ? null
-              : Border(top: BorderSide(color: semantic.glassBorder)),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            MunicipalReportHeading(
-              title: report.title,
-              referenceId: report.referenceId,
-              status: report.status,
-            ),
-            const SizedBox(height: AppSpacing.xs),
-            Text(
-              '${report.category.label} · ${report.timeAgo}',
-              style: textTheme.bodySmall,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _RecentReportsEmpty extends StatelessWidget {
-  const _RecentReportsEmpty();
-
-  @override
-  Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-    final semantic = Theme.of(context).extension<AppSemanticColors>()!;
-    return Padding(
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.lg,
-        vertical: AppSpacing.xl,
-      ),
-      child: Column(
-        children: [
-          Container(
-            width: 56,
-            height: 56,
-            decoration: BoxDecoration(
-              color: semantic.iconBadgeSurface,
-              shape: BoxShape.circle,
-            ),
-            child: Icon(
-              AppIcons.empty,
-              size: AppIconSize.md,
-              color: AppSemanticColors.of(context).actionText,
-            ),
-          ),
-          const SizedBox(height: AppSpacing.md),
-          Text(
-            'No reports yet',
-            style: textTheme.titleMedium,
-            textAlign: TextAlign.center,
-          ),
-          const SizedBox(height: AppSpacing.xs),
-          Text(
-            'New municipal reports will appear here when residents submit them.',
-            style: textTheme.bodySmall,
-            textAlign: TextAlign.center,
-          ),
-        ],
-      ),
-    );
-  }
 }
 
 class _AssignmentSummaryCard extends StatelessWidget {

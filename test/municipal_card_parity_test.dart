@@ -265,21 +265,21 @@ void main() {
               final pillRect = tester.getRect(pill);
               final cardRect = tester.getRect(card);
               if (name == 'home') {
+                // The card Citizens have too: heading and link inside it.
                 for (final sectionLabel in ['Recent Reports', 'View all']) {
                   expect(
-                    find.ancestor(
-                      of: find.text(sectionLabel),
-                      matching: find.byType(GlassCard),
+                    find.descendant(
+                      of: card,
+                      matching: find.text(sectionLabel),
                     ),
-                    findsNothing,
-                  );
-                  expect(
-                    tester.getRect(find.text(sectionLabel)).bottom,
-                    lessThanOrEqualTo(cardRect.top),
+                    findsOneWidget,
                   );
                 }
               }
-              if (name == 'home') {
+              // Beside the title where there is room, under the text if not.
+              if (name == 'home' && (width < 360 || scale > 1.3)) {
+                expect(pillRect.top, greaterThan(tester.getRect(title).bottom));
+              } else if (name == 'home') {
                 if (direction == TextDirection.ltr) {
                   expect(
                     pillRect.right,
@@ -291,13 +291,9 @@ void main() {
                     closeTo(cardRect.left + AppSpacing.md, 1),
                   );
                 }
-                expect(
-                  pillRect.top,
-                  lessThanOrEqualTo(tester.getRect(title).top + 1),
-                );
               }
               await tester.tapAt(
-                Offset(cardRect.center.dx, cardRect.bottom - AppSpacing.sm),
+                Offset(cardRect.center.dx, cardRect.bottom - AppSpacing.lg),
               );
               await tester.pumpAndSettle();
               expect(opened, report.referenceId);
