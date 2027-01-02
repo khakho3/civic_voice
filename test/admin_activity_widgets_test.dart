@@ -198,7 +198,8 @@ void main() {
         ),
       );
       expect(find.text('501 events'), findsOneWidget);
-      expect(find.text('17 alerts'), findsOneWidget);
+      // No alerts total: a history count can't be worked down to zero.
+      expect(find.textContaining('17 alert'), findsNothing);
       expect(find.text('Audit collection is off'), findsOneWidget);
       expect(find.textContaining('Existing history stays'), findsNothing);
       await tester.tap(option('Security'));
