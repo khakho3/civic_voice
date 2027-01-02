@@ -260,7 +260,7 @@ void main() {
         expect(activityProgressBars(), findsNothing);
         expect(find.text('Loading activity'), findsOneWidget);
         // A different query must not claim the previous query's count or cards.
-        expect(find.text('501 events'), findsNothing);
+        expect(find.text('501 total'), findsNothing);
         expect(find.text('Account access updated'), findsNothing);
         pending.completeError(
           const ApiException(statusCode: 503, message: 'fixture outage'),
@@ -276,7 +276,7 @@ void main() {
         expect(find.text('Loading activity'), findsOneWidget);
         pending.complete(auditPageFixture());
         await tester.pumpAndSettle();
-        expect(find.text('501 events'), findsOneWidget);
+        expect(find.text('501 total'), findsOneWidget);
         expect(tester.takeException(), isNull);
       },
     );

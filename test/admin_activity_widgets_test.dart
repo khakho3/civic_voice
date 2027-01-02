@@ -197,7 +197,15 @@ void main() {
           cursor: query.containsKey('cursor') ? null : 'next-page',
         ),
       );
-      expect(find.text('501 events'), findsOneWidget);
+      // The whole list's count shares the first date's line.
+      expect(find.text('501 events'), findsNothing);
+      expect(
+        find.descendant(
+          of: find.byType(CompactGroupHeading).first,
+          matching: find.text('501 total'),
+        ),
+        findsOneWidget,
+      );
       // No alerts total: a history count can't be worked down to zero.
       expect(find.textContaining('17 alert'), findsNothing);
       expect(find.text('Audit collection is off'), findsOneWidget);

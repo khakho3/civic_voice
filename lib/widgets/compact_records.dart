@@ -150,24 +150,45 @@ class CompactGroup extends StatelessWidget {
 
 /// The small upper-case heading over a [CompactGroup], e.g. "TODAY".
 class CompactGroupHeading extends StatelessWidget {
-  const CompactGroupHeading(this.label, {super.key});
+  const CompactGroupHeading(this.label, {super.key, this.trailing});
 
   final String label;
+
+  /// A short note on the whole list, such as "501 total", at the end of the
+  /// line.
+  final String? trailing;
 
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.only(top: AppSpacing.md, bottom: AppSpacing.sm),
-    child: Semantics(
-      header: true,
-      label: label,
-      excludeSemantics: true,
-      child: Text(
-        label.toUpperCase(),
-        style: Theme.of(context).textTheme.labelMedium?.copyWith(
-          color: Theme.of(context).colorScheme.onSurfaceVariant,
-          fontWeight: AppFontWeight.semiBold,
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.baseline,
+      textBaseline: TextBaseline.alphabetic,
+      children: [
+        Expanded(
+          child: Semantics(
+            header: true,
+            label: label,
+            excludeSemantics: true,
+            child: Text(
+              label.toUpperCase(),
+              style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+                fontWeight: AppFontWeight.semiBold,
+              ),
+            ),
+          ),
         ),
-      ),
+        if (trailing != null) ...[
+          const SizedBox(width: AppSpacing.sm),
+          Text(
+            trailing!,
+            style: Theme.of(context).textTheme.labelMedium?.copyWith(
+              fontWeight: AppFontWeight.semiBold,
+            ),
+          ),
+        ],
+      ],
     ),
   );
 }
