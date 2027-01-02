@@ -593,6 +593,7 @@ class _AppliedFilters extends StatelessWidget {
   }
 }
 
+/// Alerts are followed up, and counted, on the Alerts page. This is the history.
 class _Counts extends StatelessWidget {
   const _Counts({required this.feed});
 
@@ -600,43 +601,10 @@ class _Counts extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final page = feed.page!;
-    final theme = Theme.of(context);
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [
-        Flexible(
-          child: Text(
-            page.total == 1 ? '1 event' : '${page.total} events',
-            style: theme.textTheme.labelLarge,
-          ),
-        ),
-        if (page.alertCount > 0) ...[
-          const SizedBox(width: AppSpacing.md),
-          Flexible(
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Flexible(
-                  child: Text(
-                    page.alertCount == 1
-                        ? '1 alert'
-                        : '${page.alertCount} alerts',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: AppSemanticColors.of(context).warningText,
-                    ),
-                  ),
-                ),
-                const CompactInfo(
-                  title: 'alerts',
-                  message:
-                      "Alerts are events recorded as Alert or Critical. The number doesn't say whether someone has already dealt with them.",
-                ),
-              ],
-            ),
-          ),
-        ],
-      ],
+    final total = feed.page!.total;
+    return Text(
+      total == 1 ? '1 event' : '$total events',
+      style: Theme.of(context).textTheme.labelLarge,
     );
   }
 }
