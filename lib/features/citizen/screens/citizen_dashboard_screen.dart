@@ -183,6 +183,11 @@ class _CitizenDashboardScreenState extends State<CitizenDashboardScreen>
         LocationAccessStatus.permissionDenied => NearYouStatus.ask,
         LocationAccessStatus.permissionDeniedForever => NearYouStatus.blocked,
         LocationAccessStatus.unavailable => NearYouStatus.failed,
+        // Coming back to the app checks again quietly: what was found stays
+        // up until the new answer, as on web.
+        LocationAccessStatus.ready
+            when _nearYouStatus == NearYouStatus.loaded =>
+          NearYouStatus.loaded,
         LocationAccessStatus.ready => NearYouStatus.loading,
       });
       switch (status) {

@@ -75,123 +75,179 @@ class NearYouSection extends StatelessWidget {
         ? reports.take(limit).toList()
         : const <NearbySecondingReport>[];
 
+    final content = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Container(
+              width: 36,
+              height: 36,
+              // Gold-tinted badge, as on web.
+              decoration: BoxDecoration(
+                color: AppColors.primary.withValues(alpha: 0.14),
+                borderRadius: AppRadius.allMd,
+              ),
+              child: Icon(
+                AppIcons.pinned,
+                size: AppIconSize.md,
+                color: semantic.actionText,
+              ),
+            ),
+            const SizedBox(width: AppSpacing.sm),
+            Expanded(
+              child: Row(
+                children: [
+                  Flexible(
+                    child: Text(
+                      'Near you',
+                      style: theme.textTheme.titleMedium,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  const ProfileInfoButton(
+                    title: 'Near you',
+                    message:
+                        "Open reports from other people within 300 metres of you. If you've seen one, back it instead of reporting it again.",
+                  ),
+                ],
+              ),
+            ),
+            _Arrival(
+              child: shown.isEmpty
+                  ? const SizedBox(key: ValueKey('no-see-all'))
+                  : PressScale(
+                      key: const ValueKey('see-all'),
+                      child: TextButton(
+                        onPressed: onSeeAll,
+                        // Ends in line with the card's content.
+                        style: TextButton.styleFrom(
+                          padding: const EdgeInsetsDirectional.only(
+                            start: AppSpacing.md,
+                          ),
+                        ),
+                        child: const Text('See all'),
+                      ),
+                    ),
+            ),
+          ],
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        // Map and muted map are the same size, so one fades over the other.
+        AnimatedSwitcher(
+          duration: AppMotion.duration(context, AppMotionDuration.moderate),
+          switchInCurve: AppMotionCurve.tab,
+          child: _off
+              ? _LocationOffMap(key: ValueKey(status), status: status)
+              : NearYouMap(
+                  key: const ValueKey('map'),
+                  reports: shown,
+                  originLatitude: originLatitude,
+                  originLongitude: originLongitude,
+                  muted: status == NearYouStatus.loaded && shown.isEmpty,
+                ),
+        ),
+        const SizedBox(height: AppSpacing.sm),
+        _Arrival(child: _answer(context, shown)),
+      ],
+    );
+
     return Semantics(
       container: true,
       label: 'Near you',
       child: CivicGlassCard(
         padding: const EdgeInsets.all(AppSpacing.md),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                Container(
-                  width: 36,
-                  height: 36,
-                  // Gold-tinted badge, as on web.
-                  decoration: BoxDecoration(
-                    color: AppColors.primary.withValues(alpha: 0.14),
-                    borderRadius: AppRadius.allMd,
-                  ),
-                  child: Icon(
-                    AppIcons.pinned,
-                    size: AppIconSize.md,
-                    color: semantic.actionText,
-                  ),
-                ),
-                const SizedBox(width: AppSpacing.sm),
-                Expanded(
-                  child: Row(
-                    children: [
-                      Flexible(
-                        child: Text(
-                          'Near you',
-                          style: theme.textTheme.titleMedium,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                      const ProfileInfoButton(
-                        title: 'Near you',
-                        message:
-                            "Open reports from other people within 300 metres of you. If you've seen one, back it instead of reporting it again.",
-                      ),
-                    ],
-                  ),
-                ),
-                if (shown.isNotEmpty)
-                  PressScale(
-                    child: TextButton(
-                      onPressed: onSeeAll,
-                      // Ends in line with the card's content.
-                      style: TextButton.styleFrom(
-                        padding: const EdgeInsetsDirectional.only(
-                          start: AppSpacing.md,
-                        ),
-                      ),
-                      child: const Text('See all'),
-                    ),
-                  ),
-              ],
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            if (_off)
-              _LocationOff(status: status, onFix: onFix)
-            else ...[
-              NearYouMap(
-                reports: shown,
-                originLatitude: originLatitude,
-                originLongitude: originLongitude,
-                muted: status == NearYouStatus.loaded && shown.isEmpty,
+        // The card opens softly to what was found, like an accordion, and what
+        // is below moves down with it. Same timing as web.
+        child: AppMotion.reduceMotion(context)
+            ? content
+            : AnimatedSize(
+                duration: AppMotionDuration.moderate,
+                curve: AppMotionCurve.tab,
+                alignment: Alignment.topCenter,
+                child: content,
               ),
-              const SizedBox(height: AppSpacing.sm),
-              if (status == NearYouStatus.loading)
-                Semantics(
-                  liveRegion: true,
-                  child: Text(
-                    'Checking near you…',
-                    style: theme.textTheme.bodySmall,
-                  ),
-                )
-              // Location works but nothing is open nearby: say so plainly
-              // and offer the one useful next step. Same as web.
-              else if (shown.isEmpty)
-                Semantics(
-                  liveRegion: true,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Text(
-                        'Nothing reported near you',
-                        style: theme.textTheme.titleSmall,
-                      ),
-                      if (onReport != null) ...[
-                        const SizedBox(height: AppSpacing.sm),
-                        PressScale(
-                          child: OutlinedButton(
-                            onPressed: onReport,
-                            child: const Text('Report an issue'),
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                )
-              else
-                for (var index = 0; index < shown.length; index++) ...[
-                  if (index > 0)
-                    Divider(height: 1, color: theme.colorScheme.outlineVariant),
-                  _NearYouRow(
-                    index: index,
-                    report: shown[index],
-                    onTap: () => onOpen(shown[index]),
-                  ),
-                ],
-            ],
-          ],
-        ),
       ),
     );
   }
+
+  /// What the card says under the map. Each kind has its own key, so a refresh
+  /// that finds the same kind of answer changes it in place.
+  Widget _answer(BuildContext context, List<NearbySecondingReport> shown) {
+    final theme = Theme.of(context);
+    if (_off) {
+      return _LocationOffAction(
+        key: ValueKey(status),
+        status: status,
+        onFix: onFix,
+      );
+    }
+    if (status == NearYouStatus.loading) {
+      return Semantics(
+        key: const ValueKey('checking'),
+        liveRegion: true,
+        child: Text('Checking near you…', style: theme.textTheme.bodySmall),
+      );
+    }
+    // Location works but nothing is open nearby: say so plainly and offer the
+    // one useful next step. Same as web.
+    if (shown.isEmpty) {
+      return Semantics(
+        key: const ValueKey('nothing'),
+        liveRegion: true,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'Nothing reported near you',
+              style: theme.textTheme.titleSmall,
+            ),
+            if (onReport != null) ...[
+              const SizedBox(height: AppSpacing.sm),
+              PressScale(
+                child: OutlinedButton(
+                  onPressed: onReport,
+                  child: const Text('Report an issue'),
+                ),
+              ),
+            ],
+          ],
+        ),
+      );
+    }
+    return Column(
+      key: const ValueKey('found'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (var index = 0; index < shown.length; index++) ...[
+          if (index > 0)
+            Divider(height: 1, color: theme.colorScheme.outlineVariant),
+          _NearYouRow(
+            index: index,
+            report: shown[index],
+            onTap: () => onOpen(shown[index]),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+/// Fades a part of the card in when another one takes its place. The one it
+/// replaces goes at once, so the card already has its new size to open to.
+class _Arrival extends StatelessWidget {
+  const _Arrival({required this.child});
+
+  /// Needs a key: a new one is a new part.
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => AnimatedSwitcher(
+    duration: AppMotion.duration(context, AppMotionDuration.moderate),
+    switchInCurve: AppMotionCurve.tab,
+    layoutBuilder: (current, _) => current ?? const SizedBox.shrink(),
+    child: child,
+  );
 }
 
 class _NearYouRow extends StatelessWidget {
@@ -274,99 +330,103 @@ class _NearYouRow extends StatelessWidget {
   }
 }
 
-class _LocationOff extends StatelessWidget {
-  const _LocationOff({required this.status, required this.onFix});
+/// The muted map while location is off, with why.
+class _LocationOffMap extends StatelessWidget {
+  const _LocationOffMap({super.key, required this.status});
+
+  final NearYouStatus status;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final (title, message) = switch (status) {
+      NearYouStatus.gpsOff => (
+        'Location is off',
+        "Turn on your phone's location to see nearby reports.",
+      ),
+      NearYouStatus.blocked => (
+        'Location is blocked',
+        'Allow location for CivicVoice in your phone settings to see nearby reports.',
+      ),
+      NearYouStatus.failed => (
+        "We couldn't find you",
+        'Your location could not be read. Check that location is on, then try again.',
+      ),
+      _ => ('Location is off', 'Nearby reports need your location.'),
+    };
+
+    return Semantics(
+      label: title,
+      child: AspectRatio(
+        aspectRatio: 16 / 9,
+        child: Container(
+          padding: const EdgeInsets.all(AppSpacing.md),
+          decoration: BoxDecoration(
+            color: theme.colorScheme.surfaceContainerHighest.withValues(
+              alpha: 0.5,
+            ),
+            borderRadius: AppRadius.allMd,
+            border: Border.all(
+              color: theme.colorScheme.outlineVariant.withValues(alpha: 0.6),
+            ),
+          ),
+          child: Center(
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    AppIcons.locationOff,
+                    size: AppIconSize.lg,
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                  const SizedBox(height: AppSpacing.xs),
+                  Text(
+                    title,
+                    style: theme.textTheme.titleSmall,
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    message,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                    textAlign: TextAlign.center,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The one action that helps, under the muted map.
+class _LocationOffAction extends StatelessWidget {
+  const _LocationOffAction({
+    super.key,
+    required this.status,
+    required this.onFix,
+  });
 
   final NearYouStatus status;
   final VoidCallback onFix;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final (title, message, action) = switch (status) {
-      NearYouStatus.gpsOff => (
-        'Location is off',
-        "Turn on your phone's location to see nearby reports.",
-        'Turn on location',
-      ),
-      NearYouStatus.blocked => (
-        'Location is blocked',
-        'Allow location for CivicVoice in your phone settings to see nearby reports.',
-        'Open settings',
-      ),
-      NearYouStatus.failed => (
-        "We couldn't find you",
-        'Your location could not be read. Check that location is on, then try again.',
-        'Try again',
-      ),
-      _ => (
-        'Location is off',
-        'Nearby reports need your location.',
-        'Allow location',
-      ),
-    };
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Semantics(
-          label: title,
-          child: AspectRatio(
-            aspectRatio: 16 / 9,
-            child: Container(
-              padding: const EdgeInsets.all(AppSpacing.md),
-              decoration: BoxDecoration(
-                color: theme.colorScheme.surfaceContainerHighest.withValues(
-                  alpha: 0.5,
-                ),
-                borderRadius: AppRadius.allMd,
-                border: Border.all(
-                  color: theme.colorScheme.outlineVariant.withValues(
-                    alpha: 0.6,
-                  ),
-                ),
-              ),
-              child: Center(
-                child: SingleChildScrollView(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        AppIcons.locationOff,
-                        size: AppIconSize.lg,
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                      const SizedBox(height: AppSpacing.xs),
-                      Text(
-                        title,
-                        style: theme.textTheme.titleSmall,
-                        textAlign: TextAlign.center,
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        message,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
-                        textAlign: TextAlign.center,
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-        const SizedBox(height: AppSpacing.sm),
-        if (status == NearYouStatus.failed)
-          PressScale(
-            child: OutlinedButton(onPressed: onFix, child: Text(action)),
-          )
-        else
-          PressScale(
-            child: FilledButton(onPressed: onFix, child: Text(action)),
-          ),
-      ],
+    final action = Text(switch (status) {
+      NearYouStatus.gpsOff => 'Turn on location',
+      NearYouStatus.blocked => 'Open settings',
+      NearYouStatus.failed => 'Try again',
+      _ => 'Allow location',
+    });
+    return PressScale(
+      child: status == NearYouStatus.failed
+          ? OutlinedButton(onPressed: onFix, child: action)
+          : FilledButton(onPressed: onFix, child: action),
     );
   }
 }

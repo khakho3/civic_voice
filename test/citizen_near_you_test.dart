@@ -372,4 +372,166 @@ void main() {
     await tester.tap(find.text('Report an issue'));
     expect(reported, 1);
   });
+
+  /// The card on a page with something under it, in [status].
+  Widget opening(
+    NearYouStatus status, {
+    List<NearbySecondingReport> reports = _nearby,
+    bool still = false,
+  }) => MaterialApp(
+    theme: AppTheme.light,
+    home: MediaQuery(
+      data: MediaQueryData(disableAnimations: still),
+      child: Scaffold(
+        body: SingleChildScrollView(
+          child: Column(
+            children: [
+              NearYouSection(
+                status: status,
+                reports: reports,
+                onOpen: (_) {},
+                onSeeAll: () {},
+                onFix: () {},
+                onReport: () {},
+              ),
+              const Text('What is below'),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+
+  double below(WidgetTester tester) =>
+      tester.getTopLeft(find.text('What is below')).dy;
+
+  double seen(WidgetTester tester, String text) => tester
+      .widget<FadeTransition>(
+        find
+            .ancestor(
+              of: find.text(text),
+              matching: find.byType(FadeTransition),
+            )
+            .first,
+      )
+      .opacity
+      .value;
+
+  // The ring never rests, so these step through time instead of settling.
+  for (final (name, status, reports, text) in [
+    ('reports', NearYouStatus.loaded, _nearby, 'Broken streetlight'),
+    (
+      'nothing nearby',
+      NearYouStatus.loaded,
+      const <NearbySecondingReport>[],
+      'Report an issue',
+    ),
+    (
+      'location off',
+      NearYouStatus.ask,
+      const <NearbySecondingReport>[],
+      'Allow location',
+    ),
+    (
+      'a failed check',
+      NearYouStatus.failed,
+      const <NearbySecondingReport>[],
+      'Try again',
+    ),
+  ]) {
+    testWidgets('The card opens softly to $name', (tester) async {
+      await tester.pumpWidget(opening(NearYouStatus.loading));
+      await tester.pump(const Duration(milliseconds: 400));
+      final closed = below(tester);
+      final map = tester.getTopLeft(find.byType(NearYouSweep)).dy;
+
+      await tester.pumpWidget(opening(status, reports: reports));
+      await tester.pump();
+      expect(below(tester), closeTo(closed, 0.5));
+      expect(seen(tester, text), closeTo(0, 0.01));
+      if (status == NearYouStatus.loaded) {
+        expect(tester.getTopLeft(find.byType(NearYouSweep)).dy, map);
+      }
+
+      var last = closed;
+      for (var i = 0; i < 4; i++) {
+        await tester.pump(const Duration(milliseconds: 30));
+        expect(below(tester), greaterThan(last));
+        last = below(tester);
+      }
+      await tester.pump(const Duration(milliseconds: 200));
+      final open = below(tester);
+      expect(open, greaterThan(last));
+      expect(seen(tester, text), 1);
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(below(tester), open);
+    });
+  }
+
+  testWidgets('The card turns from where it is when the answer changes', (
+    tester,
+  ) async {
+    await tester.pumpWidget(opening(NearYouStatus.loading));
+    final closed = below(tester);
+    await tester.pumpWidget(opening(NearYouStatus.loaded));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 60));
+    final halfway = below(tester);
+    expect(halfway, greaterThan(closed));
+
+    await tester.pumpWidget(opening(NearYouStatus.loading));
+    await tester.pump();
+    expect(below(tester), closeTo(halfway, 0.5));
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(below(tester), lessThan(halfway));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(below(tester), closed);
+  });
+
+  testWidgets('A refresh that finds the same moves nothing', (tester) async {
+    await tester.pumpWidget(opening(NearYouStatus.loaded));
+    final open = below(tester);
+    await tester.pumpWidget(
+      opening(NearYouStatus.loaded, reports: [..._nearby]),
+    );
+    await tester.pump();
+    for (var i = 0; i < 4; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(below(tester), open);
+      expect(seen(tester, 'Broken streetlight'), 1);
+    }
+  });
+
+  testWidgets('With reduced motion the card just appears', (tester) async {
+    await tester.pumpWidget(opening(NearYouStatus.loading, still: true));
+    final closed = below(tester);
+    await tester.pumpWidget(opening(NearYouStatus.loaded, still: true));
+    await tester.pump();
+    final open = below(tester);
+    expect(open, greaterThan(closed));
+    expect(seen(tester, 'Broken streetlight'), 1);
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(below(tester), open);
+  });
+
+  testWidgets('Coming back to the app keeps the list up while it checks', (
+    tester,
+  ) async {
+    await _pumpHome(
+      tester,
+      status: LocationAccessStatus.ready,
+      reports: const [_ownReport],
+    );
+    for (final state in [
+      AppLifecycleState.inactive,
+      AppLifecycleState.resumed,
+    ]) {
+      tester.binding.handleAppLifecycleStateChanged(state);
+    }
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(find.text('Checking near you…'), findsNothing);
+      expect(find.text('Broken streetlight'), findsOneWidget);
+    }
+  });
 }
