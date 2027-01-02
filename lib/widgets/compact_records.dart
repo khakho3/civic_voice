@@ -72,6 +72,7 @@ class CompactTag extends StatelessWidget {
       child: Text(
         label,
         maxLines: maxLines,
+        textAlign: TextAlign.center,
         overflow: TextOverflow.ellipsis,
         style: textStyle(context)?.copyWith(
           color: ink == null ? tone.ink(context) : semantic.foregroundFor(ink!),

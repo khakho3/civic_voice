@@ -8,6 +8,7 @@ import 'package:civic_voice/features/citizen/widgets/nearby_seconding_card.dart'
 import 'package:civic_voice/widgets/breathing_dot.dart';
 import 'package:civic_voice/services/app_cache_service.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -259,6 +260,44 @@ void main() {
         child: section(NearYouStatus.blocked, () {}),
       ),
     );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Near you shows a long title in full on a small phone', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final title = 'Blocked drain by the market '.padRight(120, 'again ');
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: NearYouSection(
+              status: NearYouStatus.loaded,
+              reports: [
+                NearbySecondingReport(
+                  id: 'near-long',
+                  reference: 'CV-2026-000103',
+                  title: title,
+                  category: 'Street Lighting',
+                  distanceMeters: 120,
+                  seconderCount: 2,
+                ),
+              ],
+              onOpen: (_) {},
+              onSeeAll: () {},
+              onFix: () {},
+            ),
+          ),
+        ),
+      ),
+    );
+    final text = tester.renderObject<RenderParagraph>(find.text(title));
+    expect(text.didExceedMaxLines, isFalse);
+    expect(text.size.height, greaterThan(40));
     expect(tester.takeException(), isNull);
   });
 

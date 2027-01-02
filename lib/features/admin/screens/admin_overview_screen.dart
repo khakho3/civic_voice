@@ -367,6 +367,7 @@ class _AdminOverviewScreenState extends State<AdminOverviewScreen>
                                         ),
                                       ],
                                     ),
+                                    const Divider(height: 1, thickness: 1),
                                     Row(
                                       crossAxisAlignment:
                                           CrossAxisAlignment.start,
