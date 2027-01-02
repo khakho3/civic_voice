@@ -6,7 +6,7 @@ merged; at a release that part gets the version and the date. Security fixes say
 
 ## [Unreleased]
 
-## [2.1.0] - 2027-01-01
+## [2.1.0] - 2027-01-02
 
 ### Added
 
@@ -16,6 +16,11 @@ merged; at a release that part gets the version and the date. Security fixes say
 
 ### Changed
 
+- The Near you map on Home sends out a soft ring that reaches the 300 m circle. It rests with reduced motion.
+- Report titles show in full in Near you and Recent Reports.
+- Recent Reports on the municipal home looks the same as on the citizen home.
+- Cleaner totals on the admin home.
+- System Activity no longer counts past alerts. Alerts to act on are on the home and the Alerts page.
 - "Continue as Guest" shows that your session is starting.
 
 ### Fixed
