@@ -184,6 +184,7 @@ class CompactGroupHeading extends StatelessWidget {
           Text(
             trailing!,
             style: Theme.of(context).textTheme.labelMedium?.copyWith(
+              color: Theme.of(context).colorScheme.onSurface,
               fontWeight: AppFontWeight.semiBold,
             ),
           ),
