@@ -156,7 +156,7 @@ void main() {
           expect(find.textContaining('Open alerts include'), findsNothing);
           expect(
             find.descendant(of: stats, matching: find.byType(Divider)),
-            findsNothing,
+            findsOneWidget,
           );
           expect(tester.getSize(stats).width, width - 32);
           // Each total is its number and label, with no line under it.

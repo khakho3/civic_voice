@@ -354,7 +354,6 @@ class _AdminSystemActivityScreenState extends State<AdminSystemActivityScreen>
                 info:
                     'Existing history stays. Ordinary new events are not being recorded.',
               ),
-        if (!wide) _Counts(feed: _feed),
         if (events.isEmpty)
           Padding(
             padding: const EdgeInsets.only(top: AppSpacing.md),
@@ -373,8 +372,11 @@ class _AdminSystemActivityScreenState extends State<AdminSystemActivityScreen>
         else if (wide)
           _EventTable(events: events, onOpen: _open)
         else
-          for (final day in _byDay(events).entries) ...[
-            CompactGroupHeading(day.key),
+          for (final (index, day) in _byDay(events).entries.indexed) ...[
+            CompactGroupHeading(
+              day.key,
+              trailing: index == 0 ? '${page.total} total' : null,
+            ),
             CompactGroup(
               children: [
                 for (final event in day.value)
