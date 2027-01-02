@@ -164,13 +164,6 @@ class NearYouSection extends StatelessWidget {
                         'Nothing reported near you',
                         style: theme.textTheme.titleSmall,
                       ),
-                      const SizedBox(height: 2),
-                      Text(
-                        'No open reports from other people within 300 metres. Seen a problem? Report it.',
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
-                      ),
                       if (onReport != null) ...[
                         const SizedBox(height: AppSpacing.sm),
                         PressScale(
