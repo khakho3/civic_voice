@@ -6,8 +6,7 @@ import 'glass_card.dart';
 /// One figure in a stats card, in the Municipal home arrangement every stats
 /// card uses (Franz, Dec 21): big number top left, a tinted rounded-square
 /// icon top right, the label under the number. [delta] sits beside the
-/// number and [note] under the label. Screens keep their own grid and
-/// dividers; this is only the cell.
+/// number. Screens keep their own grid and dividers; this is only the cell.
 class StatCell extends StatelessWidget {
   const StatCell({
     super.key,
@@ -16,7 +15,6 @@ class StatCell extends StatelessWidget {
     required this.icon,
     required this.accent,
     this.delta,
-    this.note,
     this.onTap,
     this.valueColor,
     this.padding = const EdgeInsets.all(AppSpacing.md),
@@ -29,7 +27,6 @@ class StatCell extends StatelessWidget {
   /// The figure's hue; the icon draws in its readable ink on a 12% wash.
   final Color accent;
   final String? delta;
-  final String? note;
   final VoidCallback? onTap;
 
   /// Colours the number itself, for a figure that needs attention.
@@ -103,17 +100,6 @@ class StatCell extends StatelessWidget {
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
           ),
-          if (note != null) ...[
-            const SizedBox(height: 2),
-            Text(
-              note!,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.labelSmall?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
-          ],
         ],
       ),
     );
@@ -121,7 +107,7 @@ class StatCell extends StatelessWidget {
       container: true,
       button: onTap != null,
       excludeSemantics: true,
-      label: [label, value, ?delta, ?note].join(', '),
+      label: [label, value, ?delta].join(', '),
       child: body,
     );
     if (onTap == null) return labelled;
