@@ -4,10 +4,10 @@ import 'package:civic_voice/features/citizen/models/dashboard_view_state.dart';
 import 'package:civic_voice/features/citizen/screens/citizen_dashboard_screen.dart';
 import 'package:civic_voice/features/citizen/widgets/nearby_seconding_card.dart';
 import 'package:civic_voice/features/citizen/widgets/near_you_section.dart';
-import 'package:civic_voice/features/citizen/widgets/recent_reports_card.dart';
 import 'package:civic_voice/features/citizen/services/report_crud_service.dart';
 import 'package:civic_voice/widgets/breathing_dot.dart';
 import 'package:civic_voice/widgets/quick_actions.dart';
+import 'package:civic_voice/widgets/recent_reports_card.dart';
 import 'package:civic_voice/widgets/stat_cell.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -35,6 +35,8 @@ Future<void> _pumpCard(
   double width = 360,
   double text = 1,
   ValueChanged<CivicReport>? onOpen,
+  String? reference,
+  bool canCreate = true,
 }) => tester.pumpWidget(
   MaterialApp(
     theme: AppTheme.light,
@@ -46,11 +48,21 @@ Future<void> _pumpCard(
             child: SizedBox(
               width: width,
               child: RecentReportsCard(
-                reports: reports,
+                reports: [
+                  for (final report in reports)
+                    RecentReport(
+                      id: report.id,
+                      title: report.title,
+                      category: report.category,
+                      status: report.status,
+                      sentAt: report.submittedAt,
+                      reference: reference,
+                      onTap: () => onOpen?.call(report),
+                    ),
+                ],
                 now: _now,
-                onOpen: onOpen ?? (_) {},
                 onViewAll: () {},
-                onCreateReport: () {},
+                onCreateReport: canCreate ? () {} : null,
               ),
             ),
           ),
@@ -136,6 +148,27 @@ void main() {
     expect(find.text('Report Now'), findsOneWidget);
     expect(find.text('View all'), findsNothing);
   });
+
+  testWidgets('Without a way to file one, the empty card has no button', (
+    tester,
+  ) async {
+    await _pumpCard(tester, const [], canCreate: false);
+    expect(find.text('No reports yet'), findsOneWidget);
+    expect(find.byType(FilledButton), findsNothing);
+  });
+
+  testWidgets(
+    'An officer also sees the reference, on its own line on a phone',
+    (tester) async {
+      final reports = [_report('a', ReportStatus.resolved)];
+      await _pumpCard(tester, reports, reference: 'CV-2026-000123');
+      expect(find.text('Drainage · 5 hr ago'), findsOneWidget);
+      expect(find.text('CV-2026-000123'), findsOneWidget);
+
+      await _pumpCard(tester, reports, reference: 'CV-2026-000123', width: 720);
+      expect(find.text('Drainage · 5 hr ago · CV-2026-000123'), findsOneWidget);
+    },
+  );
 
   for (final (width, text) in [(280.0, 1.0), (300.0, 2.0)]) {
     testWidgets('Rows fit a $width wide card at ${text}x text', (tester) async {
